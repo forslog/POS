@@ -55,6 +55,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
   const [error, setError] = useState('');
+  const [demoMessage, setDemoMessage] = useState('');
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
@@ -124,6 +125,40 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleActivateDemo() {
+    if (!firebaseAuth || !('user' in state) || !state.user) return;
+    setBusy(true);
+    setError('');
+    try {
+      const token = await state.user.getIdToken();
+      const response = await fetch(`${apiBaseUrl}/api/demo/activate`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const body = await response.json().catch(() => ({})) as {
+        error?: string;
+        organizationId?: string;
+        created?: boolean;
+        isDemo?: boolean;
+      };
+      if (!response.ok) throw new Error(body.error || `Activation démo impossible (HTTP ${response.status}).`);
+      if (!body.organizationId || body.isDemo !== true) {
+        throw new Error('Réponse invalide du service de démonstration.');
+      }
+      setDemoMessage(body.created
+        ? `Mode DÉMO activé. Tenant : ${body.organizationId}`
+        : `Votre tenant DÉMO existe déjà. Tenant : ${body.organizationId}`);
+      await refreshSession(state.user);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Activation de la démonstration impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSignOut() {
     if (firebaseAuth) await signOut(firebaseAuth);
   }
@@ -137,7 +172,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         Les écrans métier restent verrouillés tant que les repositories réels ne remplacent pas les données de démonstration.
         Aucune donnée fictive ne sera présentée comme une donnée de production.
       </p>
-      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+      <button onClick={() => void handleActivateDemo()} disabled={busy}
+        className="mt-5 w-full rounded-lg border border-[#2F684E] p-3 disabled:opacity-50">
+        {busy ? 'Activation…' : 'Activer un espace de démonstration'}
+      </button>
+      {demoMessage && <p role="status" className="mt-3 text-sm text-[#2F684E] break-all">{demoMessage}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      <button onClick={() => void handleSignOut()} className="mt-3 w-full rounded-lg border p-3">Se déconnecter</button>
     </Panel>;
   }
 
@@ -175,6 +216,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
           className="w-full rounded-lg bg-[#2F684E] text-white p-3 disabled:opacity-50">
           {busy ? 'Création…' : 'Créer l’organisation et devenir Owner'}
         </button>
+        <button onClick={() => void handleActivateDemo()} disabled={busy}
+          className="w-full rounded-lg border border-[#2F684E] p-3 disabled:opacity-50">
+          {busy ? 'Activation…' : 'Activer la démonstration'}
+        </button>
+        {demoMessage && <p role="status" className="text-sm text-[#2F684E] break-all">{demoMessage}</p>}
         <button onClick={() => void handleSignOut()} className="w-full p-2 text-sm underline">Changer de compte</button>
       </div>
     ) : (
