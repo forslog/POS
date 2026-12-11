@@ -356,22 +356,6 @@ async function startServer() {
       return;
     }
 
-    const sanitizedEvents = rawEvents
-      .filter(
-        (e: unknown): e is Record<string, unknown> =>
-          Boolean(e && typeof e === 'object' && typeof (e as Record<string, unknown>).eventId === 'string'),
-      )
-      .map((e: Record<string, unknown>) => ({
-        eventId: String(e.eventId).slice(0, 128),
-        organizationId: String(e.organizationId || 'org-selsebil').slice(0, 64),
-        deviceId: String(e.deviceId || 'web').slice(0, 64),
-        entityType: String(e.entityType || 'sale').slice(0, 64),
-        entityId: String(e.entityId || '').slice(0, 128),
-        operation: String(e.operation || 'sync').slice(0, 64),
-        payloadHash: String(e.payloadHash || '').slice(0, 128),
-        createdAt: String(e.createdAt || new Date().toISOString()),
-      }));
-
     const sanitizedEvents = rawEvents.map((event: unknown) => {
       if (!event || typeof event !== 'object') return null;
       const value = event as Record<string, unknown>;
