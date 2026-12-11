@@ -25,6 +25,8 @@ The private helper functions enforce organization membership and store scope. Ow
 
 The storefront is exposed through `storefront_products`, a security-invoker view that omits internal cost, margin and metadata columns. Public access to underlying catalog columns is limited and filtered by RLS.
 
+**Integration blocker — authentication provider mismatch:** the current `main` branch AuthGate and Express middleware were changed to validate Supabase Auth access tokens, while the POS specification and this database use Firebase Authentication JWTs. Their `sub` values and session lifecycle are not interchangeable. Do not enable production data access until the application is switched back to Firebase token validation and passes the Firebase ID token to Supabase, or the architecture decision is explicitly changed across the app, API and RLS. The intended specification path is Firebase Third-Party Auth with `role: authenticated`.
+
 ## Storage buckets
 
 | Bucket | Visibility | Max file size | Purpose |
