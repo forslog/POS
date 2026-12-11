@@ -93,4 +93,6 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Lockfile** : le dépôt possède `bun.lock`, mais le pipeline actuel installe via npm sans lockfile npm. Le lock Bun doit être régénéré avec Bun avant de considérer l'installation reproductible sous Bun ; ne pas utiliser `--frozen-lockfile` tant qu'il n'est pas synchronisé.
 - **Tests requis avant activation** : build CI, test réel Google Sign-In, vérification ID token, compte sans membership, bootstrap réussi, deuxième bootstrap rejeté, concurrence de deux requêtes, panne Supabase et session expirée.
 - **État de livraison** : implémentation initiale committée sur `main), en attente CI et configuration des services externes. Pas de Release créée.
+- **CI vérifiée sur `a2de60a`** : installation npm, TypeScript `tsc --noEmit`, tests domaine et builds Web (racine + sous-chemin Pages) terminés avec succès dans le run `48866828996`.
+- **Pages** : le run `48866829000` a été annulé pendant la succession de commits ; le déploiement du dernier état doit être relancé et confirmé séparément.
 
