@@ -363,6 +363,19 @@ async function startServer() {
     }
   });
 
+  // Fail closed: integration settings and sync ledger are still stored globally on this server.
+  // Do not expose cross-tenant configuration or operational metadata until persistence is tenant-scoped.
+  app.use('/api/integrations', (_req, res) => {
+    res.status(501).json({
+      error: 'Configuration des intégrations indisponible : stockage chiffré et isolé par organisation non implémenté.',
+    });
+  });
+  app.get('/api/sync/status', (_req, res) => {
+    res.status(501).json({
+      error: 'Statut de synchronisation indisponible : ledger isolé par organisation non implémenté.',
+    });
+  });
+
   app.get('/api/integrations/status', (_req, res) => {
     res.json({
       config: readConfig(),
