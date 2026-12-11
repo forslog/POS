@@ -1,7 +1,7 @@
--- Bootstrap atomique de la première organisation après authentification Firebase.
+-- Bootstrap atomique de la première organisation après authentification Supabase Auth.
 -- Appelable uniquement par le backend avec la clé Supabase service_role.
 create or replace function public.bootstrap_organization(
-  p_firebase_uid text,
+  p_auth_user_id text,
   p_organization_name text,
   p_display_name text
 )
