@@ -7,8 +7,8 @@ create or replace function public.bootstrap_organization(
 )
 returns table (organization_id uuid, member_id uuid)
 language plpgsql
-security definer
-set search_path = public, pg_temp
+security invoker
+set search_path = ''
 as $$
 declare
   v_organization_id uuid;
