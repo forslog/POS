@@ -108,3 +108,12 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Conséquence fonctionnelle assumée** : l'écran de configuration des intégrations ne peut pas être considéré comme opérationnel multi-tenant. Il doit rester indisponible jusqu'à l'ajout d'un stockage durable par organisation, d'une politique de chiffrement pour les secrets et de tests d'isolation. Les secrets Firebase Admin et Supabase service_role ne doivent jamais être saisis ou renvoyés au navigateur.
 - **À implémenter ensuite** : table de configuration référencée par `organization_id`, séparation stricte des paramètres publics et secrets serveur, chiffrement/enveloppe ou gestionnaire de secrets, audit des changements et tests inter-tenant. Le ledger de synchronisation doit lui aussi être tenant-scoped avant d'exposer son statut.
 - **Validation en attente** : CI et Pages déclenchées par le commit de correction ; aucune validation d'exécution ou de configuration externe revendiquée à ce stade.
+
+## Décision produit — mode Démo isolé et Production — 11 décembre 2026
+
+- Décision utilisateur : autoriser le remplissage de la base avec des données fictives via un bouton explicite de démonstration ; pouvoir utiliser ensuite le POS en conditions réelles sans ces données.
+- **ADR-009 ajouté** : mode Démo dans un tenant séparé marqué `is_demo`, seed atomique et idempotent, badge persistant, aucune fixture injectée silencieusement en production.
+- Le bouton de réinitialisation, s'il est conservé, sera limité au tenant Démo et contrôlé côté serveur. Aucun bouton générique « Clear DB » dans une organisation réelle. Les données de production ne sont jamais effacées pour basculer de mode.
+- Les données Démo doivent exercer les vrais workflows et contraintes métier, mais ne jamais déclencher de paiements, messages, livraisons ou intégrations externes réelles.
+- **Non implémenté dans ce commit** : création du tenant Démo, endpoints de seed/reset, migration SQL `is_demo`, interface de sélection du mode. Ne pas présenter cette fonctionnalité comme disponible avant leur implémentation et leurs tests.
+- Prochaine séquence : concevoir migration tenant + contraintes, RPC transactionnel de seed idempotent, garde-fous d'effets externes, puis UI Démo/Production. Vérifier qu'aucun compte existant ni aucune donnée locale n'est écrasé.
