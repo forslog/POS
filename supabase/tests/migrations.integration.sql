@@ -1,6 +1,13 @@
 -- Integration contract for migrations 0001-0003. Runs against disposable PostgreSQL only.
 begin;
 
+-- Supabase grants service_role broad table access and BYPASSRLS. Reproduce that
+-- execution context locally so SECURITY INVOKER RPCs are tested as production calls.
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+set local role service_role;
+
 do $$
 declare
   v_org uuid;
