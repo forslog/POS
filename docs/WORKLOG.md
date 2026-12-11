@@ -95,4 +95,7 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **État de livraison** : implémentation initiale committée sur `main), en attente CI et configuration des services externes. Pas de Release créée.
 - **CI vérifiée sur `a2de60a`** : installation npm, TypeScript `tsc --noEmit`, tests domaine et builds Web (racine + sous-chemin Pages) terminés avec succès dans le run `48866828996`.
 - **Pages** : le run `48866829000` a été annulé pendant la succession de commits ; le déploiement du dernier état doit être relancé et confirmé séparément.
+- **Correction sécurité SQL** : la fonction `bootstrap_organization` utilise désormais `SECURITY INVOKER`, un `search_path` vide et des noms de tables qualifiés. Les privilèges EXECUTE sont révoqués pour `PUBLIC`, `anon` et `authenticated`, puis accordés uniquement à `service_role`. Le backend n'appelle le RPC qu'avec la clé serveur. Cette approche évite un `SECURITY DEFINER` dans le schéma exposé.
+- **Contrôle des connexions Supabase disponibles** : les deux projets connectés contiennent respectivement des tables de cartes/profils et des tables KidTok ; aucun ne correspond au schéma POS. Aucune migration n'a été appliquée à ces projets. Il faut rattacher explicitement le projet Supabase POS avant tout déploiement de schéma.
+- **Limite de validation** : le build CI prouve le typage et le bundling, pas l'exécution réelle du RPC ni la connexion Google. Les tests sur un projet Firebase et un projet Supabase POS sont toujours requis.
 
