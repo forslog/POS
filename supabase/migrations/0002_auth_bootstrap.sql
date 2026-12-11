@@ -16,7 +16,7 @@ declare
   v_name text := btrim(p_organization_name);
   v_display_name text := btrim(p_display_name);
 begin
-  if p_firebase_uid is null or length(p_firebase_uid) < 1 or length(p_firebase_uid) > 128 then
+  if p_auth_user_id is null or length(p_auth_user_id) < 1 or length(p_auth_user_id) > 128 then
     raise exception 'invalid_firebase_uid' using errcode = '22023';
   end if;
   if v_name is null or length(v_name) < 2 or length(v_name) > 120 then
@@ -27,11 +27,11 @@ begin
   end if;
 
   -- Sérialise les créations concurrentes pour un même UID.
-  perform pg_advisory_xact_lock(hashtextextended(p_firebase_uid, 0));
+  perform pg_advisory_xact_lock(hashtextextended(p_auth_user_id, 0));
 
   if exists (
     select 1 from public.organization_members
-    where firebase_uid = p_firebase_uid and is_active = true
+    where firebase_uid = p_auth_user_id and is_active = true
   ) then
     raise exception 'active_membership_already_exists' using errcode = '23505';
   end if;
@@ -42,7 +42,7 @@ begin
   insert into public.organization_members (
     organization_id, firebase_uid, display_name, role, is_active
   ) values (
-    v_organization_id, p_firebase_uid, v_display_name, 'owner', true
+    v_organization_id, p_auth_user_id, v_display_name, 'owner', true
   )
   returning id into v_member_id;
 
