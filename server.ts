@@ -162,7 +162,7 @@ function getFirebaseAdminAuth() {
 async function loadMemberContext(uid: string): Promise<AuthenticatedMemberContext | null> {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) return null;
+  if (!supabaseUrl || !serviceKey) throw new Error('Membership lookup configuration missing.');
   const url = new URL('/rest/v1/organization_members', supabaseUrl);
   url.searchParams.set('select', 'organization_id,role');
   url.searchParams.set('firebase_uid', `eq.${uid}`);
@@ -195,7 +195,7 @@ async function startServer() {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'maison-selsebil-server', timestamp: new Date().toISOString() });
+    res.json({ ok: true, service: 'pos-api', timestamp: new Date().toISOString() });
   });
 
   // All other API endpoints require a verified Firebase ID token and an active DB membership.
@@ -222,7 +222,7 @@ async function startServer() {
       next();
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
-      if (message.includes('Membership lookup failed')) {
+      if (message.includes('Membership lookup failed') || message.includes('Membership lookup configuration missing')) {
         res.status(503).json({ error: 'Vérification des droits indisponible.' });
         return;
       }
