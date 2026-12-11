@@ -318,6 +318,69 @@ async function startServer() {
     }
   });
 
+  // Demo activation is authenticated but deliberately does not require an existing membership.
+  // The RPC creates a separate demo tenant and is executable only with the server service_role key.
+  app.post('/api/demo/activate', async (req, res) => {
+    try {
+      const decoded = await verifyRequestUser(req);
+      const supabaseUrl = process.env.SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!supabaseUrl || !serviceKey) {
+        res.status(503).json({ error: 'Activation de la démonstration indisponible : configurez Supabase côté serveur.' });
+        return;
+      }
+
+      const rpcUrl = new URL('/rest/v1/rpc/activate_demo_organization', supabaseUrl);
+      const rpcResponse = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({
+          p_firebase_uid: decoded.uid,
+          p_display_name: typeof decoded.name === 'string' ? decoded.name : 'Utilisateur démo',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!rpcResponse.ok) {
+        const detail = await rpcResponse.text();
+        if (detail.includes('activate_demo_organization')) {
+          res.status(503).json({ error: 'Appliquez la migration Supabase 0003_demo_tenant.sql.' });
+        } else {
+          res.status(502).json({ error: 'La création du tenant de démonstration a échoué.' });
+        }
+        return;
+      }
+
+      const rows = await rpcResponse.json() as Array<{ organization_id?: string; created?: boolean }>;
+      const result = rows[0];
+      if (!result || typeof result.organization_id !== 'string') {
+        res.status(502).json({ error: 'Réponse invalide du service de démonstration.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(result.created ? 201 : 200).json({
+        ok: true,
+        organizationId: result.organization_id,
+        isDemo: true,
+        created: Boolean(result.created),
+      });
+    } catch (error) {
+      const status = Number((error as { statusCode?: number }).statusCode);
+      if (status === 503) {
+        res.status(503).json({ error: 'Service de démonstration non configuré.' });
+      } else if (status === 401) {
+        res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+      } else {
+        res.status(503).json({ error: 'Service de démonstration temporairement indisponible.' });
+      }
+    }
+  });
+
   // All other API endpoints require a verified Firebase ID token and an active DB membership.
   app.use('/api', async (req, res, next) => {
     try {
