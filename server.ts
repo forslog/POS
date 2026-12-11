@@ -198,6 +198,99 @@ async function startServer() {
     res.json({ ok: true, service: 'pos-api', timestamp: new Date().toISOString() });
   });
 
+  // Session and first-organization bootstrap intentionally do not require a prior membership.
+  // They still require a cryptographically verified Firebase ID token.
+  async function verifyRequestUser(req: express.Request) {
+    const authorization = req.header('authorization') || '';
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    if (!token) throw Object.assign(new Error('missing_token'), { statusCode: 401 });
+    const firebaseAuth = getFirebaseAdminAuth();
+    if (!firebaseAuth) throw Object.assign(new Error('firebase_admin_unavailable'), { statusCode: 503 });
+    return firebaseAuth.verifyIdToken(token, true);
+  }
+
+  app.get('/api/session', async (req, res) => {
+    try {
+      const decoded = await verifyRequestUser(req);
+      const context = await loadMemberContext(decoded.uid);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        uid: decoded.uid,
+        memberships: context?.memberships ?? [],
+      });
+    } catch (error) {
+      const status = Number((error as { statusCode?: number }).statusCode);
+      if (status === 503) {
+        res.status(503).json({ error: 'Authentification serveur indisponible.' });
+      } else if (status === 401) {
+        res.status(401).json({ error: 'Authentification requise.' });
+      } else {
+        res.status(503).json({ error: 'Impossible de charger les memberships.' });
+      }
+    }
+  });
+
+  app.post('/api/bootstrap', async (req, res) => {
+    try {
+      const decoded = await verifyRequestUser(req);
+      const organizationName = typeof req.body?.organizationName === 'string'
+        ? req.body.organizationName.trim()
+        : '';
+      if (organizationName.length < 2 || organizationName.length > 120) {
+        res.status(400).json({ error: 'Le nom de l’organisation doit contenir entre 2 et 120 caractères.' });
+        return;
+      }
+      const supabaseUrl = process.env.SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!supabaseUrl || !serviceKey) {
+        res.status(503).json({ error: 'Bootstrap indisponible : configurez Supabase côté serveur.' });
+        return;
+      }
+
+      const rpcUrl = new URL('/rest/v1/rpc/bootstrap_organization', supabaseUrl);
+      const rpcResponse = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({
+          p_firebase_uid: decoded.uid,
+          p_organization_name: organizationName,
+          p_display_name: typeof decoded.name === 'string' ? decoded.name : 'Owner',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (rpcResponse.status === 409) {
+        res.status(409).json({ error: 'Ce compte possède déjà une adhésion active.' });
+        return;
+      }
+      if (!rpcResponse.ok) {
+        const detail = await rpcResponse.text();
+        if (detail.includes('active_membership_already_exists')) {
+          res.status(409).json({ error: 'Ce compte possède déjà une adhésion active.' });
+        } else if (detail.includes('bootstrap_organization')) {
+          res.status(503).json({ error: 'Appliquez la migration Supabase 0002_auth_bootstrap.sql.' });
+        } else {
+          res.status(502).json({ error: 'La création atomique de l’organisation a échoué.' });
+        }
+        return;
+      }
+      res.status(201).json({ ok: true });
+    } catch (error) {
+      const status = Number((error as { statusCode?: number }).statusCode);
+      if (status === 503) {
+        res.status(503).json({ error: 'Service de bootstrap non configuré.' });
+      } else if (status === 401) {
+        res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+      } else {
+        res.status(503).json({ error: 'Service de bootstrap temporairement indisponible.' });
+      }
+    }
+  });
+
   // All other API endpoints require a verified Firebase ID token and an active DB membership.
   app.use('/api', async (req, res, next) => {
     try {
