@@ -438,7 +438,12 @@ async function startServer() {
       res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
       return;
     }
-    res.json(readSyncLedger());
+    const ledger = readSyncLedger();
+    res.json({
+      lastSyncedAt: ledger.lastSyncedAt,
+      mode: ledger.mode,
+      totalAcked: ledger.totalAcked,
+    });
   });
 
   app.post('/api/sync/push', async (req, res) => {
@@ -484,75 +489,11 @@ async function startServer() {
       return;
     }
 
-    const cfg = readConfig();
-    if (!cfg.supabase.enabled || !cfg.supabase.projectUrl || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      res.status(503).json({
-        error: 'Synchronisation cloud indisponible : configurez Supabase et la clé serveur. Les événements restent en attente sur cet appareil.',
-      });
-      return;
-    }
-
-    const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
-    if (!safeSb.ok) {
-      res.status(503).json({ error: safeSb.error });
-      return;
-    }
-
-    const rows = validEvents.map((event) => ({
-      event_id: event.eventId,
-      organization_id: event.organizationId,
-      device_id: event.deviceId,
-      entity_type: event.entityType,
-      entity_id: event.entityId,
-      operation: event.operation,
-      payload_hash: event.payloadHash,
-      status: 'acked',
-      created_at: event.createdAt,
-    }));
-
-    let remoteResponse: Response;
-    try {
-      remoteResponse = await fetch(`${safeSb.url}/rest/v1/outbox_events`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-          Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-          Prefer: 'resolution=ignore-duplicates,return=minimal',
-        },
-        body: JSON.stringify(rows),
-      });
-    } catch (error) {
-      res.status(502).json({
-        error: `Échec de transmission vers Supabase : ${error instanceof Error ? error.message : 'erreur réseau'}`,
-      });
-      return;
-    }
-
-    if (!remoteResponse.ok) {
-      const detail = (await remoteResponse.text()).slice(0, 500);
-      res.status(502).json({ error: `Supabase a refusé le lot (HTTP ${remoteResponse.status}). ${detail}` });
-      return;
-    }
-
-    const ledger = readSyncLedger();
-    const knownSet = new Set(ledger.syncedIds);
-    const ackedIds = validEvents.map((event) => event.eventId);
-    ackedIds.forEach((id) => knownSet.add(id));
-    const updatedLedger: SyncLedgerRecord = {
-      syncedIds: Array.from(knownSet).slice(-1000),
-      lastSyncedAt: new Date().toISOString(),
-      mode: 'supabase',
-      totalAcked: knownSet.size,
-    };
-    writeSyncLedger(updatedLedger);
-
-    res.json({
-      ok: true,
-      mode: 'supabase',
-      ackedIds,
-      lastSyncedAt: updatedLedger.lastSyncedAt,
-      totalAcked: updatedLedger.totalAcked,
+    // Metadata-only events cannot be safely committed as replicated business data.
+    // The SQL schema requires a complete payload; do not acknowledge until the client
+    // and server implement a versioned, validated payload contract.
+    res.status(501).json({
+      error: 'Synchronisation métier désactivée : payload complet versionné et transactionnel non implémenté. Les événements restent en attente sur cet appareil.',
     });
   });
 
