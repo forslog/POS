@@ -264,21 +264,68 @@ export default function App() {
   }
 
   async function syncOutboxToServer(eventsToSync: OutboxEvent[]) {
-    const pending = eventsToSync.filter((e) => e.status === 'pending');
-    if (pending.length > 0) {
-      try {
-        await fetch('/api/sync/push', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ events: pending }),
-        });
-      } catch {
-        // Static-host fallback (e.g. GitHub Pages without Express backend) still updates local queue
+    const pending = eventsToSync.filter((event) => event.status === 'pending');
+    if (pending.length === 0) return;
+
+    try {
+      const response = await fetch('/api/sync/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: pending }),
+      });
+      if (!response.ok) {
+        throw new Error(`Synchronisation refusée (HTTP ${response.status}).`);
       }
+
+      const result = (await response.json()) as { ackedIds?: unknown };
+      if (!Array.isArray(result.ackedIds)) {
+        throw new Error('Réponse de synchronisation invalide : ackedIds manquant.');
+      }
+
+      const acknowledgedIds = new Set(
+        result.ackedIds.filter((id): id is string => typeof id === 'string'),
+      );
+      if (acknowledgedIds.size === 0) return;
+
+      const acknowledgedEvents = pending.filter((event) => acknowledgedIds.has(event.eventId));
+      const acknowledgedSaleIds = new Set(
+        acknowledgedEvents.filter((event) => event.entityType === 'sale').map((event) => event.entityId),
+      );
+      const acknowledgedOrderIds = new Set(
+        acknowledgedEvents.filter((event) => event.entityType === 'web_order').map((event) => event.entityId),
+      );
+
+      setOutbox((prev) =>
+        prev.map((event) =>
+          acknowledgedIds.has(event.eventId)
+            ? { ...event, status: 'acked', attemptCount: event.attemptCount + 1, lastError: undefined }
+            : event,
+        ),
+      );
+      if (acknowledgedSaleIds.size > 0) {
+        setSales((prev) =>
+          prev.map((sale) =>
+            acknowledgedSaleIds.has(sale.id) ? { ...sale, syncState: 'synced' } : sale,
+          ),
+        );
+      }
+      if (acknowledgedOrderIds.size > 0) {
+        setOrders((prev) =>
+          prev.map((order) =>
+            acknowledgedOrderIds.has(order.id) ? { ...order, syncState: 'synced' } : order,
+          ),
+        );
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Échec de synchronisation.';
+      setOutbox((prev) =>
+        prev.map((event) =>
+          pending.some((candidate) => candidate.eventId === event.eventId) && event.status === 'pending'
+            ? { ...event, lastError: message }
+            : event,
+        ),
+      );
     }
-    setOutbox((prev) => flushOutboxBatch(prev, true));
-    setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
-    setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
   }
 
   function handleToggleOnline(nextOnline: boolean) {
