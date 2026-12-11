@@ -1,5 +1,5 @@
 -- Migration initiale PostgreSQL / Supabase — POS Multi-Postes, E-Commerce, COD, Retours & Immutabilité
--- Respecte : isolation par organization_id, UID Firebase en text (claim sub), montants entiers (centimes DZD),
+-- Respecte : isolation par organization_id, identifiant externe en text (claim sub), montants entiers (centimes DZD),
 -- stock par dépôt via journal append-only, ventes finalisées immuables par triggers, Outbox durable.
 
 create extension if not exists "pgcrypto";
@@ -217,7 +217,7 @@ create table if not exists cloud_outbox (
   created_at timestamptz not null default now()
 );
 
--- 7. POLITIQUES RLS (Firebase JWT sub + claim role = 'authenticated')
+-- 7. POLITIQUES RLS (Supabase Auth JWT sub)
 alter table organizations enable row level security;
 alter table stores enable row level security;
 alter table organization_members enable row level security;
