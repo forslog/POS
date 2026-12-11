@@ -315,7 +315,20 @@ async function startServer() {
         res.status(403).json({ error: 'Aucun accès actif à une organisation.' });
         return;
       }
-      res.locals.memberContext = memberContext;
+      const organizationId = (req.header('x-organization-id') || '').trim();
+      if (!organizationId) {
+        res.status(400).json({ error: 'En-tête x-organization-id obligatoire.' });
+        return;
+      }
+      const scopedMembership = memberContext.memberships.find(
+        (membership) => membership.organizationId === organizationId,
+      );
+      if (!scopedMembership) {
+        res.status(403).json({ error: 'Aucune adhésion active à cette organisation.' });
+        return;
+      }
+      res.locals.organizationId = organizationId;
+      res.locals.memberContext = { uid: decoded.uid, memberships: [scopedMembership] } satisfies AuthenticatedMemberContext;
       next();
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
