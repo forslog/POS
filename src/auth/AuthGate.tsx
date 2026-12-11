@@ -154,7 +154,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (state.status === 'ready') {
-    return <>{children}</>;
+    return <Panel>
+      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
+      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
+        Session Supabase vérifiée côté serveur. Membership active : {state.memberships.length} organisation(s).
+      </p>
+      <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
+        L’espace métier reste verrouillé : les écrans actuels utilisent encore des données locales de démonstration.
+        Ils ne seront pas exposés comme un environnement de production avant leur raccordement aux repositories réels.
+      </p>
+      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+    </Panel>;
   }
 
   if (state.status === 'loading' || state.status === 'checking_session') {
