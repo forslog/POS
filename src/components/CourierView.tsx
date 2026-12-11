@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { CheckCircle2, MapPin, Phone, Truck, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Eraser, MapPin, PenTool, Phone, Truck, XCircle } from 'lucide-react';
 import { formatMoneyDzd } from '../domain/rules';
 import type { CodCollection, DeliveryStatus, OrganizationMember, WebOrder } from '../domain/types';
 
@@ -15,6 +15,7 @@ interface CourierViewProps {
     amountMinor: number;
     recipientName: string;
     otpInput: string;
+    signatureDataUrl?: string;
     idempotencyKey: string;
   }) => void;
 }
@@ -36,12 +37,80 @@ export function CourierView({
   const [failOrderId, setFailOrderId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const myDeliveries = useMemo(() => {
-    if (actor.role === 'owner' || actor.role === 'manager') {
-      return orders.filter((o) => o.assignedCourierUid);
+  // Signature pad state
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const [hasSignature, setHasSignature] = useState(false);
+
+  useEffect(() => {
+    if (!selectedOrder || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#1D2420';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    setHasSignature(false);
+  }, [selectedOrder]);
+
+  function getCanvasCoords(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    canvas.setPointerCapture(e.pointerId);
+    drawingRef.current = true;
+    const { x, y } = getCanvasCoords(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current || !canvasRef.current) return;
+    const ctx = canvasRef.current.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getCanvasCoords(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    setHasSignature(true);
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current || !canvasRef.current) return;
+    drawingRef.current = false;
+    try {
+      canvasRef.current.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if already released
     }
+  }
+
+  function clearSignature() {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    setHasSignature(false);
+  }
+
+  // Dedicated strictly to courier's assigned deliveries
+  const myDeliveries = useMemo(() => {
     return orders.filter((o) => o.assignedCourierUid === actor.firebaseUid);
-  }, [orders, actor]);
+  }, [orders, actor.firebaseUid]);
 
   const unReconciledTotal = useMemo(
     () =>
@@ -57,20 +126,25 @@ export function CourierView({
     setFeedback(null);
     try {
       const minor = Math.round((Number(amountDzd) || 0) * 100);
+      const signatureDataUrl =
+        hasSignature && canvasRef.current ? canvasRef.current.toDataURL('image/png') : undefined;
+
       onRecordCodCollection({
         orderId: selectedOrder.id,
         amountMinor: minor,
         recipientName,
         otpInput,
+        signatureDataUrl,
         idempotencyKey: `cod-${selectedOrder.id}-${selectedOrder.attempts.length + 1}`,
       });
       setSelectedOrder(null);
       setRecipientName('');
       setOtpInput('');
+      setHasSignature(false);
       setFeedback(
         isOnline
-          ? 'Livraison confirmée et encaissement COD synchronisé.'
-          : 'Livraison et encaissement enregistrés dans la file Outbox locale (en attente de synchronisation).',
+          ? 'Livraison confirmée, preuve signée et encaissement COD synchronisé.'
+          : 'Livraison, signature et encaissement enregistrés dans la file Outbox locale.',
       );
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Erreur COD.');
@@ -83,10 +157,10 @@ export function CourierView({
         <div>
           <h1 className="font-display text-2xl font-semibold">Tournée livreur · {actor.displayName}</h1>
           <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-            Périmètre strict : vous ne voyez que les colis qui vous sont affectés.
+            Interface dédiée Livreur : seuls vos colis affectés sont affichés et modifiables.
           </p>
         </div>
-        <div className="text-right">
+        <div className="text-left sm:text-right">
           <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Espèces à remettre au magasin</div>
           <div className="font-mono-tabular text-xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
             {formatMoneyDzd(unReconciledTotal)}
@@ -106,93 +180,115 @@ export function CourierView({
         </div>
       ) : (
         <div className="space-y-4">
-          {myDeliveries.map((ord) => (
-            <article
-              key={ord.id}
-              className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-tabular text-base font-bold">{ord.orderNumber}</span>
-                    <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      · {ord.deliveryStatus} · {ord.paymentStatus}
-                    </span>
-                  </div>
-                  <div className="text-sm font-medium mt-1">{ord.customerName}</div>
-                  <div className="flex items-center gap-1.5 text-xs text-[#5F6C64] dark:text-[#94A199] mt-0.5">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>{ord.wilaya}, {ord.commune} — {ord.addressLine}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs font-mono-tabular mt-0.5">
-                    <Phone className="h-3.5 w-3.5 text-[#2F684E]" />
-                    <span>{ord.customerPhone}</span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Montant COD dû</div>
-                  <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(ord.totalMinor)}</div>
-                  <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
-                    Sync : {ord.syncState}
-                  </div>
-                </div>
-              </div>
+          {myDeliveries.map((ord) => {
+            const deliveredProof = [...ord.attempts]
+              .reverse()
+              .find((a) => a.outcome === 'delivered' && a.signatureDataUrl);
 
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#F0ECE2] dark:border-[#222B26]">
-                {ord.deliveryStatus === 'assigned' && (
-                  <button
-                    type="button"
-                    onClick={() => onAdvanceDelivery(ord.id, 'picked_up', 'Colis pris en charge au comptoir')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    <Truck className="h-3.5 w-3.5" />
-                    Prendre en charge
-                  </button>
+            return (
+              <article
+                key={ord.id}
+                className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono-tabular text-base font-bold">{ord.orderNumber}</span>
+                      <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        · {ord.deliveryStatus} · {ord.paymentStatus}
+                      </span>
+                    </div>
+                    <div className="text-sm font-medium mt-1">{ord.customerName}</div>
+                    <div className="flex items-center gap-1.5 text-xs text-[#5F6C64] dark:text-[#94A199] mt-0.5">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      <span>{ord.wilaya}, {ord.commune} — {ord.addressLine}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs font-mono-tabular mt-0.5">
+                      <Phone className="h-3.5 w-3.5 text-[#2F684E] shrink-0" />
+                      <span>{ord.customerPhone}</span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Montant COD dû</div>
+                    <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(ord.totalMinor)}</div>
+                    <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+                      Sync : {ord.syncState}
+                    </div>
+                  </div>
+                </div>
+
+                {deliveredProof?.signatureDataUrl && (
+                  <div className="flex items-center gap-3 rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-2.5 text-xs">
+                    <img
+                      src={deliveredProof.signatureDataUrl}
+                      alt={`Signature client ${ord.orderNumber}`}
+                      className="h-12 w-24 rounded border border-[#D7D1C3] bg-white object-contain"
+                    />
+                    <div>
+                      <div className="font-semibold text-[#2F684E] dark:text-[#7EC49E]">Preuve de remise signée</div>
+                      <div className="text-[#5F6C64] dark:text-[#94A199]">
+                        Reçue par {deliveredProof.recipientName}
+                      </div>
+                    </div>
+                  </div>
                 )}
-                {(ord.deliveryStatus === 'picked_up' || ord.deliveryStatus === 'in_transit') && (
-                  <button
-                    type="button"
-                    onClick={() => onAdvanceDelivery(ord.id, 'out_for_delivery', 'Tournée en cours')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    <Truck className="h-3.5 w-3.5" />
-                    Démarrer la tournée
-                  </button>
-                )}
-                {ord.deliveryStatus === 'out_for_delivery' && (
-                  <>
+
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-[#F0ECE2] dark:border-[#222B26]">
+                  {ord.deliveryStatus === 'assigned' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedOrder(ord);
-                        setRecipientName(ord.customerName);
-                        setAmountDzd(String(ord.totalMinor / 100));
-                        setOtpInput(ord.deliveryOtp);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+                      onClick={() => onAdvanceDelivery(ord.id, 'picked_up', 'Colis pris en charge au comptoir')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Livrer &amp; Encaisser COD
+                      <Truck className="h-3.5 w-3.5" />
+                      Prendre en charge
                     </button>
+                  )}
+                  {(ord.deliveryStatus === 'picked_up' || ord.deliveryStatus === 'in_transit') && (
                     <button
                       type="button"
-                      onClick={() => setFailOrderId(ord.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                      onClick={() => onAdvanceDelivery(ord.id, 'out_for_delivery', 'Tournée en cours')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
                     >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Tentative échouée
+                      <Truck className="h-3.5 w-3.5" />
+                      Démarrer la tournée
                     </button>
-                  </>
-                )}
-              </div>
-            </article>
-          ))}
+                  )}
+                  {ord.deliveryStatus === 'out_for_delivery' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedOrder(ord);
+                          setRecipientName(ord.customerName);
+                          setAmountDzd(String(ord.totalMinor / 100));
+                          setOtpInput(ord.deliveryOtp);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Livrer &amp; Encaisser COD
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFailOrderId(ord.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Tentative échouée
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {/* COD Collection Modal */}
+      {/* COD Collection Modal with Signature Pad */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto" role="dialog" aria-modal="true">
           <form
             onSubmit={submitCod}
             className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
@@ -236,6 +332,35 @@ export function CourierView({
                 />
               </div>
             </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <PenTool className="h-3.5 w-3.5 text-[#2F684E]" />
+                  Signature client (preuve de remise)
+                </span>
+                <button
+                  type="button"
+                  onClick={clearSignature}
+                  className="inline-flex items-center gap-1 text-[#5F6C64] hover:text-[#1D2420] dark:hover:text-white"
+                >
+                  <Eraser className="h-3 w-3" />
+                  Effacer signature
+                </button>
+              </div>
+              <canvas
+                ref={canvasRef}
+                width={360}
+                height={120}
+                aria-label="Zone de signature client"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerLeave={handlePointerUp}
+                className="w-full h-28 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white touch-none cursor-crosshair"
+              />
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

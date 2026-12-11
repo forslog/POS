@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { resolveAssetUrl } from '../domain/rules';
 import type { Product } from '../domain/types';
 
 interface ProductVisualProps {
@@ -60,11 +61,13 @@ function SvgPlumbingSchematic({ sku, name }: { sku: string; name: string }) {
 export function ProductVisual({ product, className = '' }: ProductVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
-  if (product.imageUrl && !imgFailed) {
+  const resolvedSrc = resolveAssetUrl(product.imageUrl);
+
+  if (resolvedSrc && !imgFailed) {
     return (
       <div className={`relative overflow-hidden bg-[#EFECE4] dark:bg-[#1B221E] ${className}`}>
         <img
-          src={product.imageUrl}
+          src={resolvedSrc}
           alt={product.name}
           referrerPolicy="no-referrer"
           loading="lazy"

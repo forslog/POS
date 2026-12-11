@@ -8,11 +8,13 @@ import type {
   OrganizationQuotas,
   OutboxEvent,
   Product,
+  PurchaseOrder,
   RegisterSession,
   ReturnRecord,
   Sale,
   StockMovement,
   Store,
+  Supplier,
   WebOrder,
 } from './types';
 
@@ -690,3 +692,62 @@ export const DEFAULT_INTEGRATION_CONFIG: CloudIntegrationConfig = {
   updatedAt: '2026-12-11T09:00:00Z',
   updatedBy: 'system',
 };
+
+export const DEMO_SUPPLIERS: Supplier[] = [
+  {
+    id: 'sup-hydra-cuivre',
+    organizationId: 'org-selsebil',
+    name: 'Comptoir Cuivre & Laiton Mitidja',
+    contactName: 'Rachid Kaced',
+    phone: '025 32 14 88',
+    email: 'commandes@mitidja-cuivre.dz',
+    wilaya: 'Blida',
+    nif: '001216009845211',
+    isActive: true,
+  },
+  {
+    id: 'sup-maghreb-sanitaire',
+    organizationId: 'org-selsebil',
+    name: 'Maghreb Sanitaire & Thermique',
+    contactName: 'Samira Taleb',
+    phone: '021 77 50 19',
+    email: 'pro@maghreb-sanitaire.dz',
+    wilaya: 'Alger',
+    nif: '000916004412890',
+    isActive: true,
+  },
+];
+
+export const DEMO_PURCHASE_ORDERS: PurchaseOrder[] = [
+  {
+    id: 'po-demo-301',
+    poNumber: 'BCF-2026-0301',
+    organizationId: 'org-selsebil',
+    storeId: 'store-alger',
+    warehouseId: 'wh-alger',
+    supplierId: 'sup-hydra-cuivre',
+    supplierName: 'Comptoir Cuivre & Laiton Mitidja',
+    status: 'ordered',
+    lines: [
+      {
+        productId: 'prod-siphon-inox',
+        snapshotName: 'Siphon de Sol Inox Brossé 15×15 cm',
+        snapshotSku: 'EVAC-INOX-040',
+        quantity: 20,
+        unitCostMinor: 120_000,
+      },
+      {
+        productId: 'prod-fittings-pack',
+        snapshotName: 'Coffret Raccords Cuivre & Vannes 1/2"',
+        snapshotSku: 'RAC-CUIV-015',
+        quantity: 15,
+        unitCostMinor: 310_000,
+      },
+    ],
+    totalCostMinor: 7_050_000,
+    createdByUid: 'uid-owner-1',
+    createdAt: '2026-12-10T14:20:00Z',
+    note: 'Réassort siphons inox (seuil alerte atteint)',
+  },
+];
+

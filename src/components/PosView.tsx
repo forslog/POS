@@ -336,7 +336,7 @@ export function PosView({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left: High-Contrast Fast Product Grid */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-3">
+          <div className="min-w-0 lg:col-span-7 xl:col-span-8 space-y-3">
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <label htmlFor="pos-search" className="sr-only">
@@ -385,8 +385,8 @@ export function PosView({
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
-                        <span>{p.sku}</span>
-                        <span>Stk {stock}</span>
+                        <span className="truncate">{p.sku}</span>
+                        <span className="shrink-0">Stk {stock}</span>
                       </div>
                       <div className="text-sm font-semibold leading-snug line-clamp-2">{p.name}</div>
                     </div>
@@ -400,7 +400,7 @@ export function PosView({
           </div>
 
           {/* Right: Always-Visible Ticket / Cart Panel */}
-          <aside className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
+          <aside className="min-w-0 lg:col-span-5 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
                 <h2 className="text-base font-semibold">Ticket en cours</h2>
@@ -538,43 +538,82 @@ export function PosView({
         </div>
       )}
 
-      {/* Receipt Modal */}
+      {/* Receipt Modal (80mm Thermal Print Ready) */}
       {lastReceipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={`Ticket ${lastReceipt.receiptNumber}`}>
           <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between no-print">
               <div className="flex items-center gap-2 font-semibold">
                 <Printer className="h-4 w-4 text-[#2F684E]" />
                 <span>Ticket {lastReceipt.receiptNumber}</span>
               </div>
-              <button type="button" aria-label="Fermer le ticket" onClick={() => setLastReceipt(null)}>
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Imprimer 80 mm</span>
+                </button>
+                <button type="button" aria-label="Fermer le ticket" onClick={() => setLastReceipt(null)} className="rounded-lg p-1.5 hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
+            <div className="printable-receipt-80mm rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
+              <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2">
+                <div className="font-bold text-sm">MAISON SELSEBIL</div>
+                <div>{activeStore.name} · {activeStore.wilaya}</div>
+                <div>Tél : {activeStore.phone}</div>
+              </div>
               <div className="flex justify-between">
-                <span>Magasin</span>
-                <span>{activeStore.name}</span>
+                <span>Ticket</span>
+                <span>{lastReceipt.receiptNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Date</span>
+                <span>{new Date(lastReceipt.finalizedAt).toLocaleString('fr-FR')}</span>
               </div>
               <div className="flex justify-between">
                 <span>Caissier</span>
                 <span>{lastReceipt.cashierName}</span>
               </div>
+              {lastReceipt.customerName && (
+                <div className="flex justify-between">
+                  <span>Client</span>
+                  <span>{lastReceipt.customerName}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>Statut</span>
                 <span>FINALISÉE (IMMUABLE)</span>
               </div>
               <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] my-2 pt-2 space-y-1">
                 {lastReceipt.lines.map((l) => (
-                  <div key={l.id} className="flex justify-between">
-                    <span>{l.quantity}× {l.snapshotName}</span>
-                    <span>{formatMoneyDzd(l.lineTotalMinor)}</span>
+                  <div key={l.id} className="flex justify-between gap-2">
+                    <span className="truncate">{l.quantity}× {l.snapshotName}</span>
+                    <span className="shrink-0">{formatMoneyDzd(l.lineTotalMinor)}</span>
                   </div>
                 ))}
               </div>
+              {lastReceipt.discountMinor > 0 && (
+                <div className="flex justify-between">
+                  <span>Remise</span>
+                  <span>-{formatMoneyDzd(lastReceipt.discountMinor)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-[11px] opacity-80">
+                <span>Dont TVA 19%</span>
+                <span>{formatMoneyDzd(lastReceipt.taxMinor)}</span>
+              </div>
               <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 flex justify-between font-bold text-sm">
-                <span>TOTAL</span>
+                <span>TOTAL TTC</span>
                 <span>{formatMoneyDzd(lastReceipt.totalMinor)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Règlement ({lastReceipt.paymentMethod})</span>
+                <span>{formatMoneyDzd(lastReceipt.amountTenderedMinor)}</span>
               </div>
               {lastReceipt.changeDueMinor > 0 && (
                 <div className="flex justify-between">
@@ -582,6 +621,9 @@ export function PosView({
                   <span>{formatMoneyDzd(lastReceipt.changeDueMinor)}</span>
                 </div>
               )}
+              <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 text-center text-[10px] opacity-75">
+                Merci de votre visite · Document immuable certifié
+              </div>
             </div>
           </div>
         </div>

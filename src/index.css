@@ -35,3 +35,38 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .printable-receipt-80mm,
+  .printable-receipt-80mm * {
+    visibility: visible;
+  }
+
+  .printable-receipt-80mm {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 72mm;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 4mm;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+

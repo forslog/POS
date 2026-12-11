@@ -59,34 +59,38 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 
 ---
 
-## 5. Matrice des Rôles & Permissions (RBAC)
+## 5. Matrice des Rôles & Interfaces Dédiées (RBAC)
 
-| Espace / Capacité | Owner | Admin | Gérant | Vendeur | Livreur | Client |
-|---|---|---|---|---|---|---|
-| Boutique publique & suivi | Oui | Oui | Oui | Oui | Oui | Oui |
-| Espace client personnel | Aperçu | Aperçu | Non | Non | Non | Oui |
-| Caisse POS | Oui | Oui | Oui | Oui (plafonné) | Non | Non |
-| Back-Office Gestion | Complet | Délégué | Magasin | Non | Non | Non |
-| Espace Livreur (colis affectés) | Aperçu | Non | Aperçu | Non | Oui | Non |
-| Panel Firebase & Supabase | Oui | Oui | Non | Non | Non | Non |
-| Modifier/Supprimer vente finalisée | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** |
+Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fuite fonctionnelle :
 
----
-
-## 6. Protocole Offline-First & Outbox Durable
-
-- En mode connecté, les ventes POS et opérations de livraison sont persistées et marquées `acked`.
-- En cas de coupure réseau, chaque opération autorisée est enregistrée dans la file **Outbox** avec UUID, `idempotency_key` et empreinte `payload_hash` (`status = 'pending'`).
-- À la reconnexion, le moteur de synchronisation rejoue les événements de manière idempotente sans créer de doublon et met à jour l’état UI vers `Synchronisé`.
+| Espace / Capacité | Owner | Admin | Gérant | Vendeur | Livreur | Client | Visiteur |
+|---|---|---|---|---|---|---|---|
+| Boutique publique | Oui | Non | Non | Non | Non | Oui | Oui |
+| Suivi par jeton & Compte client | Non | Non | Non | Non | Non | Oui | Jeton uniquement |
+| Caisse POS & Ticket 80 mm | Oui | Non | Oui | Oui (plafonné) | Non | Non | Non |
+| Back-Office Gestion & Fournisseurs | Oui | Oui | Magasin | Non | Non | Non | Non |
+| Rapports financiers & Exports CSV | Oui | Oui | Oui | Non | Non | Non | Non |
+| Panel Firebase & Supabase | Oui | Oui | Non | Non | Non | Non | Non |
+| Espace Livreur (colis affectés + signature) | Non | Non | Non | Non | Oui | Non | Non |
+| Modifier/Supprimer vente finalisée | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** |
 
 ---
 
-## 7. Pipeline CI/CD & Publication GitHub Releases
+## 6. Protocole Offline-First, PWA & Outbox Durable
+
+- **PWA Installable** : `vite-plugin-pwa`, Web App Manifest (`standalone`), icônes 192×192, 512×512 (`any` & `maskable`), `apple-touch-icon.png`, cache Workbox et bouton d’installation in-app (`PWAInstallButton`).
+- En mode connecté, les ventes POS, réceptions fournisseur et encaissements COD sont persistés et marqués `acked`.
+- En cas de coupure réseau, chaque opération autorisée est enregistrée dans la file **Outbox** avec UUID, `idempotency_key` et empreinte `payload_hash` (`status = 'pending'`), puis rejouée à la reconnexion.
+
+---
+
+## 7. Pipeline CI/CD, GitHub Pages (Actions) & GitHub Releases
 
 - **CI (`.github/workflows/ci.yml`)** : validation automatique sur chaque PR et push `main` (`npm run lint`, tests unitaires domaine `npx tsx --test src/domain/rules.test.ts`, build `npm run build`).
+- **GitHub Pages sur GitHub Actions (`.github/workflows/pages.yml`)** : déclenché sur push `main`, configure `VITE_BASE_PATH` via `actions/configure-pages@v5`, génère `.nojekyll` et `404.html`, puis déploie via `actions/deploy-pages@v4`.
 - **CD & Releases (`.github/workflows/release.yml`)** : déclenché sur tag `v*.*.*` ou `workflow_dispatch` :
-  - **Web** : build `dist/`, archivage `.zip`/`.tar.gz` et déploiement vers **GitHub Pages**.
-  - **Windows (`.exe`)** : packaging NSIS x64 sur `windows-latest` via `packaging/desktop/`.
+  - **Web** : build `dist/`, archivage `.zip`/`.tar.gz` et déploiement vers **GitHub Pages (GitHub Actions)**.
+  - **Windows (`.exe`)** : packaging NSIS x64 sur `windows-latest` via `packaging/desktop/` (`VITE_BASE_PATH=./`).
   - **Android (`.apk`)** : build Gradle sur `ubuntu-latest` avec Java 17 et Android SDK.
   - **GitHub Releases** : génération de `SHA256SUMS.txt` et publication versionnée automatique incluant Web, `.exe`, `.apk` et notes de version.
 
@@ -94,6 +98,7 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 
 ## 8. Critères d'Acceptation Vérifiés
 
-1. Suite de tests unitaires domaine (`src/domain/rules.test.ts`) : calculs entiers DZD, immutabilité absolue des ventes pour tous les rôles, plafonds de retour, inspection avant remise en stock, idempotence COD et détection d’écarts, isolation d’accès par rôle.
-2. Vérification navigateur de bout en bout sur desktop (`1440×900`) et mobile (`390×844`) : commande COD + suivi par jeton, vente POS + verrou d’immutabilité, panneau Admin Firebase & Supabase (`/api/integrations/*`), tournée livreur hors ligne + reprise Outbox.
+1. Suite de tests unitaires domaine (`src/domain/rules.test.ts`) : calculs entiers DZD, immutabilité absolue des ventes pour tous les rôles, plafonds de retour, inspection avant remise en stock, idempotence COD, création/édition produit, réception bon d’achat, marge/TVA/CSV, et isolation stricte par rôle.
+2. Vérification navigateur multi-écrans sur **Desktop (`1440×900`)**, **Tablette (`768×1024`)** et **Mobile (`390×844`)** : commande COD + suivi par jeton, vente POS + ticket 80 mm, création produit & réception fournisseur + rapports CSV, panneau Admin Firebase & Supabase (`/api/integrations/*`), tournée livreur + signature `<canvas>`.
 3. Validation TypeScript (`tsc --noEmit`) et build de production (`vite build`) sans erreur.
+

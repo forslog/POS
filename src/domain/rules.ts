@@ -58,6 +58,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'cod.record_collection',
     'cod.reconcile',
     'users.manage',
+    'suppliers.manage',
     'integrations.manage',
     'sync.manage',
   ],
@@ -80,6 +81,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'deliveries.manage_zones',
     'cod.reconcile',
     'users.manage',
+    'suppliers.manage',
     'integrations.manage',
     'sync.manage',
   ],
@@ -91,6 +93,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'discount.apply',
     'products.manage',
     'stock.adjust',
+    'suppliers.manage',
     'orders.view',
     'orders.accept',
     'orders.reject',
@@ -121,13 +124,40 @@ export function hasPermission(member: OrganizationMember | null, permission: Per
 }
 
 export function canAccessSpace(role: ActorRole, space: AppSpace): boolean {
-  if (space === 'storefront') return true;
-  if (space === 'client') return role === 'customer' || role === 'owner' || role === 'admin';
-  if (role === 'customer' || role === 'guest') return false;
-  if (space === 'pos') return ['owner', 'admin', 'manager', 'cashier'].includes(role);
-  if (space === 'backoffice') return ['owner', 'admin', 'manager'].includes(role);
-  if (space === 'courier') return ['courier', 'owner', 'manager'].includes(role);
-  return false;
+  switch (role) {
+    case 'guest':
+    case 'customer':
+      return space === 'storefront' || space === 'client';
+    case 'cashier':
+      return space === 'pos';
+    case 'courier':
+      return space === 'courier';
+    case 'manager':
+      return space === 'backoffice' || space === 'pos';
+    case 'admin':
+      return space === 'backoffice';
+    case 'owner':
+      return space === 'backoffice' || space === 'pos' || space === 'storefront';
+    default:
+      return false;
+  }
+}
+
+export function getDefaultSpaceForRole(role: ActorRole): AppSpace {
+  switch (role) {
+    case 'cashier':
+      return 'pos';
+    case 'courier':
+      return 'courier';
+    case 'manager':
+    case 'admin':
+    case 'owner':
+      return 'backoffice';
+    case 'customer':
+    case 'guest':
+    default:
+      return 'storefront';
+  }
 }
 
 export function formatMoneyDzd(minorUnits: number, locale: string = 'fr-DZ'): string {
@@ -137,6 +167,17 @@ export function formatMoneyDzd(minorUnits: number, locale: string = 'fr-DZ'): st
     minimumFractionDigits: hasCents ? 2 : 0,
     maximumFractionDigits: hasCents ? 2 : 0,
   })} DZD`;
+}
+
+export function resolveAssetUrl(path?: string): string | undefined {
+  if (!path) return undefined;
+  if (path.startsWith('data:') || path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  const envBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+  const normalizedBase = envBase === './' ? './' : envBase.endsWith('/') ? envBase : `${envBase}/`;
+  const stripped = path.replace(/^\/+/, '');
+  return `${normalizedBase}${stripped}`;
 }
 
 export function deterministicHash(input: string): string {
@@ -691,6 +732,7 @@ export function recordCodCollection(input: {
   amountMinor: number;
   recipientName: string;
   otpInput?: string;
+  signatureDataUrl?: string;
   deviceId: string;
   idempotencyKey: string;
   existingCollections: CodCollection[];
@@ -793,6 +835,7 @@ export function recordCodCollection(input: {
         outcome: 'delivered',
         recipientName: input.recipientName.trim(),
         otpVerified: otpOk,
+        signatureDataUrl: input.signatureDataUrl,
       },
     ],
     timeline: [

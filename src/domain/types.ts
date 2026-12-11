@@ -28,6 +28,7 @@ export type Permission =
   | 'cod.record_collection'
   | 'cod.reconcile'
   | 'users.manage'
+  | 'suppliers.manage'
   | 'integrations.manage'
   | 'sync.manage';
 
@@ -245,6 +246,7 @@ export interface DeliveryAttempt {
   reason?: string;
   recipientName?: string;
   otpVerified?: boolean;
+  signatureDataUrl?: string;
 }
 
 export interface WebOrder {
@@ -439,3 +441,43 @@ export interface ServerSecretsReadiness {
   hasSupabaseAnonEnv: boolean;
   hasSupabaseUrlEnv: boolean;
 }
+
+export interface Supplier {
+  id: string;
+  organizationId: string;
+  name: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  wilaya: string;
+  nif?: string;
+  isActive: boolean;
+}
+
+export type PurchaseOrderStatus = 'draft' | 'ordered' | 'received' | 'cancelled';
+
+export interface PurchaseOrderLine {
+  productId: string;
+  snapshotName: string;
+  snapshotSku: string;
+  quantity: number;
+  unitCostMinor: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  organizationId: string;
+  storeId: string;
+  warehouseId: string;
+  supplierId: string;
+  supplierName: string;
+  status: PurchaseOrderStatus;
+  lines: PurchaseOrderLine[];
+  totalCostMinor: number;
+  createdByUid: string;
+  createdAt: string;
+  receivedAt?: string;
+  note?: string;
+}
+

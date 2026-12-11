@@ -1,0 +1,75 @@
+# Maison Selsebil — Plateforme Unifiée POS Multi-Postes, E-Commerce COD & Gestion
+
+Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), intégration **Firebase Authentication** + **Supabase** via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
+
+---
+
+## 1. Interfaces dédiées par rôle
+
+Chaque rôle accède exclusivement à son espace métier dédié :
+
+| Rôle | Interface(s) dédiée(s) | Capacités principales |
+|---|---|---|
+| **Visiteur (`guest`)** | Boutique publique & Suivi par jeton | Catalogue public, panier COD, suivi privé par `tracking_token` |
+| **Client (`customer`)** | Boutique publique & Espace Client | Commandes COD / Click & Collect, suivi timeline, adresses, demandes de retour |
+| **Vendeur (`cashier`)** | Caisse POS | Ouverture/clôture caisse, scan code-barres (`/`), raccourci `F2`, remise plafonnée, impression ticket 80 mm |
+| **Livreur (`courier`)** | Tournée Livreur | Colis strictement affectés, progression ordonnée, OTP + signature tactile `<canvas>`, encaissement COD idempotent hors ligne |
+| **Gérant (`manager`)** | Back-Office Magasin & POS | Catalogue, stock, fournisseurs & achats, commandes COD, rapprochement caisse livreur, retours, rapports CSV |
+| **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase Auth & Supabase** |
+| **Owner (`owner`)** | Back-Office Dirigeant, POS & Boutique | Supervision complète multi-magasins avec respect absolu de l’immutabilité des ventes |
+
+---
+
+## 2. Fonctionnalités principales
+
+- **Caisse POS & Immutabilité absolue** : toute vente finalisée est verrouillée (aucune modification ni suppression, même par l’Owner) ; impression thermique **80 mm** (`@media print`).
+- **E-Commerce & COD** : 3 statuts indépendants (`order_status`, `delivery_status`, `payment_status`), zones de livraison par wilaya, preuve de remise par code OTP et signature manuscrite `<canvas>`.
+- **Catalogue, Fournisseurs & Bons d’achat** : création/édition de produits (upload local ou URL + traçabilité média), création de fournisseurs et bons de commande avec réception directe en stock (`purchase_receipt`).
+- **Rapports financiers & Exports CSV** : calcul exact du CA TTC/HT, TVA 19%, COGS, marge brute et téléchargement CSV (encodage UTF-8 BOM compatible Excel) pour ventes, mouvements de stock, commandes COD et journal d’audit.
+- **PWA Offline-First** : `vite-plugin-pwa`, Web App Manifest (`standalone`), Service Worker Workbox, icônes PNG/SVG (y compris `maskable` et `apple-touch-icon.png`), bouton d’installation intégré (`PWAInstallButton`) et file Outbox durable.
+- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` sans exposer de clés secrètes (`service_role`, Firebase Admin) côté navigateur.
+- **Multilingue & Thèmes** : Français (défaut), Arabe (RTL) et Anglais, mode clair/sombre, responsive multi-écrans (mobile `390×844`, tablette `768×1024`, desktop `1440×900`).
+
+---
+
+## 3. Démarrage local & Scripts
+
+```bash
+# 1. Installer les dépendances
+npm install
+
+# 2. Copier les variables d'environnement serveur (optionnel en mode démo)
+cp .env.example .env
+
+# 3. Lancer le serveur unifié (Express + Vite sur port 3000)
+npm run dev
+
+# 4. Vérifier TypeScript et exécuter les tests domaine
+npm run lint
+npx tsx --test src/domain/rules.test.ts
+
+# 5. Build de production
+npm run build
+```
+
+---
+
+## 4. Pipeline CI/CD GitHub Actions & GitHub Pages
+
+- **Validation CI (`.github/workflows/ci.yml`)** : contrôle TypeScript (`npm run lint`), tests domaine (`rules.test.ts`) et build Web sur chaque PR / push `main`.
+- **GitHub Pages sur GitHub Actions (`.github/workflows/pages.yml`)** : à chaque push sur `main`, `actions/configure-pages@v5` résout le `base_path` GitHub Pages (`VITE_BASE_PATH`), génère le bundle PWA + `.nojekyll` + `404.html`, puis déploie via `actions/deploy-pages@v4`.
+  > Dans GitHub : **Settings → Pages → Build and deployment → Source = `GitHub Actions`**.
+- **Releases Multiplateformes (`.github/workflows/release.yml`)** : sur tout tag `v*.*.*`, génère et publie dans **GitHub Releases** :
+  - `maison-selsebil-web-<version>.zip` & `.tar.gz` (+ mise à jour GitHub Pages)
+  - `maison-selsebil-win-<version>-setup.exe` (Electron + NSIS x64 avec `VITE_BASE_PATH=./`)
+  - `maison-selsebil-<version>.apk` (Capacitor + Gradle Android SDK)
+  - `SHA256SUMS.txt`
+
+---
+
+## 5. Documentation complémentaire
+
+- [Cahier des Charges Final](docs/CAHIER_DES_CHARGES_FINAL.md)
+- [Architecture & Décisions](docs/DECISIONS.md)
+- [Guide Pipeline Releases](docs/RELEASE_PIPELINE.md)
+- [Migration PostgreSQL / Supabase RLS](supabase/migrations/0001_initial_schema.sql)

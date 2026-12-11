@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
-import { BackofficeView } from './components/BackofficeView';
+import { BackofficeView, type ProductFormPayload } from './components/BackofficeView';
 import { ClientTrackingView } from './components/ClientTrackingView';
 import { CourierView } from './components/CourierView';
 import { PosView } from './components/PosView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { StorefrontView } from './components/StorefrontView';
 import { getTranslations } from './domain/i18n';
+import {
+  createProductRecord,
+  receivePurchaseOrder,
+  updateProductRecord,
+} from './domain/reports';
 import {
   canAccessSpace,
   createReturnRequest,
   finalizePosSale,
   flushOutboxBatch,
+  getDefaultSpaceForRole,
   placeWebOrder,
   processReturnStep,
   reconcileCourierCash,
@@ -26,11 +33,13 @@ import {
   DEMO_ORGANIZATION,
   DEMO_OUTBOX,
   DEMO_PRODUCTS,
+  DEMO_PURCHASE_ORDERS,
   DEMO_RETURNS,
   DEMO_SALES,
   DEMO_SESSIONS,
   DEMO_STOCK_MOVEMENTS,
   DEMO_STORES,
+  DEMO_SUPPLIERS,
   DEMO_WEB_ORDERS,
   DEMO_ZONES,
 } from './domain/seed';
@@ -46,11 +55,13 @@ import type {
   OrderStatus,
   OutboxEvent,
   Product,
+  PurchaseOrder,
   RegisterSession,
   ReturnRecord,
   ReturnStatus,
   Sale,
   StockMovement,
+  Supplier,
   WebOrder,
 } from './domain/types';
 
@@ -61,9 +72,19 @@ interface CartItem {
 
 const STORAGE_KEY = 'selsebil_workspace_v1';
 
+const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
+  owner: 'Dirigeant · Gestion',
+  admin: 'Admin · Configuration',
+  manager: 'Gérant · Magasin',
+  cashier: 'Vendeur · Caisse POS',
+  courier: 'Livreur · Tournée COD',
+  customer: 'Compte Client',
+  guest: 'Boutique Publique',
+};
+
 export default function App() {
+  const [roleKey, setRoleKey] = useState<ActorRole>('customer');
   const [space, setSpace] = useState<AppSpace>('storefront');
-  const [roleKey, setRoleKey] = useState<ActorRole>('owner');
   const [storeId, setStoreId] = useState<string>(DEMO_STORES[0].id);
   const [lang, setLang] = useState<LanguageCode>('fr');
   const [darkMode, setDarkMode] = useState<boolean>(false);
@@ -72,7 +93,27 @@ export default function App() {
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
 
   // Persistent operational state
-  const [products] = useState<Product[]>(DEMO_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).products ?? DEMO_PRODUCTS;
+    } catch { /* ignore */ }
+    return DEMO_PRODUCTS;
+  });
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).suppliers ?? DEMO_SUPPLIERS;
+    } catch { /* ignore */ }
+    return DEMO_SUPPLIERS;
+  });
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).purchaseOrders ?? DEMO_PURCHASE_ORDERS;
+    } catch { /* ignore */ }
+    return DEMO_PURCHASE_ORDERS;
+  });
   const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -130,10 +171,21 @@ export default function App() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ stockMovements, sessions, sales, orders, collections, returns, outbox }),
+        JSON.stringify({
+          products,
+          suppliers,
+          purchaseOrders,
+          stockMovements,
+          sessions,
+          sales,
+          orders,
+          collections,
+          returns,
+          outbox,
+        }),
       );
     } catch { /* ignore */ }
-  }, [stockMovements, sessions, sales, orders, collections, returns, outbox]);
+  }, [products, suppliers, purchaseOrders, stockMovements, sessions, sales, orders, collections, returns, outbox]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -147,7 +199,7 @@ export default function App() {
   // Enforce strict space isolation when switching roles
   useEffect(() => {
     if (!canAccessSpace(roleKey, space)) {
-      setSpace('storefront');
+      setSpace(getDefaultSpaceForRole(roleKey));
     }
   }, [roleKey, space]);
 
@@ -163,6 +215,12 @@ export default function App() {
 
   const pendingOutboxCount = outbox.filter((e) => e.status === 'pending').length;
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+
+  function handleRoleChange(nextRole: ActorRole) {
+    setRoleKey(nextRole);
+    setSpace(getDefaultSpaceForRole(nextRole));
+    setIsCartOpen(false);
+  }
 
   function handleToggleOnline(nextOnline: boolean) {
     setIsOnline(nextOnline);
@@ -300,6 +358,115 @@ export default function App() {
     return res.sale;
   }
 
+  function handleCreateProduct(payload: ProductFormPayload) {
+    if (!activeStaffMember) return;
+    const res = createProductRecord({
+      id: `prod-${Date.now()}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      warehouseId: activeStore.warehouseId,
+      ...payload,
+      existingProducts: products,
+      actor: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setProducts((prev) => [res.product, ...prev]);
+    if (res.initialMovement) {
+      setStockMovements((prev) => [...prev, res.initialMovement!]);
+    }
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+  }
+
+  function handleUpdateProduct(productId: string, payload: ProductFormPayload) {
+    if (!activeStaffMember) return;
+    const existing = products.find((p) => p.id === productId);
+    if (!existing) return;
+    const res = updateProductRecord({
+      existing,
+      patch: payload,
+      allProducts: products,
+      actor: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setProducts((prev) => prev.map((p) => (p.id === productId ? res.product : p)));
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+  }
+
+  function handleCreateSupplier(payload: {
+    name: string;
+    contactName: string;
+    phone: string;
+    email: string;
+    wilaya: string;
+    nif?: string;
+  }) {
+    const sup: Supplier = {
+      id: `sup-${Date.now()}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      name: payload.name.trim(),
+      contactName: payload.contactName.trim(),
+      phone: payload.phone.trim(),
+      email: payload.email.trim(),
+      wilaya: payload.wilaya.trim(),
+      nif: payload.nif?.trim() || undefined,
+      isActive: true,
+    };
+    setSuppliers((prev) => [sup, ...prev]);
+  }
+
+  function handleCreatePurchaseOrder(payload: {
+    supplierId: string;
+    productId: string;
+    quantity: number;
+    unitCostMinor: number;
+    note?: string;
+  }) {
+    if (!activeStaffMember) return;
+    const sup = suppliers.find((s) => s.id === payload.supplierId);
+    const prod = products.find((p) => p.id === payload.productId);
+    if (!sup || !prod) return;
+    const po: PurchaseOrder = {
+      id: `po-${Date.now()}`,
+      poNumber: `BCF-2026-${String(302 + purchaseOrders.length).padStart(4, '0')}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      warehouseId: activeStore.warehouseId,
+      supplierId: sup.id,
+      supplierName: sup.name,
+      status: 'ordered',
+      lines: [
+        {
+          productId: prod.id,
+          snapshotName: prod.name,
+          snapshotSku: prod.sku,
+          quantity: payload.quantity,
+          unitCostMinor: payload.unitCostMinor,
+        },
+      ],
+      totalCostMinor: Math.round(payload.quantity * payload.unitCostMinor),
+      createdByUid: activeStaffMember.firebaseUid,
+      createdAt: new Date().toISOString(),
+      note: payload.note?.trim() || undefined,
+    };
+    setPurchaseOrders((prev) => [po, ...prev]);
+  }
+
+  function handleReceivePurchaseOrder(poId: string) {
+    if (!activeStaffMember) return;
+    const po = purchaseOrders.find((item) => item.id === poId);
+    if (!po) return;
+    const res = receivePurchaseOrder({
+      po,
+      actor: activeStaffMember,
+      isOnline,
+      deviceId: `bo-${activeStore.id}`,
+      nowIso: new Date().toISOString(),
+    });
+    setPurchaseOrders((prev) => prev.map((item) => (item.id === poId ? res.updatedPo : item)));
+    setStockMovements((prev) => [...prev, ...res.movements]);
+    setOutbox((prev) => [res.outboxEvent, ...prev]);
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+  }
+
   function handleInitiateReturn(payload: {
     sourceType: 'pos_sale' | 'web_order';
     sourceId: string;
@@ -416,6 +583,7 @@ export default function App() {
     amountMinor: number;
     recipientName: string;
     otpInput: string;
+    signatureDataUrl?: string;
     idempotencyKey: string;
   }) {
     if (!activeStaffMember) return;
@@ -427,6 +595,7 @@ export default function App() {
       amountMinor: payload.amountMinor,
       recipientName: payload.recipientName,
       otpInput: payload.otpInput,
+      signatureDataUrl: payload.signatureDataUrl,
       deviceId: 'mobile-courier-1',
       idempotencyKey: payload.idempotencyKey,
       existingCollections: collections,
@@ -481,12 +650,14 @@ export default function App() {
   }
 
   const navSpaces: { id: AppSpace; label: string }[] = [
-    { id: 'storefront', label: t.navStore },
-    { id: 'client', label: t.navTrack },
-    ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
+    ...(canAccessSpace(roleKey, 'storefront') ? [{ id: 'storefront' as const, label: t.navStore }] : []),
+    ...(canAccessSpace(roleKey, 'client') ? [{ id: 'client' as const, label: t.navTrack }] : []),
     ...(canAccessSpace(roleKey, 'backoffice') ? [{ id: 'backoffice' as const, label: t.navBackoffice }] : []),
+    ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
     ...(canAccessSpace(roleKey, 'courier') ? [{ id: 'courier' as const, label: t.navCourier }] : []),
   ];
+
+  const showCartAction = canAccessSpace(roleKey, 'storefront');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F9F7F2] text-[#1D2420] dark:bg-[#111513] dark:text-[#EEF1EE]">
@@ -496,13 +667,13 @@ export default function App() {
           {/* Zone 1: Single wordmark */}
           <button
             type="button"
-            onClick={() => setSpace('storefront')}
+            onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
             className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap shrink-0 text-left"
           >
             {t.brandName}
           </button>
 
-          {/* Zone 2: 2-5 concise single-line nav links on md+ */}
+          {/* Zone 2: Concise single-line role-dedicated nav links on md+ */}
           <nav aria-label="Espaces plateforme" className="hidden md:flex items-center gap-5">
             {navSpaces.map((item) => (
               <button
@@ -520,52 +691,64 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 primary CTA */}
+          {/* Zone 3: 1 primary CTA matching dedicated role */}
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setSpace('storefront');
-                setIsCartOpen(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span>
-                {t.navCart} ({cartCount})
-              </span>
-            </button>
+            {showCartAction ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSpace('storefront');
+                  setIsCartOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>
+                  {t.navCart} ({cartCount})
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <span>{ROLE_SPACE_TITLE[roleKey]}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       {/* Mobile-only clean non-sticky space switcher strip */}
-      <nav
-        aria-label="Navigation mobile"
-        className="md:hidden border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#111513] px-4 py-2 flex items-center gap-4 overflow-x-auto"
-      >
-        {navSpaces.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSpace(item.id)}
-            className={`text-xs font-medium whitespace-nowrap shrink-0 pb-1 border-b-2 ${
-              space === item.id
-                ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
-                : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      {navSpaces.length > 1 && (
+        <nav
+          aria-label="Navigation mobile"
+          className="md:hidden border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#111513] px-4 py-2 flex items-center gap-4 overflow-x-auto"
+        >
+          {navSpaces.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSpace(item.id)}
+              className={`text-xs font-medium whitespace-nowrap shrink-0 pb-1 border-b-2 ${
+                space === item.id
+                  ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
+                  : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      )}
 
-      {/* Workspace Sandbox & Network/Language Toolbar */}
+      {/* Workspace Sandbox & Network/Language/PWA Toolbar */}
       <div className="border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-medium text-[#5F6C64] dark:text-[#94A199]">
-              Bac à sable démo (DZD)
+              Rôle dédié (DZD)
             </span>
             <label htmlFor="role-switcher" className="sr-only">
               Rôle actif
@@ -573,16 +756,16 @@ export default function App() {
             <select
               id="role-switcher"
               value={roleKey}
-              onChange={(e) => setRoleKey(e.target.value as ActorRole)}
+              onChange={(e) => handleRoleChange(e.target.value as ActorRole)}
               className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
             >
-              <option value="owner">Owner · Yacine Benali</option>
-              <option value="admin">Admin · Nadia Mansouri</option>
-              <option value="manager">Gérant · Sofiane Boudiaf</option>
-              <option value="cashier">Vendeur · Lina Haddad</option>
-              <option value="courier">Livreur · Karim Belkacem</option>
               <option value="customer">Client · Meriem Zerrouki</option>
-              <option value="guest">Visiteur</option>
+              <option value="guest">Visiteur · Boutique publique</option>
+              <option value="cashier">Vendeur POS · Lina Haddad</option>
+              <option value="courier">Livreur · Karim Belkacem</option>
+              <option value="manager">Gérant · Sofiane Boudiaf</option>
+              <option value="admin">Admin · Nadia Mansouri</option>
+              <option value="owner">Owner · Yacine Benali</option>
             </select>
 
             <label htmlFor="store-switcher" className="sr-only">
@@ -603,6 +786,8 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={() => handleToggleOnline(!isOnline)}
@@ -651,7 +836,7 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1">
-        {space === 'storefront' && (
+        {space === 'storefront' && canAccessSpace(roleKey, 'storefront') && (
           <StorefrontView
             t={t}
             products={products}
@@ -668,12 +853,12 @@ export default function App() {
             onPlaceOrder={handlePlaceWebOrder}
             onOpenTracking={(tok) => {
               setTrackingToken(tok);
-              setSpace('client');
+              if (canAccessSpace(roleKey, 'client')) setSpace('client');
             }}
           />
         )}
 
-        {space === 'client' && (
+        {space === 'client' && canAccessSpace(roleKey, 'client') && (
           <ClientTrackingView
             t={t}
             orders={orders}
@@ -681,7 +866,7 @@ export default function App() {
             customer={DEMO_CUSTOMER}
             stores={DEMO_STORES}
             initialToken={trackingToken}
-            canViewCustomerAccount={roleKey === 'customer' || roleKey === 'owner' || roleKey === 'admin'}
+            canViewCustomerAccount={roleKey === 'customer'}
             onRequestReturn={({ orderId, productId, quantity, reason }) =>
               handleInitiateReturn({
                 sourceType: 'web_order',
@@ -725,7 +910,10 @@ export default function App() {
             actor={activeStaffMember}
             activeStore={activeStore}
             products={products}
+            suppliers={suppliers}
+            purchaseOrders={purchaseOrders}
             stockMovements={stockMovements}
+            sessions={sessions}
             sales={sales}
             orders={orders}
             zones={DEMO_ZONES}
@@ -736,6 +924,11 @@ export default function App() {
             auditLogs={auditLogs}
             isOnline={isOnline}
             onAddStockMovement={handleAddStockMovement}
+            onCreateProduct={handleCreateProduct}
+            onUpdateProduct={handleUpdateProduct}
+            onCreateSupplier={handleCreateSupplier}
+            onCreatePurchaseOrder={handleCreatePurchaseOrder}
+            onReceivePurchaseOrder={handleReceivePurchaseOrder}
             onOrderTransition={handleOrderTransition}
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
@@ -760,8 +953,8 @@ export default function App() {
       {/* Quiet Footer */}
       <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] py-6 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
         <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4">
-          <span>© 2026 {DEMO_ORGANIZATION.name} · Données de démonstration</span>
-          <span>POS multi-postes · Paiement à la livraison (COD) · Ventes finalisées immuables</span>
+          <span>© 2026 {DEMO_ORGANIZATION.name} · Interfaces dédiées par rôle</span>
+          <span>PWA Offline-First · Paiement COD · Ventes finalisées immuables</span>
         </div>
       </footer>
     </div>

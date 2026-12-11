@@ -37,7 +37,7 @@ const FR: Translations = {
   heroSubtitle:
     'Matériel de plomberie fiable pour artisans et particuliers. Commandez en ligne avec paiement espèces à la livraison ou retirez au comptoir.',
   heroCta: 'Parcourir le catalogue',
-  searchPlaceholder: 'Rechercher produit, SKU ou code-barres…',
+    searchPlaceholder: 'Rechercher SKU ou produit…',
   addToCart: 'Ajouter au panier',
   outOfStock: 'Rupture locale',
   checkoutTitle: 'Finaliser la commande',
@@ -89,7 +89,7 @@ const EN: Translations = {
   heroSubtitle:
     'Dependable plumbing hardware for tradespeople and homeowners. Order online with Cash on Delivery or click-and-collect at the counter.',
   heroCta: 'Browse Catalog',
-  searchPlaceholder: 'Search faucet, fitting, SKU, or barcode…',
+  searchPlaceholder: 'Search SKU or product…',
   addToCart: 'Add to Bag',
   outOfStock: 'Out of stock',
   checkoutTitle: 'Complete Order',

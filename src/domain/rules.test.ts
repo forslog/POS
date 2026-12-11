@@ -17,10 +17,19 @@ import {
 import {
   DEMO_MEMBERS,
   DEMO_PRODUCTS,
+  DEMO_PURCHASE_ORDERS,
+  DEMO_SALES,
   DEMO_STOCK_MOVEMENTS,
   DEMO_STORES,
   DEMO_ZONES,
 } from './seed';
+import {
+  computeSalesMarginReport,
+  createProductRecord,
+  generateCsvContent,
+  receivePurchaseOrder,
+  updateProductRecord,
+} from './reports';
 import type { RegisterSession } from './types';
 
 const openSession: RegisterSession = {
@@ -297,12 +306,129 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
   assert.equal(flushed.every((e) => e.status === 'acked'), true);
 });
 
-test('Role space isolation forbids customer from accessing POS or Backoffice', () => {
+test('Role space isolation dedicates each interface strictly to its target role', () => {
   assert.equal(canAccessSpace('customer', 'storefront'), true);
   assert.equal(canAccessSpace('customer', 'client'), true);
   assert.equal(canAccessSpace('customer', 'pos'), false);
   assert.equal(canAccessSpace('customer', 'backoffice'), false);
+  assert.equal(canAccessSpace('customer', 'courier'), false);
+
   assert.equal(canAccessSpace('cashier', 'pos'), true);
   assert.equal(canAccessSpace('cashier', 'backoffice'), false);
+  assert.equal(canAccessSpace('cashier', 'courier'), false);
+  assert.equal(canAccessSpace('cashier', 'storefront'), false);
+
+  assert.equal(canAccessSpace('courier', 'courier'), true);
+  assert.equal(canAccessSpace('courier', 'pos'), false);
+  assert.equal(canAccessSpace('courier', 'backoffice'), false);
+
+  assert.equal(canAccessSpace('admin', 'backoffice'), true);
+  assert.equal(canAccessSpace('admin', 'courier'), false);
+
   assert.equal(canAccessSpace('owner', 'backoffice'), true);
+  assert.equal(canAccessSpace('owner', 'pos'), true);
+  assert.equal(canAccessSpace('owner', 'courier'), false);
 });
+
+test('Product creation enforces unique SKU, PO reception increments warehouse stock once, and margin/CSV reports are exact', () => {
+  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
+  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
+  const store = DEMO_STORES[0];
+
+  assert.throws(
+    () =>
+      createProductRecord({
+        id: 'prod-dup',
+        organizationId: 'org-selsebil',
+        warehouseId: store.warehouseId,
+        sku: DEMO_PRODUCTS[0].sku,
+        barcode: '6139999999999',
+        name: 'Doublon test',
+        category: 'Robinetterie',
+        description: 'Test',
+        unit: 'pièce',
+        unitPriceMinor: 500_000,
+        costPriceMinor: 300_000,
+        isExactPhoto: false,
+        allowOfflineSale: true,
+        isPublic: true,
+        existingProducts: DEMO_PRODUCTS,
+        actor: owner,
+        nowIso: '2026-12-11T15:00:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_DUPLICATE_SKU',
+  );
+
+  const created = createProductRecord({
+    id: 'prod-new-1',
+    organizationId: 'org-selsebil',
+    warehouseId: store.warehouseId,
+    sku: 'VAN-ARR-020',
+    barcode: '6130001000097',
+    name: 'Vanne d’arrêt laiton 20/27',
+    category: 'Raccords & Vannes',
+    description: 'Vanne passage intégral PN25.',
+    unit: 'pièce',
+    unitPriceMinor: 195_000,
+    costPriceMinor: 110_000,
+    isExactPhoto: false,
+    allowOfflineSale: true,
+    isPublic: true,
+    initialStock: 12,
+    existingProducts: DEMO_PRODUCTS,
+    actor: owner,
+    nowIso: '2026-12-11T15:05:00Z',
+  });
+  assert.equal(created.product.version, 1);
+  assert.equal(created.initialMovement?.delta, 12);
+
+  // Cashier cannot update product price
+  assert.throws(
+    () =>
+      updateProductRecord({
+        existing: created.product,
+        patch: { unitPriceMinor: 210_000 },
+        allProducts: [...DEMO_PRODUCTS, created.product],
+        actor: cashier,
+        nowIso: '2026-12-11T15:10:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_FORBIDDEN',
+  );
+
+  // PO reception adds exact purchase_receipt movements and prevents double reception
+  const po = DEMO_PURCHASE_ORDERS[0];
+  const poRes = receivePurchaseOrder({
+    po,
+    actor: owner,
+    isOnline: true,
+    deviceId: 'bo-1',
+    nowIso: '2026-12-11T15:15:00Z',
+  });
+  assert.equal(poRes.updatedPo.status, 'received');
+  assert.equal(poRes.movements.length, po.lines.length);
+  assert.equal(poRes.movements[0].reason, 'purchase_receipt');
+
+  assert.throws(
+    () =>
+      receivePurchaseOrder({
+        po: poRes.updatedPo,
+        actor: owner,
+        isOnline: true,
+        deviceId: 'bo-1',
+        nowIso: '2026-12-11T15:20:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_PO_ALREADY_RECEIVED',
+  );
+
+  // Sales margin report (minor units)
+  const report = computeSalesMarginReport(DEMO_SALES, DEMO_PRODUCTS);
+  assert.equal(report.ticketCount, 1);
+  assert.equal(report.revenueTtcMinor, 1_730_000);
+  assert.equal(report.cogsMinor, 820_000 + 310_000);
+  assert.equal(report.grossMarginMinor, report.revenueHtMinor - report.cogsMinor);
+
+  // CSV export includes UTF-8 BOM & quotes fields containing commas
+  const csv = generateCsvContent(['Ticket', 'Note'], [['TK-1', 'Raccord 1/2, laiton']]);
+  assert.equal(csv.startsWith('\uFEFFTicket,Note\r\nTK-1,"Raccord 1/2, laiton"'), true);
+});
+

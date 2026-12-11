@@ -1,14 +1,22 @@
 import { useMemo, useState } from 'react';
 import {
+  BarChart3,
   Boxes,
   Cloud,
+  Download,
+  FilePlus2,
   LayoutDashboard,
   Lock,
+  Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Shield,
   Truck,
+  Users,
+  X,
 } from 'lucide-react';
+import { computeSalesMarginReport, generateCsvContent } from '../domain/reports';
 import { computeStockBalance, formatMoneyDzd, hasPermission } from '../domain/rules';
 import { DEMO_MEMBERS, DEMO_QUOTAS } from '../domain/seed';
 import type { Translations } from '../domain/i18n';
@@ -22,11 +30,14 @@ import type {
   OrganizationMember,
   OutboxEvent,
   Product,
+  PurchaseOrder,
+  RegisterSession,
   ReturnRecord,
   ReturnStatus,
   Sale,
   StockMovement,
   Store,
+  Supplier,
   WebOrder,
 } from '../domain/types';
 import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
@@ -34,18 +45,40 @@ import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
 type BackofficeTab =
   | 'dashboard'
   | 'catalog'
+  | 'suppliers'
   | 'orders'
   | 'returns'
+  | 'reports'
   | 'team'
   | 'sync'
   | 'integrations';
+
+export interface ProductFormPayload {
+  sku: string;
+  barcode: string;
+  name: string;
+  category: string;
+  description: string;
+  unit: string;
+  unitPriceMinor: number;
+  costPriceMinor: number;
+  imageUrl?: string;
+  imageLicenseSource?: string;
+  isExactPhoto: boolean;
+  allowOfflineSale: boolean;
+  isPublic: boolean;
+  initialStock?: number;
+}
 
 interface BackofficeViewProps {
   t: Translations;
   actor: OrganizationMember;
   activeStore: Store;
   products: Product[];
+  suppliers: Supplier[];
+  purchaseOrders: PurchaseOrder[];
   stockMovements: StockMovement[];
+  sessions: RegisterSession[];
   sales: Sale[];
   orders: WebOrder[];
   zones: DeliveryZone[];
@@ -56,6 +89,24 @@ interface BackofficeViewProps {
   auditLogs: AuditLogEntry[];
   isOnline: boolean;
   onAddStockMovement: (productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') => void;
+  onCreateProduct: (payload: ProductFormPayload) => void;
+  onUpdateProduct: (productId: string, payload: ProductFormPayload) => void;
+  onCreateSupplier: (payload: {
+    name: string;
+    contactName: string;
+    phone: string;
+    email: string;
+    wilaya: string;
+    nif?: string;
+  }) => void;
+  onCreatePurchaseOrder: (payload: {
+    supplierId: string;
+    productId: string;
+    quantity: number;
+    unitCostMinor: number;
+    note?: string;
+  }) => void;
+  onReceivePurchaseOrder: (poId: string) => void;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
@@ -63,12 +114,27 @@ interface BackofficeViewProps {
   onFlushOutbox: () => void;
 }
 
+function downloadCsvFile(filename: string, csvContent: string) {
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function BackofficeView({
   t,
   actor,
   activeStore,
   products,
+  suppliers,
+  purchaseOrders,
   stockMovements,
+  sessions,
   sales,
   orders,
   zones,
@@ -79,6 +145,11 @@ export function BackofficeView({
   auditLogs,
   isOnline,
   onAddStockMovement,
+  onCreateProduct,
+  onUpdateProduct,
+  onCreateSupplier,
+  onCreatePurchaseOrder,
+  onReceivePurchaseOrder,
   onOrderTransition,
   onAssignCourier,
   onReconcileCourier,
@@ -92,12 +163,42 @@ export function BackofficeView({
   const [recJustification, setRecJustification] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  // Product Create / Edit modal state
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [prodSku, setProdSku] = useState('');
+  const [prodBarcode, setProdBarcode] = useState('');
+  const [prodName, setProdName] = useState('');
+  const [prodCategory, setProdCategory] = useState('Robinetterie');
+  const [prodDesc, setProdDesc] = useState('');
+  const [prodUnit, setProdUnit] = useState('pièce');
+  const [prodPriceDzd, setProdPriceDzd] = useState('1500');
+  const [prodCostDzd, setProdCostDzd] = useState('950');
+  const [prodInitialStock, setProdInitialStock] = useState('10');
+  const [prodImageUrl, setProdImageUrl] = useState('');
+  const [prodImageSource, setProdImageSource] = useState('');
+  const [prodIsExactPhoto, setProdIsExactPhoto] = useState(false);
+  const [prodAllowOffline, setProdAllowOffline] = useState(true);
+  const [prodIsPublic, setProdIsPublic] = useState(true);
+
+  // Supplier & PO state
+  const [supFormOpen, setSupFormOpen] = useState(false);
+  const [supName, setSupName] = useState('');
+  const [supContact, setSupContact] = useState('');
+  const [supPhone, setSupPhone] = useState('');
+  const [supEmail, setSupEmail] = useState('');
+  const [supWilaya, setSupWilaya] = useState('Alger');
+  const [supNif, setSupNif] = useState('');
+
+  const [poSupplierId, setPoSupplierId] = useState(suppliers[0]?.id || '');
+  const [poProductId, setPoProductId] = useState(products[0]?.id || '');
+  const [poQty, setPoQty] = useState('15');
+  const [poUnitCostDzd, setPoUnitCostDzd] = useState('800');
+  const [poNote, setPoNote] = useState('');
+
   const couriers = useMemo(() => DEMO_MEMBERS.filter((m) => m.role === 'courier'), []);
 
-  const totalPosRevenueMinor = useMemo(
-    () => sales.reduce((sum, s) => sum + s.totalMinor, 0),
-    [sales],
-  );
+  const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const pendingCodMinor = useMemo(
     () =>
       orders
@@ -106,19 +207,24 @@ export function BackofficeView({
     [orders],
   );
   const lowStockCount = useMemo(
-    () =>
-      products.filter(
-        (p) => computeStockBalance(stockMovements, activeStore.warehouseId, p.id) <= 5,
-      ).length,
+    () => products.filter((p) => computeStockBalance(stockMovements, activeStore.warehouseId, p.id) <= 5).length,
     [products, stockMovements, activeStore.warehouseId],
   );
   const pendingOutboxCount = outbox.filter((e) => e.status === 'pending' || e.status === 'conflict').length;
+  const marginReport = useMemo(() => computeSalesMarginReport(sales, products), [sales, products]);
 
   const navItems: { id: BackofficeTab; label: string; icon: typeof LayoutDashboard; allowed: boolean }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
     { id: 'catalog', label: 'Catalogue & Stock', icon: Boxes, allowed: hasPermission(actor, 'products.manage') },
+    {
+      id: 'suppliers',
+      label: 'Fournisseurs & Achats',
+      icon: Users,
+      allowed: hasPermission(actor, 'suppliers.manage'),
+    },
     { id: 'orders', label: 'Commandes & COD', icon: Truck, allowed: hasPermission(actor, 'orders.view') },
     { id: 'returns', label: 'Ventes & Retours', icon: RotateCcw, allowed: hasPermission(actor, 'sales.view_all') },
+    { id: 'reports', label: 'Rapports & Exports', icon: BarChart3, allowed: hasPermission(actor, 'sales.view_all') },
     { id: 'team', label: 'Équipe & Quotas', icon: Shield, allowed: actor.role === 'owner' || actor.role === 'admin' },
     { id: 'sync', label: `Sync & Outbox (${pendingOutboxCount})`, icon: RefreshCw, allowed: true },
     {
@@ -129,21 +235,161 @@ export function BackofficeView({
     },
   ];
 
-  const pendingCourierCollections = useMemo(() => {
-    return collections.filter((c) => !c.reconciled);
-  }, [collections]);
-
+  const pendingCourierCollections = useMemo(() => collections.filter((c) => !c.reconciled), [collections]);
   const expectedCourierMinor = pendingCourierCollections.reduce((s, c) => s + c.amountMinor, 0);
+
+  function openCreateProductModal() {
+    setEditingProduct(null);
+    setProdSku('');
+    setProdBarcode('');
+    setProdName('');
+    setProdCategory('Robinetterie');
+    setProdDesc('');
+    setProdUnit('pièce');
+    setProdPriceDzd('1500');
+    setProdCostDzd('950');
+    setProdInitialStock('10');
+    setProdImageUrl('');
+    setProdImageSource('');
+    setProdIsExactPhoto(false);
+    setProdAllowOffline(true);
+    setProdIsPublic(true);
+    setProductModalOpen(true);
+  }
+
+  function openEditProductModal(p: Product) {
+    setEditingProduct(p);
+    setProdSku(p.sku);
+    setProdBarcode(p.barcode);
+    setProdName(p.name);
+    setProdCategory(p.category);
+    setProdDesc(p.description);
+    setProdUnit(p.unit);
+    setProdPriceDzd(String(p.unitPriceMinor / 100));
+    setProdCostDzd(String(p.costPriceMinor / 100));
+    setProdInitialStock('0');
+    setProdImageUrl(p.imageUrl || '');
+    setProdImageSource(p.imageLicenseSource || '');
+    setProdIsExactPhoto(p.isExactPhoto);
+    setProdAllowOffline(p.allowOfflineSale);
+    setProdIsPublic(p.isPublic);
+    setProductModalOpen(true);
+  }
+
+  function handleProductImageFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProdImageUrl(reader.result);
+        setProdIsExactPhoto(true);
+        if (!prodImageSource) setProdImageSource(`Upload local (${file.name})`);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function submitProductModal(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    const payload: ProductFormPayload = {
+      sku: prodSku,
+      barcode: prodBarcode,
+      name: prodName,
+      category: prodCategory,
+      description: prodDesc,
+      unit: prodUnit,
+      unitPriceMinor: Math.round((Number(prodPriceDzd) || 0) * 100),
+      costPriceMinor: Math.round((Number(prodCostDzd) || 0) * 100),
+      imageUrl: prodImageUrl || undefined,
+      imageLicenseSource: prodImageSource || undefined,
+      isExactPhoto: prodIsExactPhoto,
+      allowOfflineSale: prodAllowOffline,
+      isPublic: prodIsPublic,
+      initialStock: Number(prodInitialStock) || 0,
+    };
+    try {
+      if (editingProduct) {
+        onUpdateProduct(editingProduct.id, payload);
+        setFeedback(`Produit ${payload.sku.toUpperCase()} mis à jour.`);
+      } else {
+        onCreateProduct(payload);
+        setFeedback(`Article ${payload.sku.toUpperCase()} ajouté au catalogue.`);
+      }
+      setProductModalOpen(false);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Erreur produit.');
+    }
+  }
+
+  function handleExportSalesCsv() {
+    const csv = generateCsvContent(
+      ['Ticket', 'Date', 'Magasin', 'Caissier', 'Client', 'Mode', 'Sous-total DZD', 'Remise DZD', 'TVA 19% DZD', 'Total TTC DZD'],
+      sales.map((s) => [
+        s.receiptNumber,
+        s.finalizedAt,
+        s.storeId,
+        s.cashierName,
+        s.customerName || 'Comptoir',
+        s.paymentMethod,
+        (s.subtotalMinor / 100).toFixed(2),
+        (s.discountMinor / 100).toFixed(2),
+        (s.taxMinor / 100).toFixed(2),
+        (s.totalMinor / 100).toFixed(2),
+      ]),
+    );
+    downloadCsvFile(`selsebil-ventes-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
+
+  function handleExportStockCsv() {
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+    const csv = generateCsvContent(
+      ['Date', 'Dépôt', 'SKU', 'Produit', 'Delta', 'Motif', 'Référence', 'Acteur'],
+      stockMovements.map((m) => {
+        const p = prodMap.get(m.productId);
+        return [m.createdAt, m.warehouseId, p?.sku || m.productId, p?.name || '', m.delta, m.reason, m.referenceId, m.actorUid];
+      }),
+    );
+    downloadCsvFile(`selsebil-stock-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
+
+  function handleExportOrdersCsv() {
+    const csv = generateCsvContent(
+      ['N° Commande', 'Date', 'Client', 'Téléphone', 'Wilaya', 'Commune', 'Statut Cmd', 'Livraison', 'Paiement COD', 'Total DZD'],
+      orders.map((o) => [
+        o.orderNumber,
+        o.createdAt,
+        o.customerName,
+        o.customerPhone,
+        o.wilaya,
+        o.commune,
+        o.orderStatus,
+        o.deliveryStatus,
+        o.paymentStatus,
+        (o.totalMinor / 100).toFixed(2),
+      ]),
+    );
+    downloadCsvFile(`selsebil-commandes-cod-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
+
+  function handleExportAuditCsv() {
+    const csv = generateCsvContent(
+      ['Horodatage', 'Rôle', 'Acteur UID', 'Action', 'Entité', 'ID', 'Résumé'],
+      auditLogs.map((a) => [a.createdAt, a.actorRole, a.actorUid, a.action, a.entityType, a.entityId, a.summary]),
+    );
+    downloadCsvFile(`selsebil-audit-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Sidebar Navigation */}
-        <aside className="lg:col-span-3 xl:col-span-2 space-y-1">
+        <aside className="min-w-0 lg:col-span-3 xl:col-span-2 space-y-1">
           <div className="px-3 pb-2 text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">
-            {activeStore.name}
+            {activeStore.name} · {actor.role.toUpperCase()}
           </div>
-          <nav aria-label="Navigation back-office" className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
+          <nav aria-label="Navigation back-office" className="flex md:flex-wrap lg:flex-nowrap lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
             {navItems
               .filter((item) => item.allowed)
               .map((item) => {
@@ -172,7 +418,7 @@ export function BackofficeView({
         </aside>
 
         {/* Main Content Viewport */}
-        <main className="lg:col-span-9 xl:col-span-10 space-y-6">
+        <main className="min-w-0 lg:col-span-9 xl:col-span-10 space-y-6">
           {feedback && (
             <div role="status" className="rounded-xl border border-[#2F684E]/40 bg-[#2F684E]/10 px-4 py-3 text-sm">
               {feedback}
@@ -211,7 +457,7 @@ export function BackofficeView({
                 <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
                   {auditLogs.slice(0, 8).map((log) => (
                     <li key={log.id} className="py-2.5 flex items-center justify-between gap-4">
-                      <div>
+                      <div className="min-w-0">
                         <span className="font-mono-tabular font-semibold mr-2">{log.action}</span>
                         <span>{log.summary}</span>
                       </div>
@@ -228,7 +474,17 @@ export function BackofficeView({
           {tab === 'catalog' && (
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-                <h2 className="text-lg font-semibold">Mouvement de stock (Journal traçable)</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-semibold">Mouvement de stock (Journal traçable)</h2>
+                  <button
+                    type="button"
+                    onClick={openCreateProductModal}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Nouveau produit</span>
+                  </button>
+                </div>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -287,8 +543,10 @@ export function BackofficeView({
                       <th className="py-2 pr-4">SKU</th>
                       <th className="py-2 pr-4">Produit</th>
                       <th className="py-2 pr-4">Catégorie</th>
+                      <th className="py-2 pr-4 text-right">Coût HT</th>
                       <th className="py-2 pr-4 text-right">Prix TTC</th>
-                      <th className="py-2 text-right">Stock {activeStore.warehouseId}</th>
+                      <th className="py-2 pr-4 text-right">Stock {activeStore.warehouseId}</th>
+                      <th className="py-2 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
@@ -299,15 +557,286 @@ export function BackofficeView({
                           <td className="py-3 pr-4 font-mono-tabular text-xs">{p.sku}</td>
                           <td className="py-3 pr-4 font-medium">{p.name}</td>
                           <td className="py-3 pr-4 text-xs text-[#5F6C64] dark:text-[#94A199]">{p.category}</td>
+                          <td className="py-3 pr-4 text-right font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                            {formatMoneyDzd(p.costPriceMinor)}
+                          </td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(p.unitPriceMinor)}</td>
-                          <td className={`py-3 text-right font-mono-tabular font-semibold ${bal <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>
+                          <td className={`py-3 pr-4 text-right font-mono-tabular font-semibold ${bal <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>
                             {bal}
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => openEditProductModal(p)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Modifier
+                            </button>
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'suppliers' && (
+            <div className="space-y-6">
+              {/* Suppliers Header & Form */}
+              <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold">Fournisseurs partenaires ({suppliers.length})</h2>
+                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      Référentiel des grossistes et fabricants pour vos bons de commande.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSupFormOpen(!supFormOpen)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{supFormOpen ? 'Fermer' : 'Nouveau fournisseur'}</span>
+                  </button>
+                </div>
+
+                {supFormOpen && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      onCreateSupplier({
+                        name: supName,
+                        contactName: supContact,
+                        phone: supPhone,
+                        email: supEmail,
+                        wilaya: supWilaya,
+                        nif: supNif,
+                      });
+                      setSupName('');
+                      setSupContact('');
+                      setSupPhone('');
+                      setSupEmail('');
+                      setSupNif('');
+                      setSupFormOpen(false);
+                      setFeedback('Fournisseur enregistré.');
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B]"
+                  >
+                    <input
+                      required
+                      placeholder="Raison sociale *"
+                      value={supName}
+                      onChange={(e) => setSupName(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs"
+                    />
+                    <input
+                      required
+                      placeholder="Contact *"
+                      value={supContact}
+                      onChange={(e) => setSupContact(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs"
+                    />
+                    <input
+                      required
+                      placeholder="Téléphone *"
+                      value={supPhone}
+                      onChange={(e) => setSupPhone(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="email"
+                      placeholder="Email"
+                      value={supEmail}
+                      onChange={(e) => setSupEmail(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs"
+                    />
+                    <input
+                      required
+                      placeholder="Wilaya *"
+                      value={supWilaya}
+                      onChange={(e) => setSupWilaya(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs"
+                    />
+                    <div className="flex gap-2">
+                      <input
+                        placeholder="NIF (optionnel)"
+                        value={supNif}
+                        onChange={(e) => setSupNif(e.target.value)}
+                        className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs font-mono-tabular"
+                      />
+                      <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white">
+                        Ajouter
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {suppliers.map((sup) => (
+                    <div key={sup.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-4 space-y-1 text-xs">
+                      <div className="font-semibold text-sm">{sup.name}</div>
+                      <div className="text-[#5F6C64] dark:text-[#94A199]">
+                        Contact : {sup.contactName} · {sup.wilaya}
+                      </div>
+                      <div className="font-mono-tabular">
+                        {sup.phone} {sup.email ? `· ${sup.email}` : ''}
+                      </div>
+                      {sup.nif && (
+                        <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                          NIF : {sup.nif}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Create PO & Receive Stock */}
+              <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                <h3 className="text-base font-semibold">Créer un bon de commande fournisseur</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onCreatePurchaseOrder({
+                      supplierId: poSupplierId,
+                      productId: poProductId,
+                      quantity: Number(poQty) || 1,
+                      unitCostMinor: Math.round((Number(poUnitCostDzd) || 0) * 100),
+                      note: poNote,
+                    });
+                    setPoNote('');
+                    setFeedback('Bon de commande fournisseur créé (statut : ordered).');
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+                >
+                  <div>
+                    <label htmlFor="po-sup" className="block text-xs font-medium mb-1">
+                      Fournisseur
+                    </label>
+                    <select
+                      id="po-sup"
+                      value={poSupplierId}
+                      onChange={(e) => setPoSupplierId(e.target.value)}
+                      className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                    >
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="po-prod" className="block text-xs font-medium mb-1">
+                      Article
+                    </label>
+                    <select
+                      id="po-prod"
+                      value={poProductId}
+                      onChange={(e) => {
+                        setPoProductId(e.target.value);
+                        const match = products.find((p) => p.id === e.target.value);
+                        if (match) setPoUnitCostDzd(String(match.costPriceMinor / 100));
+                      }}
+                      className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.sku} — {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="po-qty" className="block text-xs font-medium mb-1">
+                      Quantité
+                    </label>
+                    <input
+                      id="po-qty"
+                      type="number"
+                      min={1}
+                      value={poQty}
+                      onChange={(e) => setPoQty(e.target.value)}
+                      className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="po-cost" className="block text-xs font-medium mb-1">
+                      Coût unitaire (DZD)
+                    </label>
+                    <input
+                      id="po-cost"
+                      type="number"
+                      min={0}
+                      value={poUnitCostDzd}
+                      onChange={(e) => setPoUnitCostDzd(e.target.value)}
+                      className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5" />
+                    <span>Créer bon</span>
+                  </button>
+                </form>
+
+                <div className="overflow-x-auto pt-2">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-[#5F6C64] dark:text-[#94A199]">
+                        <th className="py-2 pr-3">N° Bon</th>
+                        <th className="py-2 pr-3">Fournisseur</th>
+                        <th className="py-2 pr-3">Articles</th>
+                        <th className="py-2 pr-3">Statut</th>
+                        <th className="py-2 pr-3 text-right">Coût Total</th>
+                        <th className="py-2 text-right">Réception dépôt</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                      {purchaseOrders.map((po) => (
+                        <tr key={po.id}>
+                          <td className="py-3 pr-3 font-mono-tabular font-semibold">{po.poNumber}</td>
+                          <td className="py-3 pr-3">{po.supplierName}</td>
+                          <td className="py-3 pr-3">
+                            {po.lines.map((l) => `${l.quantity}× ${l.snapshotSku}`).join(', ')}
+                          </td>
+                          <td className="py-3 pr-3 font-semibold">{po.status}</td>
+                          <td className="py-3 pr-3 text-right font-mono-tabular">
+                            {formatMoneyDzd(po.totalCostMinor)}
+                          </td>
+                          <td className="py-3 text-right">
+                            {po.status !== 'received' ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  try {
+                                    onReceivePurchaseOrder(po.id);
+                                    setFeedback(`Bon ${po.poNumber} réceptionné : stock ${po.warehouseId} mis à jour.`);
+                                  } catch (err) {
+                                    setFeedback(err instanceof Error ? err.message : 'Erreur réception.');
+                                  }
+                                }}
+                                className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+                              >
+                                Réceptionner en stock
+                              </button>
+                            ) : (
+                              <span className="text-[#2F684E] dark:text-[#7EC49E] font-medium">
+                                Reçu ({po.receivedAt ? new Date(po.receivedAt).toLocaleDateString('fr-FR') : 'OK'})
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -323,7 +852,7 @@ export function BackofficeView({
                       className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-4 flex flex-wrap items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono-tabular font-semibold">{ord.orderNumber}</span>
                           <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
                             {ord.customerName} · {ord.wilaya} ({ord.commune})
@@ -449,11 +978,11 @@ export function BackofficeView({
                     {zones
                       .filter((z) => z.storeId === activeStore.id)
                       .map((z) => (
-                        <li key={z.id} className="py-2.5 flex justify-between">
+                        <li key={z.id} className="py-2.5 flex justify-between gap-2">
                           <span>
                             <strong>{z.wilaya}</strong> ({z.commune}) · {z.estimatedDelayLabel}
                           </span>
-                          <span className="font-mono-tabular">
+                          <span className="font-mono-tabular shrink-0">
                             {formatMoneyDzd(z.feeMinor)}
                             {z.freeThresholdMinor ? ` (gratuit ≥ ${formatMoneyDzd(z.freeThresholdMinor)})` : ''}
                           </span>
@@ -535,6 +1064,124 @@ export function BackofficeView({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {tab === 'reports' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Chiffre d’affaires TTC</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold">
+                    {formatMoneyDzd(marginReport.revenueTtcMinor)}
+                  </div>
+                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    CA HT : {formatMoneyDzd(marginReport.revenueHtMinor)}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">TVA collectée (19%)</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold">
+                    {formatMoneyDzd(marginReport.vatMinor)}
+                  </div>
+                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Sur {marginReport.ticketCount} ticket(s)
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Coût d’achat marchandises (COGS)</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold">
+                    {formatMoneyDzd(marginReport.cogsMinor)}
+                  </div>
+                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Valorisation prix d’achat HT</div>
+                </div>
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Marge brute réalisée</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                    {formatMoneyDzd(marginReport.grossMarginMinor)}
+                  </div>
+                  <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Taux : {marginReport.marginPercent}%
+                  </div>
+                </div>
+              </div>
+
+              {/* CSV Exports */}
+              <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-semibold">Exports comptables CSV (UTF-8 BOM pour Excel)</h2>
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Génération instantanée côté client des journaux immuables sans aucune donnée simulée.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <button
+                    type="button"
+                    onClick={handleExportSalesCsv}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                  >
+                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <span>Ventes POS ({sales.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportStockCsv}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                  >
+                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <span>Journal stock ({stockMovements.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportOrdersCsv}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                  >
+                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <span>Commandes COD ({orders.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportAuditCsv}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                  >
+                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <span>Journal d’audit ({auditLogs.length})</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Register Sessions Table */}
+              <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3 overflow-x-auto">
+                <h3 className="text-base font-semibold">Sessions de caisse &amp; écarts de clôture</h3>
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-[#5F6C64] dark:text-[#94A199]">
+                      <th className="py-2 pr-3">Session</th>
+                      <th className="py-2 pr-3">Caissier</th>
+                      <th className="py-2 pr-3">Statut</th>
+                      <th className="py-2 pr-3 text-right">Fond ouverture</th>
+                      <th className="py-2 pr-3 text-right">Compté clôture</th>
+                      <th className="py-2">Note d’écart</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                    {sessions.map((s) => (
+                      <tr key={s.id}>
+                        <td className="py-2.5 pr-3 font-mono-tabular">{s.registerId}</td>
+                        <td className="py-2.5 pr-3">{s.openedByName}</td>
+                        <td className="py-2.5 pr-3 font-semibold">{s.status}</td>
+                        <td className="py-2.5 pr-3 text-right font-mono-tabular">
+                          {formatMoneyDzd(s.openingCashMinor)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-mono-tabular">
+                          {s.closingCashMinor !== undefined ? formatMoneyDzd(s.closingCashMinor) : '—'}
+                        </td>
+                        <td className="py-2.5">{s.varianceNote || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
             </div>
           )}
 
@@ -636,6 +1283,219 @@ export function BackofficeView({
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
         </main>
       </div>
+
+      {/* Product Create / Edit Modal */}
+      {productModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingProduct ? 'Modifier le produit' : 'Nouveau produit'}
+        >
+          <form
+            onSubmit={submitProductModal}
+            className="w-full max-w-xl rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">
+                {editingProduct ? `Modifier ${editingProduct.sku}` : 'Nouveau produit catalogue'}
+              </h3>
+              <button type="button" aria-label="Fermer" onClick={() => setProductModalOpen(false)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="prod-sku" className="block text-xs font-medium mb-1">
+                  SKU *
+                </label>
+                <input
+                  id="prod-sku"
+                  required
+                  value={prodSku}
+                  onChange={(e) => setProdSku(e.target.value)}
+                  placeholder="VAN-LAIT-020"
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="prod-barcode" className="block text-xs font-medium mb-1">
+                  Code-barres EAN
+                </label>
+                <input
+                  id="prod-barcode"
+                  value={prodBarcode}
+                  onChange={(e) => setProdBarcode(e.target.value)}
+                  placeholder="6130001000099"
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="prod-name" className="block text-xs font-medium mb-1">
+                Désignation *
+              </label>
+              <input
+                id="prod-name"
+                required
+                value={prodName}
+                onChange={(e) => setProdName(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label htmlFor="prod-cat" className="block text-xs font-medium mb-1">
+                  Catégorie
+                </label>
+                <input
+                  id="prod-cat"
+                  value={prodCategory}
+                  onChange={(e) => setProdCategory(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="prod-price" className="block text-xs font-medium mb-1">
+                  Prix TTC (DZD) *
+                </label>
+                <input
+                  id="prod-price"
+                  type="number"
+                  min={0}
+                  required
+                  value={prodPriceDzd}
+                  onChange={(e) => setProdPriceDzd(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="prod-cost" className="block text-xs font-medium mb-1">
+                  Coût d’achat HT (DZD) *
+                </label>
+                <input
+                  id="prod-cost"
+                  type="number"
+                  min={0}
+                  required
+                  value={prodCostDzd}
+                  onChange={(e) => setProdCostDzd(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                />
+              </div>
+            </div>
+
+            {!editingProduct && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="prod-unit" className="block text-xs font-medium mb-1">
+                    Unité
+                  </label>
+                  <input
+                    id="prod-unit"
+                    value={prodUnit}
+                    onChange={(e) => setProdUnit(e.target.value)}
+                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prod-stock-init" className="block text-xs font-medium mb-1">
+                    Stock initial ({activeStore.warehouseId})
+                  </label>
+                  <input
+                    id="prod-stock-init"
+                    type="number"
+                    min={0}
+                    value={prodInitialStock}
+                    onChange={(e) => setProdInitialStock(e.target.value)}
+                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="prod-img-url" className="block text-xs font-medium mb-1">
+                  Image URL ou Upload local
+                </label>
+                <input
+                  id="prod-img-url"
+                  value={prodImageUrl}
+                  onChange={(e) => setProdImageUrl(e.target.value)}
+                  placeholder="https://... ou choisir un fichier"
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  aria-label="Importer photo produit"
+                  onChange={handleProductImageFile}
+                  className="mt-1.5 block w-full text-[11px] text-[#5F6C64]"
+                />
+              </div>
+              <div>
+                <label htmlFor="prod-img-src" className="block text-xs font-medium mb-1">
+                  Provenance / source média
+                </label>
+                <input
+                  id="prod-img-src"
+                  value={prodImageSource}
+                  onChange={(e) => setProdImageSource(e.target.value)}
+                  placeholder="Ex: Photo atelier interne"
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-xs pt-1">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={prodIsExactPhoto}
+                  onChange={(e) => setProdIsExactPhoto(e.target.checked)}
+                  className="accent-[#2F684E]"
+                />
+                Photo fidèle au produit vendu
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={prodAllowOffline}
+                  onChange={(e) => setProdAllowOffline(e.target.checked)}
+                  className="accent-[#2F684E]"
+                />
+                Autoriser vente POS hors ligne
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={prodIsPublic}
+                  onChange={(e) => setProdIsPublic(e.target.checked)}
+                  className="accent-[#2F684E]"
+                />
+                Visible boutique publique
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
+                {editingProduct ? 'Enregistrer modifications' : 'Créer le produit'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

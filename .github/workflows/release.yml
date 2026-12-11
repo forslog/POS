@@ -45,21 +45,27 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install, lint, test & build Web
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install, lint, test & build portable Web archive
         run: |
           npm ci
           npm run lint
           npx tsx --test src/domain/rules.test.ts
           npm run build
-
-      - name: Package Web bundle archive
-        run: |
           mkdir -p release-artifacts
           tar -czf "release-artifacts/maison-selsebil-web-${{ steps.meta.outputs.version }}.tar.gz" -C dist .
           cd dist && zip -r "../release-artifacts/maison-selsebil-web-${{ steps.meta.outputs.version }}.zip" .
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+      - name: Build & upload GitHub Pages artifact
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+        run: |
+          npm run build
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
 
       - name: Upload Web artifact for GitHub Pages
         uses: actions/upload-pages-artifact@v3
@@ -98,7 +104,9 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Build Web assets
+      - name: Build Web assets for Electron
+        env:
+          VITE_BASE_PATH: ./
         run: |
           npm ci
           npm run build

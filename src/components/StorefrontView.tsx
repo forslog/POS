@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
-import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd } from '../domain/rules';
+import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
 import type { Translations } from '../domain/i18n';
 import type { CustomerProfile, DeliveryZone, Product, StockMovement, Store, WebOrder } from '../domain/types';
 import { ProductVisual } from './ProductVisual';
@@ -172,7 +172,7 @@ export function StorefrontView({
 
         <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] min-h-[260px]">
           <img
-            src="/src/assets/images/hero_workshop_watercolor_1797010463302.jpg"
+            src={resolveAssetUrl('/src/assets/images/hero_workshop_watercolor_1797010463302.jpg')}
             alt="Atelier artisanal de plomberie et quincaillerie Maison Selsebil"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
@@ -220,7 +220,7 @@ export function StorefrontView({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-6 sm:p-8">
             <div className="md:col-span-5 overflow-hidden rounded-xl aspect-[4/3]">
               <img
-                src="/src/assets/images/empty_state_garden_workshop_1797010465450.jpg"
+                src={resolveAssetUrl('/src/assets/images/empty_state_garden_workshop_1797010465450.jpg')}
                 alt="Illustration d’atelier calme"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
