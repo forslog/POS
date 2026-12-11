@@ -1,0 +1,308 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  attemptDeleteFinalizedSale,
+  attemptMutateFinalizedSale,
+  calculateDeliveryFee,
+  canAccessSpace,
+  computeStockBalance,
+  createReturnRequest,
+  finalizePosSale,
+  flushOutboxBatch,
+  placeWebOrder,
+  processReturnStep,
+  reconcileCourierCash,
+  recordCodCollection,
+} from './rules';
+import {
+  DEMO_MEMBERS,
+  DEMO_PRODUCTS,
+  DEMO_STOCK_MOVEMENTS,
+  DEMO_STORES,
+  DEMO_ZONES,
+} from './seed';
+import type { RegisterSession } from './types';
+
+const openSession: RegisterSession = {
+  id: 'sess-test-1',
+  organizationId: 'org-selsebil',
+  storeId: 'store-alger',
+  registerId: 'reg-alger-1',
+  openedByUid: 'uid-owner-1',
+  openedByName: 'Yacine Benali',
+  openingCashMinor: 2_000_000,
+  status: 'open',
+  openedAt: '2026-12-11T08:00:00Z',
+};
+
+test('POS sale finalization creates immutable sale, snapshots, stock ledger movement, and blocks any edit or delete for all roles', () => {
+  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
+  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
+  const faucet = DEMO_PRODUCTS[0];
+  const store = DEMO_STORES[0];
+
+  const initialStock = computeStockBalance(DEMO_STOCK_MOVEMENTS, store.warehouseId, faucet.id);
+  const res = finalizePosSale({
+    saleId: 'sale-unit-1',
+    receiptNumber: 'TK-9001',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    warehouseId: store.warehouseId,
+    registerId: store.registerId,
+    session: openSession,
+    actor: cashier,
+    paymentMethod: 'cash',
+    amountTenderedMinor: faucet.unitPriceMinor * 2,
+    discountMinor: 0,
+    items: [{ product: faucet, quantity: 2 }],
+    existingSales: [],
+    stockMovements: DEMO_STOCK_MOVEMENTS,
+    isOnline: true,
+    deviceId: 'pos-1',
+    idempotencyKey: 'idem-sale-1',
+    nowIso: '2026-12-11T10:00:00Z',
+  });
+
+  assert.equal(res.sale.status, 'completed');
+  assert.equal(res.sale.immutable, true);
+  assert.equal(res.sale.totalMinor, faucet.unitPriceMinor * 2);
+
+  const afterStock = computeStockBalance([...DEMO_STOCK_MOVEMENTS, ...res.movements], store.warehouseId, faucet.id);
+  assert.equal(afterStock, initialStock - 2);
+
+  // Idempotent retry with exact same key & payload succeeds cleanly without duplicating stock
+  const replay = finalizePosSale({
+    saleId: 'sale-unit-1b',
+    receiptNumber: 'TK-9001B',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    warehouseId: store.warehouseId,
+    registerId: store.registerId,
+    session: openSession,
+    actor: cashier,
+    paymentMethod: 'cash',
+    amountTenderedMinor: faucet.unitPriceMinor * 2,
+    discountMinor: 0,
+    items: [{ product: faucet, quantity: 2 }],
+    existingSales: [res.sale],
+    stockMovements: DEMO_STOCK_MOVEMENTS,
+    isOnline: true,
+    deviceId: 'pos-1',
+    idempotencyKey: 'idem-sale-1',
+    nowIso: '2026-12-11T10:00:05Z',
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.movements.length, 0);
+
+  // Absolute immutability: even Owner cannot edit or delete finalized sale
+  assert.throws(
+    () => attemptMutateFinalizedSale(res.sale, owner),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_SALE_IMMUTABLE',
+  );
+  assert.throws(
+    () => attemptDeleteFinalizedSale(res.sale, owner),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_SALE_IMMUTABLE',
+  );
+});
+
+test('Returns cannot exceed sold quantity and restock only after resellable inspection', () => {
+  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
+  const store = DEMO_STORES[0];
+  const fitting = DEMO_PRODUCTS[1];
+
+  const saleRes = finalizePosSale({
+    saleId: 'sale-unit-2',
+    receiptNumber: 'TK-9002',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    warehouseId: store.warehouseId,
+    registerId: store.registerId,
+    session: openSession,
+    actor: owner,
+    paymentMethod: 'cash',
+    amountTenderedMinor: fitting.unitPriceMinor * 3,
+    discountMinor: 0,
+    items: [{ product: fitting, quantity: 3 }],
+    existingSales: [],
+    stockMovements: DEMO_STOCK_MOVEMENTS,
+    isOnline: true,
+    deviceId: 'pos-1',
+    idempotencyKey: 'idem-sale-2',
+    nowIso: '2026-12-11T10:10:00Z',
+  });
+
+  const ret1 = createReturnRequest({
+    returnId: 'ret-1',
+    returnNumber: 'RET-1',
+    sourceType: 'pos_sale',
+    sourceSale: saleRes.sale,
+    requestedItems: [{ productId: fitting.id, quantity: 2 }],
+    existingReturns: [],
+    reason: 'Dimension non compatible',
+    actorUid: owner.firebaseUid,
+    actorMember: owner,
+    nowIso: '2026-12-11T11:00:00Z',
+  });
+
+  // Attempting to return 2 more (total 4 > 3 sold) must fail
+  assert.throws(
+    () =>
+      createReturnRequest({
+        returnId: 'ret-2',
+        returnNumber: 'RET-2',
+        sourceType: 'pos_sale',
+        sourceSale: saleRes.sale,
+        requestedItems: [{ productId: fitting.id, quantity: 2 }],
+        existingReturns: [ret1],
+        reason: 'Autre retour',
+        actorUid: owner.firebaseUid,
+        actorMember: owner,
+        nowIso: '2026-12-11T11:05:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_RETURN_QTY_EXCEEDED',
+  );
+
+  // Restock blocked if damaged, allowed only when inspected resellable
+  const inspectedDamaged = processReturnStep({
+    ret: ret1,
+    nextStatus: 'inspected',
+    actor: owner,
+    warehouseId: store.warehouseId,
+    condition: 'damaged',
+    nowIso: '2026-12-11T11:10:00Z',
+  }).updatedReturn;
+
+  assert.throws(
+    () =>
+      processReturnStep({
+        ret: inspectedDamaged,
+        nextStatus: 'restocked',
+        actor: owner,
+        warehouseId: store.warehouseId,
+        nowIso: '2026-12-11T11:15:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_NOT_RESELLABLE',
+  );
+
+  const inspectedOk = processReturnStep({
+    ret: ret1,
+    nextStatus: 'inspected',
+    actor: owner,
+    warehouseId: store.warehouseId,
+    condition: 'resellable',
+    nowIso: '2026-12-11T11:20:00Z',
+  }).updatedReturn;
+
+  const restocked = processReturnStep({
+    ret: inspectedOk,
+    nextStatus: 'restocked',
+    actor: owner,
+    warehouseId: store.warehouseId,
+    nowIso: '2026-12-11T11:25:00Z',
+  });
+  assert.equal(restocked.restockMovements.length, 1);
+  assert.equal(restocked.restockMovements[0].delta, 2);
+});
+
+test('E-commerce COD order delivery, idempotent collection, reconciliation variance, and offline outbox flush', () => {
+  const courier = DEMO_MEMBERS.find((m) => m.role === 'courier')!;
+  const manager = DEMO_MEMBERS.find((m) => m.role === 'manager')!;
+  const store = DEMO_STORES[0];
+  const product = DEMO_PRODUCTS[1]; // 1850 DZD
+
+  const fee = calculateDeliveryFee(DEMO_ZONES, store.id, 'Alger', product.unitPriceMinor, 'home_delivery');
+  assert.equal(fee.feeMinor, 50_000); // 500 DZD
+
+  const placed = placeWebOrder({
+    orderId: 'ord-test-1',
+    orderNumber: 'CMD-7001',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    customerName: 'Amine Khelifi',
+    customerPhone: '0550123456',
+    wilaya: 'Alger',
+    commune: 'Hydra',
+    addressLine: '14 Rue Paradou',
+    fulfillmentMode: 'home_delivery',
+    items: [{ product, quantity: 1 }],
+    zones: DEMO_ZONES,
+    isOnline: false, // placed while offline to test outbox
+    idempotencyKey: 'idem-ord-1',
+    nowIso: '2026-12-11T12:00:00Z',
+  });
+
+  assert.equal(placed.order.paymentStatus, 'pending_collection');
+  assert.equal(placed.outboxEvent.status, 'pending');
+
+  const assignedOrder = {
+    ...placed.order,
+    orderStatus: 'ready_for_dispatch' as const,
+    deliveryStatus: 'out_for_delivery' as const,
+    assignedCourierUid: courier.firebaseUid,
+    assignedCourierName: courier.displayName,
+  };
+
+  const cod = recordCodCollection({
+    order: assignedOrder,
+    courier,
+    amountMinor: assignedOrder.totalMinor,
+    recipientName: 'Amine Khelifi',
+    otpInput: assignedOrder.deliveryOtp,
+    deviceId: 'android-courier-1',
+    idempotencyKey: 'idem-cod-1',
+    existingCollections: [],
+    isOnline: false,
+    nowIso: '2026-12-11T14:00:00Z',
+  });
+
+  assert.equal(cod.updatedOrder.paymentStatus, 'collected');
+  assert.equal(cod.updatedOrder.deliveryStatus, 'delivered');
+  assert.equal(cod.outboxEvent.status, 'pending');
+
+  // Replaying same idempotency key with DIFFERENT amount throws conflict
+  assert.throws(
+    () =>
+      recordCodCollection({
+        order: assignedOrder,
+        courier,
+        amountMinor: assignedOrder.totalMinor - 10_000,
+        recipientName: 'Amine Khelifi',
+        deviceId: 'android-courier-1',
+        idempotencyKey: 'idem-cod-1',
+        existingCollections: [cod.collection],
+        isOnline: true,
+        nowIso: '2026-12-11T14:01:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_IDEMPOTENCY_CONFLICT',
+  );
+
+  // Reconciliation requires justification when variance != 0
+  assert.throws(
+    () =>
+      reconcileCourierCash({
+        id: 'rec-1',
+        organizationId: 'org-selsebil',
+        storeId: store.id,
+        courierUid: courier.firebaseUid,
+        courierName: courier.displayName,
+        collections: [cod.collection],
+        handedOverMinor: cod.collection.amountMinor - 10_000,
+        verifiedBy: manager,
+        nowIso: '2026-12-11T18:00:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_VARIANCE_JUSTIFICATION_REQUIRED',
+  );
+
+  const flushed = flushOutboxBatch([placed.outboxEvent, cod.outboxEvent], true);
+  assert.equal(flushed.every((e) => e.status === 'acked'), true);
+});
+
+test('Role space isolation forbids customer from accessing POS or Backoffice', () => {
+  assert.equal(canAccessSpace('customer', 'storefront'), true);
+  assert.equal(canAccessSpace('customer', 'client'), true);
+  assert.equal(canAccessSpace('customer', 'pos'), false);
+  assert.equal(canAccessSpace('customer', 'backoffice'), false);
+  assert.equal(canAccessSpace('cashier', 'pos'), true);
+  assert.equal(canAccessSpace('cashier', 'backoffice'), false);
+  assert.equal(canAccessSpace('owner', 'backoffice'), true);
+});

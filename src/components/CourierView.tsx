@@ -1,0 +1,292 @@
+import { useMemo, useState } from 'react';
+import { CheckCircle2, MapPin, Phone, Truck, XCircle } from 'lucide-react';
+import { formatMoneyDzd } from '../domain/rules';
+import type { CodCollection, DeliveryStatus, OrganizationMember, WebOrder } from '../domain/types';
+
+interface CourierViewProps {
+  actor: OrganizationMember;
+  orders: WebOrder[];
+  collections: CodCollection[];
+  isOnline: boolean;
+  onAdvanceDelivery: (orderId: string, nextStatus: DeliveryStatus, note?: string) => void;
+  onRecordFailedAttempt: (orderId: string, reason: string) => void;
+  onRecordCodCollection: (payload: {
+    orderId: string;
+    amountMinor: number;
+    recipientName: string;
+    otpInput: string;
+    idempotencyKey: string;
+  }) => void;
+}
+
+export function CourierView({
+  actor,
+  orders,
+  collections,
+  isOnline,
+  onAdvanceDelivery,
+  onRecordFailedAttempt,
+  onRecordCodCollection,
+}: CourierViewProps) {
+  const [selectedOrder, setSelectedOrder] = useState<WebOrder | null>(null);
+  const [recipientName, setRecipientName] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [amountDzd, setAmountDzd] = useState('');
+  const [failReason, setFailReason] = useState('');
+  const [failOrderId, setFailOrderId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const myDeliveries = useMemo(() => {
+    if (actor.role === 'owner' || actor.role === 'manager') {
+      return orders.filter((o) => o.assignedCourierUid);
+    }
+    return orders.filter((o) => o.assignedCourierUid === actor.firebaseUid);
+  }, [orders, actor]);
+
+  const unReconciledTotal = useMemo(
+    () =>
+      collections
+        .filter((c) => c.courierUid === actor.firebaseUid && !c.reconciled)
+        .reduce((sum, c) => sum + c.amountMinor, 0),
+    [collections, actor.firebaseUid],
+  );
+
+  function submitCod(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setFeedback(null);
+    try {
+      const minor = Math.round((Number(amountDzd) || 0) * 100);
+      onRecordCodCollection({
+        orderId: selectedOrder.id,
+        amountMinor: minor,
+        recipientName,
+        otpInput,
+        idempotencyKey: `cod-${selectedOrder.id}-${selectedOrder.attempts.length + 1}`,
+      });
+      setSelectedOrder(null);
+      setRecipientName('');
+      setOtpInput('');
+      setFeedback(
+        isOnline
+          ? 'Livraison confirmée et encaissement COD synchronisé.'
+          : 'Livraison et encaissement enregistrés dans la file Outbox locale (en attente de synchronisation).',
+      );
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Erreur COD.');
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-6 space-y-6">
+      <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold">Tournée livreur · {actor.displayName}</h1>
+          <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+            Périmètre strict : vous ne voyez que les colis qui vous sont affectés.
+          </p>
+        </div>
+        <div className="text-right">
+          <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Espèces à remettre au magasin</div>
+          <div className="font-mono-tabular text-xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+            {formatMoneyDzd(unReconciledTotal)}
+          </div>
+        </div>
+      </div>
+
+      {feedback && (
+        <div role="status" className="rounded-xl border border-[#2F684E]/40 bg-[#2F684E]/10 px-4 py-3 text-sm">
+          {feedback}
+        </div>
+      )}
+
+      {myDeliveries.length === 0 ? (
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-8 text-center text-sm text-[#5F6C64] dark:text-[#94A199]">
+          Aucune livraison affectée pour le moment. Affectez une commande depuis le Back-Office.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {myDeliveries.map((ord) => (
+            <article
+              key={ord.id}
+              className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-tabular text-base font-bold">{ord.orderNumber}</span>
+                    <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      · {ord.deliveryStatus} · {ord.paymentStatus}
+                    </span>
+                  </div>
+                  <div className="text-sm font-medium mt-1">{ord.customerName}</div>
+                  <div className="flex items-center gap-1.5 text-xs text-[#5F6C64] dark:text-[#94A199] mt-0.5">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{ord.wilaya}, {ord.commune} — {ord.addressLine}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs font-mono-tabular mt-0.5">
+                    <Phone className="h-3.5 w-3.5 text-[#2F684E]" />
+                    <span>{ord.customerPhone}</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Montant COD dû</div>
+                  <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(ord.totalMinor)}</div>
+                  <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+                    Sync : {ord.syncState}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#F0ECE2] dark:border-[#222B26]">
+                {ord.deliveryStatus === 'assigned' && (
+                  <button
+                    type="button"
+                    onClick={() => onAdvanceDelivery(ord.id, 'picked_up', 'Colis pris en charge au comptoir')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <Truck className="h-3.5 w-3.5" />
+                    Prendre en charge
+                  </button>
+                )}
+                {(ord.deliveryStatus === 'picked_up' || ord.deliveryStatus === 'in_transit') && (
+                  <button
+                    type="button"
+                    onClick={() => onAdvanceDelivery(ord.id, 'out_for_delivery', 'Tournée en cours')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <Truck className="h-3.5 w-3.5" />
+                    Démarrer la tournée
+                  </button>
+                )}
+                {ord.deliveryStatus === 'out_for_delivery' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOrder(ord);
+                        setRecipientName(ord.customerName);
+                        setAmountDzd(String(ord.totalMinor / 100));
+                        setOtpInput(ord.deliveryOtp);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Livrer &amp; Encaisser COD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFailOrderId(ord.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Tentative échouée
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* COD Collection Modal */}
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={submitCod}
+            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+          >
+            <h3 className="text-lg font-semibold">Encaissement COD · {selectedOrder.orderNumber}</h3>
+            <div>
+              <label htmlFor="cod-recipient" className="block text-xs font-medium mb-1">
+                Nom du réceptionnaire *
+              </label>
+              <input
+                id="cod-recipient"
+                required
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="cod-amount" className="block text-xs font-medium mb-1">
+                  Montant encaissé (DZD) *
+                </label>
+                <input
+                  id="cod-amount"
+                  type="number"
+                  required
+                  value={amountDzd}
+                  onChange={(e) => setAmountDzd(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cod-otp" className="block text-xs font-medium mb-1">
+                  Code OTP client
+                </label>
+                <input
+                  id="cod-otp"
+                  value={otpInput}
+                  onChange={(e) => setOtpInput(e.target.value)}
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
+                Confirmer l’encaissement
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Failed Attempt Modal */}
+      {failOrderId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onRecordFailedAttempt(failOrderId, failReason);
+              setFailOrderId(null);
+              setFailReason('');
+            }}
+            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+          >
+            <h3 className="text-lg font-semibold">Motif de tentative échouée</h3>
+            <input
+              required
+              value={failReason}
+              onChange={(e) => setFailReason(e.target.value)}
+              placeholder="Client absent, adresse incomplète, colis refusé…"
+              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setFailOrderId(null)}
+                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white">
+                Enregistrer l’échec
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

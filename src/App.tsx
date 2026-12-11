@@ -1,0 +1,769 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
+import { BackofficeView } from './components/BackofficeView';
+import { ClientTrackingView } from './components/ClientTrackingView';
+import { CourierView } from './components/CourierView';
+import { PosView } from './components/PosView';
+import { StorefrontView } from './components/StorefrontView';
+import { getTranslations } from './domain/i18n';
+import {
+  canAccessSpace,
+  createReturnRequest,
+  finalizePosSale,
+  flushOutboxBatch,
+  placeWebOrder,
+  processReturnStep,
+  reconcileCourierCash,
+  recordCodCollection,
+  transitionDeliveryStatus,
+  transitionOrderStatus,
+} from './domain/rules';
+import {
+  DEMO_AUDIT_LOGS,
+  DEMO_COD_COLLECTIONS,
+  DEMO_CUSTOMER,
+  DEMO_MEMBERS,
+  DEMO_ORGANIZATION,
+  DEMO_OUTBOX,
+  DEMO_PRODUCTS,
+  DEMO_RETURNS,
+  DEMO_SALES,
+  DEMO_SESSIONS,
+  DEMO_STOCK_MOVEMENTS,
+  DEMO_STORES,
+  DEMO_WEB_ORDERS,
+  DEMO_ZONES,
+} from './domain/seed';
+import type {
+  ActorRole,
+  AppSpace,
+  AuditLogEntry,
+  CodCollection,
+  CourierReconciliation,
+  DeliveryStatus,
+  InspectionCondition,
+  LanguageCode,
+  OrderStatus,
+  OutboxEvent,
+  Product,
+  RegisterSession,
+  ReturnRecord,
+  ReturnStatus,
+  Sale,
+  StockMovement,
+  WebOrder,
+} from './domain/types';
+
+interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+const STORAGE_KEY = 'selsebil_workspace_v1';
+
+export default function App() {
+  const [space, setSpace] = useState<AppSpace>('storefront');
+  const [roleKey, setRoleKey] = useState<ActorRole>('owner');
+  const [storeId, setStoreId] = useState<string>(DEMO_STORES[0].id);
+  const [lang, setLang] = useState<LanguageCode>('fr');
+  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [trackingToken, setTrackingToken] = useState<string>('');
+  const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
+
+  // Persistent operational state
+  const [products] = useState<Product[]>(DEMO_PRODUCTS);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).stockMovements ?? DEMO_STOCK_MOVEMENTS;
+    } catch { /* ignore */ }
+    return DEMO_STOCK_MOVEMENTS;
+  });
+  const [sessions, setSessions] = useState<RegisterSession[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).sessions ?? DEMO_SESSIONS;
+    } catch { /* ignore */ }
+    return DEMO_SESSIONS;
+  });
+  const [sales, setSales] = useState<Sale[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).sales ?? DEMO_SALES;
+    } catch { /* ignore */ }
+    return DEMO_SALES;
+  });
+  const [orders, setOrders] = useState<WebOrder[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).orders ?? DEMO_WEB_ORDERS;
+    } catch { /* ignore */ }
+    return DEMO_WEB_ORDERS;
+  });
+  const [collections, setCollections] = useState<CodCollection[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).collections ?? DEMO_COD_COLLECTIONS;
+    } catch { /* ignore */ }
+    return DEMO_COD_COLLECTIONS;
+  });
+  const [reconciliations, setReconciliations] = useState<CourierReconciliation[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).returns ?? DEMO_RETURNS;
+    } catch { /* ignore */ }
+    return DEMO_RETURNS;
+  });
+  const [outbox, setOutbox] = useState<OutboxEvent[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).outbox ?? DEMO_OUTBOX;
+    } catch { /* ignore */ }
+    return DEMO_OUTBOX;
+  });
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(DEMO_AUDIT_LOGS);
+  const [cart, setCart] = useState<CartItem[]>([]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ stockMovements, sessions, sales, orders, collections, returns, outbox }),
+      );
+    } catch { /* ignore */ }
+  }, [stockMovements, sessions, sales, orders, collections, returns, outbox]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  // Enforce strict space isolation when switching roles
+  useEffect(() => {
+    if (!canAccessSpace(roleKey, space)) {
+      setSpace('storefront');
+    }
+  }, [roleKey, space]);
+
+  const t = getTranslations(lang);
+  const activeStore = DEMO_STORES.find((s) => s.id === storeId) || DEMO_STORES[0];
+  const activeStaffMember = useMemo(() => {
+    return DEMO_MEMBERS.find((m) => m.role === roleKey) || null;
+  }, [roleKey]);
+
+  const activeSession = useMemo(() => {
+    return sessions.find((s) => s.storeId === activeStore.id && s.status === 'open') || null;
+  }, [sessions, activeStore.id]);
+
+  const pendingOutboxCount = outbox.filter((e) => e.status === 'pending').length;
+  const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+
+  function handleToggleOnline(nextOnline: boolean) {
+    setIsOnline(nextOnline);
+    if (nextOnline) {
+      setOutbox((prev) => flushOutboxBatch(prev, true));
+      setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
+      setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
+    }
+  }
+
+  function handleAddToCart(product: Product, qty: number = 1) {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) => (i.product.id === product.id ? { ...i, quantity: i.quantity + qty } : i));
+      }
+      return [...prev, { product, quantity: qty }];
+    });
+  }
+
+  function handleUpdateCartQty(productId: string, qty: number) {
+    if (qty <= 0) {
+      setCart((prev) => prev.filter((i) => i.product.id !== productId));
+      return;
+    }
+    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity: qty } : i)));
+  }
+
+  function handlePlaceWebOrder(payload: {
+    customerName: string;
+    customerPhone: string;
+    wilaya: string;
+    commune: string;
+    addressLine: string;
+    landmark?: string;
+    fulfillmentMode: 'home_delivery' | 'click_and_collect';
+  }): WebOrder {
+    const orderNum = `CMD-2026-${String(403 + orders.length).padStart(4, '0')}`;
+    const res = placeWebOrder({
+      orderId: `ord-${Date.now()}`,
+      orderNumber: orderNum,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      customerUid: roleKey === 'customer' ? DEMO_CUSTOMER.firebaseUid : undefined,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      wilaya: payload.wilaya,
+      commune: payload.commune,
+      addressLine: payload.addressLine,
+      landmark: payload.landmark,
+      fulfillmentMode: payload.fulfillmentMode,
+      items: cart,
+      zones: DEMO_ZONES,
+      isOnline,
+      idempotencyKey: `web-${Date.now()}`,
+      nowIso: new Date().toISOString(),
+    });
+    setOrders((prev) => [res.order, ...prev]);
+    setOutbox((prev) => [res.outboxEvent, ...prev]);
+    return res.order;
+  }
+
+  function handleOpenSession(openingCashMinor: number) {
+    if (!activeStaffMember) return;
+    const newSession: RegisterSession = {
+      id: `sess-${Date.now()}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      registerId: activeStore.registerId,
+      openedByUid: activeStaffMember.firebaseUid,
+      openedByName: activeStaffMember.displayName,
+      openingCashMinor,
+      status: 'open',
+      openedAt: new Date().toISOString(),
+    };
+    setSessions((prev) => [newSession, ...prev]);
+  }
+
+  function handleCloseSession(closingCashMinor: number, varianceNote?: string) {
+    if (!activeSession) return;
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === activeSession.id
+          ? {
+              ...s,
+              status: 'closed',
+              closingCashMinor,
+              varianceNote,
+              closedAt: new Date().toISOString(),
+            }
+          : s,
+      ),
+    );
+  }
+
+  function handleFinalizePosSale(payload: {
+    items: { product: Product; quantity: number }[];
+    discountMinor: number;
+    paymentMethod: 'cash' | 'card' | 'mixed';
+    amountTenderedMinor: number;
+    customerName?: string;
+    idempotencyKey: string;
+  }): Sale {
+    if (!activeStaffMember) {
+      throw new Error('Compte employé requis pour encaisser.');
+    }
+    const receiptNumber = `TK-2026-${String(1002 + sales.length).padStart(4, '0')}`;
+    const res = finalizePosSale({
+      saleId: `sale-${Date.now()}`,
+      receiptNumber,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      warehouseId: activeStore.warehouseId,
+      registerId: activeStore.registerId,
+      session: activeSession,
+      actor: activeStaffMember,
+      customerName: payload.customerName,
+      paymentMethod: payload.paymentMethod,
+      amountTenderedMinor: payload.amountTenderedMinor,
+      discountMinor: payload.discountMinor,
+      items: payload.items,
+      existingSales: sales,
+      stockMovements,
+      isOnline,
+      deviceId: `pos-${activeStore.registerId}`,
+      idempotencyKey: payload.idempotencyKey,
+      nowIso: new Date().toISOString(),
+    });
+    if (!res.replayed) {
+      setSales((prev) => [res.sale, ...prev]);
+      setStockMovements((prev) => [...prev, ...res.movements]);
+      setOutbox((prev) => [res.outboxEvent, ...prev]);
+      setAuditLogs((prev) => [res.auditLog, ...prev]);
+    }
+    return res.sale;
+  }
+
+  function handleInitiateReturn(payload: {
+    sourceType: 'pos_sale' | 'web_order';
+    sourceId: string;
+    productId: string;
+    quantity: number;
+    reason: string;
+  }) {
+    const sourceSale = payload.sourceType === 'pos_sale' ? sales.find((s) => s.id === payload.sourceId) : undefined;
+    const sourceOrder = payload.sourceType === 'web_order' ? orders.find((o) => o.id === payload.sourceId) : undefined;
+
+    const ret = createReturnRequest({
+      returnId: `ret-${Date.now()}`,
+      returnNumber: `RET-2026-${String(1 + returns.length).padStart(3, '0')}`,
+      sourceType: payload.sourceType,
+      sourceSale,
+      sourceOrder,
+      requestedItems: [{ productId: payload.productId, quantity: payload.quantity }],
+      existingReturns: returns,
+      reason: payload.reason,
+      actorUid: activeStaffMember?.firebaseUid || DEMO_CUSTOMER.firebaseUid,
+      actorMember: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setReturns((prev) => [ret, ...prev]);
+  }
+
+  function handleProcessReturn(returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) {
+    if (!activeStaffMember) return;
+    const ret = returns.find((r) => r.id === returnId);
+    if (!ret) return;
+    const res = processReturnStep({
+      ret,
+      nextStatus,
+      actor: activeStaffMember,
+      warehouseId: activeStore.warehouseId,
+      condition,
+      nowIso: new Date().toISOString(),
+    });
+    setReturns((prev) => prev.map((r) => (r.id === returnId ? res.updatedReturn : r)));
+    if (res.restockMovements.length > 0) {
+      setStockMovements((prev) => [...prev, ...res.restockMovements]);
+    }
+  }
+
+  function handleOrderTransition(orderId: string, nextStatus: OrderStatus, note?: string) {
+    if (!activeStaffMember) return;
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? transitionOrderStatus(o, nextStatus, activeStaffMember, new Date().toISOString(), note) : o)),
+    );
+  }
+
+  function handleAssignCourier(orderId: string, courierUid: string) {
+    const courier = DEMO_MEMBERS.find((m) => m.firebaseUid === courierUid);
+    if (!courier || !activeStaffMember) return;
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        return {
+          ...o,
+          assignedCourierUid: courier.firebaseUid,
+          assignedCourierName: courier.displayName,
+          deliveryStatus: 'assigned',
+          updatedAt: new Date().toISOString(),
+          timeline: [
+            ...o.timeline,
+            {
+              id: `tl-${o.id}-asg-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              actorUid: activeStaffMember.firebaseUid,
+              actorName: activeStaffMember.displayName,
+              dimension: 'delivery',
+              fromState: o.deliveryStatus,
+              toState: 'assigned',
+              note: `Affectée à ${courier.displayName}`,
+            },
+          ],
+        };
+      }),
+    );
+  }
+
+  function handleAdvanceDelivery(orderId: string, nextStatus: DeliveryStatus, note?: string) {
+    if (!activeStaffMember) return;
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? transitionDeliveryStatus(o, nextStatus, activeStaffMember, new Date().toISOString(), note) : o)),
+    );
+  }
+
+  function handleRecordFailedAttempt(orderId: string, reason: string) {
+    if (!activeStaffMember) return;
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        const transitioned = transitionDeliveryStatus(o, 'delivery_failed', activeStaffMember, new Date().toISOString(), reason);
+        return {
+          ...transitioned,
+          attempts: [
+            ...transitioned.attempts,
+            {
+              id: `att-${Date.now()}`,
+              timestamp: new Date().toISOString(),
+              courierUid: activeStaffMember.firebaseUid,
+              outcome: 'failed',
+              reason,
+            },
+          ],
+        };
+      }),
+    );
+  }
+
+  function handleRecordCodCollection(payload: {
+    orderId: string;
+    amountMinor: number;
+    recipientName: string;
+    otpInput: string;
+    idempotencyKey: string;
+  }) {
+    if (!activeStaffMember) return;
+    const order = orders.find((o) => o.id === payload.orderId);
+    if (!order) return;
+    const res = recordCodCollection({
+      order,
+      courier: activeStaffMember,
+      amountMinor: payload.amountMinor,
+      recipientName: payload.recipientName,
+      otpInput: payload.otpInput,
+      deviceId: 'mobile-courier-1',
+      idempotencyKey: payload.idempotencyKey,
+      existingCollections: collections,
+      isOnline,
+      nowIso: new Date().toISOString(),
+    });
+    if (!res.replayed) {
+      setOrders((prev) => prev.map((o) => (o.id === payload.orderId ? res.updatedOrder : o)));
+      setCollections((prev) => [res.collection, ...prev]);
+      setOutbox((prev) => [res.outboxEvent, ...prev]);
+    }
+  }
+
+  function handleReconcileCourier(courierUid: string, handedOverMinor: number, justification?: string) {
+    if (!activeStaffMember) return;
+    const courier = DEMO_MEMBERS.find((m) => m.firebaseUid === courierUid);
+    if (!courier) return;
+    const rec = reconcileCourierCash({
+      id: `rec-${Date.now()}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      courierUid,
+      courierName: courier.displayName,
+      collections,
+      handedOverMinor,
+      justification,
+      verifiedBy: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setReconciliations((prev) => [rec, ...prev]);
+    setCollections((prev) =>
+      prev.map((c) => (rec.collectionIds.includes(c.id) ? { ...c, reconciled: true, reconciliationId: rec.id } : c)),
+    );
+  }
+
+  function handleAddStockMovement(productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') {
+    if (!activeStaffMember) return;
+    const mov: StockMovement = {
+      id: `mov-${Date.now()}`,
+      organizationId: DEMO_ORGANIZATION.id,
+      warehouseId: activeStore.warehouseId,
+      productId,
+      delta,
+      reason,
+      referenceType: 'manual',
+      referenceId: `man-${Date.now()}`,
+      actorUid: activeStaffMember.firebaseUid,
+      idempotencyKey: `stk-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setStockMovements((prev) => [...prev, mov]);
+  }
+
+  const navSpaces: { id: AppSpace; label: string }[] = [
+    { id: 'storefront', label: t.navStore },
+    { id: 'client', label: t.navTrack },
+    ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
+    ...(canAccessSpace(roleKey, 'backoffice') ? [{ id: 'backoffice' as const, label: t.navBackoffice }] : []),
+    ...(canAccessSpace(roleKey, 'courier') ? [{ id: 'courier' as const, label: t.navCourier }] : []),
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F9F7F2] text-[#1D2420] dark:bg-[#111513] dark:text-[#EEF1EE]">
+      {/* Strict 3-Zone Top Bar Contract on desktop; clean responsive mobile bar */}
+      <header className="sticky top-0 z-40 border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 md:gap-8 px-4 py-3 sm:px-6">
+          {/* Zone 1: Single wordmark */}
+          <button
+            type="button"
+            onClick={() => setSpace('storefront')}
+            className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap shrink-0 text-left"
+          >
+            {t.brandName}
+          </button>
+
+          {/* Zone 2: 2-5 concise single-line nav links on md+ */}
+          <nav aria-label="Espaces plateforme" className="hidden md:flex items-center gap-5">
+            {navSpaces.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSpace(item.id)}
+                className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
+                  space === item.id
+                    ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
+                    : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE] hover:text-[#1D2420] dark:hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Zone 3: 1 primary CTA */}
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSpace('storefront');
+                setIsCartOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span>
+                {t.navCart} ({cartCount})
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile-only clean non-sticky space switcher strip */}
+      <nav
+        aria-label="Navigation mobile"
+        className="md:hidden border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#111513] px-4 py-2 flex items-center gap-4 overflow-x-auto"
+      >
+        {navSpaces.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setSpace(item.id)}
+            className={`text-xs font-medium whitespace-nowrap shrink-0 pb-1 border-b-2 ${
+              space === item.id
+                ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
+                : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Workspace Sandbox & Network/Language Toolbar */}
+      <div className="border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17]">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-medium text-[#5F6C64] dark:text-[#94A199]">
+              Bac à sable démo (DZD)
+            </span>
+            <label htmlFor="role-switcher" className="sr-only">
+              Rôle actif
+            </label>
+            <select
+              id="role-switcher"
+              value={roleKey}
+              onChange={(e) => setRoleKey(e.target.value as ActorRole)}
+              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
+            >
+              <option value="owner">Owner · Yacine Benali</option>
+              <option value="admin">Admin · Nadia Mansouri</option>
+              <option value="manager">Gérant · Sofiane Boudiaf</option>
+              <option value="cashier">Vendeur · Lina Haddad</option>
+              <option value="courier">Livreur · Karim Belkacem</option>
+              <option value="customer">Client · Meriem Zerrouki</option>
+              <option value="guest">Visiteur</option>
+            </select>
+
+            <label htmlFor="store-switcher" className="sr-only">
+              Magasin actif
+            </label>
+            <select
+              id="store-switcher"
+              value={storeId}
+              onChange={(e) => setStoreId(e.target.value)}
+              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
+            >
+              {DEMO_STORES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleToggleOnline(!isOnline)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                isOnline
+                  ? 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E]'
+                  : 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+              }`}
+            >
+              {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#2F684E]" /> : <WifiOff className="h-3.5 w-3.5" />}
+              <span>
+                {isOnline
+                  ? pendingOutboxCount > 0
+                    ? `En ligne · ${pendingOutboxCount} en attente`
+                    : 'Synchronisé'
+                  : `Hors ligne · Outbox (${pendingOutboxCount})`}
+              </span>
+            </button>
+
+            <div className="flex items-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-0.5">
+              {(['fr', 'ar', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                    lang === code ? 'bg-[#2F684E] text-white' : 'text-[#5F6C64] dark:text-[#94A199]'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              aria-label={darkMode ? 'Activer le thème clair' : 'Activer le thème sombre'}
+              onClick={() => setDarkMode(!darkMode)}
+              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-1.5"
+            >
+              {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1">
+        {space === 'storefront' && (
+          <StorefrontView
+            t={t}
+            products={products}
+            stockMovements={stockMovements}
+            activeStore={activeStore}
+            zones={DEMO_ZONES}
+            customer={DEMO_CUSTOMER}
+            cart={cart}
+            isCartOpen={isCartOpen}
+            onSetCartOpen={setIsCartOpen}
+            onAddToCart={handleAddToCart}
+            onUpdateCartQty={handleUpdateCartQty}
+            onClearCart={() => setCart([])}
+            onPlaceOrder={handlePlaceWebOrder}
+            onOpenTracking={(tok) => {
+              setTrackingToken(tok);
+              setSpace('client');
+            }}
+          />
+        )}
+
+        {space === 'client' && (
+          <ClientTrackingView
+            t={t}
+            orders={orders}
+            returns={returns}
+            customer={DEMO_CUSTOMER}
+            stores={DEMO_STORES}
+            initialToken={trackingToken}
+            canViewCustomerAccount={roleKey === 'customer' || roleKey === 'owner' || roleKey === 'admin'}
+            onRequestReturn={({ orderId, productId, quantity, reason }) =>
+              handleInitiateReturn({
+                sourceType: 'web_order',
+                sourceId: orderId,
+                productId,
+                quantity,
+                reason,
+              })
+            }
+          />
+        )}
+
+        {space === 'pos' && activeStaffMember && canAccessSpace(roleKey, 'pos') && (
+          <PosView
+            t={t}
+            actor={activeStaffMember}
+            activeStore={activeStore}
+            products={products}
+            stockMovements={stockMovements}
+            session={activeSession}
+            sales={sales}
+            isOnline={isOnline}
+            onOpenSession={handleOpenSession}
+            onCloseSession={handleCloseSession}
+            onFinalizeSale={handleFinalizePosSale}
+            onInitiateReturn={({ saleId, productId, quantity, reason }) =>
+              handleInitiateReturn({
+                sourceType: 'pos_sale',
+                sourceId: saleId,
+                productId,
+                quantity,
+                reason,
+              })
+            }
+          />
+        )}
+
+        {space === 'backoffice' && activeStaffMember && canAccessSpace(roleKey, 'backoffice') && (
+          <BackofficeView
+            t={t}
+            actor={activeStaffMember}
+            activeStore={activeStore}
+            products={products}
+            stockMovements={stockMovements}
+            sales={sales}
+            orders={orders}
+            zones={DEMO_ZONES}
+            returns={returns}
+            collections={collections}
+            reconciliations={reconciliations}
+            outbox={outbox}
+            auditLogs={auditLogs}
+            isOnline={isOnline}
+            onAddStockMovement={handleAddStockMovement}
+            onOrderTransition={handleOrderTransition}
+            onAssignCourier={handleAssignCourier}
+            onReconcileCourier={handleReconcileCourier}
+            onProcessReturn={handleProcessReturn}
+            onFlushOutbox={() => setOutbox((prev) => flushOutboxBatch(prev, isOnline))}
+          />
+        )}
+
+        {space === 'courier' && activeStaffMember && canAccessSpace(roleKey, 'courier') && (
+          <CourierView
+            actor={activeStaffMember}
+            orders={orders}
+            collections={collections}
+            isOnline={isOnline}
+            onAdvanceDelivery={handleAdvanceDelivery}
+            onRecordFailedAttempt={handleRecordFailedAttempt}
+            onRecordCodCollection={handleRecordCodCollection}
+          />
+        )}
+      </div>
+
+      {/* Quiet Footer */}
+      <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] py-6 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
+        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4">
+          <span>© 2026 {DEMO_ORGANIZATION.name} · Données de démonstration</span>
+          <span>POS multi-postes · Paiement à la livraison (COD) · Ventes finalisées immuables</span>
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,726 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, Minus, Plus, Printer, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import {
+  attemptMutateFinalizedSale,
+  computeStockBalance,
+  formatMoneyDzd,
+  hasPermission,
+} from '../domain/rules';
+import type { Translations } from '../domain/i18n';
+import type {
+  OrganizationMember,
+  Product,
+  RegisterSession,
+  Sale,
+  StockMovement,
+  Store,
+} from '../domain/types';
+
+interface PosCartItem {
+  product: Product;
+  quantity: number;
+}
+
+interface PosViewProps {
+  t: Translations;
+  actor: OrganizationMember;
+  activeStore: Store;
+  products: Product[];
+  stockMovements: StockMovement[];
+  session: RegisterSession | null;
+  sales: Sale[];
+  isOnline: boolean;
+  onOpenSession: (openingCashMinor: number) => void;
+  onCloseSession: (closingCashMinor: number, varianceNote?: string) => void;
+  onFinalizeSale: (payload: {
+    items: PosCartItem[];
+    discountMinor: number;
+    paymentMethod: 'cash' | 'card' | 'mixed';
+    amountTenderedMinor: number;
+    customerName?: string;
+    idempotencyKey: string;
+  }) => Sale;
+  onInitiateReturn: (payload: {
+    saleId: string;
+    productId: string;
+    quantity: number;
+    reason: string;
+  }) => void;
+}
+
+export function PosView({
+  t,
+  actor,
+  activeStore,
+  products,
+  stockMovements,
+  session,
+  sales,
+  isOnline,
+  onOpenSession,
+  onCloseSession,
+  onFinalizeSale,
+  onInitiateReturn,
+}: PosViewProps) {
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('Tous');
+  const [cart, setCart] = useState<PosCartItem[]>([]);
+  const [discountDzd, setDiscountDzd] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
+  const [tenderedDzd, setTenderedDzd] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  // Session open/close modals
+  const [openingInputDzd, setOpeningInputDzd] = useState('15000');
+  const [closingModalOpen, setClosingModalOpen] = useState(false);
+  const [closingInputDzd, setClosingInputDzd] = useState('15000');
+  const [varianceNote, setVarianceNote] = useState('');
+
+  // Return modal from immutable sale
+  const [returnSale, setReturnSale] = useState<Sale | null>(null);
+  const [returnProductId, setReturnProductId] = useState('');
+  const [returnQty, setReturnQty] = useState(1);
+  const [returnReason, setReturnReason] = useState('');
+
+  const categories = useMemo(() => {
+    return ['Tous', ...Array.from(new Set(products.map((p) => p.category)))];
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter((p) => {
+      if (category !== 'Tous' && p.category !== category) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.barcode.includes(q)
+      );
+    });
+  }, [products, query, category]);
+
+  const subtotalMinor = useMemo(
+    () => cart.reduce((sum, item) => sum + item.product.unitPriceMinor * item.quantity, 0),
+    [cart],
+  );
+
+  const discountMinor = Math.max(0, Math.round((Number(discountDzd) || 0) * 100));
+  const totalMinor = Math.max(0, subtotalMinor - discountMinor);
+
+  const storeSales = useMemo(
+    () => sales.filter((s) => s.storeId === activeStore.id),
+    [sales, activeStore.id],
+  );
+
+  // Keyboard shortcuts: / focuses search, F2 submits sale
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === '/' && document.activeElement !== searchRef.current) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === 'F2' && cart.length > 0 && session?.status === 'open') {
+        e.preventDefault();
+        handleCheckout();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  function addProduct(product: Product) {
+    setErrorMsg(null);
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) => (i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i));
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  }
+
+  function updateQty(productId: string, qty: number) {
+    if (qty <= 0) {
+      setCart((prev) => prev.filter((i) => i.product.id !== productId));
+      return;
+    }
+    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity: qty } : i)));
+  }
+
+  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' && query.trim()) {
+      const exactBarcode = products.find((p) => p.barcode === query.trim() || p.sku.toLowerCase() === query.trim().toLowerCase());
+      if (exactBarcode) {
+        e.preventDefault();
+        addProduct(exactBarcode);
+        setQuery('');
+      }
+    }
+  }
+
+  function handleCheckout() {
+    setErrorMsg(null);
+    const tenderedMinor = tenderedDzd.trim()
+      ? Math.round(Number(tenderedDzd) * 100)
+      : totalMinor;
+    try {
+      const sale = onFinalizeSale({
+        items: cart,
+        discountMinor,
+        paymentMethod,
+        amountTenderedMinor: tenderedMinor,
+        customerName: customerName.trim() || undefined,
+        idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      });
+      setLastReceipt(sale);
+      setCart([]);
+      setDiscountDzd('0');
+      setTenderedDzd('');
+      setCustomerName('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de l’encaissement.');
+    }
+  }
+
+  function testImmutabilityLock(sale: Sale) {
+    try {
+      attemptMutateFinalizedSale(sale, actor);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Vente immuable.');
+    }
+  }
+
+  if (!session || session.status !== 'open') {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16">
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-8 space-y-5">
+          <h1 className="text-xl font-semibold">Ouverture de caisse · {activeStore.name}</h1>
+          <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">
+            Renseignez le fond de caisse initial pour démarrer une session ({actor.displayName} · {actor.role}).
+          </p>
+          <div>
+            <label htmlFor="opening-cash" className="block text-xs font-medium mb-1">
+              Fond de caisse (DZD)
+            </label>
+            <input
+              id="opening-cash"
+              type="number"
+              min={0}
+              value={openingInputDzd}
+              onChange={(e) => setOpeningInputDzd(e.target.value)}
+              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2.5 font-mono-tabular text-base"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
+            className="w-full rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
+          >
+            {t.posOpenSession}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-6 space-y-4">
+      {/* Compact POS Session Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="font-semibold">{activeStore.name} · {activeStore.registerId}</span>
+          <span className="text-[#5F6C64] dark:text-[#94A199]">
+            Caissier : {actor.displayName} (plafond remise {(actor.maxDiscountBps / 100).toFixed(0)}%)
+          </span>
+          <span className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+            Fond : {formatMoneyDzd(session.openingCashMinor)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowHistory(!showHistory)}
+            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
+          >
+            {showHistory ? 'Retour caisse' : `Tickets (${storeSales.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setClosingModalOpen(true)}
+            className="rounded-lg border border-red-300 dark:border-red-900 px-3 py-1.5 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30"
+          >
+            {t.posCloseSession}
+          </button>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div role="alert" className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+          {errorMsg}
+        </div>
+      )}
+
+      {showHistory ? (
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold">Ventes finalisées du magasin</h2>
+              <p className="text-xs text-[#5F6C64] dark:text-[#94A199] flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" />
+                <span>{t.immutableNotice}</span>
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-xs text-[#5F6C64] dark:text-[#94A199]">
+                  <th className="py-2 pr-4">Ticket</th>
+                  <th className="py-2 pr-4">Caissier</th>
+                  <th className="py-2 pr-4">Mode</th>
+                  <th className="py-2 pr-4">Sync</th>
+                  <th className="py-2 pr-4 text-right">Total</th>
+                  <th className="py-2 text-right">Actions autorisées</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                {storeSales.map((s) => (
+                  <tr key={s.id}>
+                    <td className="py-3 pr-4 font-mono-tabular font-semibold">{s.receiptNumber}</td>
+                    <td className="py-3 pr-4">{s.cashierName}</td>
+                    <td className="py-3 pr-4 capitalize">{s.paymentMethod}</td>
+                    <td className="py-3 pr-4 text-xs">{s.syncState}</td>
+                    <td className="py-3 pr-4 text-right font-mono-tabular font-semibold">
+                      {formatMoneyDzd(s.totalMinor)}
+                    </td>
+                    <td className="py-3 text-right space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setLastReceipt(s)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs"
+                      >
+                        Ticket
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => testImmutabilityLock(s)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs text-[#5F6C64]"
+                      >
+                        Vérifier verrou
+                      </button>
+                      {hasPermission(actor, 'sales.refund') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReturnSale(s);
+                            setReturnProductId(s.lines[0]?.productId || '');
+                            setReturnQty(1);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-2.5 py-1 text-xs text-white"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Retour
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Left: High-Contrast Fast Product Grid */}
+          <div className="lg:col-span-7 xl:col-span-8 space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <label htmlFor="pos-search" className="sr-only">
+                  Recherche produit ou scan code-barres
+                </label>
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
+                <input
+                  ref={searchRef}
+                  id="pos-search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Scanner code-barres ou rechercher (raccourci / )…"
+                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className={`rounded-xl px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      category === cat
+                        ? 'bg-[#1D2420] text-white dark:bg-[#2F684E]'
+                        : 'bg-white dark:bg-[#161C19] border border-[#D7D1C3] dark:border-[#2C3731]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {filteredProducts.map((p) => {
+                const stock = computeStockBalance(stockMovements, activeStore.warehouseId, p.id);
+                const disabled = stock <= 0 && (isOnline || !p.allowOfflineSale);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => addProduct(p)}
+                    className="flex flex-col justify-between rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 text-left hover:border-[#2F684E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors min-h-[116px]"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+                        <span>{p.sku}</span>
+                        <span>Stk {stock}</span>
+                      </div>
+                      <div className="text-sm font-semibold leading-snug line-clamp-2">{p.name}</div>
+                    </div>
+                    <div className="pt-3 font-mono-tabular text-base font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                      {formatMoneyDzd(p.unitPriceMinor)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Always-Visible Ticket / Cart Panel */}
+          <aside className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
+                <h2 className="text-base font-semibold">Ticket en cours</h2>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCart([])}
+                    className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Vider
+                  </button>
+                )}
+              </div>
+
+              {cart.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[#5F6C64] dark:text-[#94A199]">
+                  Sélectionnez un article à gauche ou scannez un code-barres.
+                </p>
+              ) : (
+                <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] max-h-64 overflow-y-auto">
+                  {cart.map((item) => (
+                    <li key={item.product.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{item.product.name}</div>
+                        <div className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                          {formatMoneyDzd(item.product.unitPriceMinor)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Diminuer ${item.product.name}`}
+                          onClick={() => updateQty(item.product.id, item.quantity - 1)}
+                          className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="font-mono-tabular w-6 text-center text-xs font-semibold">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Augmenter ${item.product.name}`}
+                          onClick={() => updateQty(item.product.id, item.quantity + 1)}
+                          className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-[#E2DDD0] dark:border-[#26302B] pt-4">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="pos-customer" className="block text-[11px] font-medium mb-1">
+                    Client (optionnel)
+                  </label>
+                  <input
+                    id="pos-customer"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Comptoir"
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pos-discount" className="block text-[11px] font-medium mb-1">
+                    Remise (DZD)
+                  </label>
+                  <input
+                    id="pos-discount"
+                    type="number"
+                    min={0}
+                    value={discountDzd}
+                    onChange={(e) => setDiscountDzd(e.target.value)}
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['cash', 'card', 'mixed'] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPaymentMethod(method)}
+                    className={`rounded-lg py-2 text-xs font-medium border ${
+                      paymentMethod === method
+                        ? 'border-[#2F684E] bg-[#2F684E]/10 text-[#2F684E] dark:text-[#7EC49E]'
+                        : 'border-[#D7D1C3] dark:border-[#2C3731]'
+                    }`}
+                  >
+                    {method === 'cash' ? 'Espèces' : method === 'card' ? 'Carte' : 'Mixte'}
+                  </button>
+                ))}
+              </div>
+
+              {paymentMethod === 'cash' && (
+                <div>
+                  <label htmlFor="pos-tendered" className="block text-[11px] font-medium mb-1">
+                    Montant reçu (DZD — vide = exact)
+                  </label>
+                  <input
+                    id="pos-tendered"
+                    type="number"
+                    min={0}
+                    value={tenderedDzd}
+                    onChange={(e) => setTenderedDzd(e.target.value)}
+                    placeholder={String(totalMinor / 100)}
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-sm pt-1">
+                <span className="font-medium">Total à encaisser</span>
+                <span className="font-mono-tabular text-xl font-bold">{formatMoneyDzd(totalMinor)}</span>
+              </div>
+
+              <button
+                type="button"
+                disabled={cart.length === 0}
+                onClick={handleCheckout}
+                className="w-full rounded-xl bg-[#2F684E] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+              >
+                {t.posPayNow} (F2) · {formatMoneyDzd(totalMinor)}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Receipt Modal */}
+      {lastReceipt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold">
+                <Printer className="h-4 w-4 text-[#2F684E]" />
+                <span>Ticket {lastReceipt.receiptNumber}</span>
+              </div>
+              <button type="button" aria-label="Fermer le ticket" onClick={() => setLastReceipt(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
+              <div className="flex justify-between">
+                <span>Magasin</span>
+                <span>{activeStore.name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Caissier</span>
+                <span>{lastReceipt.cashierName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Statut</span>
+                <span>FINALISÉE (IMMUABLE)</span>
+              </div>
+              <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] my-2 pt-2 space-y-1">
+                {lastReceipt.lines.map((l) => (
+                  <div key={l.id} className="flex justify-between">
+                    <span>{l.quantity}× {l.snapshotName}</span>
+                    <span>{formatMoneyDzd(l.lineTotalMinor)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 flex justify-between font-bold text-sm">
+                <span>TOTAL</span>
+                <span>{formatMoneyDzd(lastReceipt.totalMinor)}</span>
+              </div>
+              {lastReceipt.changeDueMinor > 0 && (
+                <div className="flex justify-between">
+                  <span>Monnaie rendue</span>
+                  <span>{formatMoneyDzd(lastReceipt.changeDueMinor)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Close Session Modal */}
+      {closingModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+            <h3 className="text-lg font-semibold">Clôture de caisse</h3>
+            <div>
+              <label htmlFor="closing-cash" className="block text-xs font-medium mb-1">
+                Montant compté en tiroir (DZD)
+              </label>
+              <input
+                id="closing-cash"
+                type="number"
+                value={closingInputDzd}
+                onChange={(e) => setClosingInputDzd(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="closing-note" className="block text-xs font-medium mb-1">
+                Justification écart éventuel
+              </label>
+              <input
+                id="closing-note"
+                value={varianceNote}
+                onChange={(e) => setVarianceNote(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setClosingModalOpen(false)}
+                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseSession(Math.round((Number(closingInputDzd) || 0) * 100), varianceNote);
+                  setClosingModalOpen(false);
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white"
+              >
+                Confirmer clôture
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compensatory Return Modal */}
+      {returnSale && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setErrorMsg(null);
+              try {
+                onInitiateReturn({
+                  saleId: returnSale.id,
+                  productId: returnProductId,
+                  quantity: returnQty,
+                  reason: returnReason,
+                });
+                setReturnSale(null);
+                setReturnReason('');
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : 'Erreur retour.');
+              }
+            }}
+            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+          >
+            <h3 className="text-lg font-semibold">Retour sur vente {returnSale.receiptNumber}</h3>
+            <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+              Crée un document compensatoire séparé sans modifier la vente d’origine.
+            </p>
+            <div>
+              <label htmlFor="pos-ret-prod" className="block text-xs font-medium mb-1">
+                Article
+              </label>
+              <select
+                id="pos-ret-prod"
+                value={returnProductId}
+                onChange={(e) => setReturnProductId(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              >
+                {returnSale.lines.map((l) => (
+                  <option key={l.productId} value={l.productId}>
+                    {l.snapshotName} (qté vendue : {l.quantity})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pos-ret-qty" className="block text-xs font-medium mb-1">
+                Quantité retournée
+              </label>
+              <input
+                id="pos-ret-qty"
+                type="number"
+                min={1}
+                value={returnQty}
+                onChange={(e) => setReturnQty(Number(e.target.value))}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="pos-ret-reason" className="block text-xs font-medium mb-1">
+                Motif *
+              </label>
+              <input
+                id="pos-ret-reason"
+                required
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReturnSale(null)}
+                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
+                Créer le retour
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

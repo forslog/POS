@@ -1,0 +1,229 @@
+name: CD — Build Web, APK, EXE & GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version de release (ex: v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-web:
+    name: Build & Upload Web
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install, lint, test & build Web
+        run: |
+          npm ci
+          npm run lint
+          npx tsx --test src/domain/rules.test.ts
+          npm run build
+
+      - name: Package Web bundle archive
+        run: |
+          mkdir -p release-artifacts
+          tar -czf "release-artifacts/maison-selsebil-web-${{ steps.meta.outputs.version }}.tar.gz" -C dist .
+          cd dist && zip -r "../release-artifacts/maison-selsebil-web-${{ steps.meta.outputs.version }}.zip" .
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Web artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Upload Web release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-bundle
+          path: release-artifacts/*
+
+  deploy-web-pages:
+    name: Deploy Web to GitHub Pages
+    needs: build-web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-windows-exe:
+    name: Build Windows EXE
+    needs: build-web
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Build Web assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare Windows Desktop wrapper & build EXE
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          $ver = "${{ needs.build-web.outputs.version }}".TrimStart('v')
+          New-Item -ItemType Directory -Force -Path build-win/dist | Out-Null
+          Copy-Item -Recurse -Force dist/* build-win/dist/
+          Copy-Item packaging/desktop/main.cjs build-win/main.cjs
+          Copy-Item packaging/desktop/electron-builder.json build-win/electron-builder.json
+          @"
+          {
+            "name": "maison-selsebil-pos",
+            "version": "$ver",
+            "description": "Maison Selsebil POS & Gestion",
+            "main": "main.cjs",
+            "author": "Maison Selsebil"
+          }
+          "@ | Out-File -Encoding utf8 build-win/package.json
+          Push-Location build-win
+          npm install --no-save electron@33 electron-builder@25
+          npx electron-builder --win nsis --x64 --config electron-builder.json
+          Pop-Location
+          New-Item -ItemType Directory -Force -Path release-win | Out-Null
+          Get-ChildItem build-win/release/*.exe | ForEach-Object {
+            Copy-Item $_.FullName "release-win/maison-selsebil-win-${{ needs.build-web.outputs.version }}-setup.exe"
+          }
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: release-win/*.exe
+
+  build-android-apk:
+    name: Build Android APK
+    needs: build-web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Web & Capacitor Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          npm ci
+          npm run build
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Maison Selsebil" "dz.selsebil.pos" --web-dir dist
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=release-keystore.jks \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          else
+            ./gradlew assembleDebug
+            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          mkdir -p ../release-apk
+          cp "$APK_SRC" "../release-apk/maison-selsebil-${{ needs.build-web.outputs.version }}.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-apk/*.apk
+
+  publish-github-release:
+    name: Publish Versioned GitHub Release
+    needs: [build-web, build-windows-exe, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+
+      - name: Flatten artifacts & compute SHA-256 checksums
+        run: |
+          mkdir -p final-release
+          find all-artifacts -type f \( -name "*.apk" -o -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" \) -exec cp {} final-release/ \;
+          cd final-release
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-web.outputs.version }}
+          name: "Maison Selsebil ${{ needs.build-web.outputs.version }}"
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(needs.build-web.outputs.version, '-') }}
+          files: final-release/*

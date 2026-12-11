@@ -1,0 +1,635 @@
+import { useMemo, useState } from 'react';
+import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
+import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd } from '../domain/rules';
+import type { Translations } from '../domain/i18n';
+import type { CustomerProfile, DeliveryZone, Product, StockMovement, Store, WebOrder } from '../domain/types';
+import { ProductVisual } from './ProductVisual';
+
+interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+interface StorefrontViewProps {
+  t: Translations;
+  products: Product[];
+  stockMovements: StockMovement[];
+  activeStore: Store;
+  zones: DeliveryZone[];
+  customer: CustomerProfile;
+  cart: CartItem[];
+  isCartOpen: boolean;
+  onSetCartOpen: (open: boolean) => void;
+  onAddToCart: (product: Product, qty?: number) => void;
+  onUpdateCartQty: (productId: string, qty: number) => void;
+  onClearCart: () => void;
+  onPlaceOrder: (payload: {
+    customerName: string;
+    customerPhone: string;
+    wilaya: string;
+    commune: string;
+    addressLine: string;
+    landmark?: string;
+    fulfillmentMode: 'home_delivery' | 'click_and_collect';
+  }) => WebOrder;
+  onOpenTracking: (token: string) => void;
+}
+
+export function StorefrontView({
+  t,
+  products,
+  stockMovements,
+  activeStore,
+  zones,
+  customer,
+  cart,
+  isCartOpen,
+  onSetCartOpen,
+  onAddToCart,
+  onUpdateCartQty,
+  onClearCart,
+  onPlaceOrder,
+  onOpenTracking,
+}: StorefrontViewProps) {
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+
+  // Checkout state
+  const [customerName, setCustomerName] = useState(customer.displayName);
+  const [customerPhone, setCustomerPhone] = useState(customer.phone);
+  const [fulfillmentMode, setFulfillmentMode] = useState<'home_delivery' | 'click_and_collect'>('home_delivery');
+  const [wilaya, setWilaya] = useState(activeStore.wilaya);
+  const [commune, setCommune] = useState('Hydra');
+  const [addressLine, setAddressLine] = useState('22 Chemin Sidi Yahia');
+  const [landmark, setLandmark] = useState('');
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [confirmedOrder, setConfirmedOrder] = useState<WebOrder | null>(null);
+
+  const categories = useMemo(() => {
+    const cats = Array.from(new Set(products.filter((p) => p.isPublic).map((p) => p.category)));
+    return ['Tous', ...cats];
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (!p.isPublic) return false;
+      if (selectedCategory !== 'Tous' && p.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.barcode.includes(q)
+      );
+    });
+  }, [products, search, selectedCategory]);
+
+  const subtotalMinor = useMemo(
+    () => cart.reduce((sum, item) => sum + item.product.unitPriceMinor * item.quantity, 0),
+    [cart],
+  );
+
+  const deliveryPreview = useMemo(() => {
+    if (cart.length === 0) return { feeMinor: 0, error: null as string | null, delay: '' };
+    try {
+      const { feeMinor, zone } = calculateDeliveryFee(
+        zones,
+        activeStore.id,
+        wilaya,
+        subtotalMinor,
+        fulfillmentMode,
+      );
+      return {
+        feeMinor,
+        error: null,
+        delay: zone?.estimatedDelayLabel || 'Retrait comptoir sous 2 h',
+      };
+    } catch (err) {
+      return {
+        feeMinor: 0,
+        error: err instanceof Error ? err.message : 'Zone non disponible',
+        delay: '',
+      };
+    }
+  }, [cart.length, zones, activeStore.id, wilaya, subtotalMinor, fulfillmentMode]);
+
+  const totalMinor = subtotalMinor + deliveryPreview.feeMinor;
+
+  const availableWilayas = useMemo(() => {
+    return zones.filter((z) => z.storeId === activeStore.id && z.isActive).map((z) => z.wilaya);
+  }, [zones, activeStore.id]);
+
+  function handleConfirmOrder(e: React.FormEvent) {
+    e.preventDefault();
+    setCheckoutError(null);
+    try {
+      const created = onPlaceOrder({
+        customerName,
+        customerPhone,
+        wilaya,
+        commune,
+        addressLine,
+        landmark,
+        fulfillmentMode,
+      });
+      setConfirmedOrder(created);
+      onClearCart();
+    } catch (err) {
+      setCheckoutError(err instanceof Error ? err.message : 'Erreur lors de la validation.');
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-12">
+      {/* Section 1: Artisanal Hero Split */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-8 sm:p-10">
+          <div className="space-y-4">
+            <p className="text-xs font-medium tracking-wide text-[#2F684E] dark:text-[#7EC49E]">
+              {activeStore.name} · {activeStore.wilaya} · Paiement à la livraison
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-tight text-[#1D2420] dark:text-[#EEF1EE] [text-wrap:balance]">
+              {t.heroTitle}
+            </h1>
+            <p className="text-base leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE] max-w-xl">
+              {t.heroSubtitle}
+            </p>
+          </div>
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <a
+              href="#catalogue"
+              className="inline-flex items-center justify-center rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t.heroCta}
+            </a>
+            <span className="text-xs text-[#5B6760] dark:text-[#9AA7A0]">
+              Livraison 24–48 h · Espèces à la réception (COD)
+            </span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] min-h-[260px]">
+          <img
+            src="/src/assets/images/hero_workshop_watercolor_1797010463302.jpg"
+            alt="Atelier artisanal de plomberie et quincaillerie Maison Selsebil"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+        </div>
+      </section>
+
+      {/* Section 2: Catalog Filter & Grid */}
+      <section id="catalogue" className="space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E2DDD0] dark:border-[#26302B] pb-4">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Catégories produits">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  selectedCategory === cat
+                    ? 'bg-[#2F684E] text-white'
+                    : 'bg-[#EFECE4] dark:bg-[#1B221E] text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#E4DFD3] dark:hover:bg-[#232B26]'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full md:w-80">
+            <label htmlFor="storefront-search" className="sr-only">
+              {t.searchPlaceholder}
+            </label>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
+            <input
+              id="storefront-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm text-[#1D2420] dark:text-[#EEF1EE] focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+            />
+          </div>
+        </div>
+
+        {filteredProducts.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-6 sm:p-8">
+            <div className="md:col-span-5 overflow-hidden rounded-xl aspect-[4/3]">
+              <img
+                src="/src/assets/images/empty_state_garden_workshop_1797010465450.jpg"
+                alt="Illustration d’atelier calme"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="md:col-span-7 space-y-3">
+              <h2 className="font-display text-2xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                Aucune référence ne correspond à votre recherche
+              </h2>
+              <p className="text-sm text-[#4E5A53] dark:text-[#A9B5AE]">
+                Essayez un autre mot-clé (ex. laiton, cuivre, siphon) ou réinitialisez le filtre de catégorie.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setSelectedCategory('Tous');
+                }}
+                className="rounded-xl bg-[#2F684E] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#25543E] transition-colors"
+              >
+                Afficher tout le catalogue
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredProducts.map((product) => {
+              const stock = computeStockBalance(stockMovements, activeStore.warehouseId, product.id);
+              return (
+                <article
+                  key={product.id}
+                  className="group flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailProduct(product)}
+                      className="block w-full text-left focus:outline-none"
+                    >
+                      <ProductVisual product={product} className="aspect-[4/3] w-full" />
+                    </button>
+                    <div className="p-5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        <span>{product.category}</span>
+                        <span className="font-mono-tabular">{product.sku}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailProduct(product)}
+                        className="text-left text-base font-semibold text-[#1D2420] dark:text-[#EEF1EE] hover:text-[#2F684E] dark:hover:text-[#7EC49E] transition-colors"
+                      >
+                        {product.name}
+                      </button>
+                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199] line-clamp-2">
+                        {product.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-3 border-t border-[#F0ECE2] dark:border-[#222B26]">
+                    <div>
+                      <div className="font-mono-tabular text-base font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                        {formatMoneyDzd(product.unitPriceMinor)}
+                      </div>
+                      <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        {stock > 0 ? `${stock} en stock · ${product.isExactPhoto ? 'Photo réelle' : 'Schéma technique'}` : t.outOfStock}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={stock <= 0}
+                      onClick={() => onAddToCart(product, 1)}
+                      className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {t.addToCart}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Product Detail Modal */}
+      {detailProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={detailProduct.name}
+        >
+          <div className="w-full max-w-2xl rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden shadow-xl">
+            <div className="grid grid-cols-1 md:grid-cols-2">
+              <ProductVisual product={detailProduct} className="aspect-[4/3] md:h-full w-full" />
+              <div className="p-6 flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      {detailProduct.category} · {detailProduct.sku}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Fermer la fiche produit"
+                      onClick={() => setDetailProduct(null)}
+                      className="rounded-lg p-1.5 text-[#5F6C64] hover:bg-[#F3EFE5] dark:hover:bg-[#232B26]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <h2 className="font-display text-2xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                    {detailProduct.name}
+                  </h2>
+                  <p className="font-mono-tabular text-xl font-semibold text-[#2F684E] dark:text-[#7EC49E]">
+                    {formatMoneyDzd(detailProduct.unitPriceMinor)}
+                  </p>
+                  <p className="text-sm leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE]">
+                    {detailProduct.description}
+                  </p>
+                  <p className="text-xs text-[#6B7870] dark:text-[#8F9D95]">
+                    {detailProduct.isExactPhoto
+                      ? 'Photographie fidèle à la référence vendue.'
+                      : 'Schéma technique atelier — référence conforme à la fiche SKU.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddToCart(detailProduct, 1);
+                    setDetailProduct(null);
+                    onSetCartOpen(true);
+                  }}
+                  className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors"
+                >
+                  {t.addToCart}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over Cart & COD Checkout Drawer */}
+      {isCartOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/45"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Panier et commande COD"
+        >
+          <div className="flex h-full w-full max-w-lg flex-col bg-[#F9F7F2] dark:bg-[#131815] border-l border-[#E2DDD0] dark:border-[#26302B] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] px-6 py-4">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="h-5 w-5 text-[#2F684E] dark:text-[#7EC49E]" />
+                <h2 className="font-display text-lg font-semibold">{t.checkoutTitle}</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Fermer le panier"
+                onClick={() => {
+                  onSetCartOpen(false);
+                  setConfirmedOrder(null);
+                }}
+                className="rounded-lg p-2 text-[#5F6C64] hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {confirmedOrder ? (
+                <div className="rounded-2xl border border-[#2F684E]/30 bg-white dark:bg-[#18201C] p-6 space-y-4">
+                  <div className="flex items-center gap-2 text-[#2F684E] dark:text-[#7EC49E] font-semibold">
+                    <Check className="h-5 w-5" />
+                    <span>Commande enregistrée : {confirmedOrder.orderNumber}</span>
+                  </div>
+                  <p className="text-sm text-[#4E5A53] dark:text-[#A9B5AE]">
+                    Statut paiement : <strong>À encaisser à la livraison (pending_collection)</strong>. Aucun montant
+                    n’est marqué payé avant la remise effective par le livreur.
+                  </p>
+                  <div className="rounded-xl bg-[#F3EFE5] dark:bg-[#1F2722] p-4 space-y-1 text-xs">
+                    <div>Jeton de suivi privé (non devinable) :</div>
+                    <div className="font-mono-tabular font-semibold select-all break-all">
+                      {confirmedOrder.trackingToken}
+                    </div>
+                    <div className="pt-1">
+                      Code OTP de réception : <span className="font-mono-tabular font-semibold">{confirmedOrder.deliveryOtp}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const token = confirmedOrder.trackingToken;
+                      setConfirmedOrder(null);
+                      onSetCartOpen(false);
+                      onOpenTracking(token);
+                    }}
+                    className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E]"
+                  >
+                    Ouvrir la page de suivi
+                  </button>
+                </div>
+              ) : cart.length === 0 ? (
+                <div className="text-center py-12 space-y-3">
+                  <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">
+                    Votre panier est actuellement vide.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onSetCartOpen(false)}
+                    className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-sm font-medium"
+                  >
+                    Continuer vos achats
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Items */}
+                  <ul className="divide-y divide-[#E2DDD0] dark:divide-[#26302B] rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C]">
+                    {cart.map((item) => (
+                      <li key={item.product.id} className="flex items-center justify-between gap-3 p-4">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{item.product.name}</div>
+                          <div className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                            {formatMoneyDzd(item.product.unitPriceMinor)} × {item.quantity}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`Diminuer ${item.product.name}`}
+                            onClick={() => onUpdateCartQty(item.product.id, item.quantity - 1)}
+                            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1.5"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="font-mono-tabular w-6 text-center text-sm">{item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={`Augmenter ${item.product.name}`}
+                            onClick={() => onUpdateCartQty(item.product.id, item.quantity + 1)}
+                            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1.5"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Checkout Form */}
+                  <form id="cod-checkout-form" onSubmit={handleConfirmOrder} className="space-y-4">
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#EFECE4] dark:bg-[#1B221E] p-1">
+                      <button
+                        type="button"
+                        onClick={() => setFulfillmentMode('home_delivery')}
+                        className={`rounded-lg py-2 px-3 text-xs font-medium transition-colors ${
+                          fulfillmentMode === 'home_delivery'
+                            ? 'bg-white dark:bg-[#242E28] text-[#1D2420] dark:text-white shadow-sm'
+                            : 'text-[#5F6C64] dark:text-[#94A199]'
+                        }`}
+                      >
+                        Livraison à domicile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFulfillmentMode('click_and_collect')}
+                        className={`rounded-lg py-2 px-3 text-xs font-medium transition-colors ${
+                          fulfillmentMode === 'click_and_collect'
+                            ? 'bg-white dark:bg-[#242E28] text-[#1D2420] dark:text-white shadow-sm'
+                            : 'text-[#5F6C64] dark:text-[#94A199]'
+                        }`}
+                      >
+                        Retrait magasin
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="chk-name" className="block text-xs font-medium mb-1">
+                          Nom complet *
+                        </label>
+                        <input
+                          id="chk-name"
+                          required
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="chk-phone" className="block text-xs font-medium mb-1">
+                          Téléphone *
+                        </label>
+                        <input
+                          id="chk-phone"
+                          required
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="0550 12 34 56"
+                          className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    {fulfillmentMode === 'home_delivery' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="chk-wilaya" className="block text-xs font-medium mb-1">
+                              Wilaya *
+                            </label>
+                            <select
+                              id="chk-wilaya"
+                              value={wilaya}
+                              onChange={(e) => setWilaya(e.target.value)}
+                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                            >
+                              {availableWilayas.map((w) => (
+                                <option key={w} value={w}>
+                                  {w}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label htmlFor="chk-commune" className="block text-xs font-medium mb-1">
+                              Commune *
+                            </label>
+                            <input
+                              id="chk-commune"
+                              required
+                              value={commune}
+                              onChange={(e) => setCommune(e.target.value)}
+                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor="chk-address" className="block text-xs font-medium mb-1">
+                            Adresse détaillée *
+                          </label>
+                          <input
+                            id="chk-address"
+                            required
+                            value={addressLine}
+                            onChange={(e) => setAddressLine(e.target.value)}
+                            className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="chk-landmark" className="block text-xs font-medium mb-1">
+                            Repère (optionnel)
+                          </label>
+                          <input
+                            id="chk-landmark"
+                            value={landmark}
+                            onChange={(e) => setLandmark(e.target.value)}
+                            className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] p-4 space-y-2 text-sm">
+                      <div className="flex items-center gap-2 font-medium text-[#2F684E] dark:text-[#7EC49E]">
+                        <Truck className="h-4 w-4" />
+                        <span>{t.codLabel}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        <span>Sous-total articles</span>
+                        <span className="font-mono-tabular">{formatMoneyDzd(subtotalMinor)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        <span>Frais de livraison ({deliveryPreview.delay || '—'})</span>
+                        <span className="font-mono-tabular">{formatMoneyDzd(deliveryPreview.feeMinor)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-[#E2DDD0] dark:border-[#26302B] pt-2 font-semibold">
+                        <span>Total à payer à la livraison</span>
+                        <span className="font-mono-tabular">{formatMoneyDzd(totalMinor)}</span>
+                      </div>
+                    </div>
+
+                    {(deliveryPreview.error || checkoutError) && (
+                      <div role="alert" className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-xs text-red-700 dark:text-red-300">
+                        {deliveryPreview.error || checkoutError}
+                      </div>
+                    )}
+                  </form>
+                </>
+              )}
+            </div>
+
+            {cart.length > 0 && !confirmedOrder && (
+              <div className="border-t border-[#E2DDD0] dark:border-[#26302B] p-6 bg-white dark:bg-[#18201C]">
+                <button
+                  type="submit"
+                  form="cod-checkout-form"
+                  disabled={Boolean(deliveryPreview.error)}
+                  className="w-full rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+                >
+                  {t.placeOrder} · {formatMoneyDzd(totalMinor)}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,30 @@
+{
+  "firebase": {
+    "enabled": true,
+    "projectId": "maison-selsebil-dz",
+    "authDomain": "maison-selsebil-dz.firebaseapp.com",
+    "appId": "",
+    "providers": {
+      "emailPassword": true,
+      "phoneOtp": false,
+      "google": false
+    },
+    "customRoleClaim": "authenticated",
+    "uidStorageType": "text"
+  },
+  "supabase": {
+    "enabled": true,
+    "projectUrl": "https://selsebil-demo.supabase.co",
+    "projectRef": "",
+    "region": "eu-west-3",
+    "dbSchema": "public",
+    "publicBucket": "catalog-media",
+    "privateBucket": "delivery-proofs",
+    "realtimeEnabled": true,
+    "thirdPartyFirebaseAuthEnabled": true,
+    "outboxBatchSize": 25,
+    "syncIntervalSeconds": 15
+  },
+  "updatedAt": "2026-12-11T17:42:01.044Z",
+  "updatedBy": "yacine@selsebil.dz"
+}
