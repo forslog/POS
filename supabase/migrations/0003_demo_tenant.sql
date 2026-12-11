@@ -1,4 +1,4 @@
--- Tenant de démonstration isolé par UID Firebase.
+-- Tenant de démonstration isolé par UID Supabase Auth.
 -- À appliquer uniquement au projet Supabase POS dédié, après 0001 et 0002.
 -- Aucune organisation existante n'est convertie en démonstration.
 
