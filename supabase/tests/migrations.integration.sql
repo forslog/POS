@@ -30,31 +30,31 @@ begin
   end if;
 
   select organization_id into v_org
-  from public.bootstrap_organization('ci-firebase-user-001', 'CI Organization', 'CI Owner');
+  from public.bootstrap_organization('ci-supabase-user-001', 'CI Organization', 'CI Owner');
   if v_org is null then raise exception 'bootstrap did not return organization'; end if;
 
   begin
-    perform public.bootstrap_organization('ci-firebase-user-001', 'Second Organization', 'CI Owner');
+    perform public.bootstrap_organization('ci-supabase-user-001', 'Second Organization', 'CI Owner');
     raise exception 'second bootstrap unexpectedly succeeded';
   exception when unique_violation then
     null;
   end;
 
   select organization_id, created into v_demo, v_created
-  from public.activate_demo_organization('ci-firebase-user-001', 'CI Demo');
+  from public.activate_demo_organization('ci-supabase-user-001', 'CI Demo');
   if v_demo is null or v_created is not true then
     raise exception 'first demo activation must create a tenant';
   end if;
 
   select organization_id, created into v_demo_again, v_created
-  from public.activate_demo_organization('ci-firebase-user-001', 'CI Demo');
+  from public.activate_demo_organization('ci-supabase-user-001', 'CI Demo');
   if v_demo_again <> v_demo or v_created is not false then
     raise exception 'demo activation is not idempotent';
   end if;
 
   if not exists (
     select 1 from public.organizations
-    where id = v_demo and is_demo = true and demo_owner_uid = 'ci-firebase-user-001'
+    where id = v_demo and is_demo = true and demo_owner_uid = 'ci-supabase-user-001'
   ) then raise exception 'demo tenant ownership marker missing'; end if;
 
   select count(*) into v_count from public.products where organization_id = v_demo;
