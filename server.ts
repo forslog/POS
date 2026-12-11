@@ -352,7 +352,7 @@ async function startServer() {
           Prefer: 'return=representation',
         },
         body: JSON.stringify({
-          p_firebase_uid: decoded.id,
+          p_auth_user_id: decoded.id,
           p_display_name: (decoded.user_metadata?.full_name || decoded.user_metadata?.name || decoded.email || 'Utilisateur').slice(0, 120),
         }),
         signal: AbortSignal.timeout(10000),
