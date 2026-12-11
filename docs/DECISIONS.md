@@ -7,3 +7,22 @@
 - **ADR-004 — Authentification & Données** : Firebase Auth pour l'identité (`sub` UID en texte, custom claim `role: 'authenticated'`), Supabase PostgreSQL + Storage + Realtime pour les données cloud. Aucune clé `service_role` ou clé privée Admin SDK côté client.
 - **ADR-005 — Langues** : Français par défaut, support Arabe RTL (`dir="rtl"`) et Anglais.
 - **ADR-006 — Panel Admin Firebase & Supabase** : Configuration des identifiants publics de projet (Firebase `projectId`, `authDomain`, `appId`, fournisseurs Auth ; Supabase `url`, `projectRef`, `storageBucket`, paramètres Realtime/Outbox) persistée via l'API serveur `/api/integrations/*`, avec vérification d'état des secrets serveur via `process.env` sans exposer ni saisir de clé `service_role` dans le navigateur.
+
+
+## ADR-007 — Stack applicatif multiplateforme (11 décembre 2026)
+- Interface unique : React + TypeScript + Vite, réutilisée sur Web et PWA.
+- Cœur métier et services natifs : Rust. Les règles métier critiques, la persistance locale et les opérations sensibles ne doivent pas dépendre exclusivement de l'état React.
+- Android : conserver l'interface React/Vite dans un hôte Android compatible et appeler les capacités natives via un pont explicitement défini. Aucune migration Flutter.
+- Windows : hôte desktop natif Rust ; ne pas introduire Electron comme architecture cible. Le packaging Electron actuellement présent est un héritage à remplacer après mise en place et validation de l'hôte Rust.
+- Firebase Authentication fournit l'identité commune ; le backend vérifie les ID tokens Firebase. Supabase reste la base cloud et le système d'autorisation par organisation.
+- Une cible n'est considérée supportée qu'après présence de son hôte, configuration OAuth réelle, build reproductible et test de connexion sur appareil/environnement cible.
+
+## ADR-008 — Connexion Google multiplateforme
+- Web : Firebase JS SDK avec GoogleAuthProvider, flux popup lorsque le navigateur le permet et flux redirect pour PWA/standalone lorsque nécessaire.
+- Android natif : fournisseur Google natif de l'hôte Android (Credential Manager / Google Identity), récupération d'un ID token Google pour le projet Firebase, puis création d'une credential Firebase côté application. Ne pas embarquer de secret OAuth confidentiel dans l'APK.
+- Windows/Rust : OAuth 2.0 Authorization Code + PKCE via navigateur système et redirect loopback local éphémère, avec client OAuth de type Desktop. Le résultat OpenID Connect (ID token) est remis à l'interface via un canal IPC local sécurisé, puis échangé contre une session Firebase avec signInWithCredential.
+- PWA installée sur Android : utiliser le flux Web Firebase tant qu'aucun hôte Android natif n'est intégré ; ne pas prétendre qu'un plugin natif existe.
+- Tous les flux doivent aboutir à une session Firebase Auth et un ID token vérifiable par Firebase Admin. L'adresse e-mail Google ne confère aucun rôle métier : les rôles et accès proviennent exclusivement de organization_members.
+- Les tokens ne sont jamais écrits dans localStorage, les logs, les URLs persistées ou les fichiers de configuration. Utiliser la persistance Firebase adaptée au runtime et un transport IPC à durée de vie courte pour les flux natifs.
+- Les identifiants publics Firebase Web (apiKey, authDomain, projectId, appId) sont de la configuration client, pas des secrets. Les clés privées Firebase Admin et SUPABASE_SERVICE_ROLE_KEY restent côté serveur.
+- Bloquants d'implémentation : le dépôt courant ne contient ni projet Android/hôte Capacitor, ni crate Rust/Cargo, ni hôte Windows Rust. Le seul packaging desktop présent est Electron ; il ne constitue pas la cible Rust actée. Les implémentations natives ne peuvent pas être déclarées disponibles avant ajout de ces hôtes et validation CI.
