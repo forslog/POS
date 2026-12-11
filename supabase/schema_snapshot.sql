@@ -1,8 +1,8 @@
 -- Reproducible schema snapshot for POS Plomberie Supabase project.
 
--- Generated from live catalog on 2026-12-11. Contains no business/user rows.
+-- Generated from the live PostgreSQL catalog on 2026-12-11; no business rows are included.
 
--- Apply to a fresh Supabase project only; production is already provisioned.
+-- Apply only to a fresh Supabase project. This file is a schema snapshot, not a migration to replay on the provisioned project.
 
 begin;
 
@@ -1591,6 +1591,54 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.prevent_finalized_sale_mutation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare v_status text;
+begin
+ if tg_table_name='sales' then
+  if old.status <> 'draft' then
+   raise exception 'finalized_sale_is_immutable' using errcode='55000';
+  end if;
+  if tg_op='DELETE' then return old; else return new; end if;
+ end if;
+ if tg_table_name='sale_lines' then
+  select s.status into v_status from public.sales s
+   where s.organization_id=old.organization_id and s.id=old.sale_id;
+  if v_status is distinct from 'draft' then
+   raise exception 'finalized_sale_lines_are_immutable' using errcode='55000';
+  end if;
+  if tg_op<>'DELETE' then
+   select s.status into v_status from public.sales s
+    where s.organization_id=new.organization_id and s.id=new.sale_id;
+   if v_status is distinct from 'draft' then
+    raise exception 'cannot_move_line_to_finalized_sale' using errcode='55000';
+   end if;
+   return new;
+  end if;
+  return old;
+ end if;
+ raise exception 'unsupported_immutable_table';
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION private.reject_ledger_mutation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$ begin raise exception 'append_only_ledger: create a compensating operation instead of modifying history' using errcode='55000'; end $function$
+;
+
+CREATE OR REPLACE FUNCTION private.set_updated_at()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$ begin new.updated_at=now(); return new; end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.bootstrap_organization(p_auth_user_id text, p_organization_name text, p_display_name text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2547,23 +2595,19 @@ revoke insert,update,delete on public.stock_balances from authenticated;
 
 revoke insert,update,delete on public.audit_logs from authenticated;
 
-revoke all on function public.bootstrap_organization(text,text,text) from public,anon,authenticated;
+revoke all on function public.bootstrap_organization(text,text,text) from public,anon,authenticated; grant execute on function public.bootstrap_organization(text,text,text) to service_role;
 
-grant execute on function public.bootstrap_organization(text,text,text) to service_role;
+revoke all on function private.has_org_role(uuid,text[]) from public,anon; grant execute on function private.has_org_role(uuid,text[]) to authenticated,service_role;
 
-revoke all on function private.has_org_role(uuid,text[]) from public,anon;
+revoke all on function private.has_store_access(uuid,uuid) from public,anon; grant execute on function private.has_store_access(uuid,uuid) to authenticated,service_role;
 
-grant execute on function private.has_org_role(uuid,text[]) to authenticated,service_role;
-
-revoke all on function private.has_store_access(uuid,uuid) from public,anon;
-
-grant execute on function private.has_store_access(uuid,uuid) to authenticated,service_role;
-
-revoke all on function private.has_warehouse_access(uuid,uuid) from public,anon;
-
-grant execute on function private.has_warehouse_access(uuid,uuid) to authenticated,service_role;
+revoke all on function private.has_warehouse_access(uuid,uuid) from public,anon; grant execute on function private.has_warehouse_access(uuid,uuid) to authenticated,service_role;
 
 revoke all on function private.set_updated_at() from public,anon,authenticated;
+
+revoke all on function private.prevent_finalized_sale_mutation() from public,anon,authenticated;
+
+revoke all on function private.reject_ledger_mutation() from public,anon,authenticated;
 
 grant select on public.storefront_products to anon,authenticated;
 
@@ -2626,6 +2670,138 @@ create policy "receipts_insert_manager" on storage."objects" as permissive for i
 create policy "receipts_select_member" on storage."objects" as permissive for select to "authenticated" using (((bucket_id = 'receipts'::text) AND ((storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'::text) AND ( SELECT private.has_org_role(((storage.foldername(objects.name))[1])::uuid, NULL::text[]) AS has_org_role)));
 
 create policy "receipts_update_manager" on storage."objects" as permissive for update to "authenticated" using (((bucket_id = 'receipts'::text) AND ((storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'::text) AND ( SELECT private.has_org_role(((storage.foldername(objects.name))[1])::uuid, ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS has_org_role))) with check (((bucket_id = 'receipts'::text) AND ((storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'::text) AND ( SELECT private.has_org_role(((storage.foldername(objects.name))[1])::uuid, ARRAY['owner'::text, 'admin'::text, 'manager'::text]) AS has_org_role)));
+
+CREATE TRIGGER audit_logs_append_only BEFORE DELETE OR UPDATE ON audit_logs FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER audit_logs_set_updated_at BEFORE UPDATE ON audit_logs FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER brands_set_updated_at BEFORE UPDATE ON brands FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER cart_lines_set_updated_at BEFORE UPDATE ON cart_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER carts_set_updated_at BEFORE UPDATE ON carts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER cash_movements_append_only BEFORE DELETE OR UPDATE ON cash_movements FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER cash_movements_set_updated_at BEFORE UPDATE ON cash_movements FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER categories_set_updated_at BEFORE UPDATE ON categories FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER coupons_set_updated_at BEFORE UPDATE ON coupons FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER customer_addresses_set_updated_at BEFORE UPDATE ON customer_addresses FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER customers_set_updated_at BEFORE UPDATE ON customers FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER delivery_zones_set_updated_at BEFORE UPDATE ON delivery_zones FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER devices_set_updated_at BEFORE UPDATE ON devices FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER discounts_applied_append_only BEFORE DELETE OR UPDATE ON discounts_applied FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER discounts_applied_set_updated_at BEFORE UPDATE ON discounts_applied FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER entitlements_set_updated_at BEFORE UPDATE ON entitlements FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER goods_receipts_set_updated_at BEFORE UPDATE ON goods_receipts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER media_assets_set_updated_at BEFORE UPDATE ON media_assets FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER member_store_scopes_set_updated_at BEFORE UPDATE ON member_store_scopes FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER mutation_receipts_set_updated_at BEFORE UPDATE ON mutation_receipts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER order_status_history_set_updated_at BEFORE UPDATE ON order_status_history FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER organization_members_set_updated_at BEFORE UPDATE ON organization_members FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER organizations_set_updated_at BEFORE UPDATE ON organizations FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER payments_append_only BEFORE DELETE OR UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER payments_set_updated_at BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER product_barcodes_set_updated_at BEFORE UPDATE ON product_barcodes FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER product_images_set_updated_at BEFORE UPDATE ON product_images FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER product_prices_set_updated_at BEFORE UPDATE ON product_prices FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER product_variants_set_updated_at BEFORE UPDATE ON product_variants FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER products_set_updated_at BEFORE UPDATE ON products FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER promotions_set_updated_at BEFORE UPDATE ON promotions FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER purchase_order_lines_set_updated_at BEFORE UPDATE ON purchase_order_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER purchase_orders_set_updated_at BEFORE UPDATE ON purchase_orders FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER receipts_append_only BEFORE DELETE OR UPDATE ON receipts FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER receipts_set_updated_at BEFORE UPDATE ON receipts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER refund_lines_append_only BEFORE DELETE OR UPDATE ON refund_lines FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER refund_lines_set_updated_at BEFORE UPDATE ON refund_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER refunds_append_only BEFORE DELETE OR UPDATE ON refunds FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER refunds_set_updated_at BEFORE UPDATE ON refunds FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER register_sessions_set_updated_at BEFORE UPDATE ON register_sessions FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER registers_set_updated_at BEFORE UPDATE ON registers FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER role_permissions_set_updated_at BEFORE UPDATE ON role_permissions FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER roles_set_updated_at BEFORE UPDATE ON roles FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER sale_lines_prevent_finalized_mutation BEFORE DELETE OR UPDATE ON sale_lines FOR EACH ROW EXECUTE FUNCTION private.prevent_finalized_sale_mutation();
+
+CREATE TRIGGER sale_lines_set_updated_at BEFORE UPDATE ON sale_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER sales_prevent_finalized_mutation BEFORE DELETE OR UPDATE ON sales FOR EACH ROW EXECUTE FUNCTION private.prevent_finalized_sale_mutation();
+
+CREATE TRIGGER sales_set_updated_at BEFORE UPDATE ON sales FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER shipping_methods_set_updated_at BEFORE UPDATE ON shipping_methods FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_balances_set_updated_at BEFORE UPDATE ON stock_balances FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_count_lines_set_updated_at BEFORE UPDATE ON stock_count_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_counts_set_updated_at BEFORE UPDATE ON stock_counts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_movements_append_only BEFORE DELETE OR UPDATE ON stock_movements FOR EACH ROW EXECUTE FUNCTION private.reject_ledger_mutation();
+
+CREATE TRIGGER stock_movements_set_updated_at BEFORE UPDATE ON stock_movements FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_reservations_set_updated_at BEFORE UPDATE ON stock_reservations FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stock_transfers_set_updated_at BEFORE UPDATE ON stock_transfers FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER stores_set_updated_at BEFORE UPDATE ON stores FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER subscriptions_set_updated_at BEFORE UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER suppliers_set_updated_at BEFORE UPDATE ON suppliers FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER sync_conflicts_set_updated_at BEFORE UPDATE ON sync_conflicts FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER sync_cursors_set_updated_at BEFORE UPDATE ON sync_cursors FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER sync_devices_set_updated_at BEFORE UPDATE ON sync_devices FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER tax_rates_set_updated_at BEFORE UPDATE ON tax_rates FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER usage_counters_set_updated_at BEFORE UPDATE ON usage_counters FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER warehouses_set_updated_at BEFORE UPDATE ON warehouses FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER web_order_lines_set_updated_at BEFORE UPDATE ON web_order_lines FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
+
+CREATE TRIGGER web_orders_set_updated_at BEFORE UPDATE ON web_orders FOR EACH ROW EXECUTE FUNCTION private.set_updated_at();
 
 alter publication supabase_realtime add table public."categories";
 
