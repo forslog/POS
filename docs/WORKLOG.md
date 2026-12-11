@@ -10,6 +10,8 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Validé par GitHub Actions sur `e6ec12b04abcb3d63cfe898c9308d23cca718410`** : installation npm, TypeScript, tests métier, builds Vite racine et sous-chemin Pages, génération de l'artefact PWA et déploiement GitHub Pages. Runs CI `48862427927` et Pages `48862427932`, tous deux terminés avec `success`.
 - **Corrigé — test de zone de livraison** : le test utilise Boumerdès, wilaya non préconfigurée, au lieu de Tipaza déjà présente dans les données de démonstration.
 
+- **Corrigé — configuration d'identité incomplète** (`c1fb7a2`) : l'absence de `SUPABASE_URL` ou `SUPABASE_SERVICE_ROLE_KEY` est désormais une indisponibilité de contrôle d'accès (HTTP 503), et non un faux refus « aucun accès actif » (403). Le nom du service health-check est générique (`pos-api`).
+
 ## État réel des modules
 
 - **Implémenté, non validé en production** : domaine métier TypeScript, POS, commandes COD, catalogue, stock, fournisseurs, retours, rapports, rôles, PWA et interface d'administration des intégrations.
@@ -18,7 +20,9 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Synchronisation volontairement bloquée** : `/api/sync/push` répond maintenant 501 au lieu d'acquitter des événements metadata-only. Le schéma SQL attend un payload métier JSON versionné ; l'ancien endpoint ciblait en outre `outbox_events`, table absente de la migration (qui définit `cloud_outbox`). Aucune donnée n'est annoncée comme répliquée tant que le contrat payload et son insertion transactionnelle ne sont pas implémentés.
 - **État antérieur corrigé** : les routes API (hors health) vérifient désormais le jeton Firebase et l'appartenance active ; les privilèges Owner/Admin sont contrôlés par organisation. La couverture doit encore être renforcée par des tests d'intégration HTTP et l'audit de chaque route.
 - **Non démontré** : réplication complète des données métier entre appareils. Le format Outbox actuellement transmis contient surtout des métadonnées et un hash, pas un payload métier complet ni un moteur de consommation/réconciliation.
-- **Persistance actuelle limitée** : les données opérationnelles du client sont conservées dans `localStorage`, avec des valeurs de démonstration utilisées comme valeurs de repli. Ce n'est pas une base de données serveur multi-utilisateur et cela ne garantit pas une persistance multi-appareils.
+- **Persistance actuelle limitée — confirmé par lecture de `src/App.tsx`** : les produits, fournisseurs, commandes d'achat, mouvements de stock, sessions de caisse, ventes, commandes web, encaissements COD, retours et Outbox sont initialisés depuis `DEMO_*` et enregistrés dans `localStorage`. Une clé absente ou un champ absent réinjecte des fixtures. `storeId` pointe initialement sur `DEMO_STORES[0]`; `activeStore`, `activeStaffMember` et les livreurs proviennent des constantes de seed. Ce n'est pas une persistance serveur multi-utilisateur.
+- **Authentification front absente — confirmée** : `src/App.tsx` initialise `roleKey` à `customer`, expose `handleRoleChange(nextRole)` et choisit un membre par rôle dans `DEMO_MEMBERS`. Le `package.json` ne contient pas le SDK client `firebase` ni `@supabase/supabase-js`. Les composants d'authentification client ne sont donc pas encore en place.
+- **Écart schéma/API à vérifier** : la migration `0001_initial_schema.sql` définit bien `organization_members.firebase_uid`, `is_active`, `organization_id` et `role`, cohérents avec les colonnes interrogées par le middleware. En revanche, la migration ne suffit pas à démontrer la création atomique de la première organisation et de son Owner.
 - **Non implémenté dans le dépôt observé** : client natif Rust/SQLite, réplication P2P LAN sans coordinateur, synchronisation multi-maître, packaging Windows natif Rust.
 - **Non publié/validé** : APK, EXE et Releases versionnées. Le déploiement Pages réussi ne prouve pas la génération ni la publication des applications natives.
 
@@ -29,6 +33,13 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - Le sélecteur de rôle, les identités `DEMO_MEMBERS`, l'organisation `org-selsebil`, les magasins `store-alger`/`store-blida` et les catalogues codés en dur doivent disparaître de l'application livrée.
 - Les opérations métier doivent passer par une couche de données persistante, avec tenant_id/organization_id vérifié côté serveur ou RLS, transactions, contraintes, idempotence et journal d'audit.
 - Ne pas activer une fonctionnalité tant que son stockage et ses tests de bout en bout ne sont pas réels.
+
+## Chantier en cours — audit des données réelles
+
+- `src/domain/seed.ts` contient 772 lignes de fixtures métier et de configuration de marque préremplie. Ne pas simplement supprimer le fichier : plusieurs écrans et calculs le consomment directement, ce qui casserait le rendu ou les workflows.
+- `src/components/BackofficeView.tsx` utilise encore `DEMO_MEMBERS` pour les livreurs, le tableau des membres et les quotas (magasins/membres). Ces vues doivent recevoir les membres, magasins et limites réellement chargés depuis le tenant courant.
+- L'écran de configuration de marque (`DEFAULT_SHOP_CONFIG`) a aussi des valeurs d'une boutique fictive et est persisté séparément sous `selsebil_shop_config_v1`.
+- Plan de migration sans perte : ajouter d'abord une couche d'identité et de repositories typés; migrer l'ancien état local vers un export explicite et vérifiable (jamais importer automatiquement les fixtures); basculer les écrans sur les données serveur; puis supprimer les seeds et le stockage métier local. Tant que cette séquence n'est pas terminée, l'application ne doit pas être annoncée comme production-ready.
 
 ## Bloquants avant production
 
