@@ -128,3 +128,12 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Limites explicites** : cette tranche ne génère pas de ventes, commandes web, encaissements, retours, sessions de caisse ou utilisateurs fictifs, car le schéma courant ne fournit pas les agrégats et contraintes nécessaires. Elle ne propose aucun reset/suppression. Le bouton d'activation est présent dans AuthGate pour les comptes sans membership et ceux déjà autorisés ; le badge permanent dans l'application métier et la sélection explicite du tenant restent à implémenter.
 - **Validation restante** : appliquer 0003 uniquement sur le projet Supabase POS dédié ; exécuter deux activations séquentielles et concurrentes ; vérifier les lignes, contraintes, droits RPC et isolation ; lancer CI/Pages. Les projets Supabase connectés déjà inspectés ne sont pas des bases POS et ne doivent pas recevoir cette migration.
 - **État** : backend préparé dans le dépôt, non activable tant que la migration n'est pas appliquée et que les secrets Firebase Admin/Supabase POS ne sont pas configurés. Aucun test PostgreSQL réel n'a été exécuté dans cette session.
+
+
+## Vérification PostgreSQL des migrations — 11 décembre 2026
+
+- Ajout du workflow `.github/workflows/database.yml` : PostgreSQL 16 jetable, création des rôles Supabase minimaux et du stub `auth.jwt()`, application séquentielle de toutes les migrations.
+- Ajout de `supabase/tests/migrations.integration.sql` : contrôle des privilèges RPC (anon/authenticated interdits, service_role autorisé), bootstrap de la première organisation, refus du second bootstrap, activation Démo idempotente, présence des trois produits et mouvements attendus, absence de fuite du seed vers l'organisation réelle.
+- **Validé** : run PostgreSQL `48873422348`, toutes les étapes terminées avec `success` sur le commit `318abc9`. Ce test exécute les RPC en tant que `service_role` avec les privilèges de tables attendus ; il ne contacte pas le projet Supabase de production et n'applique aucune migration distante.
+- **En cours de vérification** : CI TypeScript/tests/build et déploiement Pages sur le commit courant `a763cc6`.
+- **Limite persistante** : cette validation démontre la compatibilité SQL sur PostgreSQL 16 et les invariants couverts, pas le comportement d'un projet Supabase réel, ses paramètres Auth/RLS, ni l'activation via Firebase réel.
