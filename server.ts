@@ -4,6 +4,8 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { createServer as createViteServer } from 'vite';
 import type { CloudIntegrationConfig, ServerSecretsReadiness } from './src/domain/types';
 
@@ -139,12 +141,93 @@ function getReadiness(): ServerSecretsReadiness {
   };
 }
 
+
+interface AuthenticatedMemberContext {
+  uid: string;
+  organizations: string[];
+  roles: string[];
+}
+
+function getFirebaseAdminAuth() {
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  if (!projectId || !clientEmail || !privateKey) return null;
+  const app = getApps()[0] ?? initializeApp({
+    credential: cert({ projectId, clientEmail, privateKey }),
+    projectId,
+  });
+  return getAuth(app);
+}
+
+async function loadMemberContext(uid: string): Promise<AuthenticatedMemberContext | null> {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return null;
+  const url = new URL('/rest/v1/organization_members', supabaseUrl);
+  url.searchParams.set('select', 'organization_id,role');
+  url.searchParams.set('firebase_uid', `eq.${uid}`);
+  url.searchParams.set('is_active', 'eq.true');
+  const response = await fetch(url, {
+    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error(`Membership lookup failed (HTTP ${response.status}).`);
+  const rows = await response.json() as Array<{ organization_id?: string; role?: string }>;
+  const validRows = rows.filter((row) =>
+    typeof row.organization_id === 'string' &&
+    ['owner', 'admin', 'manager', 'cashier', 'courier'].includes(String(row.role)),
+  );
+  if (validRows.length === 0) return null;
+  return {
+    uid,
+    organizations: [...new Set(validRows.map((row) => row.organization_id!))],
+    roles: [...new Set(validRows.map((row) => row.role!))],
+  };
+}
+
+function hasAdminRole(context: AuthenticatedMemberContext): boolean {
+  return context.roles.some((role) => role === 'owner' || role === 'admin');
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'maison-selsebil-server', timestamp: new Date().toISOString() });
+  });
+
+  // All other API endpoints require a verified Firebase ID token and an active DB membership.
+  app.use('/api', async (req, res, next) => {
+    try {
+      const authorization = req.header('authorization') || '';
+      const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+      if (!token) {
+        res.status(401).json({ error: 'Authentification requise.' });
+        return;
+      }
+      const firebaseAuth = getFirebaseAdminAuth();
+      if (!firebaseAuth) {
+        res.status(503).json({ error: 'Authentification serveur indisponible : configurez Firebase Admin.' });
+        return;
+      }
+      const decoded = await firebaseAuth.verifyIdToken(token, true);
+      const memberContext = await loadMemberContext(decoded.uid);
+      if (!memberContext) {
+        res.status(403).json({ error: 'Aucun accès actif à une organisation.' });
+        return;
+      }
+      res.locals.memberContext = memberContext;
+      next();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('Membership lookup failed')) {
+        res.status(503).json({ error: 'Vérification des droits indisponible.' });
+        return;
+      }
+      res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+    }
   });
 
   app.get('/api/integrations/status', (_req, res) => {
@@ -155,8 +238,9 @@ async function startServer() {
   });
 
   app.put('/api/integrations/config', (req, res) => {
-    const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string; actorRole?: string };
-    if (body?.actorRole && !['owner', 'admin'].includes(body.actorRole)) {
+    const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string };
+    const memberContext = res.locals.memberContext as AuthenticatedMemberContext;
+    if (!hasAdminRole(memberContext)) {
       res.status(403).json({ error: 'Accès refusé : seuls Owner ou Admin peuvent modifier ces réglages.' });
       return;
     }
@@ -233,7 +317,7 @@ async function startServer() {
         syncIntervalSeconds: Math.max(5, Math.min(300, Number(sb.syncIntervalSeconds) || 15)),
       },
       updatedAt: new Date().toISOString(),
-      updatedBy: String(body.actorEmail || 'owner-admin').slice(0, 120),
+      updatedBy: memberContext.uid.slice(0, 120),
     };
 
     writeConfig(sanitized);
@@ -244,6 +328,10 @@ async function startServer() {
   });
 
   app.post('/api/integrations/test', async (_req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+      res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
+      return;
+    }
     const cfg = readConfig();
     const readiness = getReadiness();
 
@@ -333,6 +421,10 @@ async function startServer() {
   });
 
   app.get('/api/integrations/migration-sql', (_req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+      res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
+      return;
+    }
     try {
       const sql = fs.readFileSync(MIGRATION_PATH, 'utf-8');
       res.json({ filename: '0001_initial_schema.sql', sql });
@@ -342,6 +434,10 @@ async function startServer() {
   });
 
   app.get('/api/sync/status', (_req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+      res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
+      return;
+    }
     res.json(readSyncLedger());
   });
 
@@ -379,6 +475,12 @@ async function startServer() {
     const validEvents = sanitizedEvents.filter((event): event is NonNullable<typeof event> => event !== null);
     if (validEvents.length === 0) {
       res.json({ ok: true, mode: 'supabase', ackedIds: [], totalAcked: readSyncLedger().totalAcked });
+      return;
+    }
+
+    const memberContext = res.locals.memberContext as AuthenticatedMemberContext;
+    if (validEvents.some((event) => !memberContext.organizations.includes(event.organizationId))) {
+      res.status(403).json({ error: 'Un ou plusieurs événements ciblent une organisation non autorisée.' });
       return;
     }
 
