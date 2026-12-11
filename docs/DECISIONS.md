@@ -37,3 +37,11 @@
 - Un éventuel « Réinitialiser la démo » est disponible uniquement dans un tenant `is_demo=true`, après confirmation explicite, et ne touche jamais les comptes/organisations de production. Ne pas exposer de bouton « Clear DB » générique.
 - Le bandeau et l'indicateur de mode doivent rester visibles dans toute l'application, y compris POS, backoffice et storefront. Les API vérifient le statut Démo côté serveur ; une valeur envoyée par le navigateur ne suffit jamais à autoriser le seed ou le reset.
 - Le seed doit être composé de données clairement fictives (noms, téléphones, adresses, références) et ne doit déclencher aucun paiement, SMS, e-mail, livraison ou intégration externe réelle.
+
+## ADR-010 — Démonstration provisionnée côté serveur (11 décembre 2026)
+
+- Chaque utilisateur authentifié peut disposer d'un tenant Démo personnel, distinct de toutes ses organisations réelles. Il peut donc tester la démo sans que la présence d'une membership de production ne transforme ou ne bloque cette organisation.
+- L'identité propriétaire est liée à l'UID Firebase dans `organizations.demo_owner_uid`. Une contrainte unique partielle et un verrou transactionnel par UID garantissent une activation unique, y compris lors de requêtes concurrentes.
+- Le client appelle uniquement `POST /api/demo/activate` avec son Firebase ID token. Le serveur vérifie le token et appelle la RPC avec la clé `service_role` ; la fonction SQL n'est exécutable que par `service_role`.
+- La première tranche seed uniquement les entités prises en charge par le schéma réellement présent (organisation, Owner, boutique, dépôt, produits et mouvements de stock). Les autres agrégats attendent leur modèle SQL et leurs invariants.
+- Aucun reset n'est autorisé tant qu'une procédure transactionnelle et exhaustive, respectant les FK, l'immutabilité et l'audit, n'a pas été définie et testée. Aucune migration ne doit être appliquée à un projet Supabase non dédié au POS.
