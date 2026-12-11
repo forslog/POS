@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   CodCollection,
   CourierReconciliation,
+  CustomerAddress,
   DeliveryStatus,
   DeliveryZone,
   InspectionCondition,
@@ -1157,4 +1158,189 @@ export function flushOutboxBatch(events: OutboxEvent[], isOnline: boolean): Outb
     }
     return ev;
   });
+}
+
+export function upsertDeliveryZone(input: {
+  zoneId?: string;
+  organizationId: string;
+  storeId: string;
+  wilaya: string;
+  commune: string;
+  feeMinor: number;
+  freeThresholdMinor: number | null;
+  minOrderMinor: number;
+  estimatedDelayLabel: string;
+  isActive: boolean;
+  existingZones: DeliveryZone[];
+  actor: OrganizationMember;
+  nowIso: string;
+}): {
+  zone: DeliveryZone;
+  zones: DeliveryZone[];
+  auditLog: AuditLogEntry;
+} {
+  if (!hasPermission(input.actor, 'deliveries.manage_zones')) {
+    throw new DomainError('ERR_FORBIDDEN', 'Permission deliveries.manage_zones requise.');
+  }
+  const wilaya = input.wilaya.trim();
+  const commune = input.commune.trim() || 'Toutes communes';
+  const estimatedDelayLabel = input.estimatedDelayLabel.trim() || '24–48 h';
+  if (!wilaya) {
+    throw new DomainError('ERR_VALIDATION', 'La wilaya de livraison est obligatoire.');
+  }
+  if (input.feeMinor < 0 || input.minOrderMinor < 0 || (input.freeThresholdMinor !== null && input.freeThresholdMinor < 0)) {
+    throw new DomainError('ERR_VALIDATION', 'Les montants de zone doivent être positifs ou nuls.');
+  }
+
+  const duplicate = input.existingZones.find(
+    (z) =>
+      z.id !== input.zoneId &&
+      z.storeId === input.storeId &&
+      z.wilaya.toLowerCase() === wilaya.toLowerCase(),
+  );
+  if (duplicate) {
+    throw new DomainError(
+      'ERR_DUPLICATE_ZONE',
+      `Une zone pour "${wilaya}" existe déjà sur ce magasin.`,
+    );
+  }
+
+  const existing = input.zoneId ? input.existingZones.find((z) => z.id === input.zoneId) : undefined;
+  const zone: DeliveryZone = {
+    id: existing?.id || `zone-${Date.now()}`,
+    organizationId: existing?.organizationId || input.organizationId,
+    storeId: existing?.storeId || input.storeId,
+    wilaya,
+    commune,
+    feeMinor: Math.round(input.feeMinor),
+    freeThresholdMinor: input.freeThresholdMinor === null ? null : Math.round(input.freeThresholdMinor),
+    minOrderMinor: Math.round(input.minOrderMinor),
+    estimatedDelayLabel,
+    isActive: input.isActive,
+  };
+
+  const zones = existing
+    ? input.existingZones.map((z) => (z.id === zone.id ? zone : z))
+    : [...input.existingZones, zone];
+
+  const auditLog: AuditLogEntry = {
+    id: `aud-zone-${zone.id}-${Date.now()}`,
+    organizationId: zone.organizationId,
+    actorUid: input.actor.firebaseUid,
+    actorRole: input.actor.role,
+    action: existing ? 'delivery_zone.updated' : 'delivery_zone.created',
+    entityType: 'delivery_zone',
+    entityId: zone.id,
+    summary: `Zone ${zone.wilaya} (${zone.commune}) · ${formatMoneyDzd(zone.feeMinor)} · ${zone.isActive ? 'active' : 'inactive'}`,
+    createdAt: input.nowIso,
+  };
+
+  return { zone, zones, auditLog };
+}
+
+export function upsertOrganizationMember(input: {
+  memberId?: string;
+  organizationId: string;
+  displayName: string;
+  email: string;
+  role: StaffRole;
+  storeIds: string[];
+  maxDiscountBps: number;
+  maxRefundMinor: number;
+  isActive: boolean;
+  existingMembers: OrganizationMember[];
+  actor: OrganizationMember;
+  nowIso: string;
+}): {
+  member: OrganizationMember;
+  members: OrganizationMember[];
+  auditLog: AuditLogEntry;
+} {
+  if (!hasPermission(input.actor, 'users.manage')) {
+    throw new DomainError('ERR_FORBIDDEN', 'Permission users.manage requise pour gérer l’équipe.');
+  }
+  const displayName = input.displayName.trim();
+  const email = input.email.trim().toLowerCase();
+  if (!displayName) {
+    throw new DomainError('ERR_VALIDATION', 'Le nom du membre est obligatoire.');
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new DomainError('ERR_VALIDATION', 'Adresse email invalide.');
+  }
+  if (input.role === 'owner' && input.actor.role !== 'owner') {
+    throw new DomainError('ERR_FORBIDDEN', 'Seul un Owner peut attribuer le rôle Owner.');
+  }
+  if (input.existingMembers.some((m) => m.id !== input.memberId && m.email.toLowerCase() === email)) {
+    throw new DomainError('ERR_DUPLICATE_EMAIL', `Un membre avec l’email "${email}" existe déjà.`);
+  }
+
+  const existing = input.memberId ? input.existingMembers.find((m) => m.id === input.memberId) : undefined;
+  if (existing?.role === 'owner' && (!input.isActive || input.role !== 'owner')) {
+    const otherActiveOwners = input.existingMembers.filter(
+      (m) => m.id !== existing.id && m.role === 'owner' && m.isActive,
+    );
+    if (otherActiveOwners.length === 0) {
+      throw new DomainError('ERR_LAST_OWNER', 'Impossible de désactiver ou rétrograder le dernier Owner actif.');
+    }
+  }
+
+  const maxDiscountBps = Math.max(0, Math.min(5000, Math.round(input.maxDiscountBps)));
+  const maxRefundMinor = Math.max(0, Math.round(input.maxRefundMinor));
+
+  const member: OrganizationMember = {
+    id: existing?.id || `mem-${Date.now()}`,
+    organizationId: existing?.organizationId || input.organizationId,
+    firebaseUid: existing?.firebaseUid || `uid-${input.role}-${Date.now()}`,
+    displayName,
+    email,
+    role: input.role,
+    storeIds: input.storeIds.length > 0 ? input.storeIds : existing?.storeIds || [],
+    maxDiscountBps,
+    maxRefundMinor,
+    isActive: input.isActive,
+  };
+
+  const members = existing
+    ? input.existingMembers.map((m) => (m.id === member.id ? member : m))
+    : [...input.existingMembers, member];
+
+  const auditLog: AuditLogEntry = {
+    id: `aud-mem-${member.id}-${Date.now()}`,
+    organizationId: member.organizationId,
+    actorUid: input.actor.firebaseUid,
+    actorRole: input.actor.role,
+    action: existing ? 'member.updated' : 'member.created',
+    entityType: 'member',
+    entityId: member.id,
+    summary: `${member.displayName} (${member.role}) · remise max ${(member.maxDiscountBps / 100).toFixed(0)}% · ${member.isActive ? 'actif' : 'suspendu'}`,
+    createdAt: input.nowIso,
+  };
+
+  return { member, members, auditLog };
+}
+
+export function addCustomerAddress(
+  addresses: CustomerAddress[],
+  payload: Omit<CustomerAddress, 'id'>,
+): CustomerAddress[] {
+  const label = payload.label.trim();
+  const wilaya = payload.wilaya.trim();
+  const commune = payload.commune.trim();
+  const addressLine = payload.addressLine.trim();
+  if (!label || !wilaya || !commune || !addressLine) {
+    throw new DomainError('ERR_VALIDATION', 'Libellé, wilaya, commune et adresse sont obligatoires.');
+  }
+  const next: CustomerAddress = {
+    id: `addr-${Date.now()}`,
+    label,
+    wilaya,
+    commune,
+    addressLine,
+    landmark: payload.landmark?.trim() || undefined,
+  };
+  return [...addresses, next];
+}
+
+export function removeCustomerAddress(addresses: CustomerAddress[], addressId: string): CustomerAddress[] {
+  return addresses.filter((a) => a.id !== addressId);
 }

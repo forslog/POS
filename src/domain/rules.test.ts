@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addCustomerAddress,
   attemptDeleteFinalizedSale,
   attemptMutateFinalizedSale,
   calculateDeliveryFee,
@@ -13,7 +14,10 @@ import {
   processReturnStep,
   reconcileCourierCash,
   recordCodCollection,
+  removeCustomerAddress,
   sanitizeShopConfig,
+  upsertDeliveryZone,
+  upsertOrganizationMember,
 } from './rules';
 import {
   DEFAULT_SHOP_CONFIG,
@@ -504,6 +508,116 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
   );
   assert.equal(updated.shopName, 'Quincaillerie El Bahia');
   assert.equal(updated.showLogoOnReceipt, true);
+});
+
+test('Delivery zone management, team RBAC/last-owner guard, and customer address book enforce domain invariants', () => {
+  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
+  const admin = DEMO_MEMBERS.find((m) => m.role === 'admin')!;
+  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
+  const store = DEMO_STORES[0];
+
+  // Cashier cannot manage delivery zones
+  assert.throws(
+    () =>
+      upsertDeliveryZone({
+        organizationId: store.organizationId,
+        storeId: store.id,
+        wilaya: 'Tipaza',
+        commune: 'Koléa',
+        feeMinor: 60_000,
+        freeThresholdMinor: 1_800_000,
+        minOrderMinor: 200_000,
+        estimatedDelayLabel: '24–48 h',
+        isActive: true,
+        existingZones: DEMO_ZONES,
+        actor: cashier,
+        nowIso: '2026-12-11T19:10:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_FORBIDDEN',
+  );
+
+  // Admin creates a new wilaya zone cleanly
+  const zoneRes = upsertDeliveryZone({
+    organizationId: store.organizationId,
+    storeId: store.id,
+    wilaya: 'Tipaza',
+    commune: 'Koléa',
+    feeMinor: 60_000,
+    freeThresholdMinor: 1_800_000,
+    minOrderMinor: 200_000,
+    estimatedDelayLabel: '24–48 h',
+    isActive: true,
+    existingZones: DEMO_ZONES,
+    actor: admin,
+    nowIso: '2026-12-11T19:11:00Z',
+  });
+  assert.equal(zoneRes.zones.length, DEMO_ZONES.length + 1);
+  assert.equal(calculateDeliveryFee(zoneRes.zones, store.id, 'Tipaza', 300_000, 'home_delivery').feeMinor, 60_000);
+
+  // Admin cannot promote/create an Owner or disable the last Owner
+  assert.throws(
+    () =>
+      upsertOrganizationMember({
+        organizationId: store.organizationId,
+        displayName: 'Test Owner',
+        email: 'newowner@selsebil.dz',
+        role: 'owner',
+        storeIds: [store.id],
+        maxDiscountBps: 5000,
+        maxRefundMinor: 5_000_000,
+        isActive: true,
+        existingMembers: DEMO_MEMBERS,
+        actor: admin,
+        nowIso: '2026-12-11T19:12:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_FORBIDDEN',
+  );
+
+  assert.throws(
+    () =>
+      upsertOrganizationMember({
+        memberId: owner.id,
+        organizationId: store.organizationId,
+        displayName: owner.displayName,
+        email: owner.email,
+        role: 'owner',
+        storeIds: owner.storeIds,
+        maxDiscountBps: owner.maxDiscountBps,
+        maxRefundMinor: owner.maxRefundMinor,
+        isActive: false,
+        existingMembers: DEMO_MEMBERS,
+        actor: owner,
+        nowIso: '2026-12-11T19:13:00Z',
+      }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_LAST_OWNER',
+  );
+
+  // Admin updates cashier discount cap
+  const memRes = upsertOrganizationMember({
+    memberId: cashier.id,
+    organizationId: store.organizationId,
+    displayName: cashier.displayName,
+    email: cashier.email,
+    role: 'cashier',
+    storeIds: cashier.storeIds,
+    maxDiscountBps: 800,
+    maxRefundMinor: 150_000,
+    isActive: true,
+    existingMembers: DEMO_MEMBERS,
+    actor: admin,
+    nowIso: '2026-12-11T19:14:00Z',
+  });
+  assert.equal(memRes.member.maxDiscountBps, 800);
+
+  // Customer address book CRUD
+  const addrs = addCustomerAddress([], {
+    label: 'Chantier Kouba',
+    wilaya: 'Alger',
+    commune: 'Kouba',
+    addressLine: 'Lot 12 Jolie Vue',
+  });
+  assert.equal(addrs.length, 1);
+  assert.equal(removeCustomerAddress(addrs, addrs[0].id).length, 0);
 });
 
 

@@ -1,6 +1,9 @@
 import { deterministicHash, DomainError, formatMoneyDzd, hasPermission } from './rules';
 import type {
   AuditLogEntry,
+  CourierReconciliation,
+  CustomerAddress,
+  DeliveryZone,
   OrganizationMember,
   OutboxEvent,
   Product,
@@ -398,8 +401,13 @@ export interface WorkspaceBackupPayload {
   sales: Sale[];
   orders?: unknown[];
   collections?: unknown[];
+  reconciliations?: CourierReconciliation[];
   returns?: unknown[];
   outbox?: OutboxEvent[];
+  zones?: DeliveryZone[];
+  members?: OrganizationMember[];
+  auditLogs?: AuditLogEntry[];
+  customerAddresses?: CustomerAddress[];
   shopConfig?: ShopBrandConfig;
 }
 
