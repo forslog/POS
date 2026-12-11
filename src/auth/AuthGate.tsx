@@ -151,14 +151,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (state.status === 'ready') {
-    return <Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Accès vérifié</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
-      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
-        Session Supabase vérifiée côté serveur. Membership active : {state.memberships.length} organisation(s).
-      </p>
-      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
-    </Panel>;
+    return <>{children}</>;
   }
 
   if (state.status === 'loading' || state.status === 'checking_session') {
