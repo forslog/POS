@@ -79,4 +79,6 @@ VITE_BASE_PATH=/votre-depot/ npm run build
 - [Architecture & Décisions](docs/DECISIONS.md)
 - [Guide Pipeline Releases](docs/RELEASE_PIPELINE.md)
 - [Configuration Supabase Auth & Google OAuth](docs/SUPABASE_AUTH_SETUP.md)
+- [Schéma PostgreSQL, RLS et Storage POS](docs/SUPABASE_DATABASE.md)
+- [Snapshot SQL du schéma Supabase](supabase/schema_snapshot.sql)
 - [Migration PostgreSQL / Supabase RLS](supabase/migrations/0001_initial_schema.sql)
