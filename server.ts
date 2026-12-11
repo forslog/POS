@@ -296,7 +296,7 @@ async function startServer() {
           Prefer: 'return=representation',
         },
         body: JSON.stringify({
-          p_firebase_uid: decoded.id,
+          p_auth_user_id: decoded.id,
           p_organization_name: organizationName,
           p_display_name: (decoded.user_metadata?.full_name || decoded.user_metadata?.name || decoded.email || 'Owner').slice(0, 120),
         }),
