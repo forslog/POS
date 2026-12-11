@@ -144,8 +144,7 @@ function getReadiness(): ServerSecretsReadiness {
 
 interface AuthenticatedMemberContext {
   uid: string;
-  organizations: string[];
-  roles: string[];
+  memberships: Array<{ organizationId: string; role: string }>;
 }
 
 function getFirebaseAdminAuth() {
@@ -181,13 +180,14 @@ async function loadMemberContext(uid: string): Promise<AuthenticatedMemberContex
   if (validRows.length === 0) return null;
   return {
     uid,
-    organizations: [...new Set(validRows.map((row) => row.organization_id!))],
-    roles: [...new Set(validRows.map((row) => row.role!))],
+    memberships: validRows.map((row) => ({ organizationId: row.organization_id!, role: row.role! })),
   };
 }
 
-function hasAdminRole(context: AuthenticatedMemberContext): boolean {
-  return context.roles.some((role) => role === 'owner' || role === 'admin');
+function hasAdminRole(context: AuthenticatedMemberContext, organizationId: string | undefined): boolean {
+  return Boolean(organizationId) && context.memberships.some((member) =>
+    member.organizationId === organizationId && (member.role === 'owner' || member.role === 'admin'),
+  );
 }
 
 async function startServer() {
@@ -240,7 +240,7 @@ async function startServer() {
   app.put('/api/integrations/config', (req, res) => {
     const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string };
     const memberContext = res.locals.memberContext as AuthenticatedMemberContext;
-    if (!hasAdminRole(memberContext)) {
+    if (!hasAdminRole(memberContext, req.header('x-organization-id'))) {
       res.status(403).json({ error: 'Accès refusé : seuls Owner ou Admin peuvent modifier ces réglages.' });
       return;
     }
@@ -327,8 +327,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/integrations/test', async (_req, res) => {
-    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+  app.post('/api/integrations/test', async (req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext, req.header('x-organization-id'))) {
       res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
       return;
     }
@@ -420,8 +420,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/integrations/migration-sql', (_req, res) => {
-    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+  app.get('/api/integrations/migration-sql', (req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext, req.header('x-organization-id'))) {
       res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
       return;
     }
@@ -433,8 +433,8 @@ async function startServer() {
     }
   });
 
-  app.get('/api/sync/status', (_req, res) => {
-    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext)) {
+  app.get('/api/sync/status', (req, res) => {
+    if (!hasAdminRole(res.locals.memberContext as AuthenticatedMemberContext, req.header('x-organization-id'))) {
       res.status(403).json({ error: 'Droits Owner ou Admin requis.' });
       return;
     }
@@ -484,7 +484,7 @@ async function startServer() {
     }
 
     const memberContext = res.locals.memberContext as AuthenticatedMemberContext;
-    if (validEvents.some((event) => !memberContext.organizations.includes(event.organizationId))) {
+    if (validEvents.some((event) => !memberContext.memberships.some((member) => member.organizationId === event.organizationId))) {
       res.status(403).json({ error: 'Un ou plusieurs événements ciblent une organisation non autorisée.' });
       return;
     }
