@@ -29,7 +29,7 @@ create unique index if not exists organizations_one_demo_per_uid
   where is_demo = true;
 
 create or replace function public.activate_demo_organization(
-  p_firebase_uid text,
+  p_auth_user_id text,
   p_display_name text default 'Utilisateur démo'
 )
 returns table (organization_id uuid, created boolean)
@@ -45,7 +45,7 @@ declare
   v_display_name text := left(btrim(coalesce(p_display_name, 'Utilisateur démo')), 120);
   v_product record;
 begin
-  if p_firebase_uid is null or length(p_firebase_uid) < 1 or length(p_firebase_uid) > 128 then
+  if p_auth_user_id is null or length(p_auth_user_id) < 1 or length(p_auth_user_id) > 128 then
     raise exception 'invalid_firebase_uid' using errcode = '22023';
   end if;
 
@@ -54,11 +54,11 @@ begin
   end if;
 
   -- Sérialise les activations concurrentes pour un même compte.
-  perform pg_advisory_xact_lock(hashtextextended('demo:' || p_firebase_uid, 0));
+  perform pg_advisory_xact_lock(hashtextextended('demo:' || p_auth_user_id, 0));
 
   select o.id into v_organization_id
   from public.organizations o
-  where o.is_demo = true and o.demo_owner_uid = p_firebase_uid;
+  where o.is_demo = true and o.demo_owner_uid = p_auth_user_id;
 
   if v_organization_id is not null then
     return query select v_organization_id, false;
@@ -66,13 +66,13 @@ begin
   end if;
 
   insert into public.organizations (name, is_demo, demo_owner_uid)
-  values ('Démonstration POS', true, p_firebase_uid)
+  values ('Démonstration POS', true, p_auth_user_id)
   returning id into v_organization_id;
 
   insert into public.organization_members (
     organization_id, firebase_uid, display_name, role, is_active
   ) values (
-    v_organization_id, p_firebase_uid, v_display_name, 'owner', true
+    v_organization_id, p_auth_user_id, v_display_name, 'owner', true
   );
 
   insert into public.stores (
@@ -111,7 +111,7 @@ begin
       reference_type, reference_id, actor_uid, idempotency_key
     ) values (
       v_organization_id, v_warehouse_id, v_product_id, v_product.quantity, 'adjustment',
-      'demo_seed', v_product_id, p_firebase_uid,
+      'demo_seed', v_product_id, p_auth_user_id,
       'demo-seed:' || v_product.sku
     );
   end loop;
