@@ -206,7 +206,11 @@ async function startServer() {
     if (!token) throw Object.assign(new Error('missing_token'), { statusCode: 401 });
     const firebaseAuth = getFirebaseAdminAuth();
     if (!firebaseAuth) throw Object.assign(new Error('firebase_admin_unavailable'), { statusCode: 503 });
-    return firebaseAuth.verifyIdToken(token, true);
+    try {
+      return await firebaseAuth.verifyIdToken(token, true);
+    } catch {
+      throw Object.assign(new Error('invalid_token'), { statusCode: 401 });
+    }
   }
 
   app.get('/api/session', async (req, res) => {
