@@ -4,8 +4,6 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { createServer as createViteServer } from 'vite';
 import type { CloudIntegrationConfig, ServerSecretsReadiness } from './src/domain/types';
 
@@ -147,16 +145,36 @@ interface AuthenticatedMemberContext {
   memberships: Array<{ organizationId: string; role: string }>;
 }
 
-function getFirebaseAdminAuth() {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-  if (!projectId || !clientEmail || !privateKey) return null;
-  const app = getApps()[0] ?? initializeApp({
-    credential: cert({ projectId, clientEmail, privateKey }),
-    projectId,
-  });
-  return getAuth(app);
+interface SupabaseAuthUser {
+  id: string;
+  email?: string;
+  user_metadata?: { full_name?: string; name?: string };
+}
+
+async function verifySupabaseAccessToken(token: string): Promise<SupabaseAuthUser> {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) {
+    throw Object.assign(new Error('supabase_auth_unavailable'), { statusCode: 503 });
+  }
+  try {
+    const response = await fetch(new URL('/auth/v1/user', supabaseUrl), {
+      headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error('invalid_token'), { statusCode: 401 });
+    }
+    const user = await response.json() as SupabaseAuthUser;
+    if (typeof user.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user.id)) {
+      throw Object.assign(new Error('invalid_token'), { statusCode: 401 });
+    }
+    return user;
+  } catch (error) {
+    if (Number((error as { statusCode?: number }).statusCode) === 401 ||
+        Number((error as { statusCode?: number }).statusCode) === 503) throw error;
+    throw Object.assign(new Error('supabase_auth_unavailable'), { statusCode: 503 });
+  }
 }
 
 async function loadMemberContext(uid: string): Promise<AuthenticatedMemberContext | null> {
@@ -222,27 +240,21 @@ async function startServer() {
   });
 
   // Session and first-organization bootstrap intentionally do not require a prior membership.
-  // They still require a cryptographically verified Firebase ID token.
+  // They still require a cryptographically verified Supabase Auth access token.
   async function verifyRequestUser(req: express.Request) {
     const authorization = req.header('authorization') || '';
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
     if (!token) throw Object.assign(new Error('missing_token'), { statusCode: 401 });
-    const firebaseAuth = getFirebaseAdminAuth();
-    if (!firebaseAuth) throw Object.assign(new Error('firebase_admin_unavailable'), { statusCode: 503 });
-    try {
-      return await firebaseAuth.verifyIdToken(token, true);
-    } catch {
-      throw Object.assign(new Error('invalid_token'), { statusCode: 401 });
-    }
+    return await verifySupabaseAccessToken(token);
   }
 
   app.get('/api/session', async (req, res) => {
     try {
       const decoded = await verifyRequestUser(req);
-      const context = await loadMemberContext(decoded.uid);
+      const context = await loadMemberContext(decoded.id);
       res.setHeader('Cache-Control', 'no-store');
       res.json({
-        uid: decoded.uid,
+        uid: decoded.id,
         memberships: context?.memberships ?? [],
       });
     } catch (error) {
@@ -284,9 +296,9 @@ async function startServer() {
           Prefer: 'return=representation',
         },
         body: JSON.stringify({
-          p_firebase_uid: decoded.uid,
+          p_firebase_uid: decoded.id,
           p_organization_name: organizationName,
-          p_display_name: typeof decoded.name === 'string' ? decoded.name : 'Owner',
+          p_display_name: (decoded.user_metadata?.full_name || decoded.user_metadata?.name || decoded.email || 'Owner').slice(0, 120),
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -311,7 +323,7 @@ async function startServer() {
       if (status === 503) {
         res.status(503).json({ error: 'Service de bootstrap non configuré.' });
       } else if (status === 401) {
-        res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+        res.status(401).json({ error: 'Jeton Supabase invalide ou expiré.' });
       } else {
         res.status(503).json({ error: 'Service de bootstrap temporairement indisponible.' });
       }
@@ -340,8 +352,8 @@ async function startServer() {
           Prefer: 'return=representation',
         },
         body: JSON.stringify({
-          p_firebase_uid: decoded.uid,
-          p_display_name: typeof decoded.name === 'string' ? decoded.name : 'Utilisateur démo',
+          p_firebase_uid: decoded.id,
+          p_display_name: (decoded.user_metadata?.full_name || decoded.user_metadata?.name || decoded.email || 'Utilisateur').slice(0, 120),
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -374,14 +386,14 @@ async function startServer() {
       if (status === 503) {
         res.status(503).json({ error: 'Service de démonstration non configuré.' });
       } else if (status === 401) {
-        res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+        res.status(401).json({ error: 'Jeton Supabase invalide ou expiré.' });
       } else {
         res.status(503).json({ error: 'Service de démonstration temporairement indisponible.' });
       }
     }
   });
 
-  // All other API endpoints require a verified Firebase ID token and an active DB membership.
+  // All other API endpoints require a verified Supabase Auth access token and an active DB membership.
   app.use('/api', async (req, res, next) => {
     try {
       const authorization = req.header('authorization') || '';
@@ -390,13 +402,8 @@ async function startServer() {
         res.status(401).json({ error: 'Authentification requise.' });
         return;
       }
-      const firebaseAuth = getFirebaseAdminAuth();
-      if (!firebaseAuth) {
-        res.status(503).json({ error: 'Authentification serveur indisponible : configurez Firebase Admin.' });
-        return;
-      }
-      const decoded = await firebaseAuth.verifyIdToken(token, true);
-      const memberContext = await loadMemberContext(decoded.uid);
+      const decoded = await verifySupabaseAccessToken(token);
+      const memberContext = await loadMemberContext(decoded.id);
       if (!memberContext) {
         res.status(403).json({ error: 'Aucun accès actif à une organisation.' });
         return;
@@ -414,7 +421,7 @@ async function startServer() {
         return;
       }
       res.locals.organizationId = organizationId;
-      res.locals.memberContext = { uid: decoded.uid, memberships: [scopedMembership] } satisfies AuthenticatedMemberContext;
+      res.locals.memberContext = { uid: decoded.id, memberships: [scopedMembership] } satisfies AuthenticatedMemberContext;
       next();
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -422,7 +429,7 @@ async function startServer() {
         res.status(503).json({ error: 'Vérification des droits indisponible.' });
         return;
       }
-      res.status(401).json({ error: 'Jeton Firebase invalide ou expiré.' });
+      res.status(401).json({ error: 'Jeton Supabase invalide ou expiré.' });
     }
   });
 
