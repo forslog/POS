@@ -372,67 +372,98 @@ async function startServer() {
         createdAt: String(e.createdAt || new Date().toISOString()),
       }));
 
+    const sanitizedEvents = rawEvents.map((event: unknown) => {
+      if (!event || typeof event !== 'object') return null;
+      const value = event as Record<string, unknown>;
+      if (typeof value.eventId !== 'string' || !value.eventId.trim()) return null;
+      return {
+        eventId: value.eventId.trim().slice(0, 128),
+        organizationId: String(value.organizationId || '').slice(0, 64),
+        deviceId: String(value.deviceId || '').slice(0, 64),
+        entityType: String(value.entityType || '').slice(0, 64),
+        entityId: String(value.entityId || '').slice(0, 128),
+        operation: String(value.operation || '').slice(0, 64),
+        payloadHash: String(value.payloadHash || '').slice(0, 128),
+        createdAt: String(value.createdAt || new Date().toISOString()),
+      };
+    });
+
+    if (sanitizedEvents.some((event) => event === null)) {
+      res.status(400).json({ error: 'Chaque événement doit contenir un eventId valide.' });
+      return;
+    }
+    const validEvents = sanitizedEvents.filter((event): event is NonNullable<typeof event> => event !== null);
+    if (validEvents.length === 0) {
+      res.json({ ok: true, mode: 'supabase', ackedIds: [], totalAcked: readSyncLedger().totalAcked });
+      return;
+    }
+
     const cfg = readConfig();
+    if (!cfg.supabase.enabled || !cfg.supabase.projectUrl || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      res.status(503).json({
+        error: 'Synchronisation cloud indisponible : configurez Supabase et la clé serveur. Les événements restent en attente sur cet appareil.',
+      });
+      return;
+    }
+
+    const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
+    if (!safeSb.ok) {
+      res.status(503).json({ error: safeSb.error });
+      return;
+    }
+
+    const rows = validEvents.map((event) => ({
+      event_id: event.eventId,
+      organization_id: event.organizationId,
+      device_id: event.deviceId,
+      entity_type: event.entityType,
+      entity_id: event.entityId,
+      operation: event.operation,
+      payload_hash: event.payloadHash,
+      status: 'acked',
+      created_at: event.createdAt,
+    }));
+
+    let remoteResponse: Response;
+    try {
+      remoteResponse = await fetch(`${safeSb.url}/rest/v1/outbox_events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+          Prefer: 'resolution=ignore-duplicates,return=minimal',
+        },
+        body: JSON.stringify(rows),
+      });
+    } catch (error) {
+      res.status(502).json({
+        error: `Échec de transmission vers Supabase : ${error instanceof Error ? error.message : 'erreur réseau'}`,
+      });
+      return;
+    }
+
+    if (!remoteResponse.ok) {
+      const detail = (await remoteResponse.text()).slice(0, 500);
+      res.status(502).json({ error: `Supabase a refusé le lot (HTTP ${remoteResponse.status}). ${detail}` });
+      return;
+    }
+
     const ledger = readSyncLedger();
     const knownSet = new Set(ledger.syncedIds);
-    let mode: 'supabase' | 'local-ledger' = 'local-ledger';
-
-    if (
-      cfg.supabase.enabled &&
-      cfg.supabase.projectUrl &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY &&
-      sanitizedEvents.length > 0
-    ) {
-      const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
-      if (safeSb.ok) {
-        try {
-          const rows = sanitizedEvents.map((ev) => ({
-            event_id: ev.eventId,
-            organization_id: ev.organizationId,
-            device_id: ev.deviceId,
-            entity_type: ev.entityType,
-            entity_id: ev.entityId,
-            operation: ev.operation,
-            payload_hash: ev.payloadHash,
-            status: 'acked',
-            created_at: ev.createdAt,
-          }));
-          const resp = await fetch(`${safeSb.url}/rest/v1/outbox_events`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-              Prefer: 'resolution=ignore-duplicates',
-            },
-            body: JSON.stringify(rows),
-          });
-          if (resp.ok) {
-            mode = 'supabase';
-          }
-        } catch {
-          // Graceful fallback to local server ledger when cloud is temporarily unreachable
-        }
-      }
-    }
-
-    const ackedIds: string[] = [];
-    for (const ev of sanitizedEvents) {
-      knownSet.add(ev.eventId);
-      ackedIds.push(ev.eventId);
-    }
-
+    const ackedIds = validEvents.map((event) => event.eventId);
+    ackedIds.forEach((id) => knownSet.add(id));
     const updatedLedger: SyncLedgerRecord = {
       syncedIds: Array.from(knownSet).slice(-1000),
       lastSyncedAt: new Date().toISOString(),
-      mode,
+      mode: 'supabase',
       totalAcked: knownSet.size,
     };
     writeSyncLedger(updatedLedger);
 
     res.json({
       ok: true,
-      mode,
+      mode: 'supabase',
       ackedIds,
       lastSyncedAt: updatedLedger.lastSyncedAt,
       totalAcked: updatedLedger.totalAcked,
