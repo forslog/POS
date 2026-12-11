@@ -19,7 +19,6 @@ import {
   canAccessSpace,
   createReturnRequest,
   finalizePosSale,
-  flushOutboxBatch,
   getDefaultSpaceForRole,
   placeWebOrder,
   processReturnStep,
