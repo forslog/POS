@@ -129,7 +129,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (firebaseAuth) await signOut(firebaseAuth);
   }
 
-  if (state.status === 'ready') return <>{children}</>;
+  if (state.status === 'ready') {
+    return <Panel>
+      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Accès vérifié</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
+      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
+        Membership confirmée côté serveur ({state.memberships.length} organisation(s)).
+        Les écrans métier restent verrouillés tant que les repositories réels ne remplacent pas les données de démonstration.
+        Aucune donnée fictive ne sera présentée comme une donnée de production.
+      </p>
+      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+    </Panel>;
+  }
 
   if (state.status === 'loading' || state.status === 'checking_session') {
     return <Panel><p className="text-sm text-[#5F6C64]">Vérification sécurisée de la session…</p></Panel>;
