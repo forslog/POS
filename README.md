@@ -78,4 +78,5 @@ VITE_BASE_PATH=/votre-depot/ npm run build
 - [Cahier des Charges Final](docs/CAHIER_DES_CHARGES_FINAL.md)
 - [Architecture & Décisions](docs/DECISIONS.md)
 - [Guide Pipeline Releases](docs/RELEASE_PIPELINE.md)
+- [Configuration Supabase Auth & Google OAuth](docs/SUPABASE_AUTH_SETUP.md)
 - [Migration PostgreSQL / Supabase RLS](supabase/migrations/0001_initial_schema.sql)
