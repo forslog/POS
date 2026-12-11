@@ -56,3 +56,13 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - Ne jamais supprimer ni écraser des données pour faire passer une migration.
 - Ne déclarer un chantier terminé qu'après test reproductible et preuve CI/release.
 - Conserver les décisions d'architecture et les preuves de validation dans ce fichier.
+
+
+## Décision stack et authentification Google — 11 décembre 2026
+- Décision utilisateur : conserver React + Vite + Rust ; aucune migration Flutter.
+- Architecture cible : React/Vite Web + PWA ; hôte Android avec intégration Google native ; hôte Windows Rust ; Firebase Auth comme identité commune ; backend Firebase Admin et membership Supabase pour autoriser les API.
+- Flux Google retenus : Firebase JS SDK popup/redirect pour Web/PWA ; fournisseur Google natif de l'hôte Android pour APK ; OAuth 2.0 Authorization Code + PKCE via navigateur système et redirect loopback pour Windows/Rust, puis échange d'une Google credential contre une session Firebase.
+- Sécurité : un compte Google authentifié n'obtient aucun rôle métier par défaut. L'accès POS exige une appartenance active ; aucun rôle ne doit être choisi dans l'interface. Aucun secret OAuth confidentiel, Firebase Admin ou Supabase service role dans les bundles clients.
+- Audit du dépôt main : aucune dépendance firebase côté client ; aucune configuration Firebase publique VITE_FIREBASE_* ; aucun dossier Android/Capacitor, aucune source Rust/Cargo et aucun hôte Windows Rust. packaging/desktop/main.cjs et electron-builder.json montrent encore un wrapper Electron. Le README annonce un APK Capacitor mais les sources de l'hôte Android ne sont pas présentes dans l'arbre Git observé.
+- État : décision d'architecture documentée, authentification Google non implémentée. Ne pas annoncer Android natif ou Windows Rust comme fonctionnels avant création des hôtes, intégration OAuth et tests réels.
+- Prochaine séquence : (1) introduire Firebase JS SDK + configuration publique validée et AuthProvider React ; (2) créer un écran de connexion et gérer les états sans organisation ; (3) implémenter provisionnement/adhésion tenant sans données fictives ; (4) créer l'hôte Android et son pont Google ; (5) créer le shell Rust Windows et son flux OAuth PKCE ; (6) injecter les ID tokens dans toutes les API ; (7) tests CI et tests de connexion réels sur chaque cible.
