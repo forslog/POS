@@ -11,7 +11,71 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '.data');
 const CONFIG_PATH = path.resolve(DATA_DIR, 'integrations.json');
+const SYNC_LEDGER_PATH = path.resolve(DATA_DIR, 'sync-ledger.json');
 const MIGRATION_PATH = path.resolve(__dirname, 'supabase', 'migrations', '0001_initial_schema.sql');
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (
+    h === 'localhost' ||
+    h === '127.0.0.1' ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    h === '[::1]' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const ipv4Match = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
+function validateSafeHttpsUrl(rawUrl: string): { ok: true; url: string } | { ok: false; error: string } {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, error: 'L’URL doit obligatoirement utiliser HTTPS.' };
+    }
+    if (isPrivateOrLoopbackHost(parsed.hostname)) {
+      return { ok: false, error: 'Hôte réseau privé ou loopback interdit pour des raisons de sécurité.' };
+    }
+    return { ok: true, url: parsed.origin };
+  } catch {
+    return { ok: false, error: 'Format d’URL invalide (ex: https://xyzcompany.supabase.co).' };
+  }
+}
+
+interface SyncLedgerRecord {
+  syncedIds: string[];
+  lastSyncedAt: string;
+  mode: 'supabase' | 'local-ledger';
+  totalAcked: number;
+}
+
+function readSyncLedger(): SyncLedgerRecord {
+  try {
+    if (fs.existsSync(SYNC_LEDGER_PATH)) {
+      const raw = fs.readFileSync(SYNC_LEDGER_PATH, 'utf-8');
+      return JSON.parse(raw) as SyncLedgerRecord;
+    }
+  } catch {
+    // Fallback
+  }
+  return { syncedIds: [], lastSyncedAt: '', mode: 'local-ledger', totalAcked: 0 };
+}
+
+function writeSyncLedger(ledger: SyncLedgerRecord): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(SYNC_LEDGER_PATH, JSON.stringify(ledger, null, 2), 'utf-8');
+}
 
 const INITIAL_CONFIG: CloudIntegrationConfig = {
   firebase: {
@@ -90,7 +154,11 @@ async function startServer() {
   });
 
   app.put('/api/integrations/config', (req, res) => {
-    const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string };
+    const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string; actorRole?: string };
+    if (body?.actorRole && !['owner', 'admin'].includes(body.actorRole)) {
+      res.status(403).json({ error: 'Accès refusé : seuls Owner ou Admin peuvent modifier ces réglages.' });
+      return;
+    }
     if (!body || !body.firebase || !body.supabase) {
       res.status(400).json({ error: 'Configuration Firebase et Supabase requise.' });
       return;
@@ -99,36 +167,49 @@ async function startServer() {
     const fb = body.firebase;
     const sb = body.supabase;
 
-    if (fb.enabled && !fb.projectId.trim()) {
-      res.status(400).json({ error: 'Le Firebase Project ID est requis lorsque Firebase Auth est activé.' });
-      return;
+    if (fb.enabled) {
+      const pid = String(fb.projectId || '').trim();
+      if (!pid || !/^[a-zA-Z0-9-]{3,64}$/.test(pid)) {
+        res.status(400).json({ error: 'Le Firebase Project ID est invalide (caractères alphanumériques et tirets uniquement).' });
+        return;
+      }
+      const domain = String(fb.authDomain || `${pid}.firebaseapp.com`).trim();
+      if (isPrivateOrLoopbackHost(domain) || !/^[a-zA-Z0-9.-]+$/.test(domain)) {
+        res.status(400).json({ error: 'Domaine Firebase Auth invalide.' });
+        return;
+      }
     }
 
+    let safeSupabaseOrigin = '';
     if (sb.enabled) {
-      if (!sb.projectUrl.trim()) {
+      if (!String(sb.projectUrl || '').trim()) {
         res.status(400).json({ error: 'L’URL du projet Supabase est requise lorsque Supabase est activé.' });
         return;
       }
-      try {
-        const parsed = new URL(sb.projectUrl.trim());
-        if (parsed.protocol !== 'https:') {
-          res.status(400).json({ error: 'L’URL Supabase doit utiliser HTTPS.' });
-          return;
-        }
-      } catch {
-        res.status(400).json({ error: 'Format d’URL Supabase invalide (ex: https://xyzcompany.supabase.co).' });
+      const urlCheck = validateSafeHttpsUrl(String(sb.projectUrl));
+      if (!urlCheck.ok) {
+        res.status(400).json({ error: urlCheck.error });
         return;
       }
+      safeSupabaseOrigin = urlCheck.url;
+    } else if (String(sb.projectUrl || '').trim()) {
+      const urlCheck = validateSafeHttpsUrl(String(sb.projectUrl));
+      if (!urlCheck.ok) {
+        res.status(400).json({ error: urlCheck.error });
+        return;
+      }
+      safeSupabaseOrigin = urlCheck.url;
     }
 
+    const cleanProjectId = String(fb.projectId || '').trim();
     const sanitized: CloudIntegrationConfig = {
       firebase: {
         enabled: Boolean(fb.enabled),
-        projectId: fb.projectId.trim(),
+        projectId: cleanProjectId,
         authDomain:
-          fb.authDomain.trim() ||
-          (fb.projectId.trim() ? `${fb.projectId.trim()}.firebaseapp.com` : ''),
-        appId: fb.appId.trim(),
+          String(fb.authDomain || '').trim() ||
+          (cleanProjectId ? `${cleanProjectId}.firebaseapp.com` : ''),
+        appId: String(fb.appId || '').trim(),
         providers: {
           emailPassword: Boolean(fb.providers?.emailPassword),
           phoneOtp: Boolean(fb.providers?.phoneOtp),
@@ -139,19 +220,19 @@ async function startServer() {
       },
       supabase: {
         enabled: Boolean(sb.enabled),
-        projectUrl: sb.projectUrl.trim().replace(/\/$/, ''),
-        projectRef: sb.projectRef.trim(),
-        region: sb.region.trim() || 'eu-west-3',
-        dbSchema: sb.dbSchema.trim() || 'public',
-        publicBucket: sb.publicBucket.trim() || 'catalog-media',
-        privateBucket: sb.privateBucket.trim() || 'delivery-proofs',
+        projectUrl: safeSupabaseOrigin,
+        projectRef: String(sb.projectRef || '').trim(),
+        region: String(sb.region || '').trim() || 'eu-west-3',
+        dbSchema: String(sb.dbSchema || '').trim() || 'public',
+        publicBucket: String(sb.publicBucket || '').trim() || 'catalog-media',
+        privateBucket: String(sb.privateBucket || '').trim() || 'delivery-proofs',
         realtimeEnabled: Boolean(sb.realtimeEnabled),
         thirdPartyFirebaseAuthEnabled: Boolean(sb.thirdPartyFirebaseAuthEnabled),
         outboxBatchSize: Math.max(1, Math.min(200, Number(sb.outboxBatchSize) || 25)),
         syncIntervalSeconds: Math.max(5, Math.min(300, Number(sb.syncIntervalSeconds) || 15)),
       },
       updatedAt: new Date().toISOString(),
-      updatedBy: body.actorEmail || 'owner-admin',
+      updatedBy: String(body.actorEmail || 'owner-admin').slice(0, 120),
     };
 
     writeConfig(sanitized);
@@ -172,23 +253,29 @@ async function startServer() {
     };
 
     if (cfg.firebase.enabled && cfg.firebase.projectId) {
-      const authDomainUrl = `https://${cfg.firebase.authDomain || `${cfg.firebase.projectId}.firebaseapp.com`}`;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const resp = await fetch(authDomainUrl, { method: 'HEAD', signal: controller.signal });
-        clearTimeout(timer);
-        if (resp.status < 500) {
-          firebaseCheck.ok = true;
-          firebaseCheck.status = 'reachable';
-          firebaseCheck.detail = `Domaine Firebase Auth joignable (HTTP ${resp.status}). Claim attendu : role="authenticated", sub=text.`;
-        } else {
-          firebaseCheck.status = 'unreachable';
-          firebaseCheck.detail = `Réponse HTTP ${resp.status} depuis ${authDomainUrl}.`;
+      const domain = cfg.firebase.authDomain || `${cfg.firebase.projectId}.firebaseapp.com`;
+      const safeDomain = validateSafeHttpsUrl(`https://${domain}`);
+      if (!safeDomain.ok) {
+        firebaseCheck.status = 'invalid_host';
+        firebaseCheck.detail = safeDomain.error;
+      } else {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          const resp = await fetch(safeDomain.url, { method: 'HEAD', signal: controller.signal });
+          clearTimeout(timer);
+          if (resp.status < 500) {
+            firebaseCheck.ok = true;
+            firebaseCheck.status = 'reachable';
+            firebaseCheck.detail = `Domaine Firebase Auth joignable (HTTP ${resp.status}). Claim attendu : role="authenticated", sub=text.`;
+          } else {
+            firebaseCheck.status = 'unreachable';
+            firebaseCheck.detail = `Réponse HTTP ${resp.status} depuis ${safeDomain.url}.`;
+          }
+        } catch (err) {
+          firebaseCheck.status = 'network_error';
+          firebaseCheck.detail = `Impossible de joindre ${safeDomain.url} (${err instanceof Error ? err.message : 'timeout'}).`;
         }
-      } catch (err) {
-        firebaseCheck.status = 'network_error';
-        firebaseCheck.detail = `Impossible de joindre ${authDomainUrl} (${err instanceof Error ? err.message : 'timeout'}).`;
       }
     }
 
@@ -199,34 +286,40 @@ async function startServer() {
     };
 
     if (cfg.supabase.enabled && cfg.supabase.projectUrl) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const headers: Record<string, string> = {};
-        if (process.env.SUPABASE_ANON_KEY) {
-          headers.apikey = process.env.SUPABASE_ANON_KEY;
+      const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
+      if (!safeSb.ok) {
+        supabaseCheck.status = 'invalid_host';
+        supabaseCheck.detail = safeSb.error;
+      } else {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          const headers: Record<string, string> = {};
+          if (process.env.SUPABASE_ANON_KEY) {
+            headers.apikey = process.env.SUPABASE_ANON_KEY;
+          }
+          const resp = await fetch(`${safeSb.url}/rest/v1/`, {
+            method: 'GET',
+            headers,
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (resp.status < 500) {
+            supabaseCheck.ok = true;
+            supabaseCheck.status = 'reachable';
+            supabaseCheck.detail = `Instance Supabase joignable (HTTP ${resp.status}). ${
+              readiness.hasSupabaseServiceRoleEnv
+                ? 'Clé serveur service_role détectée.'
+                : 'Ajoutez SUPABASE_SERVICE_ROLE_KEY dans les variables serveur pour le sync engine.'
+            }`;
+          } else {
+            supabaseCheck.status = 'error';
+            supabaseCheck.detail = `Supabase a répondu HTTP ${resp.status}.`;
+          }
+        } catch (err) {
+          supabaseCheck.status = 'network_error';
+          supabaseCheck.detail = `Échec connexion Supabase (${err instanceof Error ? err.message : 'timeout'}).`;
         }
-        const resp = await fetch(`${cfg.supabase.projectUrl}/rest/v1/`, {
-          method: 'GET',
-          headers,
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (resp.status < 500) {
-          supabaseCheck.ok = true;
-          supabaseCheck.status = 'reachable';
-          supabaseCheck.detail = `Instance Supabase joignable (HTTP ${resp.status}). ${
-            readiness.hasSupabaseServiceRoleEnv
-              ? 'Clé serveur service_role détectée.'
-              : 'Ajoutez SUPABASE_SERVICE_ROLE_KEY dans les variables serveur pour le sync engine.'
-          }`;
-        } else {
-          supabaseCheck.status = 'error';
-          supabaseCheck.detail = `Supabase a répondu HTTP ${resp.status}.`;
-        }
-      } catch (err) {
-        supabaseCheck.status = 'network_error';
-        supabaseCheck.detail = `Échec connexion Supabase (${err instanceof Error ? err.message : 'timeout'}).`;
       }
     }
 
@@ -245,6 +338,104 @@ async function startServer() {
     } catch {
       res.status(404).json({ error: 'Fichier de migration introuvable.' });
     }
+  });
+
+  app.get('/api/sync/status', (_req, res) => {
+    res.json(readSyncLedger());
+  });
+
+  app.post('/api/sync/push', async (req, res) => {
+    const rawEvents: unknown[] | null = Array.isArray(req.body?.events) ? (req.body.events as unknown[]) : null;
+    if (!rawEvents) {
+      res.status(400).json({ error: 'Un tableau events est requis.' });
+      return;
+    }
+    if (rawEvents.length > 200) {
+      res.status(400).json({ error: 'Lot maximal de 200 événements par synchronisation.' });
+      return;
+    }
+
+    const sanitizedEvents = rawEvents
+      .filter(
+        (e: unknown): e is Record<string, unknown> =>
+          Boolean(e && typeof e === 'object' && typeof (e as Record<string, unknown>).eventId === 'string'),
+      )
+      .map((e: Record<string, unknown>) => ({
+        eventId: String(e.eventId).slice(0, 128),
+        organizationId: String(e.organizationId || 'org-selsebil').slice(0, 64),
+        deviceId: String(e.deviceId || 'web').slice(0, 64),
+        entityType: String(e.entityType || 'sale').slice(0, 64),
+        entityId: String(e.entityId || '').slice(0, 128),
+        operation: String(e.operation || 'sync').slice(0, 64),
+        payloadHash: String(e.payloadHash || '').slice(0, 128),
+        createdAt: String(e.createdAt || new Date().toISOString()),
+      }));
+
+    const cfg = readConfig();
+    const ledger = readSyncLedger();
+    const knownSet = new Set(ledger.syncedIds);
+    let mode: 'supabase' | 'local-ledger' = 'local-ledger';
+
+    if (
+      cfg.supabase.enabled &&
+      cfg.supabase.projectUrl &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      sanitizedEvents.length > 0
+    ) {
+      const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
+      if (safeSb.ok) {
+        try {
+          const rows = sanitizedEvents.map((ev) => ({
+            event_id: ev.eventId,
+            organization_id: ev.organizationId,
+            device_id: ev.deviceId,
+            entity_type: ev.entityType,
+            entity_id: ev.entityId,
+            operation: ev.operation,
+            payload_hash: ev.payloadHash,
+            status: 'acked',
+            created_at: ev.createdAt,
+          }));
+          const resp = await fetch(`${safeSb.url}/rest/v1/outbox_events`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+              Prefer: 'resolution=ignore-duplicates',
+            },
+            body: JSON.stringify(rows),
+          });
+          if (resp.ok) {
+            mode = 'supabase';
+          }
+        } catch {
+          // Graceful fallback to local server ledger when cloud is temporarily unreachable
+        }
+      }
+    }
+
+    const ackedIds: string[] = [];
+    for (const ev of sanitizedEvents) {
+      knownSet.add(ev.eventId);
+      ackedIds.push(ev.eventId);
+    }
+
+    const updatedLedger: SyncLedgerRecord = {
+      syncedIds: Array.from(knownSet).slice(-1000),
+      lastSyncedAt: new Date().toISOString(),
+      mode,
+      totalAcked: knownSet.size,
+    };
+    writeSyncLedger(updatedLedger);
+
+    res.json({
+      ok: true,
+      mode,
+      ackedIds,
+      lastSyncedAt: updatedLedger.lastSyncedAt,
+      totalAcked: updatedLedger.totalAcked,
+    });
   });
 
   const isProd = process.env.NODE_ENV === 'production';

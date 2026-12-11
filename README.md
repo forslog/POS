@@ -12,9 +12,9 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 |---|---|---|
 | **Visiteur (`guest`)** | Boutique publique & Suivi par jeton | Catalogue public, panier COD, suivi privé par `tracking_token` |
 | **Client (`customer`)** | Boutique publique & Espace Client | Commandes COD / Click & Collect, suivi timeline, adresses, demandes de retour |
-| **Vendeur (`cashier`)** | Caisse POS | Ouverture/clôture caisse, scan code-barres (`/`), raccourci `F2`, remise plafonnée, impression ticket 80 mm |
+| **Vendeur (`cashier`)** | Caisse POS | Ouverture/clôture caisse (Ticket Z 80 mm + contrôle écart), scan code-barres caméra/USB (`/`), raccourci `F2`, remise plafonnée, impression ticket 80 mm |
 | **Livreur (`courier`)** | Tournée Livreur | Colis strictement affectés, progression ordonnée, OTP + signature tactile `<canvas>`, encaissement COD idempotent hors ligne |
-| **Gérant (`manager`)** | Back-Office Magasin & POS | Catalogue, stock, fournisseurs & achats, commandes COD, rapprochement caisse livreur, retours, rapports CSV |
+| **Gérant (`manager`)** | Back-Office Magasin & POS | Catalogue, stock, fournisseurs & achats, commandes COD, rapprochement caisse livreur, retours, rapports CSV/Z & sauvegarde JSON |
 | **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase Auth & Supabase** |
 | **Owner (`owner`)** | Back-Office Dirigeant, POS & Boutique | Supervision complète multi-magasins avec respect absolu de l’immutabilité des ventes |
 
@@ -22,12 +22,12 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 
 ## 2. Fonctionnalités principales
 
-- **Caisse POS & Immutabilité absolue** : toute vente finalisée est verrouillée (aucune modification ni suppression, même par l’Owner) ; impression thermique **80 mm** (`@media print`).
+- **Caisse POS, Scanner Caméra & Ticket Z 80 mm** : lecteur code-barres caméra (`BarcodeDetector`) avec saisie manuelle EAN/SKU, vente POS verrouillée (aucune modification ni suppression, même par l’Owner), clôture de caisse avec calcul en direct du tiroir attendu et génération du **Ticket Z 80 mm imprimable**.
 - **E-Commerce & COD** : 3 statuts indépendants (`order_status`, `delivery_status`, `payment_status`), zones de livraison par wilaya, preuve de remise par code OTP et signature manuscrite `<canvas>`.
 - **Catalogue, Fournisseurs & Bons d’achat** : création/édition de produits (upload local ou URL + traçabilité média), création de fournisseurs et bons de commande avec réception directe en stock (`purchase_receipt`).
-- **Rapports financiers & Exports CSV** : calcul exact du CA TTC/HT, TVA 19%, COGS, marge brute et téléchargement CSV (encodage UTF-8 BOM compatible Excel) pour ventes, mouvements de stock, commandes COD et journal d’audit.
-- **PWA Offline-First** : `vite-plugin-pwa`, Web App Manifest (`standalone`), Service Worker Workbox, icônes PNG/SVG (y compris `maskable` et `apple-touch-icon.png`), bouton d’installation intégré (`PWAInstallButton`) et file Outbox durable.
-- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` sans exposer de clés secrètes (`service_role`, Firebase Admin) côté navigateur.
+- **Rapports financiers, Exports CSV & Sauvegarde JSON** : calcul exact du CA TTC/HT, TVA 19%, COGS, marge brute, téléchargement CSV (UTF-8 BOM compatible Excel), réimpression Ticket Z des sessions, et export/restauration de sauvegarde complète JSON.
+- **PWA Offline-First & Outbox Serveur** : `vite-plugin-pwa`, Web App Manifest (`standalone`), Service Worker Workbox, notification automatique de mise à jour (`Mettre à jour`), bouton d’installation intégré (`PWAInstallButton`), file Outbox durable et relais serveur idempotent (`/api/sync/push`).
+- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` avec protection anti-SSRF, contrôle RBAC et séparation stricte des clés secrètes (`service_role`, Firebase Admin) côté serveur.
 - **Multilingue & Thèmes** : Français (défaut), Arabe (RTL) et Anglais, mode clair/sombre, responsive multi-écrans (mobile `390×844`, tablette `768×1024`, desktop `1440×900`).
 
 ---
@@ -46,7 +46,7 @@ npm run dev
 
 # 4. Vérifier TypeScript et exécuter les tests domaine
 npm run lint
-npx tsx --test src/domain/rules.test.ts
+npx tsx --test src/domain/*.test.ts
 
 # 5. Build de production
 npm run build
@@ -56,7 +56,7 @@ npm run build
 
 ## 4. Pipeline CI/CD GitHub Actions & GitHub Pages
 
-- **Validation CI (`.github/workflows/ci.yml`)** : contrôle TypeScript (`npm run lint`), tests domaine (`rules.test.ts`) et build Web sur chaque PR / push `main`.
+- **Validation CI (`.github/workflows/ci.yml`)** : contrôle TypeScript (`npm run lint`), tests domaine (`src/domain/*.test.ts`), build Web racine et build sous-chemin GitHub Pages sur chaque PR / push `main`.
 - **GitHub Pages sur GitHub Actions (`.github/workflows/pages.yml`)** : à chaque push sur `main`, `actions/configure-pages@v5` résout le `base_path` GitHub Pages (`VITE_BASE_PATH`), génère le bundle PWA + `.nojekyll` + `404.html`, puis déploie via `actions/deploy-pages@v4`.
   > Dans GitHub : **Settings → Pages → Build and deployment → Source = `GitHub Actions`**.
 - **Releases Multiplateformes (`.github/workflows/release.yml`)** : sur tout tag `v*.*.*`, génère et publie dans **GitHub Releases** :

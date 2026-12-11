@@ -8,9 +8,11 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { StorefrontView } from './components/StorefrontView';
 import { getTranslations } from './domain/i18n';
 import {
+  computeSessionZReport,
   createProductRecord,
   receivePurchaseOrder,
   updateProductRecord,
+  type WorkspaceBackupPayload,
 } from './domain/reports';
 import {
   canAccessSpace,
@@ -222,12 +224,28 @@ export default function App() {
     setIsCartOpen(false);
   }
 
+  async function syncOutboxToServer(eventsToSync: OutboxEvent[]) {
+    const pending = eventsToSync.filter((e) => e.status === 'pending');
+    if (pending.length > 0) {
+      try {
+        await fetch('/api/sync/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ events: pending }),
+        });
+      } catch {
+        // Static-host fallback (e.g. GitHub Pages without Express backend) still updates local queue
+      }
+    }
+    setOutbox((prev) => flushOutboxBatch(prev, true));
+    setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
+    setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
+  }
+
   function handleToggleOnline(nextOnline: boolean) {
     setIsOnline(nextOnline);
     if (nextOnline) {
-      setOutbox((prev) => flushOutboxBatch(prev, true));
-      setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
-      setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
+      void syncOutboxToServer(outbox);
     }
   }
 
@@ -301,6 +319,10 @@ export default function App() {
 
   function handleCloseSession(closingCashMinor: number, varianceNote?: string) {
     if (!activeSession) return;
+    const zReport = computeSessionZReport(
+      { ...activeSession, closingCashMinor },
+      sales,
+    );
     setSessions((prev) =>
       prev.map((s) =>
         s.id === activeSession.id
@@ -308,12 +330,27 @@ export default function App() {
               ...s,
               status: 'closed',
               closingCashMinor,
+              expectedCashMinor: zReport.expectedCashMinor,
+              varianceMinor: zReport.varianceMinor,
               varianceNote,
               closedAt: new Date().toISOString(),
             }
           : s,
       ),
     );
+  }
+
+  function handleImportBackup(backup: WorkspaceBackupPayload) {
+    setProducts(backup.products);
+    setStockMovements(backup.stockMovements);
+    setSales(backup.sales);
+    if (Array.isArray(backup.suppliers)) setSuppliers(backup.suppliers as Supplier[]);
+    if (Array.isArray(backup.purchaseOrders)) setPurchaseOrders(backup.purchaseOrders as PurchaseOrder[]);
+    if (Array.isArray(backup.sessions)) setSessions(backup.sessions as RegisterSession[]);
+    if (Array.isArray(backup.orders)) setOrders(backup.orders as WebOrder[]);
+    if (Array.isArray(backup.collections)) setCollections(backup.collections as CodCollection[]);
+    if (Array.isArray(backup.returns)) setReturns(backup.returns as ReturnRecord[]);
+    if (Array.isArray(backup.outbox)) setOutbox(backup.outbox);
   }
 
   function handleFinalizePosSale(payload: {
@@ -933,7 +970,8 @@ export default function App() {
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
             onProcessReturn={handleProcessReturn}
-            onFlushOutbox={() => setOutbox((prev) => flushOutboxBatch(prev, isOnline))}
+            onFlushOutbox={() => void syncOutboxToServer(outbox)}
+            onImportBackup={handleImportBackup}
           />
         )}
 

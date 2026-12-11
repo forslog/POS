@@ -9,16 +9,26 @@ import {
   Lock,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Shield,
   Truck,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
-import { computeSalesMarginReport, generateCsvContent } from '../domain/reports';
+import {
+  computeSalesMarginReport,
+  computeSessionZReport,
+  generateCsvContent,
+  validateWorkspaceBackup,
+  type SessionZReport,
+  type WorkspaceBackupPayload,
+} from '../domain/reports';
 import { computeStockBalance, formatMoneyDzd, hasPermission } from '../domain/rules';
 import { DEMO_MEMBERS, DEMO_QUOTAS } from '../domain/seed';
+import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
 import type {
   AuditLogEntry,
@@ -112,6 +122,7 @@ interface BackofficeViewProps {
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
   onFlushOutbox: () => void;
+  onImportBackup: (backup: WorkspaceBackupPayload) => void;
 }
 
 function downloadCsvFile(filename: string, csvContent: string) {
@@ -155,6 +166,7 @@ export function BackofficeView({
   onReconcileCourier,
   onProcessReturn,
   onFlushOutbox,
+  onImportBackup,
 }: BackofficeViewProps) {
   const [tab, setTab] = useState<BackofficeTab>('dashboard');
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
@@ -162,6 +174,7 @@ export function BackofficeView({
   const [handedOverDzd, setHandedOverDzd] = useState('');
   const [recJustification, setRecJustification] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [activeZReport, setActiveZReport] = useState<SessionZReport | null>(null);
 
   // Product Create / Edit modal state
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -379,6 +392,55 @@ export function BackofficeView({
       auditLogs.map((a) => [a.createdAt, a.actorRole, a.actorUid, a.action, a.entityType, a.entityId, a.summary]),
     );
     downloadCsvFile(`selsebil-audit-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  }
+
+  function handleExportJsonBackup() {
+    const payload: WorkspaceBackupPayload = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      products,
+      suppliers,
+      purchaseOrders,
+      stockMovements,
+      sessions,
+      sales,
+      orders,
+      collections,
+      returns,
+      outbox,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `selsebil-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setFeedback('Sauvegarde JSON complète téléchargée.');
+  }
+
+  function handleImportJsonBackup(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        const check = validateWorkspaceBackup(parsed);
+        if (!check.ok) {
+          setFeedback(check.error);
+          return;
+        }
+        onImportBackup(check.data);
+        setFeedback(`Sauvegarde restaurée (${check.data.products.length} produits, ${check.data.sales.length} ventes).`);
+      } catch {
+        setFeedback('Fichier JSON illisible ou corrompu.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   }
 
   return (
@@ -1150,6 +1212,37 @@ export function BackofficeView({
                 </div>
               </section>
 
+              {/* Full JSON Backup & Restore */}
+              <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-semibold">Sauvegarde &amp; Restauration locale (JSON)</h3>
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Exportez l’intégralité du catalogue, stock, ventes et commandes sans dépendance fournisseur.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportJsonBackup}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Exporter JSON</span>
+                  </button>
+                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-semibold cursor-pointer hover:border-[#2F684E]">
+                    <Upload className="h-3.5 w-3.5 text-[#2F684E]" />
+                    <span>Restaurer JSON</span>
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      aria-label="Restaurer une sauvegarde JSON"
+                      onChange={handleImportJsonBackup}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </section>
+
               {/* Register Sessions Table */}
               <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3 overflow-x-auto">
                 <h3 className="text-base font-semibold">Sessions de caisse &amp; écarts de clôture</h3>
@@ -1161,7 +1254,8 @@ export function BackofficeView({
                       <th className="py-2 pr-3">Statut</th>
                       <th className="py-2 pr-3 text-right">Fond ouverture</th>
                       <th className="py-2 pr-3 text-right">Compté clôture</th>
-                      <th className="py-2">Note d’écart</th>
+                      <th className="py-2 pr-3">Note d’écart</th>
+                      <th className="py-2 text-right">Ticket Z</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
@@ -1176,7 +1270,17 @@ export function BackofficeView({
                         <td className="py-2.5 pr-3 text-right font-mono-tabular">
                           {s.closingCashMinor !== undefined ? formatMoneyDzd(s.closingCashMinor) : '—'}
                         </td>
-                        <td className="py-2.5">{s.varianceNote || '—'}</td>
+                        <td className="py-2.5 pr-3">{s.varianceNote || '—'}</td>
+                        <td className="py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setActiveZReport(computeSessionZReport(s, sales))}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
+                          >
+                            <Printer className="h-3 w-3" />
+                            Ticket Z
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1495,6 +1599,14 @@ export function BackofficeView({
             </div>
           </form>
         </div>
+      )}
+
+      {activeZReport && (
+        <ZReportModal
+          report={activeZReport}
+          storeName={activeStore.name}
+          onClose={() => setActiveZReport(null)}
+        />
       )}
     </div>
   );

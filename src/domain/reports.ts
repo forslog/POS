@@ -307,3 +307,112 @@ export function generateCsvContent(
   const bodyLines = rows.map((row) => row.map(escapeCsvCell).join(','));
   return `\uFEFF${[headerLine, ...bodyLines].join('\r\n')}\r\n`;
 }
+
+export interface SessionZReport {
+  sessionId: string;
+  registerId: string;
+  openedByName: string;
+  openedAt: string;
+  closedAt?: string;
+  status: 'open' | 'closed';
+  ticketCount: number;
+  openingCashMinor: number;
+  grossTtcMinor: number;
+  discountMinor: number;
+  vatMinor: number;
+  netHtMinor: number;
+  cashSalesMinor: number;
+  cardSalesMinor: number;
+  mixedSalesMinor: number;
+  expectedCashMinor: number;
+  countedCashMinor?: number;
+  varianceMinor: number;
+}
+
+export function computeSessionZReport(
+  session: {
+    id: string;
+    registerId: string;
+    openedByName: string;
+    openedAt: string;
+    closedAt?: string;
+    status: 'open' | 'closed';
+    openingCashMinor: number;
+    closingCashMinor?: number;
+  },
+  sales: Sale[],
+): SessionZReport {
+  const sessionSales = sales.filter((s) => s.sessionId === session.id);
+  let grossTtcMinor = 0;
+  let discountMinor = 0;
+  let vatMinor = 0;
+  let cashSalesMinor = 0;
+  let cardSalesMinor = 0;
+  let mixedSalesMinor = 0;
+
+  for (const s of sessionSales) {
+    grossTtcMinor += s.totalMinor;
+    discountMinor += s.discountMinor;
+    vatMinor += s.taxMinor;
+    if (s.paymentMethod === 'cash') cashSalesMinor += s.totalMinor;
+    else if (s.paymentMethod === 'card') cardSalesMinor += s.totalMinor;
+    else mixedSalesMinor += s.totalMinor;
+  }
+
+  const netHtMinor = Math.max(0, grossTtcMinor - vatMinor);
+  const expectedCashMinor = session.openingCashMinor + cashSalesMinor;
+  const varianceMinor =
+    session.closingCashMinor !== undefined ? session.closingCashMinor - expectedCashMinor : 0;
+
+  return {
+    sessionId: session.id,
+    registerId: session.registerId,
+    openedByName: session.openedByName,
+    openedAt: session.openedAt,
+    closedAt: session.closedAt,
+    status: session.status,
+    ticketCount: sessionSales.length,
+    openingCashMinor: session.openingCashMinor,
+    grossTtcMinor,
+    discountMinor,
+    vatMinor,
+    netHtMinor,
+    cashSalesMinor,
+    cardSalesMinor,
+    mixedSalesMinor,
+    expectedCashMinor,
+    countedCashMinor: session.closingCashMinor,
+    varianceMinor,
+  };
+}
+
+export interface WorkspaceBackupPayload {
+  schemaVersion: number;
+  exportedAt: string;
+  products: Product[];
+  suppliers?: unknown[];
+  purchaseOrders?: unknown[];
+  stockMovements: StockMovement[];
+  sessions?: unknown[];
+  sales: Sale[];
+  orders?: unknown[];
+  collections?: unknown[];
+  returns?: unknown[];
+  outbox?: OutboxEvent[];
+}
+
+export function validateWorkspaceBackup(
+  raw: unknown,
+): { ok: true; data: WorkspaceBackupPayload } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Fichier JSON invalide : objet racine attendu.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) {
+    return { ok: false, error: 'Version de sauvegarde non supportée (schemaVersion=1 requis).' };
+  }
+  if (!Array.isArray(obj.products) || !Array.isArray(obj.stockMovements) || !Array.isArray(obj.sales)) {
+    return { ok: false, error: 'Sauvegarde incomplète : products, stockMovements et sales sont requis.' };
+  }
+  return { ok: true, data: obj as unknown as WorkspaceBackupPayload };
+}

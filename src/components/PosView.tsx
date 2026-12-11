@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Minus, Plus, Printer, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Lock, Minus, Plus, Printer, RotateCcw, ScanBarcode, Search, Trash2, X } from 'lucide-react';
+import { computeSessionZReport, type SessionZReport } from '../domain/reports';
 import {
   attemptMutateFinalizedSale,
   computeStockBalance,
   formatMoneyDzd,
   hasPermission,
 } from '../domain/rules';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
 import type {
   OrganizationMember,
@@ -73,6 +76,8 @@ export function PosView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [closedZReport, setClosedZReport] = useState<SessionZReport | null>(null);
 
   // Session open/close modals
   const [openingInputDzd, setOpeningInputDzd] = useState('15000');
@@ -196,36 +201,49 @@ export function PosView({
 
   if (!session || session.status !== 'open') {
     return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-8 space-y-5">
-          <h1 className="text-xl font-semibold">Ouverture de caisse · {activeStore.name}</h1>
-          <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">
-            Renseignez le fond de caisse initial pour démarrer une session ({actor.displayName} · {actor.role}).
-          </p>
-          <div>
-            <label htmlFor="opening-cash" className="block text-xs font-medium mb-1">
-              Fond de caisse (DZD)
-            </label>
-            <input
-              id="opening-cash"
-              type="number"
-              min={0}
-              value={openingInputDzd}
-              onChange={(e) => setOpeningInputDzd(e.target.value)}
-              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2.5 font-mono-tabular text-base"
-            />
+      <>
+        <div className="mx-auto max-w-md px-4 py-16">
+          <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-8 space-y-5">
+            <h1 className="text-xl font-semibold">Ouverture de caisse · {activeStore.name}</h1>
+            <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">
+              Renseignez le fond de caisse initial pour démarrer une session ({actor.displayName} · {actor.role}).
+            </p>
+            <div>
+              <label htmlFor="opening-cash" className="block text-xs font-medium mb-1">
+                Fond de caisse (DZD)
+              </label>
+              <input
+                id="opening-cash"
+                type="number"
+                min={0}
+                value={openingInputDzd}
+                onChange={(e) => setOpeningInputDzd(e.target.value)}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2.5 font-mono-tabular text-base"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
+              className="w-full rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
+            >
+              {t.posOpenSession}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
-            className="w-full rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
-          >
-            {t.posOpenSession}
-          </button>
         </div>
-      </div>
+        {closedZReport && (
+          <ZReportModal
+            report={closedZReport}
+            storeName={activeStore.name}
+            onClose={() => setClosedZReport(null)}
+          />
+        )}
+      </>
     );
   }
+
+  const liveZPreview = computeSessionZReport(session, sales);
+  const countedMinorPreview = Math.round((Number(closingInputDzd) || 0) * 100);
+  const liveVariancePreview = countedMinorPreview - liveZPreview.expectedCashMinor;
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-6 space-y-4">
@@ -250,7 +268,11 @@ export function PosView({
           </button>
           <button
             type="button"
-            onClick={() => setClosingModalOpen(true)}
+            onClick={() => {
+              setClosingInputDzd(String(liveZPreview.expectedCashMinor / 100));
+              setVarianceNote('');
+              setClosingModalOpen(true);
+            }}
             className="rounded-lg border border-red-300 dark:border-red-900 px-3 py-1.5 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30"
           >
             {t.posCloseSession}
@@ -338,20 +360,30 @@ export function PosView({
           {/* Left: High-Contrast Fast Product Grid */}
           <div className="min-w-0 lg:col-span-7 xl:col-span-8 space-y-3">
             <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <label htmlFor="pos-search" className="sr-only">
-                  Recherche produit ou scan code-barres
-                </label>
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
-                <input
-                  ref={searchRef}
-                  id="pos-search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Scanner code-barres ou rechercher (raccourci / )…"
-                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
-                />
+              <div className="flex flex-1 gap-2">
+                <div className="relative flex-1">
+                  <label htmlFor="pos-search" className="sr-only">
+                    Recherche produit ou scan code-barres
+                  </label>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
+                  <input
+                    ref={searchRef}
+                    id="pos-search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Scanner code-barres ou rechercher (raccourci / )…"
+                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 py-2.5 text-xs font-semibold hover:border-[#2F684E] whitespace-nowrap shrink-0"
+                >
+                  <ScanBarcode className="h-4 w-4 text-[#2F684E]" />
+                  <span>Scanner</span>
+                </button>
               </div>
               <div className="flex flex-wrap gap-1">
                 {categories.map((cat) => (
@@ -629,11 +661,29 @@ export function PosView({
         </div>
       )}
 
-      {/* Close Session Modal */}
+      {/* Close Session Modal with Expected Cash & Z-Report Generation */}
       {closingModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Clôture de caisse">
           <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-            <h3 className="text-lg font-semibold">Clôture de caisse</h3>
+            <h3 className="text-lg font-semibold">Clôture Z de caisse</h3>
+            <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3.5 text-xs space-y-1.5 font-mono-tabular">
+              <div className="flex justify-between">
+                <span>Fond d’ouverture</span>
+                <span>{formatMoneyDzd(liveZPreview.openingCashMinor)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Ventes espèces ({liveZPreview.ticketCount} ticket(s))</span>
+                <span>{formatMoneyDzd(liveZPreview.cashSalesMinor)}</span>
+              </div>
+              <div className="flex justify-between font-bold border-t border-[#E2DDD0] dark:border-[#26302B] pt-1.5">
+                <span>Total attendu en tiroir</span>
+                <span>{formatMoneyDzd(liveZPreview.expectedCashMinor)}</span>
+              </div>
+              <div className={`flex justify-between font-bold ${liveVariancePreview === 0 ? 'text-[#2F684E]' : 'text-red-600'}`}>
+                <span>Écart estimé</span>
+                <span>{liveVariancePreview > 0 ? '+' : ''}{formatMoneyDzd(liveVariancePreview)}</span>
+              </div>
+            </div>
             <div>
               <label htmlFor="closing-cash" className="block text-xs font-medium mb-1">
                 Montant compté en tiroir (DZD)
@@ -641,6 +691,7 @@ export function PosView({
               <input
                 id="closing-cash"
                 type="number"
+                min={0}
                 value={closingInputDzd}
                 onChange={(e) => setClosingInputDzd(e.target.value)}
                 className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
@@ -648,7 +699,7 @@ export function PosView({
             </div>
             <div>
               <label htmlFor="closing-note" className="block text-xs font-medium mb-1">
-                Justification écart éventuel
+                Justification écart {liveVariancePreview !== 0 ? '(obligatoire)' : '(optionnel)'}
               </label>
               <input
                 id="closing-note"
@@ -668,16 +719,39 @@ export function PosView({
               <button
                 type="button"
                 onClick={() => {
-                  onCloseSession(Math.round((Number(closingInputDzd) || 0) * 100), varianceNote);
+                  if (liveVariancePreview !== 0 && !varianceNote.trim()) {
+                    setErrorMsg('Une justification est requise lorsqu’il y a un écart de caisse.');
+                    return;
+                  }
+                  const closingMinor = Math.round((Number(closingInputDzd) || 0) * 100);
+                  const zReport = computeSessionZReport(
+                    {
+                      ...session,
+                      status: 'closed',
+                      closingCashMinor: closingMinor,
+                      closedAt: new Date().toISOString(),
+                    },
+                    sales,
+                  );
+                  onCloseSession(closingMinor, varianceNote.trim() || undefined);
                   setClosingModalOpen(false);
+                  setClosedZReport(zReport);
                 }}
                 className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white"
               >
-                Confirmer clôture
+                Confirmer &amp; Générer Ticket Z
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {scannerOpen && (
+        <BarcodeScannerModal
+          products={products}
+          onScanMatch={(product) => addProduct(product)}
+          onClose={() => setScannerOpen(false)}
+        />
       )}
 
       {/* Compensatory Return Modal */}

@@ -63,7 +63,7 @@ export function IntegrationsAdminPanel({ t, actor }: IntegrationsAdminPanelProps
       const res = await fetch('/api/integrations/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, actorEmail: actor.email }),
+        body: JSON.stringify({ ...config, actorEmail: actor.email, actorRole: actor.role }),
       });
       const data = await res.json();
       if (!res.ok) {

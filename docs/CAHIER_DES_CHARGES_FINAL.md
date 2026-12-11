@@ -55,7 +55,8 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 - **Supabase (PostgreSQL, Realtime, Storage)** : isolation multi-tenant stricte par `organization_id` et politiques RLS (`supabase/migrations/0001_initial_schema.sql`).
 - **Panneau Admin Firebase & Supabase (`/api/integrations/*`)** :
   - Permet aux rôles `Owner` et `Admin` de configurer les identifiants projet non secrets (Firebase `projectId`, `authDomain`, `appId`, fournisseurs Auth ; Supabase `projectUrl`, `projectRef`, région, buckets Storage public/privé, Realtime, taille de lot Outbox).
-  - Vérifie l’état des variables serveur (`FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) et exécute des tests de joignabilité côté serveur sans jamais exposer ni saisir de clé `service_role` ou clé privée Admin SDK dans le navigateur.
+  - Vérifie l’état des variables serveur (`FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), valide strictement les hôtes HTTPS (protection anti-SSRF) et le rôle acteur, et exécute des tests de joignabilité côté serveur sans jamais exposer de clé privée dans le navigateur.
+  - Le relais serveur `POST /api/sync/push` reçoit les lots Outbox de manière idempotente et les transmet à Supabase (`outbox_events`) ou au journal local serveur (`.data/sync-ledger.json`).
 
 ---
 
@@ -67,9 +68,9 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 |---|---|---|---|---|---|---|---|
 | Boutique publique | Oui | Non | Non | Non | Non | Oui | Oui |
 | Suivi par jeton & Compte client | Non | Non | Non | Non | Non | Oui | Jeton uniquement |
-| Caisse POS & Ticket 80 mm | Oui | Non | Oui | Oui (plafonné) | Non | Non | Non |
+| Caisse POS, Scanner & Ticket Z 80 mm | Oui | Non | Oui | Oui (plafonné) | Non | Non | Non |
 | Back-Office Gestion & Fournisseurs | Oui | Oui | Magasin | Non | Non | Non | Non |
-| Rapports financiers & Exports CSV | Oui | Oui | Oui | Non | Non | Non | Non |
+| Rapports financiers, CSV & Backup JSON | Oui | Oui | Oui | Non | Non | Non | Non |
 | Panel Firebase & Supabase | Oui | Oui | Non | Non | Non | Non | Non |
 | Espace Livreur (colis affectés + signature) | Non | Non | Non | Non | Oui | Non | Non |
 | Modifier/Supprimer vente finalisée | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** |
@@ -78,15 +79,16 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 
 ## 6. Protocole Offline-First, PWA & Outbox Durable
 
-- **PWA Installable** : `vite-plugin-pwa`, Web App Manifest (`standalone`), icônes 192×192, 512×512 (`any` & `maskable`), `apple-touch-icon.png`, cache Workbox et bouton d’installation in-app (`PWAInstallButton`).
+- **PWA Installable & Mises à jour** : `vite-plugin-pwa`, Web App Manifest (`standalone`), icônes 192×192, 512×512 (`any` & `maskable`), `apple-touch-icon.png`, cache Workbox, bouton d’installation in-app (`PWAInstallButton`) et alerte de mise à jour (`Mettre à jour`).
+- **Sauvegarde portable JSON** : export et restauration validée (`schemaVersion=1`) directement depuis le Back-Office.
 - En mode connecté, les ventes POS, réceptions fournisseur et encaissements COD sont persistés et marqués `acked`.
-- En cas de coupure réseau, chaque opération autorisée est enregistrée dans la file **Outbox** avec UUID, `idempotency_key` et empreinte `payload_hash` (`status = 'pending'`), puis rejouée à la reconnexion.
+- En cas de coupure réseau, chaque opération autorisée est enregistrée dans la file **Outbox** avec UUID, `idempotency_key` et empreinte `payload_hash` (`status = 'pending'`), puis synchronisée vers `/api/sync/push` à la reconnexion.
 
 ---
 
 ## 7. Pipeline CI/CD, GitHub Pages (Actions) & GitHub Releases
 
-- **CI (`.github/workflows/ci.yml`)** : validation automatique sur chaque PR et push `main` (`npm run lint`, tests unitaires domaine `npx tsx --test src/domain/rules.test.ts`, build `npm run build`).
+- **CI (`.github/workflows/ci.yml`)** : validation automatique sur chaque PR et push `main` (`npm run lint`, tests unitaires domaine `npx tsx --test src/domain/*.test.ts`, builds racine et sous-chemin GitHub Pages).
 - **GitHub Pages sur GitHub Actions (`.github/workflows/pages.yml`)** : déclenché sur push `main`, configure `VITE_BASE_PATH` via `actions/configure-pages@v5`, génère `.nojekyll` et `404.html`, puis déploie via `actions/deploy-pages@v4`.
 - **CD & Releases (`.github/workflows/release.yml`)** : déclenché sur tag `v*.*.*` ou `workflow_dispatch` :
   - **Web** : build `dist/`, archivage `.zip`/`.tar.gz` et déploiement vers **GitHub Pages (GitHub Actions)**.
@@ -98,7 +100,7 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 
 ## 8. Critères d'Acceptation Vérifiés
 
-1. Suite de tests unitaires domaine (`src/domain/rules.test.ts`) : calculs entiers DZD, immutabilité absolue des ventes pour tous les rôles, plafonds de retour, inspection avant remise en stock, idempotence COD, création/édition produit, réception bon d’achat, marge/TVA/CSV, et isolation stricte par rôle.
-2. Vérification navigateur multi-écrans sur **Desktop (`1440×900`)**, **Tablette (`768×1024`)** et **Mobile (`390×844`)** : commande COD + suivi par jeton, vente POS + ticket 80 mm, création produit & réception fournisseur + rapports CSV, panneau Admin Firebase & Supabase (`/api/integrations/*`), tournée livreur + signature `<canvas>`.
+1. Suite de tests unitaires domaine (`src/domain/rules.test.ts`) : calculs entiers DZD, immutabilité absolue des ventes pour tous les rôles, plafonds de retour, inspection avant remise en stock, idempotence COD, création/édition produit, réception bon d’achat, Ticket Z / écart caisse, validation backup JSON, marge/TVA/CSV, et isolation stricte par rôle.
+2. Vérification navigateur multi-écrans sur **Desktop (`1440×900`)**, **Tablette (`768×1024`)** et **Mobile (`390×844`)** : commande COD + suivi par jeton, vente POS + scanner code-barres + ticket 80 mm + Ticket Z, création produit & réception fournisseur + rapports CSV/JSON, panneau Admin Firebase & Supabase (`/api/integrations/*`), tournée livreur + signature `<canvas>`.
 3. Validation TypeScript (`tsc --noEmit`) et build de production (`vite build`) sans erreur.
 

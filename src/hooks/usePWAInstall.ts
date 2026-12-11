@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -9,6 +10,8 @@ export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
 
   useEffect(() => {
     const isStandalone =
@@ -32,6 +35,18 @@ export function usePWAInstall() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
+    try {
+      const updateSW = registerSW({
+        immediate: true,
+        onNeedRefresh() {
+          setUpdateAvailable(true);
+        },
+      });
+      updateSwRef.current = updateSW;
+    } catch {
+      // Ignore registration error in unsupported contexts
+    }
+
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
@@ -50,10 +65,20 @@ export function usePWAInstall() {
     return false;
   };
 
+  const applyUpdate = async () => {
+    if (updateSwRef.current) {
+      await updateSwRef.current(true);
+    } else {
+      window.location.reload();
+    }
+  };
+
   return {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    updateAvailable,
     install,
+    applyUpdate,
   };
 }

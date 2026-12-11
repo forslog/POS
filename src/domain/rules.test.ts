@@ -25,10 +25,12 @@ import {
 } from './seed';
 import {
   computeSalesMarginReport,
+  computeSessionZReport,
   createProductRecord,
   generateCsvContent,
   receivePurchaseOrder,
   updateProductRecord,
+  validateWorkspaceBackup,
 } from './reports';
 import type { RegisterSession } from './types';
 
@@ -431,4 +433,35 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
   const csv = generateCsvContent(['Ticket', 'Note'], [['TK-1', 'Raccord 1/2, laiton']]);
   assert.equal(csv.startsWith('\uFEFFTicket,Note\r\nTK-1,"Raccord 1/2, laiton"'), true);
 });
+
+test('Session Z-report computes expected drawer cash, payment breakdown, VAT 19%, and variance, and backup validator rejects malformed payloads', () => {
+  const closedSession: RegisterSession = {
+    ...openSession,
+    id: DEMO_SALES[0].sessionId,
+    status: 'closed',
+    closingCashMinor: openSession.openingCashMinor + DEMO_SALES[0].totalMinor - 5_000,
+    closedAt: '2026-12-11T19:00:00Z',
+  };
+
+  const zReport = computeSessionZReport(closedSession, DEMO_SALES);
+  assert.equal(zReport.ticketCount, 1);
+  assert.equal(zReport.cashSalesMinor, DEMO_SALES[0].totalMinor);
+  assert.equal(zReport.expectedCashMinor, openSession.openingCashMinor + DEMO_SALES[0].totalMinor);
+  assert.equal(zReport.varianceMinor, -5_000);
+  assert.equal(zReport.netHtMinor + zReport.vatMinor, zReport.grossTtcMinor);
+
+  assert.equal(validateWorkspaceBackup(null).ok, false);
+  assert.equal(validateWorkspaceBackup({ schemaVersion: 99 }).ok, false);
+  assert.equal(
+    validateWorkspaceBackup({
+      schemaVersion: 1,
+      exportedAt: '2026-12-11T19:00:00Z',
+      products: DEMO_PRODUCTS,
+      stockMovements: DEMO_STOCK_MOVEMENTS,
+      sales: DEMO_SALES,
+    }).ok,
+    true,
+  );
+});
+
 

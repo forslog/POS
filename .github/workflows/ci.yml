@@ -27,7 +27,9 @@ jobs:
         run: npm run lint
 
       - name: Run domain unit tests
-        run: npx tsx --test src/domain/rules.test.ts
+        run: npx tsx --test src/domain/*.test.ts
 
-      - name: Build production Web bundle
-        run: npm run build
+      - name: Build production Web bundle (root & Pages subpath)
+        run: |
+          npm run build
+          VITE_BASE_PATH=/maison-selsebil/ npm run build
