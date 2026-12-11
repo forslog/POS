@@ -26,7 +26,6 @@ async function requestSession(user: User): Promise<Membership[]> {
   const token = await user.getIdToken();
   const response = await fetch(`${apiBaseUrl}/api/session`, {
     headers: { Authorization: `Bearer ${token}` },
-    credentials: 'include',
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string };
