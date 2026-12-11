@@ -80,4 +80,17 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
   6. Ajouter tests unitaires et tests HTTP d'auth (401, 403, 503), isolation inter-tenant, bootstrap concurrent, révocation de membership et session expirée.
 - **Décision de sécurité** : ne pas ajouter un écran Google Login isolé qui laisse ensuite entrer dans l'interface alimentée par les fixtures. Une authentification réussie ne doit jamais être présentée comme un POS opérationnel. Le client reste en état « configuration / authentification / création organisation » jusqu'à ce que les repositories réels et les autorisations soient terminés.
 - **Non réalisé dans cette passe** : aucun code d'authentification, aucune migration SQL, aucun hôte Android/Rust, aucun binaire et aucune Release créés. Les workflows verts ne constituent pas une validation fonctionnelle de ces éléments.
+## Implémentation Firebase Web — 11 décembre 2026
+
+- **Ajouté** : dépendance Firebase Web SDK ; configuration publique via `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` et `VITE_API_BASE_URL`.
+- **Ajouté** : écran Google Sign-In React avec état de configuration, chargement de session, session non authentifiée, compte sans organisation, membership confirmée et erreur. Le rôle n'est jamais choisi dans l'interface.
+- **Ajouté** : `GET /api/session`, vérifiant le Firebase ID token avec Firebase Admin et renvoyant seulement UID + memberships actives.
+- **Ajouté** : `POST /api/bootstrap` protégé par ID token, qui appelle une fonction SQL via Supabase service_role exclusivement côté serveur.
+- **Ajouté** : migration `0002_auth_bootstrap.sql`. La fonction SQL utilise un verrou transactionnel par UID, vérifie l'absence de membership active, puis crée organisation + Owner dans la même transaction. L'exécution est réservée au rôle `service_role`.
+- **Garde-fou** : même si une membership est présente, les écrans métier ne sont pas affichés : `App.tsx` dépend encore des fixtures DEMO_* et du stockage local. Le compte autorisé voit un état de blocage explicite plutôt que des données fictives.
+- **Important** : la migration SQL doit être appliquée dans le projet Supabase avant le bootstrap. Configurer Firebase Web Google provider, domaines autorisés, variables VITE_* au build, Firebase Admin et Supabase service_role côté serveur. Ne jamais placer service_role dans VITE_*.
+- **Limites connues** : Google popup seulement (pas encore redirect fallback PWA), pas encore création/connexion email-password, récupération mot de passe, invitation de membres, sélection multi-organisation, intégration du token sur les autres API, repositories métier réels, hôtes Android/Rust. L'authentification Web/PWA n'est pas encore validée avec un vrai projet Firebase.
+- **Lockfile** : le dépôt possède `bun.lock`, mais le pipeline actuel installe via npm sans lockfile npm. Le lock Bun doit être régénéré avec Bun avant de considérer l'installation reproductible sous Bun ; ne pas utiliser `--frozen-lockfile` tant qu'il n'est pas synchronisé.
+- **Tests requis avant activation** : build CI, test réel Google Sign-In, vérification ID token, compte sans membership, bootstrap réussi, deuxième bootstrap rejeté, concurrence de deux requêtes, panne Supabase et session expirée.
+- **État de livraison** : implémentation initiale committée sur `main), en attente CI et configuration des services externes. Pas de Release créée.
 
