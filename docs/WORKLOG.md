@@ -102,3 +102,9 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **CORS ajouté** : allow-list d'origines exacte via `CORS_ALLOWED_ORIGINS` (ou `APP_URL`), avec préflight et en-têtes Authorization/Content-Type/X-Organization-Id. Les requêtes frontend utilisent un Bearer token sans cookies cross-origin.
 - **Risque restant identifié** : `integrations.json` est actuellement un fichier global du serveur et non une configuration isolée par organisation. Ne pas l'utiliser comme configuration multi-tenant tant que son modèle de stockage et ses autorisations ne sont pas refondus.
 
+## Isolation multi-tenant — garde-fou intégrations — 11 décembre 2026
+
+- **Correction de sécurité sur `main`** : les routes `/api/integrations/*` et `GET /api/sync/status` répondent désormais HTTP 501 tant que leur stockage reste global au serveur. Cela évite qu'un Owner/Admin d'une organisation lise ou modifie une configuration commune à toutes les organisations, ou consulte un ledger partagé.
+- **Conséquence fonctionnelle assumée** : l'écran de configuration des intégrations ne peut pas être considéré comme opérationnel multi-tenant. Il doit rester indisponible jusqu'à l'ajout d'un stockage durable par organisation, d'une politique de chiffrement pour les secrets et de tests d'isolation. Les secrets Firebase Admin et Supabase service_role ne doivent jamais être saisis ou renvoyés au navigateur.
+- **À implémenter ensuite** : table de configuration référencée par `organization_id`, séparation stricte des paramètres publics et secrets serveur, chiffrement/enveloppe ou gestionnaire de secrets, audit des changements et tests inter-tenant. Le ledger de synchronisation doit lui aussi être tenant-scoped avant d'exposer son statut.
+- **Validation en attente** : CI et Pages déclenchées par le commit de correction ; aucune validation d'exécution ou de configuration externe revendiquée à ce stade.
