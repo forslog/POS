@@ -1,6 +1,6 @@
 # Maison Selsebil — Plateforme Unifiée POS Multi-Postes, E-Commerce COD & Gestion
 
-Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), intégration **Firebase Authentication** + **Supabase** via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
+Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), intégration **Supabase Authentication** + **Supabase** via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
 
 ---
 
@@ -15,7 +15,7 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 | **Vendeur (`cashier`)** | Caisse POS | Ouverture/clôture caisse (Ticket Z 80 mm + contrôle écart), scan code-barres caméra/USB (`/`), raccourci `F2`, remise plafonnée, impression ticket 80 mm |
 | **Livreur (`courier`)** | Tournée Livreur | Colis strictement affectés, progression ordonnée, OTP + signature tactile `<canvas>`, encaissement COD idempotent hors ligne |
 | **Gérant (`manager`)** | Back-Office Magasin & POS | Catalogue, stock, fournisseurs & achats, commandes COD, rapprochement caisse livreur, retours, rapports CSV/Z & sauvegarde JSON |
-| **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase Auth & Supabase** |
+| **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase integration & Supabase** |
 | **Owner (`owner`)** | Back-Office Dirigeant, POS & Boutique | Supervision complète multi-magasins avec respect absolu de l’immutabilité des ventes |
 
 ---
