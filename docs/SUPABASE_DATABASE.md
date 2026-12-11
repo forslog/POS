@@ -15,7 +15,7 @@ The database was provisioned from the POS multi-store / e-commerce data model. N
 - E-commerce: carts, addresses, web orders, order lines, status history, coupons, shipping methods, delivery zones and COD collections.
 - Operations: media metadata, sync devices/cursors, idempotency receipts, audit logs, cloud outbox and conflict tracking.
 
-Financial values use integer minor units with an explicit currency. Quantities use `numeric(18,4)`. Business tables are tenant-scoped with `organization_id`; relational foreign keys include the tenant key where applicable. Stock balances are projections; the stock movement journal is the auditable source. Finalized sales and financial ledgers must be treated as append-only by the Rust service.
+Financial values use integer minor units with an explicit currency. Quantities use `numeric(18,4)`. Business tables are tenant-scoped with `organization_id`; relational foreign keys include the tenant key where applicable. Stock balances are projections; the stock movement journal is the auditable source. `updated_at` is maintained by database triggers. Finalized sales and sale lines are immutable, and payment/refund/cash/stock/audit ledgers reject UPDATE and DELETE; corrections must be compensating operations.
 
 ## RLS and roles
 
