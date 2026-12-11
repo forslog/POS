@@ -425,8 +425,9 @@ async function startServer() {
       next();
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
-      if (message.includes('Membership lookup failed') || message.includes('Membership lookup configuration missing')) {
-        res.status(503).json({ error: 'Vérification des droits indisponible.' });
+      const status = Number((error as { statusCode?: number }).statusCode);
+      if (status === 503 || message.includes('Membership lookup failed') || message.includes('Membership lookup configuration missing')) {
+        res.status(503).json({ error: 'Vérification de la session ou des droits temporairement indisponible.' });
         return;
       }
       res.status(401).json({ error: 'Jeton Supabase invalide ou expiré.' });
