@@ -90,7 +90,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT' || !session?.user) {
         setState({ status: 'signed_out' });
       } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        void refreshSession(session.user);
+        // Leave the Supabase auth callback before requesting the session again.
+        queueMicrotask(() => {
+          if (active) void refreshSession(session.user);
+        });
       }
     });
     return () => {
