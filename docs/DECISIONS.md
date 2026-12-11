@@ -26,3 +26,14 @@
 - Les tokens ne sont jamais écrits dans localStorage, les logs, les URLs persistées ou les fichiers de configuration. Utiliser la persistance Firebase adaptée au runtime et un transport IPC à durée de vie courte pour les flux natifs.
 - Les identifiants publics Firebase Web (apiKey, authDomain, projectId, appId) sont de la configuration client, pas des secrets. Les clés privées Firebase Admin et SUPABASE_SERVICE_ROLE_KEY restent côté serveur.
 - Bloquants d'implémentation : le dépôt courant ne contient ni projet Android/hôte Capacitor, ni crate Rust/Cargo, ni hôte Windows Rust. Le seul packaging desktop présent est Electron ; il ne constitue pas la cible Rust actée. Les implémentations natives ne peuvent pas être déclarées disponibles avant ajout de ces hôtes et validation CI.
+
+## ADR-009 — Environnements Démo et Production (11 décembre 2026)
+
+- Les données de démonstration sont autorisées et doivent être générées par une action explicite « Activer la démo » / « Charger les données de démonstration ». Aucune fixture ne doit être injectée silencieusement à l'inscription, au démarrage ou dans une organisation de production.
+- Le mode Démo utilise un tenant/espace de démonstration distinct, marqué explicitement `is_demo`, et des données identifiées comme synthétiques. Il peut utiliser le même schéma et les mêmes workflows métier que la production afin de tester les vraies règles, sans partager les enregistrements avec une organisation réelle.
+- Le seed de démonstration doit être cohérent et idempotent : relancer l'action ne doit pas dupliquer produits, ventes, stocks, commandes ou mouvements. Les écritures du seed doivent être atomiques et respecter les contraintes et relations métier.
+- Une organisation réelle ne peut pas être convertie en tenant Démo ni recevoir des fixtures par simple bascule d'un bouton. Le passage Démo → Production se fait par création/sélection d'une organisation réelle vide ; aucun transfert implicite des données synthétiques.
+- Le mode Production n'affiche aucun seed synthétique et ne propose pas de suppression globale de la base. Les données réelles sont supprimées uniquement via des opérations métier autorisées, des procédures de rétention ou une procédure administrative contrôlée et auditée.
+- Un éventuel « Réinitialiser la démo » est disponible uniquement dans un tenant `is_demo=true`, après confirmation explicite, et ne touche jamais les comptes/organisations de production. Ne pas exposer de bouton « Clear DB » générique.
+- Le bandeau et l'indicateur de mode doivent rester visibles dans toute l'application, y compris POS, backoffice et storefront. Les API vérifient le statut Démo côté serveur ; une valeur envoyée par le navigateur ne suffit jamais à autoriser le seed ou le reset.
+- Le seed doit être composé de données clairement fictives (noms, téléphones, adresses, références) et ne doit déclencher aucun paiement, SMS, e-mail, livraison ou intégration externe réelle.
