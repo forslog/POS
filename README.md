@@ -1,6 +1,6 @@
 # Maison Selsebil — Plateforme Unifiée POS Multi-Postes, E-Commerce COD & Gestion
 
-Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), intégration **Supabase Authentication** + **Supabase** via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
+Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), authentification **Supabase Auth** + base PostgreSQL Supabase via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
 
 ---
 
@@ -29,7 +29,7 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 - **Catalogue, Fournisseurs & Bons d’achat** : création/édition de produits (upload local ou URL + traçabilité média), création de fournisseurs et bons de commande avec réception directe en stock (`purchase_receipt`).
 - **Rapports financiers, Exports CSV & Sauvegarde JSON** : calcul exact du CA TTC/HT, TVA 19%, COGS, marge brute, téléchargement CSV (UTF-8 BOM compatible Excel), réimpression Ticket Z des sessions, et export/restauration de sauvegarde complète JSON.
 - **PWA Offline-First & Outbox Serveur** : `vite-plugin-pwa`, Web App Manifest (`standalone`), Service Worker Workbox, notification automatique de mise à jour (`Mettre à jour`), bouton d’installation intégré (`PWAInstallButton`), file Outbox durable et relais serveur idempotent (`/api/sync/push`).
-- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` avec protection anti-SSRF, contrôle RBAC et séparation stricte des clés secrètes (`service_role`, Firebase Admin) côté serveur.
+- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` avec protection anti-SSRF, contrôle RBAC et séparation stricte des secrets : `service_role` exclusivement côté serveur, clé publishable/anon côté client.
 - **Multilingue & Thèmes** : Français (défaut), Arabe (RTL) et Anglais, mode clair/sombre, responsive multi-écrans (mobile `390×844`, tablette `768×1024`, desktop `1440×900`).
 
 ---
