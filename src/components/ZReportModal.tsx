@@ -1,14 +1,20 @@
 import { Printer, X } from 'lucide-react';
-import { formatMoneyDzd } from '../domain/rules';
+import { formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
 import type { SessionZReport } from '../domain/reports';
+import type { ShopBrandConfig } from '../domain/types';
 
 interface ZReportModalProps {
   report: SessionZReport;
   storeName: string;
+  shopConfig?: ShopBrandConfig;
   onClose: () => void;
 }
 
-export function ZReportModal({ report, storeName, onClose }: ZReportModalProps) {
+export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReportModalProps) {
+  const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
+  const resolvedLogo = brand.showLogoOnReceipt ? resolveAssetUrl(brand.logoUrl) : undefined;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
@@ -43,10 +49,24 @@ export function ZReportModal({ report, storeName, onClose }: ZReportModalProps) 
         </div>
 
         <div className="printable-receipt-80mm rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
-          <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2">
-            <div className="font-bold text-sm">MAISON SELSEBIL · TICKET Z</div>
+          <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2 space-y-1">
+            {resolvedLogo && (
+              <img
+                src={resolvedLogo}
+                alt={`Logo ${brand.shopName}`}
+                className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
+              />
+            )}
+            <div className="font-bold text-sm uppercase">{brand.shopName} · TICKET Z</div>
             <div>{storeName}</div>
             <div>Caisse : {report.registerId}</div>
+            {(brand.nif || brand.rc) && (
+              <div className="text-[10px] opacity-80">
+                {brand.nif ? `NIF ${brand.nif}` : ''}
+                {brand.nif && brand.rc ? ' · ' : ''}
+                {brand.rc ? `RC ${brand.rc}` : ''}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-between">
@@ -129,7 +149,7 @@ export function ZReportModal({ report, storeName, onClose }: ZReportModalProps) 
           </div>
 
           <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 text-center text-[10px] opacity-75">
-            Récapitulatif Z horodaté · Maison Selsebil
+            Récapitulatif Z horodaté · {brand.shopName}
           </div>
         </div>
       </div>

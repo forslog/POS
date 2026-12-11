@@ -12,6 +12,7 @@ import type {
   RegisterSession,
   ReturnRecord,
   Sale,
+  ShopBrandConfig,
   StockMovement,
   Store,
   Supplier,
@@ -750,4 +751,21 @@ export const DEMO_PURCHASE_ORDERS: PurchaseOrder[] = [
     note: 'Réassort siphons inox (seuil alerte atteint)',
   },
 ];
+
+export const DEFAULT_SHOP_CONFIG: ShopBrandConfig = {
+  shopName: 'Maison Selsebil',
+  tagline: 'Plomberie, robinetterie laiton & quincaillerie générale',
+  logoUrl: '/icon.svg',
+  wilaya: 'Alger',
+  commune: 'Alger Centre',
+  address: '18 Rue Didouche Mourad',
+  phone: '021 63 44 18',
+  email: 'contact@selsebil.dz',
+  nif: '001616098412301',
+  rc: '16/00-0984123B21',
+  receiptHeaderNote: 'Plomberie & Quincaillerie · TVA 19%',
+  receiptFooterNote: 'Merci de votre visite · Document immuable certifié',
+  showLogoOnReceipt: true,
+  updatedAt: '2026-12-11T09:00:00Z',
+};
 

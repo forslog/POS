@@ -3,6 +3,8 @@ import { CheckCircle2, Eraser, MapPin, PenTool, Phone, Truck, XCircle } from 'lu
 import { formatMoneyDzd } from '../domain/rules';
 import type { CodCollection, DeliveryStatus, OrganizationMember, WebOrder } from '../domain/types';
 
+export type CourierFilterTab = 'active' | 'delivered' | 'failed' | 'summary';
+
 interface CourierViewProps {
   actor: OrganizationMember;
   orders: WebOrder[];
@@ -18,6 +20,8 @@ interface CourierViewProps {
     signatureDataUrl?: string;
     idempotencyKey: string;
   }) => void;
+  activeTab?: CourierFilterTab;
+  onTabChange?: (tab: CourierFilterTab) => void;
 }
 
 export function CourierView({
@@ -28,7 +32,16 @@ export function CourierView({
   onAdvanceDelivery,
   onRecordFailedAttempt,
   onRecordCodCollection,
+  activeTab,
+  onTabChange,
 }: CourierViewProps) {
+  const [internalTab, setInternalTab] = useState<CourierFilterTab>('active');
+  const tab = activeTab ?? internalTab;
+
+  function selectTab(nextTab: CourierFilterTab) {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  }
   const [selectedOrder, setSelectedOrder] = useState<WebOrder | null>(null);
   const [recipientName, setRecipientName] = useState('');
   const [otpInput, setOtpInput] = useState('');
@@ -112,12 +125,51 @@ export function CourierView({
     return orders.filter((o) => o.assignedCourierUid === actor.firebaseUid);
   }, [orders, actor.firebaseUid]);
 
+  const activeDeliveries = useMemo(
+    () =>
+      myDeliveries.filter(
+        (o) => !['delivered', 'returned_to_store', 'delivery_failed'].includes(o.deliveryStatus),
+      ),
+    [myDeliveries],
+  );
+
+  const deliveredOrders = useMemo(
+    () => myDeliveries.filter((o) => o.deliveryStatus === 'delivered'),
+    [myDeliveries],
+  );
+
+  const failedOrders = useMemo(
+    () =>
+      myDeliveries.filter(
+        (o) =>
+          o.deliveryStatus === 'delivery_failed' ||
+          o.attempts.some((a) => a.outcome === 'failed'),
+      ),
+    [myDeliveries],
+  );
+
+  const displayedDeliveries =
+    tab === 'delivered' ? deliveredOrders : tab === 'failed' ? failedOrders : activeDeliveries;
+
+  const myCollections = useMemo(
+    () => collections.filter((c) => c.courierUid === actor.firebaseUid),
+    [collections, actor.firebaseUid],
+  );
+
   const unReconciledTotal = useMemo(
     () =>
-      collections
-        .filter((c) => c.courierUid === actor.firebaseUid && !c.reconciled)
+      myCollections
+        .filter((c) => !c.reconciled)
         .reduce((sum, c) => sum + c.amountMinor, 0),
-    [collections, actor.firebaseUid],
+    [myCollections],
+  );
+
+  const reconciledTotal = useMemo(
+    () =>
+      myCollections
+        .filter((c) => c.reconciled)
+        .reduce((sum, c) => sum + c.amountMinor, 0),
+    [myCollections],
   );
 
   function submitCod(e: React.FormEvent) {
@@ -168,19 +220,99 @@ export function CourierView({
         </div>
       </div>
 
+      <div className="hidden sm:flex flex-wrap gap-2" role="tablist" aria-label="Filtres tournée livreur">
+        {(
+          [
+            { id: 'active', label: `Tournée en cours (${activeDeliveries.length})` },
+            { id: 'delivered', label: `Livrées (${deliveredOrders.length})` },
+            { id: 'failed', label: `Échecs (${failedOrders.length})` },
+            { id: 'summary', label: 'Récap COD' },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => selectTab(item.id)}
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+              tab === item.id
+                ? 'bg-[#2F684E] text-white'
+                : 'border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] text-[#3F4B44] dark:text-[#C5CFC9]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       {feedback && (
         <div role="status" className="rounded-xl border border-[#2F684E]/40 bg-[#2F684E]/10 px-4 py-3 text-sm">
           {feedback}
         </div>
       )}
 
-      {myDeliveries.length === 0 ? (
+      {tab === 'summary' ? (
+        <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Récapitulatif caisse COD · {actor.displayName}</h2>
+              <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                Suivi des espèces encaissées en attente de remise et des lots déjà rapprochés au comptoir.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4">
+              <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">À remettre en caisse</div>
+              <div className="mt-1 font-mono-tabular text-xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                {formatMoneyDzd(unReconciledTotal)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4">
+              <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Déjà rapproché</div>
+              <div className="mt-1 font-mono-tabular text-xl font-bold">{formatMoneyDzd(reconciledTotal)}</div>
+            </div>
+            <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4">
+              <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Encaissements enregistrés</div>
+              <div className="mt-1 font-mono-tabular text-xl font-bold">{myCollections.length}</div>
+            </div>
+          </div>
+
+          {myCollections.length === 0 ? (
+            <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+              Aucun encaissement COD enregistré pour cette tournée.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
+              {myCollections.map((col) => (
+                <li key={col.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold font-mono-tabular">{col.orderNumber}</div>
+                    <div className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+                      Livreur : {col.courierName} · {new Date(col.collectedAt).toLocaleString('fr-FR')}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono-tabular font-bold">{formatMoneyDzd(col.amountMinor)}</div>
+                    <div className={col.reconciled ? 'text-[#2F684E] dark:text-[#7EC49E]' : 'text-amber-700 dark:text-amber-400'}>
+                      {col.reconciled ? 'Rapproché' : 'En main livreur'}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : displayedDeliveries.length === 0 ? (
         <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-8 text-center text-sm text-[#5F6C64] dark:text-[#94A199]">
-          Aucune livraison affectée pour le moment. Affectez une commande depuis le Back-Office.
+          {tab === 'active'
+            ? 'Aucune livraison en cours affectée pour le moment.'
+            : tab === 'delivered'
+              ? 'Aucune livraison clôturée pour le moment.'
+              : 'Aucune tentative échouée enregistrée.'}
         </div>
       ) : (
         <div className="space-y-4">
-          {myDeliveries.map((ord) => {
+          {displayedDeliveries.map((ord) => {
             const deliveredProof = [...ord.attempts]
               .reverse()
               .find((a) => a.outcome === 'delivered' && a.signatureDataUrl);

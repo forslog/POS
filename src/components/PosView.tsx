@@ -6,8 +6,11 @@ import {
   computeStockBalance,
   formatMoneyDzd,
   hasPermission,
+  resolveAssetUrl,
 } from '../domain/rules';
+import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import type { PosBottomAction } from './RoleBottomBar';
 import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
 import type {
@@ -15,6 +18,7 @@ import type {
   Product,
   RegisterSession,
   Sale,
+  ShopBrandConfig,
   StockMovement,
   Store,
 } from '../domain/types';
@@ -49,6 +53,9 @@ interface PosViewProps {
     quantity: number;
     reason: string;
   }) => void;
+  actionRequest?: { type: PosBottomAction; seq: number } | null;
+  onModeChange?: (mode: 'grid' | 'tickets') => void;
+  shopConfig?: ShopBrandConfig;
 }
 
 export function PosView({
@@ -64,7 +71,12 @@ export function PosView({
   onCloseSession,
   onFinalizeSale,
   onInitiateReturn,
+  actionRequest,
+  onModeChange,
+  shopConfig,
 }: PosViewProps) {
+  const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
+  const receiptLogoSrc = brand.showLogoOnReceipt ? resolveAssetUrl(brand.logoUrl) : undefined;
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Tous');
@@ -136,6 +148,38 @@ export function PosView({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
+
+  useEffect(() => {
+    onModeChange?.(showHistory ? 'tickets' : 'grid');
+  }, [showHistory, onModeChange]);
+
+  useEffect(() => {
+    if (!actionRequest) return;
+    if (actionRequest.type === 'grid') {
+      setShowHistory(false);
+      setScannerOpen(false);
+      setClosingModalOpen(false);
+    } else if (actionRequest.type === 'scan') {
+      if (session?.status === 'open') {
+        setShowHistory(false);
+        setScannerOpen(true);
+      }
+    } else if (actionRequest.type === 'tickets') {
+      if (session?.status === 'open') {
+        setScannerOpen(false);
+        setShowHistory(true);
+      }
+    } else if (actionRequest.type === 'close_session') {
+      if (session?.status === 'open') {
+        const liveZ = computeSessionZReport(session, sales);
+        setClosingInputDzd(String(liveZ.expectedCashMinor / 100));
+        setVarianceNote('');
+        setClosingModalOpen(true);
+      } else {
+        document.getElementById('opening-cash')?.focus();
+      }
+    }
+  }, [actionRequest?.seq]);
 
   function addProduct(product: Product) {
     setErrorMsg(null);
@@ -234,6 +278,7 @@ export function PosView({
           <ZReportModal
             report={closedZReport}
             storeName={activeStore.name}
+            shopConfig={brand}
             onClose={() => setClosedZReport(null)}
           />
         )}
@@ -594,10 +639,27 @@ export function PosView({
               </div>
             </div>
             <div className="printable-receipt-80mm rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
-              <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2">
-                <div className="font-bold text-sm">MAISON SELSEBIL</div>
-                <div>{activeStore.name} · {activeStore.wilaya}</div>
-                <div>Tél : {activeStore.phone}</div>
+              <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2 space-y-1">
+                {receiptLogoSrc && (
+                  <img
+                    src={receiptLogoSrc}
+                    alt={`Logo ${brand.shopName}`}
+                    className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
+                  />
+                )}
+                <div className="font-bold text-sm uppercase">{brand.shopName}</div>
+                {brand.receiptHeaderNote && <div className="text-[11px]">{brand.receiptHeaderNote}</div>}
+                <div>
+                  {activeStore.name} · {brand.address ? `${brand.address}, ` : ''}{activeStore.wilaya}
+                </div>
+                <div>Tél : {brand.phone || activeStore.phone}</div>
+                {(brand.nif || brand.rc) && (
+                  <div className="text-[10px] opacity-80">
+                    {brand.nif ? `NIF ${brand.nif}` : ''}
+                    {brand.nif && brand.rc ? ' · ' : ''}
+                    {brand.rc ? `RC ${brand.rc}` : ''}
+                  </div>
+                )}
               </div>
               <div className="flex justify-between">
                 <span>Ticket</span>
@@ -654,7 +716,7 @@ export function PosView({
                 </div>
               )}
               <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 text-center text-[10px] opacity-75">
-                Merci de votre visite · Document immuable certifié
+                {brand.receiptFooterNote || 'Merci de votre visite · Document immuable certifié'}
               </div>
             </div>
           </div>

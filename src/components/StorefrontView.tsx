@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
 import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
 import type { Translations } from '../domain/i18n';
-import type { CustomerProfile, DeliveryZone, Product, StockMovement, Store, WebOrder } from '../domain/types';
+import type { CustomerProfile, DeliveryZone, Product, ShopBrandConfig, StockMovement, Store, WebOrder } from '../domain/types';
 import { ProductVisual } from './ProductVisual';
 
 interface CartItem {
@@ -33,6 +34,7 @@ interface StorefrontViewProps {
     fulfillmentMode: 'home_delivery' | 'click_and_collect';
   }) => WebOrder;
   onOpenTracking: (token: string) => void;
+  shopConfig?: ShopBrandConfig;
 }
 
 export function StorefrontView({
@@ -50,7 +52,10 @@ export function StorefrontView({
   onClearCart,
   onPlaceOrder,
   onOpenTracking,
+  shopConfig,
 }: StorefrontViewProps) {
+  const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
+  const brandLogo = resolveAssetUrl(brand.logoUrl);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
@@ -147,14 +152,28 @@ export function StorefrontView({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-8 sm:p-10">
           <div className="space-y-4">
-            <p className="text-xs font-medium tracking-wide text-[#2F684E] dark:text-[#7EC49E]">
-              {activeStore.name} · {activeStore.wilaya} · Paiement à la livraison
-            </p>
+            <div className="flex items-center gap-3">
+              {brandLogo && (
+                <img
+                  src={brandLogo}
+                  alt={`Logo ${brand.shopName}`}
+                  className="h-10 w-10 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1 shrink-0"
+                />
+              )}
+              <div>
+                <p className="text-xs font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                  {brand.shopName}
+                </p>
+                <p className="text-xs font-medium tracking-wide text-[#2F684E] dark:text-[#7EC49E]">
+                  {activeStore.name} · {brand.wilaya || activeStore.wilaya} · Paiement à la livraison
+                </p>
+              </div>
+            </div>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-tight text-[#1D2420] dark:text-[#EEF1EE] [text-wrap:balance]">
               {t.heroTitle}
             </h1>
             <p className="text-base leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE] max-w-xl">
-              {t.heroSubtitle}
+              {brand.tagline || t.heroSubtitle}
             </p>
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-4">

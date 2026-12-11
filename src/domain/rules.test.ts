@@ -13,8 +13,10 @@ import {
   processReturnStep,
   reconcileCourierCash,
   recordCodCollection,
+  sanitizeShopConfig,
 } from './rules';
 import {
+  DEFAULT_SHOP_CONFIG,
   DEMO_MEMBERS,
   DEMO_PRODUCTS,
   DEMO_PURCHASE_ORDERS,
@@ -462,6 +464,46 @@ test('Session Z-report computes expected drawer cash, payment breakdown, VAT 19%
     }).ok,
     true,
   );
+});
+
+test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo URLs', () => {
+  const admin = DEMO_MEMBERS.find((m) => m.role === 'admin')!;
+  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
+
+  assert.throws(
+    () =>
+      sanitizeShopConfig(
+        { shopName: 'Nouvelle Boutique' },
+        DEFAULT_SHOP_CONFIG,
+        cashier,
+        '2026-12-11T19:05:00Z',
+      ),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_FORBIDDEN',
+  );
+
+  assert.throws(
+    () =>
+      sanitizeShopConfig(
+        { logoUrl: 'javascript:alert(1)' },
+        DEFAULT_SHOP_CONFIG,
+        admin,
+        '2026-12-11T19:06:00Z',
+      ),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_INVALID_LOGO_URL',
+  );
+
+  const updated = sanitizeShopConfig(
+    {
+      shopName: 'Quincaillerie El Bahia',
+      logoUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      showLogoOnReceipt: true,
+    },
+    DEFAULT_SHOP_CONFIG,
+    admin,
+    '2026-12-11T19:07:00Z',
+  );
+  assert.equal(updated.shopName, 'Quincaillerie El Bahia');
+  assert.equal(updated.showLogoOnReceipt, true);
 });
 
 

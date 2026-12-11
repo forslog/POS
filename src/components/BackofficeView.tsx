@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   Shield,
+  Store as StoreIcon,
   Truck,
   Upload,
   Users,
@@ -27,7 +28,8 @@ import {
   type WorkspaceBackupPayload,
 } from '../domain/reports';
 import { computeStockBalance, formatMoneyDzd, hasPermission } from '../domain/rules';
-import { DEMO_MEMBERS, DEMO_QUOTAS } from '../domain/seed';
+import { DEFAULT_SHOP_CONFIG, DEMO_MEMBERS, DEMO_QUOTAS } from '../domain/seed';
+import { ShopSettingsPanel } from './ShopSettingsPanel';
 import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
 import type {
@@ -45,6 +47,7 @@ import type {
   ReturnRecord,
   ReturnStatus,
   Sale,
+  ShopBrandConfig,
   StockMovement,
   Store,
   Supplier,
@@ -52,7 +55,7 @@ import type {
 } from '../domain/types';
 import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
 
-type BackofficeTab =
+export type BackofficeTab =
   | 'dashboard'
   | 'catalog'
   | 'suppliers'
@@ -61,6 +64,7 @@ type BackofficeTab =
   | 'reports'
   | 'team'
   | 'sync'
+  | 'store_config'
   | 'integrations';
 
 export interface ProductFormPayload {
@@ -123,6 +127,11 @@ interface BackofficeViewProps {
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
   onFlushOutbox: () => void;
   onImportBackup: (backup: WorkspaceBackupPayload) => void;
+  activeTab?: BackofficeTab;
+  onTabChange?: (tab: BackofficeTab) => void;
+  shopConfig?: ShopBrandConfig;
+  onSaveShopConfig?: (next: ShopBrandConfig) => void;
+  onResetShopConfig?: () => void;
 }
 
 function downloadCsvFile(filename: string, csvContent: string) {
@@ -167,8 +176,19 @@ export function BackofficeView({
   onProcessReturn,
   onFlushOutbox,
   onImportBackup,
+  activeTab,
+  onTabChange,
+  shopConfig,
+  onSaveShopConfig,
+  onResetShopConfig,
 }: BackofficeViewProps) {
-  const [tab, setTab] = useState<BackofficeTab>('dashboard');
+  const [internalTab, setInternalTab] = useState<BackofficeTab>('dashboard');
+  const tab = activeTab ?? internalTab;
+
+  function selectTab(nextTab: BackofficeTab) {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  }
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
   const [stockQty, setStockQty] = useState('10');
   const [handedOverDzd, setHandedOverDzd] = useState('');
@@ -240,6 +260,12 @@ export function BackofficeView({
     { id: 'reports', label: 'Rapports & Exports', icon: BarChart3, allowed: hasPermission(actor, 'sales.view_all') },
     { id: 'team', label: 'Équipe & Quotas', icon: Shield, allowed: actor.role === 'owner' || actor.role === 'admin' },
     { id: 'sync', label: `Sync & Outbox (${pendingOutboxCount})`, icon: RefreshCw, allowed: true },
+    {
+      id: 'store_config',
+      label: 'Boutique & Logo',
+      icon: StoreIcon,
+      allowed: hasPermission(actor, 'store.manage'),
+    },
     {
       id: 'integrations',
       label: 'Firebase & Supabase',
@@ -408,6 +434,7 @@ export function BackofficeView({
       collections,
       returns,
       outbox,
+      shopConfig,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -446,8 +473,8 @@ export function BackofficeView({
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Sidebar Navigation */}
-        <aside className="min-w-0 lg:col-span-3 xl:col-span-2 space-y-1">
+        {/* Sidebar Navigation (md+; mobile uses RoleBottomBar + overflow sheet) */}
+        <aside className="hidden md:block min-w-0 lg:col-span-3 xl:col-span-2 space-y-1">
           <div className="px-3 pb-2 text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">
             {activeStore.name} · {actor.role.toUpperCase()}
           </div>
@@ -462,7 +489,7 @@ export function BackofficeView({
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      setTab(item.id);
+                      selectTab(item.id);
                       setFeedback(null);
                     }}
                     className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 text-left ${
@@ -1384,6 +1411,15 @@ export function BackofficeView({
             </div>
           )}
 
+          {tab === 'store_config' && (
+            <ShopSettingsPanel
+              actor={actor}
+              shopConfig={shopConfig ?? DEFAULT_SHOP_CONFIG}
+              onSaveShopConfig={(next) => onSaveShopConfig?.(next)}
+              onResetShopConfig={() => onResetShopConfig?.()}
+            />
+          )}
+
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
         </main>
       </div>
@@ -1605,6 +1641,7 @@ export function BackofficeView({
         <ZReportModal
           report={activeZReport}
           storeName={activeStore.name}
+          shopConfig={shopConfig}
           onClose={() => setActiveZReport(null)}
         />
       )}

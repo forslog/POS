@@ -6,6 +6,7 @@ import type {
   Product,
   PurchaseOrder,
   Sale,
+  ShopBrandConfig,
   StockMovement,
 } from './types';
 
@@ -399,6 +400,7 @@ export interface WorkspaceBackupPayload {
   collections?: unknown[];
   returns?: unknown[];
   outbox?: OutboxEvent[];
+  shopConfig?: ShopBrandConfig;
 }
 
 export function validateWorkspaceBackup(

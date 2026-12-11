@@ -59,6 +59,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'cod.reconcile',
     'users.manage',
     'suppliers.manage',
+    'store.manage',
     'integrations.manage',
     'sync.manage',
   ],
@@ -82,6 +83,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'cod.reconcile',
     'users.manage',
     'suppliers.manage',
+    'store.manage',
     'integrations.manage',
     'sync.manage',
   ],
@@ -94,6 +96,7 @@ const ROLE_PERMISSIONS: Record<StaffRole, Permission[]> = {
     'products.manage',
     'stock.adjust',
     'suppliers.manage',
+    'store.manage',
     'orders.view',
     'orders.accept',
     'orders.reject',
@@ -178,6 +181,57 @@ export function resolveAssetUrl(path?: string): string | undefined {
   const normalizedBase = envBase === './' ? './' : envBase.endsWith('/') ? envBase : `${envBase}/`;
   const stripped = path.replace(/^\/+/, '');
   return `${normalizedBase}${stripped}`;
+}
+
+export function sanitizeShopLogoUrl(rawUrl: string | undefined, fallbackUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return fallbackUrl;
+  if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https:\/\//i.test(trimmed) || /^http:\/\/localhost[:/]/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  throw new DomainError(
+    'ERR_INVALID_LOGO_URL',
+    'Logo invalide : importez une image locale ou saisissez une URL HTTPS valide.',
+  );
+}
+
+export function sanitizeShopConfig(
+  patch: Partial<import('./types').ShopBrandConfig>,
+  current: import('./types').ShopBrandConfig,
+  actor: OrganizationMember,
+  nowIso: string,
+): import('./types').ShopBrandConfig {
+  if (!hasPermission(actor, 'store.manage')) {
+    throw new DomainError('ERR_FORBIDDEN', 'Permission store.manage requise pour configurer la boutique.');
+  }
+  const shopName = (patch.shopName ?? current.shopName).trim();
+  if (!shopName) {
+    throw new DomainError('ERR_VALIDATION', 'Le nom de la boutique est obligatoire.');
+  }
+  const logoUrl = sanitizeShopLogoUrl(patch.logoUrl ?? current.logoUrl, current.logoUrl);
+  return {
+    shopName: shopName.slice(0, 80),
+    tagline: (patch.tagline ?? current.tagline).trim().slice(0, 140),
+    logoUrl,
+    wilaya: (patch.wilaya ?? current.wilaya).trim().slice(0, 60) || current.wilaya,
+    commune: (patch.commune ?? current.commune).trim().slice(0, 60) || current.commune,
+    address: (patch.address ?? current.address).trim().slice(0, 160),
+    phone: (patch.phone ?? current.phone).trim().slice(0, 40),
+    email: (patch.email ?? current.email).trim().slice(0, 100),
+    nif: (patch.nif ?? current.nif).trim().slice(0, 40),
+    rc: (patch.rc ?? current.rc).trim().slice(0, 40),
+    receiptHeaderNote: (patch.receiptHeaderNote ?? current.receiptHeaderNote).trim().slice(0, 100),
+    receiptFooterNote: (patch.receiptFooterNote ?? current.receiptFooterNote).trim().slice(0, 120),
+    showLogoOnReceipt:
+      patch.showLogoOnReceipt !== undefined ? Boolean(patch.showLogoOnReceipt) : current.showLogoOnReceipt,
+    updatedAt: nowIso,
+  };
 }
 
 export function deterministicHash(input: string): string {

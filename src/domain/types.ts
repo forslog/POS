@@ -29,6 +29,7 @@ export type Permission =
   | 'cod.reconcile'
   | 'users.manage'
   | 'suppliers.manage'
+  | 'store.manage'
   | 'integrations.manage'
   | 'sync.manage';
 
@@ -479,5 +480,22 @@ export interface PurchaseOrder {
   createdAt: string;
   receivedAt?: string;
   note?: string;
+}
+
+export interface ShopBrandConfig {
+  shopName: string;
+  tagline: string;
+  logoUrl: string;
+  wilaya: string;
+  commune: string;
+  address: string;
+  phone: string;
+  email: string;
+  nif: string;
+  rc: string;
+  receiptHeaderNote: string;
+  receiptFooterNote: string;
+  showLogoOnReceipt: boolean;
+  updatedAt: string;
 }
 

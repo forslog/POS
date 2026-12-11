@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
-import { BackofficeView, type ProductFormPayload } from './components/BackofficeView';
+import { BackofficeView, type BackofficeTab, type ProductFormPayload } from './components/BackofficeView';
 import { ClientTrackingView } from './components/ClientTrackingView';
-import { CourierView } from './components/CourierView';
+import { CourierView, type CourierFilterTab } from './components/CourierView';
 import { PosView } from './components/PosView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { StorefrontView } from './components/StorefrontView';
 import { getTranslations } from './domain/i18n';
 import {
@@ -24,10 +25,12 @@ import {
   processReturnStep,
   reconcileCourierCash,
   recordCodCollection,
+  resolveAssetUrl,
   transitionDeliveryStatus,
   transitionOrderStatus,
 } from './domain/rules';
 import {
+  DEFAULT_SHOP_CONFIG,
   DEMO_AUDIT_LOGS,
   DEMO_COD_COLLECTIONS,
   DEMO_CUSTOMER,
@@ -62,6 +65,7 @@ import type {
   ReturnRecord,
   ReturnStatus,
   Sale,
+  ShopBrandConfig,
   StockMovement,
   Supplier,
   WebOrder,
@@ -93,6 +97,17 @@ export default function App() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [trackingToken, setTrackingToken] = useState<string>('');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
+  const [backofficeTab, setBackofficeTab] = useState<BackofficeTab>('dashboard');
+  const [courierTab, setCourierTab] = useState<CourierFilterTab>('active');
+  const [posMode, setPosMode] = useState<'grid' | 'tickets'>('grid');
+  const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
+  const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(() => {
+    try {
+      const saved = localStorage.getItem('selsebil_shop_config_v1');
+      if (saved) return { ...DEFAULT_SHOP_CONFIG, ...(JSON.parse(saved) as Partial<ShopBrandConfig>) };
+    } catch { /* ignore */ }
+    return DEFAULT_SHOP_CONFIG;
+  });
 
   // Persistent operational state
   const [products, setProducts] = useState<Product[]>(() => {
@@ -190,6 +205,12 @@ export default function App() {
   }, [products, suppliers, purchaseOrders, stockMovements, sessions, sales, orders, collections, returns, outbox]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('selsebil_shop_config_v1', JSON.stringify(shopConfig));
+    } catch { /* ignore */ }
+  }, [shopConfig]);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
@@ -217,11 +238,29 @@ export default function App() {
 
   const pendingOutboxCount = outbox.filter((e) => e.status === 'pending').length;
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+  const storeSalesCount = useMemo(
+    () => sales.filter((s) => s.storeId === activeStore.id).length,
+    [sales, activeStore.id],
+  );
+  const courierCounts = useMemo(() => {
+    const mine = activeStaffMember?.role === 'courier'
+      ? orders.filter((o) => o.assignedCourierUid === activeStaffMember.firebaseUid)
+      : [];
+    return {
+      active: mine.filter((o) => !['delivered', 'returned_to_store', 'delivery_failed'].includes(o.deliveryStatus)).length,
+      delivered: mine.filter((o) => o.deliveryStatus === 'delivered').length,
+      failed: mine.filter((o) => o.deliveryStatus === 'delivery_failed' || o.attempts.some((a) => a.outcome === 'failed')).length,
+    };
+  }, [orders, activeStaffMember]);
 
   function handleRoleChange(nextRole: ActorRole) {
     setRoleKey(nextRole);
     setSpace(getDefaultSpaceForRole(nextRole));
     setIsCartOpen(false);
+    setBackofficeTab('dashboard');
+    setCourierTab('active');
+    setPosMode('grid');
+    setPosActionRequest(null);
   }
 
   async function syncOutboxToServer(eventsToSync: OutboxEvent[]) {
@@ -351,6 +390,7 @@ export default function App() {
     if (Array.isArray(backup.collections)) setCollections(backup.collections as CodCollection[]);
     if (Array.isArray(backup.returns)) setReturns(backup.returns as ReturnRecord[]);
     if (Array.isArray(backup.outbox)) setOutbox(backup.outbox);
+    if (backup.shopConfig) setShopConfig({ ...DEFAULT_SHOP_CONFIG, ...backup.shopConfig });
   }
 
   function handleFinalizePosSale(payload: {
@@ -700,14 +740,19 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F9F7F2] text-[#1D2420] dark:bg-[#111513] dark:text-[#EEF1EE]">
       {/* Strict 3-Zone Top Bar Contract on desktop; clean responsive mobile bar */}
       <header className="sticky top-0 z-40 border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 md:gap-8 px-4 py-3 sm:px-6">
-          {/* Zone 1: Single wordmark */}
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-4 md:gap-8 px-4 py-3 sm:px-6">
+          {/* Zone 1: Single wordmark + configured shop logo */}
           <button
             type="button"
             onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
-            className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap shrink-0 text-left"
+            className="inline-flex min-w-0 max-w-[195px] sm:max-w-none items-center gap-2 font-display text-base sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap text-left"
           >
-            {t.brandName}
+            <img
+              src={resolveAssetUrl(shopConfig.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl)}
+              alt={`Logo ${shopConfig.shopName}`}
+              className="h-7 w-7 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0] dark:border-[#2C3731] shrink-0"
+            />
+            <span className="truncate">{shopConfig.shopName || t.brandName}</span>
           </button>
 
           {/* Zone 2: Concise single-line role-dedicated nav links on md+ */}
@@ -729,7 +774,7 @@ export default function App() {
           </nav>
 
           {/* Zone 3: 1 primary CTA matching dedicated role */}
-          <div className="shrink-0">
+          <div className="shrink-0 min-w-0">
             {showCartAction ? (
               <button
                 type="button"
@@ -737,7 +782,7 @@ export default function App() {
                   setSpace('storefront');
                   setIsCartOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>
@@ -748,9 +793,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                className="inline-flex max-w-[145px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-3 sm:px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
-                <span>{ROLE_SPACE_TITLE[roleKey]}</span>
+                <span className="truncate">{ROLE_SPACE_TITLE[roleKey]}</span>
               </button>
             )}
           </div>
@@ -892,6 +937,7 @@ export default function App() {
               setTrackingToken(tok);
               if (canAccessSpace(roleKey, 'client')) setSpace('client');
             }}
+            shopConfig={shopConfig}
           />
         )}
 
@@ -938,6 +984,9 @@ export default function App() {
                 reason,
               })
             }
+            actionRequest={posActionRequest}
+            onModeChange={setPosMode}
+            shopConfig={shopConfig}
           />
         )}
 
@@ -972,6 +1021,11 @@ export default function App() {
             onProcessReturn={handleProcessReturn}
             onFlushOutbox={() => void syncOutboxToServer(outbox)}
             onImportBackup={handleImportBackup}
+            activeTab={backofficeTab}
+            onTabChange={setBackofficeTab}
+            shopConfig={shopConfig}
+            onSaveShopConfig={(next) => setShopConfig(next)}
+            onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
           />
         )}
 
@@ -984,14 +1038,59 @@ export default function App() {
             onAdvanceDelivery={handleAdvanceDelivery}
             onRecordFailedAttempt={handleRecordFailedAttempt}
             onRecordCodCollection={handleRecordCodCollection}
+            activeTab={courierTab}
+            onTabChange={setCourierTab}
           />
         )}
       </div>
 
+      {/* Role-Dedicated Responsive Bottom Bar */}
+      <RoleBottomBar
+        roleKey={roleKey}
+        space={space}
+        cartCount={cartCount}
+        posMode={posMode}
+        posTicketCount={storeSalesCount}
+        hasOpenSession={Boolean(activeSession)}
+        courierTab={courierTab}
+        courierCounts={courierCounts}
+        backofficeTab={backofficeTab}
+        pendingOutboxCount={pendingOutboxCount}
+        onSelectSpace={(nextSpace) => {
+          if (canAccessSpace(roleKey, nextSpace)) {
+            setSpace(nextSpace);
+          }
+        }}
+        onOpenCart={() => {
+          if (canAccessSpace(roleKey, 'storefront')) {
+            setSpace('storefront');
+            setIsCartOpen(true);
+          }
+        }}
+        onPosAction={(action) => {
+          if (canAccessSpace(roleKey, 'pos')) {
+            setSpace('pos');
+            setPosActionRequest((prev) => ({ type: action, seq: (prev?.seq ?? 0) + 1 }));
+          }
+        }}
+        onSelectCourierTab={(tab) => {
+          if (canAccessSpace(roleKey, 'courier')) {
+            setSpace('courier');
+            setCourierTab(tab);
+          }
+        }}
+        onSelectBackofficeTab={(tab) => {
+          if (canAccessSpace(roleKey, 'backoffice')) {
+            setSpace('backoffice');
+            setBackofficeTab(tab);
+          }
+        }}
+      />
+
       {/* Quiet Footer */}
-      <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] py-6 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
+      <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] pt-6 pb-24 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
         <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4">
-          <span>© 2026 {DEMO_ORGANIZATION.name} · Interfaces dédiées par rôle</span>
+          <span>© 2026 {shopConfig.shopName} · {shopConfig.wilaya} · Interfaces dédiées par rôle</span>
           <span>PWA Offline-First · Paiement COD · Ventes finalisées immuables</span>
         </div>
       </footer>
