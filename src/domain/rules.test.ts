@@ -21,14 +21,14 @@ import {
 } from './rules';
 import {
   DEFAULT_SHOP_CONFIG,
-  DEMO_MEMBERS,
-  DEMO_PRODUCTS,
-  DEMO_PURCHASE_ORDERS,
-  DEMO_SALES,
-  DEMO_STOCK_MOVEMENTS,
-  DEMO_STORES,
-  DEMO_ZONES,
-} from './seed';
+  TEST_MEMBERS,
+  TEST_PRODUCTS,
+  TEST_PURCHASE_ORDERS,
+  TEST_SALES,
+  TEST_STOCK_MOVEMENTS,
+  TEST_STORES,
+  TEST_ZONES,
+} from './test-fixtures';
 import {
   computeSalesMarginReport,
   computeSessionZReport,
@@ -53,12 +53,12 @@ const openSession: RegisterSession = {
 };
 
 test('POS sale finalization creates immutable sale, snapshots, stock ledger movement, and blocks any edit or delete for all roles', () => {
-  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
-  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
-  const faucet = DEMO_PRODUCTS[0];
-  const store = DEMO_STORES[0];
+  const owner = TEST_MEMBERS.find((m) => m.role === 'owner')!;
+  const cashier = TEST_MEMBERS.find((m) => m.role === 'cashier')!;
+  const faucet = TEST_PRODUCTS[0];
+  const store = TEST_STORES[0];
 
-  const initialStock = computeStockBalance(DEMO_STOCK_MOVEMENTS, store.warehouseId, faucet.id);
+  const initialStock = computeStockBalance(TEST_STOCK_MOVEMENTS, store.warehouseId, faucet.id);
   const res = finalizePosSale({
     saleId: 'sale-unit-1',
     receiptNumber: 'TK-9001',
@@ -73,7 +73,7 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
     discountMinor: 0,
     items: [{ product: faucet, quantity: 2 }],
     existingSales: [],
-    stockMovements: DEMO_STOCK_MOVEMENTS,
+    stockMovements: TEST_STOCK_MOVEMENTS,
     isOnline: true,
     deviceId: 'pos-1',
     idempotencyKey: 'idem-sale-1',
@@ -84,7 +84,7 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
   assert.equal(res.sale.immutable, true);
   assert.equal(res.sale.totalMinor, faucet.unitPriceMinor * 2);
 
-  const afterStock = computeStockBalance([...DEMO_STOCK_MOVEMENTS, ...res.movements], store.warehouseId, faucet.id);
+  const afterStock = computeStockBalance([...TEST_STOCK_MOVEMENTS, ...res.movements], store.warehouseId, faucet.id);
   assert.equal(afterStock, initialStock - 2);
 
   // Idempotent retry with exact same key & payload succeeds cleanly without duplicating stock
@@ -102,7 +102,7 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
     discountMinor: 0,
     items: [{ product: faucet, quantity: 2 }],
     existingSales: [res.sale],
-    stockMovements: DEMO_STOCK_MOVEMENTS,
+    stockMovements: TEST_STOCK_MOVEMENTS,
     isOnline: true,
     deviceId: 'pos-1',
     idempotencyKey: 'idem-sale-1',
@@ -123,9 +123,9 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
 });
 
 test('Returns cannot exceed sold quantity and restock only after resellable inspection', () => {
-  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
-  const store = DEMO_STORES[0];
-  const fitting = DEMO_PRODUCTS[1];
+  const owner = TEST_MEMBERS.find((m) => m.role === 'owner')!;
+  const store = TEST_STORES[0];
+  const fitting = TEST_PRODUCTS[1];
 
   const saleRes = finalizePosSale({
     saleId: 'sale-unit-2',
@@ -141,7 +141,7 @@ test('Returns cannot exceed sold quantity and restock only after resellable insp
     discountMinor: 0,
     items: [{ product: fitting, quantity: 3 }],
     existingSales: [],
-    stockMovements: DEMO_STOCK_MOVEMENTS,
+    stockMovements: TEST_STOCK_MOVEMENTS,
     isOnline: true,
     deviceId: 'pos-1',
     idempotencyKey: 'idem-sale-2',
@@ -222,12 +222,12 @@ test('Returns cannot exceed sold quantity and restock only after resellable insp
 });
 
 test('E-commerce COD order delivery, idempotent collection, reconciliation variance, and offline outbox flush', () => {
-  const courier = DEMO_MEMBERS.find((m) => m.role === 'courier')!;
-  const manager = DEMO_MEMBERS.find((m) => m.role === 'manager')!;
-  const store = DEMO_STORES[0];
-  const product = DEMO_PRODUCTS[1]; // 1850 DZD
+  const courier = TEST_MEMBERS.find((m) => m.role === 'courier')!;
+  const manager = TEST_MEMBERS.find((m) => m.role === 'manager')!;
+  const store = TEST_STORES[0];
+  const product = TEST_PRODUCTS[1]; // 1850 DZD
 
-  const fee = calculateDeliveryFee(DEMO_ZONES, store.id, 'Alger', product.unitPriceMinor, 'home_delivery');
+  const fee = calculateDeliveryFee(TEST_ZONES, store.id, 'Alger', product.unitPriceMinor, 'home_delivery');
   assert.equal(fee.feeMinor, 50_000); // 500 DZD
 
   const placed = placeWebOrder({
@@ -242,7 +242,7 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
     addressLine: '14 Rue Paradou',
     fulfillmentMode: 'home_delivery',
     items: [{ product, quantity: 1 }],
-    zones: DEMO_ZONES,
+    zones: TEST_ZONES,
     isOnline: false, // placed while offline to test outbox
     idempotencyKey: 'idem-ord-1',
     nowIso: '2026-12-11T12:00:00Z',
@@ -339,9 +339,9 @@ test('Role space isolation dedicates each interface strictly to its target role'
 });
 
 test('Product creation enforces unique SKU, PO reception increments warehouse stock once, and margin/CSV reports are exact', () => {
-  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
-  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
-  const store = DEMO_STORES[0];
+  const owner = TEST_MEMBERS.find((m) => m.role === 'owner')!;
+  const cashier = TEST_MEMBERS.find((m) => m.role === 'cashier')!;
+  const store = TEST_STORES[0];
 
   assert.throws(
     () =>
@@ -349,7 +349,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
         id: 'prod-dup',
         organizationId: 'org-selsebil',
         warehouseId: store.warehouseId,
-        sku: DEMO_PRODUCTS[0].sku,
+        sku: TEST_PRODUCTS[0].sku,
         barcode: '6139999999999',
         name: 'Doublon test',
         category: 'Robinetterie',
@@ -360,7 +360,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
         isExactPhoto: false,
         allowOfflineSale: true,
         isPublic: true,
-        existingProducts: DEMO_PRODUCTS,
+        existingProducts: TEST_PRODUCTS,
         actor: owner,
         nowIso: '2026-12-11T15:00:00Z',
       }),
@@ -383,7 +383,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
     allowOfflineSale: true,
     isPublic: true,
     initialStock: 12,
-    existingProducts: DEMO_PRODUCTS,
+    existingProducts: TEST_PRODUCTS,
     actor: owner,
     nowIso: '2026-12-11T15:05:00Z',
   });
@@ -396,7 +396,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
       updateProductRecord({
         existing: created.product,
         patch: { unitPriceMinor: 210_000 },
-        allProducts: [...DEMO_PRODUCTS, created.product],
+        allProducts: [...TEST_PRODUCTS, created.product],
         actor: cashier,
         nowIso: '2026-12-11T15:10:00Z',
       }),
@@ -404,7 +404,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
   );
 
   // PO reception adds exact purchase_receipt movements and prevents double reception
-  const po = DEMO_PURCHASE_ORDERS[0];
+  const po = TEST_PURCHASE_ORDERS[0];
   const poRes = receivePurchaseOrder({
     po,
     actor: owner,
@@ -429,7 +429,7 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
   );
 
   // Sales margin report (minor units)
-  const report = computeSalesMarginReport(DEMO_SALES, DEMO_PRODUCTS);
+  const report = computeSalesMarginReport(TEST_SALES, TEST_PRODUCTS);
   assert.equal(report.ticketCount, 1);
   assert.equal(report.revenueTtcMinor, 1_730_000);
   assert.equal(report.cogsMinor, 820_000 + 310_000);
@@ -443,16 +443,16 @@ test('Product creation enforces unique SKU, PO reception increments warehouse st
 test('Session Z-report computes expected drawer cash, payment breakdown, VAT 19%, and variance, and backup validator rejects malformed payloads', () => {
   const closedSession: RegisterSession = {
     ...openSession,
-    id: DEMO_SALES[0].sessionId,
+    id: TEST_SALES[0].sessionId,
     status: 'closed',
-    closingCashMinor: openSession.openingCashMinor + DEMO_SALES[0].totalMinor - 5_000,
+    closingCashMinor: openSession.openingCashMinor + TEST_SALES[0].totalMinor - 5_000,
     closedAt: '2026-12-11T19:00:00Z',
   };
 
-  const zReport = computeSessionZReport(closedSession, DEMO_SALES);
+  const zReport = computeSessionZReport(closedSession, TEST_SALES);
   assert.equal(zReport.ticketCount, 1);
-  assert.equal(zReport.cashSalesMinor, DEMO_SALES[0].totalMinor);
-  assert.equal(zReport.expectedCashMinor, openSession.openingCashMinor + DEMO_SALES[0].totalMinor);
+  assert.equal(zReport.cashSalesMinor, TEST_SALES[0].totalMinor);
+  assert.equal(zReport.expectedCashMinor, openSession.openingCashMinor + TEST_SALES[0].totalMinor);
   assert.equal(zReport.varianceMinor, -5_000);
   assert.equal(zReport.netHtMinor + zReport.vatMinor, zReport.grossTtcMinor);
 
@@ -462,17 +462,17 @@ test('Session Z-report computes expected drawer cash, payment breakdown, VAT 19%
     validateWorkspaceBackup({
       schemaVersion: 1,
       exportedAt: '2026-12-11T19:00:00Z',
-      products: DEMO_PRODUCTS,
-      stockMovements: DEMO_STOCK_MOVEMENTS,
-      sales: DEMO_SALES,
+      products: TEST_PRODUCTS,
+      stockMovements: TEST_STOCK_MOVEMENTS,
+      sales: TEST_SALES,
     }).ok,
     true,
   );
 });
 
 test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo URLs', () => {
-  const admin = DEMO_MEMBERS.find((m) => m.role === 'admin')!;
-  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
+  const admin = TEST_MEMBERS.find((m) => m.role === 'admin')!;
+  const cashier = TEST_MEMBERS.find((m) => m.role === 'cashier')!;
 
   assert.throws(
     () =>
@@ -511,10 +511,10 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
 });
 
 test('Delivery zone management, team RBAC/last-owner guard, and customer address book enforce domain invariants', () => {
-  const owner = DEMO_MEMBERS.find((m) => m.role === 'owner')!;
-  const admin = DEMO_MEMBERS.find((m) => m.role === 'admin')!;
-  const cashier = DEMO_MEMBERS.find((m) => m.role === 'cashier')!;
-  const store = DEMO_STORES[0];
+  const owner = TEST_MEMBERS.find((m) => m.role === 'owner')!;
+  const admin = TEST_MEMBERS.find((m) => m.role === 'admin')!;
+  const cashier = TEST_MEMBERS.find((m) => m.role === 'cashier')!;
+  const store = TEST_STORES[0];
 
   // Cashier cannot manage delivery zones
   assert.throws(
@@ -529,7 +529,7 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
         minOrderMinor: 200_000,
         estimatedDelayLabel: '24–48 h',
         isActive: true,
-        existingZones: DEMO_ZONES,
+        existingZones: TEST_ZONES,
         actor: cashier,
         nowIso: '2026-12-11T19:10:00Z',
       }),
@@ -547,11 +547,11 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
     minOrderMinor: 200_000,
     estimatedDelayLabel: '24–48 h',
     isActive: true,
-    existingZones: DEMO_ZONES,
+    existingZones: TEST_ZONES,
     actor: admin,
     nowIso: '2026-12-11T19:11:00Z',
   });
-  assert.equal(zoneRes.zones.length, DEMO_ZONES.length + 1);
+  assert.equal(zoneRes.zones.length, TEST_ZONES.length + 1);
   assert.equal(calculateDeliveryFee(zoneRes.zones, store.id, 'Oran', 300_000, 'home_delivery').feeMinor, 60_000);
 
   // Admin cannot promote/create an Owner or disable the last Owner
@@ -566,7 +566,7 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
         maxDiscountBps: 5000,
         maxRefundMinor: 5_000_000,
         isActive: true,
-        existingMembers: DEMO_MEMBERS,
+        existingMembers: TEST_MEMBERS,
         actor: admin,
         nowIso: '2026-12-11T19:12:00Z',
       }),
@@ -585,7 +585,7 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
         maxDiscountBps: owner.maxDiscountBps,
         maxRefundMinor: owner.maxRefundMinor,
         isActive: false,
-        existingMembers: DEMO_MEMBERS,
+        existingMembers: TEST_MEMBERS,
         actor: owner,
         nowIso: '2026-12-11T19:13:00Z',
       }),
@@ -603,7 +603,7 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
     maxDiscountBps: 800,
     maxRefundMinor: 150_000,
     isActive: true,
-    existingMembers: DEMO_MEMBERS,
+    existingMembers: TEST_MEMBERS,
     actor: admin,
     nowIso: '2026-12-11T19:14:00Z',
   });
