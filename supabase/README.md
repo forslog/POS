@@ -7,7 +7,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 - 62 tables dans `public`
 - 198 policies RLS dans `public`
 - 5 buckets Storage : `product-images`, `organization-assets`, `receipts`, `documents`, `imports-exports`
-- 10 migrations déjà appliquées :
+- 13 migrations déjà appliquées :
   - `20261211212100_pos_core_schema_and_storage`
   - `20261211212229_pos_integrity_bootstrap_and_privileges`
   - `20261211212325_pos_compat_returns_expenses_and_bootstrap`
@@ -18,8 +18,11 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
   - `20261212092716_seed_demo_catalog`
   - `20261212093959_demo_stock_opening_balance`
   - `20261212094441_demo_seed_idempotency`
+  - `20261212135848_pos_transactional_register_and_sales`
+  - `20261212135920_stock_balance_null_variant_and_sale_validation`
+  - `20261212135947_stock_balance_ledger_bootstrap`
 
-Le dépôt ne contenait pas les sources SQL correspondant à ces migrations. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
+Les sources SQL des sept migrations de base (du 11 décembre) restent absentes du dépôt ; les trois migrations transactionnelles ajoutées le 12 décembre sont désormais versionnées avec les versions exactes enregistrées par Supabase. Le dépôt ne constitue donc pas encore une baseline complète et reproductible. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
 ## Récupérer la baseline officielle
 
@@ -56,13 +59,24 @@ Ne pas introduire une colonne `supabase_user_id` ni remplacer le RPC sans audit 
 Les enregistrements d'exemple ne sont plus importés dans le bundle React. Le module historique `src/domain/seed.ts` a été supprimé ; les seuls objets fictifs conservés sont dans `tests/fixtures/domain.ts`, importé exclusivement par les tests.
 
 Un jeu d'exemple optionnel peut être créé dans PostgreSQL pour l'organisation active :
-- Migration : `supabase/migrations/202612120001_seed_demo_catalog.sql` (appliquée sur le projet connecté).
+- Migration : `supabase/migrations/20261212092716_seed_demo_catalog.sql` (appliquée sur le projet connecté).
 - RPC : `public.seed_demo_catalog(text, uuid)`, exécutable uniquement par `service_role`.
 - Edge Function : `seed-demo-data`, déployée avec `verify_jwt=true`.
 - Autorisation : le token est vérifié par Supabase Auth et le membership doit être Owner/Admin actif.
 - Données créées : magasin, dépôt, caisse, trois catégories, trois produits avec SKU `DEMO-*`, 30 unités de stock initial (10 par référence) et une zone de livraison.
 - Aucune vente, commande, client, paiement ou encaissement fictif n'est créé.
 
-Le bouton de l'AuthGate est explicite et facultatif. Le seed est idempotent : une deuxième demande sur la même organisation retourne un conflit au lieu de dupliquer les lignes. Aucun enregistrement de démonstration n'a été créé automatiquement sur le projet connecté (organisation et membership à zéro lors de la dernière vérification).
+Le bouton de l'AuthGate est explicite et facultatif. Le seed est idempotent : une deuxième demande sur la même organisation retourne un conflit au lieu de dupliquer les lignes. Les données d'exemple sont déjà présentes dans l'organisation active vérifiée : un magasin, un dépôt, une caisse, trois produits, trois mouvements de stock initial et une zone. Le bouton de seed reconnaît maintenant cet état au lieu de traiter le conflit d'idempotence comme un échec.
 
 Les données de démonstration sont stockées dans Supabase et soumises aux politiques RLS de l'organisation ; elles ne sont pas chargées depuis un tableau statique du frontend.
+
+## Transactions POS ajoutées le 12 décembre 2026
+
+Les RPC suivantes sont déployées et leurs sources sont suivies dans `supabase/migrations` :
+
+- `pos_open_register_session` : ouverture de caisse avec vérification du membre actif, du rôle et du périmètre magasin.
+- `pos_close_register_session` : clôture atomique, calcul du cash attendu et verrouillage de la session.
+- `pos_finalize_sale` : vente serveur autoritaire, prix/taxes relus depuis PostgreSQL, contrôle du stock sous verrou, paiement, mouvement de stock, audit, outbox et reçu d'idempotence dans une transaction.
+- Projection de stock initialisée depuis le ledger des mouvements lorsqu'une ligne de solde manque ; unicité renforcée pour les variantes nulles.
+
+Le frontend POS appelle ces RPC pour ouvrir/clôturer une caisse et finaliser une vente. Une clé d'idempotence stable est conservée pendant les tentatives de renvoi. Les ventes hors ligne restent bloquées tant que l'Outbox locale transactionnelle n'est pas livrée. Les autres domaines (achats, fournisseurs, retours, e-commerce, livraisons, membres et configuration) ne doivent pas être considérés comme persistés tant que leurs handlers n'ont pas été raccordés à des transactions Supabase.
