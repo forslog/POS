@@ -44,7 +44,7 @@
 Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12, statut `ACTIVE_HEALTHY`.
 
 - 62 tables publiques, 198 policies RLS et 5 buckets Storage.
-- 15 migrations enregistrées côté distant ; seulement 7 fichiers de migration sont versionnés dans le dépôt. Les 8 migrations initiales doivent être récupérées/reconstituées avant de prétendre disposer d'une baseline reproductible.
+- 15 migrations enregistrées côté distant ; 8 fichiers de migration sont versionnés dans le dépôt. Les 7 migrations initiales (versions 20261211212100 à 20261211212831) doivent être récupérées/reconstituées avant de prétendre disposer d'une baseline reproductible.
 - Edge Functions `bootstrap-organization` et `seed-demo-data` actives, toutes deux avec `verify_jwt=true`.
 - Comptages globaux vérifiés : 2 organisations actives, 2 memberships actifs, 2 magasins actifs, 6 produits actifs, 2 caisses actives et 2 dépôts actifs. Ces agrégats ne prouvent pas que chaque utilisateur connecté voit chaque organisation : les lectures applicatives restent soumises à RLS.
 - La colonne historique `organization_members.firebase_uid text` reste le stockage de l'UUID Supabase Auth ; le code métier l'expose comme `authUserId`. Aucun renommage SQL sans migration contrôlée.
@@ -60,14 +60,15 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Non validé / bloquant avant production
 
-- [ ] Résultats CI natifs Tauri Windows et Capacitor Android sur `ec14075` : les deux jobs sont encore en cours au dernier relevé ; aucun EXE/APK n'est certifié avant leur conclusion réussie et vérification des artefacts.
+- [ ] CI sur `d1ec9f1` : Android APK construit et artefact `android-debug-apk` conservé (SHA-256 `85d07a8b1ff42439b0f7b25ce4b4120699674739de2e5a7ec9694961e187be47`); Windows NSIS est encore en compilation au dernier relevé. La validation doit être répétée sur le dernier commit après les correctifs Outbox.
 - [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
 - [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
 - [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
 - [ ] Le contrôle AuthGate actuel ouvre l'application dès qu'un magasin actif est trouvé. Ce critère est insuffisant : plusieurs modules visibles ne disposent pas encore d'écritures durables. Ne pas assimiler « magasin présent » à « workspace métier certifié ».
 - [ ] Les RPC transactionnelles existantes sont raccordées pour ouverture/clôture de caisse, finalisation de vente, création/mise à jour de produit et ajustement de stock.
 - [ ] Les commandes Web sont bloquées côté checkout jusqu'à création d'une RPC transactionnelle Supabase. Les autres mutations fournisseurs, commandes d'achat/réceptions, retours/remboursements, transitions commande/livraison, affectation livreur, encaissements COD, rapprochements, zones, membres, adresses client et paramètres boutique restent encore en mémoire React dans `App.tsx` : elles ne doivent pas être considérées comme persistées et doivent être raccordées ou masquées/bloquées avant production.
-- [ ] Le bouton/handler Outbox `onFlushOutbox` est actuellement un no-op. Aucun mécanisme réel de synchronisation ne doit être présenté comme actif.
+- [x] Suppression du faux acquittement Outbox : `flushOutboxBatch` ne transforme plus les événements en `acked` sur la seule base de `navigator.onLine`; test métier ajouté. L'action de synchronisation inactive a été retirée de l'interface et l'état réel est explicitement indiqué.
+- [ ] Le transport Outbox transactionnel et son acquittement après commit serveur restent à implémenter. Aucun mécanisme réel de synchronisation n'est actif.
 - [ ] L'écran d'administration doit être entièrement alimenté par les memberships, rôles et permissions réels ; aucun changement de rôle local ne doit accorder un accès serveur.
 - [ ] Outbox transactionnelle, idempotence, reprise, résolution des conflits et synchronisation multi-postes : non implémentées. Aucun ACK de synchronisation simulé.
 - [ ] Le mode hors ligne durable n'est pas activé. SQLite n'est pas utilisé et n'est pas requis pour le shell Rust tant qu'une spécification offline-first n'est pas validée.
@@ -91,7 +92,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Prochaine séquence
 
-1. Terminer et vérifier les jobs natifs Windows/Android déclenchés sur `ec14075` ; corriger toute erreur avant de déclarer les binaires valides.
+1. Vérifier la CI du dernier commit `27d2c26`, conserver les binaires Android/Windows et effectuer une Release seulement après contrôle des fichiers.
 2. Corriger les erreurs de compilation natives jusqu'à obtenir un installateur Tauri et un APK debug reproductibles.
 3. Configurer et tester Google OAuth réel sur les trois plateformes (Web, Windows, Android).
 4. Reconstituer la baseline des migrations distantes et tester les policies RLS.
