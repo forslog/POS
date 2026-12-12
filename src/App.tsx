@@ -10,7 +10,6 @@ import { closeRegisterSession, finalizeSaleTransaction, openRegisterSession } fr
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
 import {
-  computeSessionZReport,
   createProductRecord,
   receivePurchaseOrder,
   updateProductRecord,
@@ -20,7 +19,6 @@ import {
   addCustomerAddress,
   canAccessSpace,
   createReturnRequest,
-  finalizePosSale,
   getDefaultSpaceForRole,
   placeWebOrder,
   processReturnStep,
