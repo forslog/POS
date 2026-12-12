@@ -87,6 +87,7 @@ export function PosView({
   const [customerName, setCustomerName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const pendingSaleRef = useRef<{ signature: string; key: string } | null>(null);
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -219,15 +220,30 @@ export function PosView({
     const tenderedMinor = tenderedDzd.trim()
       ? Math.round(Number(tenderedDzd) * 100)
       : totalMinor;
+    const customer = customerName.trim() || undefined;
+    const signature = JSON.stringify({
+      items: cart.map(({ product, quantity }) => [product.id, quantity]),
+      discountMinor,
+      paymentMethod,
+      tenderedMinor,
+      customer,
+    });
+    if (!pendingSaleRef.current || pendingSaleRef.current.signature !== signature) {
+      const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      pendingSaleRef.current = { signature, key: `pos-${randomPart}` };
+    }
     try {
       const sale = await onFinalizeSale({
         items: cart,
         discountMinor,
         paymentMethod,
         amountTenderedMinor: tenderedMinor,
-        customerName: customerName.trim() || undefined,
-        idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        customerName: customer,
+        idempotencyKey: pendingSaleRef.current.key,
       });
+      pendingSaleRef.current = null;
       setLastReceipt(sale);
       setCart([]);
       setDiscountDzd('0');
