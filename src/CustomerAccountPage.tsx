@@ -42,6 +42,7 @@ function formatMoney(amountMinor: number, currency: string) {
 
 export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   const [email, setEmail] = useState('');
+  const [userId, setUserId] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -66,17 +67,32 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
       if (sessionError) setError(sessionError.message);
       const user = data.session?.user;
       setEmail(user?.email || '');
+      setUserId(user?.id || '');
       if (user) await loadOrders();
       else setLoading(false);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setEmail(session?.user.email || '');
+      setUserId(session?.user.id || '');
       if (session?.user) window.setTimeout(() => { if (active) void loadOrders(); }, 0);
       else { setOrders([]); setLoading(false); }
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase.channel(`customer-orders:${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'web_orders',
+        filter: `customer_uid=eq.${userId}`,
+      }, () => { void loadOrders(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [userId, loadOrders]);
 
   async function signIn() {
     setBusy(true);
