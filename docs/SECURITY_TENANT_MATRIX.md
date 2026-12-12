@@ -75,3 +75,13 @@ L'isolation tenant complète doit encore être testée en navigateur avec deux c
 La commande Supabase MCP `list_migrations` retourne 51 entrées ; le dépôt contient 41 fichiers SQL sous `supabase/migrations`. Les noms et versions distants ne sont pas toujours identiques aux préfixes/identifiants des fichiers locaux. Sept migrations initiales et plusieurs migrations historiques n'ont pas de source SQL locale ou ont été appliquées sous un libellé différent.
 
 Les nouvelles migrations storefront/checkout/tracking/courier et le durcissement des grants apparaissent dans la liste distante. Le dépôt n'est toutefois pas encore une baseline entièrement reproductible. Ne pas lancer `supabase db push`, `migration repair` ou `db reset` avant de construire une correspondance exhaustive et de récupérer les sources manquantes. Aucun changement manuel de `supabase_migrations.schema_migrations` n'a été effectué.
+
+
+## 2026-12-13 — Durcissement direct de public.organizations et test A/B
+
+- Migration distante `20261212231042_harden_organization_public_access` appliquée via le canal Supabase connecté.
+- La policy anon `organizations_public_catalog` a été supprimée ; privilèges directs `PUBLIC` et `anon` révoqués sur `public.organizations`.
+- Vérification post-migration : 68/68 tables public ont RLS ; 204 policies public restantes ; anon SELECT sur organizations = false ; authenticated SELECT = true ; RPC `pos_list_public_storefronts` et `pos_get_public_storefront` toujours exécutables par anon.
+- `supabase/tests/tenant_isolation.sql` exécuté sur la base distante sans exception, transaction rollback : lecture directe anon refusée ; RPC storefront conservées ; deux comptes Auth confirmés rattachés à deux organisations distinctes ; visibilité positive de leurs propres organisations, magasins, memberships et produits ; aucune ligne de l'autre organisation dans les 14 tables testées lorsque la colonne organization_id est présente.
+- Limite : comptes utilisés = deux Owners existants ; claims JWT simulés dans la transaction SQL. La recette avec deux sessions navigateur réelles et comptes non-Owner reste requise.
+- La migration locale est nommée avec la version distante exacte `20261212231042`. L'écart historique entre baseline locale et distante reste ouvert ; aucun db push, repair ou reset n'a été exécuté.
