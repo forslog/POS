@@ -1,3 +1,4 @@
+mod installation_identity;
 mod local_runtime;
 mod server_role;
 
