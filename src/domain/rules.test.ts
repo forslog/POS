@@ -19,8 +19,8 @@ import {
   upsertDeliveryZone,
   upsertOrganizationMember,
 } from './rules';
+import { DEFAULT_SHOP_CONFIG } from './defaults';
 import {
-  DEFAULT_SHOP_CONFIG,
   TEST_MEMBERS,
   TEST_PRODUCTS,
   TEST_PURCHASE_ORDERS,
