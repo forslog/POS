@@ -108,8 +108,8 @@ jobs:
         shell: pwsh
         run: |
           npm install --no-audit --no-fund
-          $version = "${{ needs.build-web.outputs.version }}".TrimStart('v')
-          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.argv[1];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n')" $version
+          $env:APP_VERSION = "${{ needs.build-web.outputs.version }}"
+          node scripts/set-release-version.mjs
           npx tauri icon public/icon.svg --output src-tauri/icons
       - name: Build Windows NSIS installer
         env:
