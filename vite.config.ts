@@ -20,9 +20,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: pwaBase,
-          name: 'Maison Selsebil — POS & Gestion',
-          short_name: 'Selsebil',
-          description: 'Plateforme unifiée de caisse POS multi-postes, gestion commerciale, livraison COD et e-commerce.',
+          name: 'POS — Point de Vente',
+          short_name: 'POS',
+          description: 'Point de vente, gestion commerciale et e-commerce.',
           theme_color: '#2F684E',
           background_color: '#F9F7F2',
           display: 'standalone',
