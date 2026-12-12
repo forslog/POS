@@ -16,26 +16,21 @@ type AuthState =
   | { status: 'ready'; user: User; memberships: Membership[] }
   | { status: 'error'; message: string; user?: User };
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-
 async function requestSession(user: User): Promise<Membership[]> {
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error || !session?.access_token || session.user.id !== user.id) {
-    throw new Error('Session Supabase indisponible ou expirée.');
+  const { data, error } = await supabase
+    .from('organization_members')
+    .select('organization_id, role')
+    .eq('supabase_user_id', user.id)
+    .eq('is_active', true);
+
+  if (error) {
+    throw new Error(`Impossible de charger les autorisations Supabase : ${error.message}`);
   }
-  const response = await fetch(`${apiBaseUrl}/api/session`, {
-    headers: { Authorization: `Bearer ${session.access_token}` },
-    cache: 'no-store',
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: string };
-    throw new Error(body.error || `Service de session indisponible (HTTP ${response.status}).`);
-  }
-  const body = await response.json() as { uid?: string; memberships?: Membership[] };
-  if (body.uid !== user.id || !Array.isArray(body.memberships)) {
-    throw new Error('Réponse de session invalide.');
-  }
-  return body.memberships;
+
+  return (data || []).map((membership) => ({
+    organizationId: membership.organization_id,
+    role: membership.role as Membership['role'],
+  }));
 }
 
 function Panel({ children }: { children: ReactNode }) {
@@ -128,18 +123,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !session?.access_token) throw new Error('Session Supabase indisponible.');
-      const response = await fetch(`${apiBaseUrl}/api/bootstrap`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ organizationName: name }),
-      });
-      const body = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) throw new Error(body.error || `Création impossible (HTTP ${response.status}).`);
+      const { data: organizationId, error: bootstrapError } = await supabase.rpc(
+        'bootstrap_organization',
+        { p_name: name },
+      );
+      if (bootstrapError) throw new Error(bootstrapError.message);
+      if (typeof organizationId !== 'string' || !organizationId) {
+        throw new Error('La création de l’organisation n’a retourné aucun identifiant.');
+      }
       await refreshSession(state.user);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
@@ -158,7 +149,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
-        Session Supabase vérifiée côté serveur. Membership active : {state.memberships.length} organisation(s).
+        Session Supabase authentifiée ; memberships contrôlés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
         L’espace métier reste verrouillé : les écrans actuels utilisent encore des données locales de démonstration.
@@ -175,7 +166,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'configuration_error') {
     return <Panel>
       <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
-      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build. Configurez également SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY et SUPABASE_SERVICE_ROLE_KEY côté serveur.</p>
+      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY (ou VITE_SUPABASE_ANON_KEY) dans l’environnement de build, puis appliquez les migrations Supabase.</p>
     </Panel>;
   }
 
