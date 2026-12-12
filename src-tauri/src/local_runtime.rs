@@ -4,8 +4,8 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context, Result};
 use crate::installation_identity::load_or_create_identity;
+use anyhow::{Context, Result};
 use axum::{extract::State, routing::get, Json, Router};
 use postgresql_embedded::{PostgreSQL, SettingsBuilder, VersionReq};
 use serde::Serialize;
@@ -67,12 +67,7 @@ impl LocalRuntimeControl {
         current.postgresql_version = None;
     }
 
-    async fn update(
-        &self,
-        state: &str,
-        message: &str,
-        postgresql_version: Option<String>,
-    ) {
+    async fn update(&self, state: &str, message: &str, postgresql_version: Option<String>) {
         let mut current = self.status.write().await;
         current.state = state.to_string();
         current.message = message.to_string();
@@ -106,15 +101,23 @@ async fn health(State(state): State<ApiState>) -> Json<HealthResponse> {
 
     Json(HealthResponse {
         status: if database_ready { "ok" } else { "degraded" },
-        database: if database_ready { "ready" } else { "unavailable" },
+        database: if database_ready {
+            "ready"
+        } else {
+            "unavailable"
+        },
         engine: "PostgreSQL",
         postgresql_version: state.postgresql_version,
     })
 }
 
 fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
-    std::fs::create_dir_all(secret_dir)
-        .with_context(|| format!("Création du répertoire secret impossible : {}", secret_dir.display()))?;
+    std::fs::create_dir_all(secret_dir).with_context(|| {
+        format!(
+            "Création du répertoire secret impossible : {}",
+            secret_dir.display()
+        )
+    })?;
     let secret_path = secret_dir.join(file_name);
 
     if secret_path.exists() {
@@ -124,7 +127,10 @@ fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
         if secret.len() >= 32 {
             return Ok(secret);
         }
-        anyhow::bail!("Le secret local {} est invalide. Une réparation contrôlée est nécessaire.", file_name);
+        anyhow::bail!(
+            "Le secret local {} est invalide. Une réparation contrôlée est nécessaire.",
+            file_name
+        );
     }
 
     let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -145,22 +151,20 @@ fn connection_options(username: &str, password: &str, database: &str) -> PgConne
         .database(database)
 }
 
-async fn provision_application_role(
-    admin_pool: &PgPool,
-    application_password: &str,
-) -> Result<()> {
+async fn provision_application_role(admin_pool: &PgPool, application_password: &str) -> Result<()> {
     // The password is generated as hexadecimal UUID data, so it cannot inject SQL.
-    let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
-    )
-    .bind(DATABASE_APP)
-    .fetch_one(admin_pool)
-    .await?;
+    let exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+            .bind(DATABASE_APP)
+            .fetch_one(admin_pool)
+            .await?;
 
     if exists {
         let password = application_password.replace('\'', "''");
         let statement = format!("ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}'");
-        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement)).execute(admin_pool).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
+            .execute(admin_pool)
+            .await?;
     } else {
         let password = application_password.replace('\'', "''");
         let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
@@ -183,22 +187,29 @@ async fn provision_application_role(
     Ok(())
 }
 
-pub async fn run_local_runtime(
-    data_root: PathBuf,
-    control: LocalRuntimeControl,
-) -> Result<()> {
+pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl) -> Result<()> {
     let mut shutdown_rx = control.shutdown_receiver();
-    if *shutdown_rx.borrow() { return Ok(()); }
+    if *shutdown_rx.borrow() {
+        return Ok(());
+    }
 
-    std::fs::create_dir_all(&data_root)
-        .with_context(|| format!("Création du répertoire POS local impossible : {}", data_root.display()))?;
+    std::fs::create_dir_all(&data_root).with_context(|| {
+        format!(
+            "Création du répertoire POS local impossible : {}",
+            data_root.display()
+        )
+    })?;
 
     // Persist one identity per installation. This ID is not an authority grant and
     // does not enable LAN access; cluster enrollment is a separate authenticated step.
     let _installation_identity = load_or_create_identity(&data_root)?;
 
     control
-        .update("installing", "Installation et initialisation de PostgreSQL 18…", None)
+        .update(
+            "installing",
+            "Installation et initialisation de PostgreSQL 18…",
+            None,
+        )
         .await;
 
     let secrets_dir = data_root.join("secrets");
@@ -223,7 +234,10 @@ pub async fn run_local_runtime(
         .build();
 
     let mut postgres = PostgreSQL::new(settings);
-    postgres.setup().await.context("Installation PostgreSQL impossible")?;
+    postgres
+        .setup()
+        .await
+        .context("Installation PostgreSQL impossible")?;
 
     if *shutdown_rx.borrow() {
         return Ok(());
@@ -232,7 +246,10 @@ pub async fn run_local_runtime(
     control
         .update("starting", "Démarrage du serveur PostgreSQL local…", None)
         .await;
-    postgres.start().await.context("Démarrage PostgreSQL impossible")?;
+    postgres
+        .start()
+        .await
+        .context("Démarrage PostgreSQL impossible")?;
 
     let runtime_result: Result<()> = async {
         if *shutdown_rx.borrow() {
@@ -304,7 +321,11 @@ pub async fn run_local_runtime(
     runtime_result?;
     stop_result?;
     control
-        .update("stopped", "PostgreSQL local est arrêté.", Some("18".to_string()))
+        .update(
+            "stopped",
+            "PostgreSQL local est arrêté.",
+            Some("18".to_string()),
+        )
         .await;
 
     Ok(())
