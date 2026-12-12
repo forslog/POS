@@ -519,19 +519,108 @@ export default function App() {
     setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity: qty } : i)));
   }
 
-  function handlePlaceWebOrder(payload: {
+  async function handlePlaceWebOrder(payload: {
     customerName: string;
     customerPhone: string;
     wilaya: string;
     commune: string;
     addressLine: string;
     landmark?: string;
-    fulfillmentMode: 'home_delivery' | 'click_and_collect';
-  }): WebOrder {
-    void payload;
-    throw new Error(
-      'La prise de commande en ligne est temporairement indisponible : le service de création transactionnelle Supabase n’est pas encore déployé. Aucune commande n’a été enregistrée.',
-    );
+    fulfillmentMode: 'home_delivery';
+    idempotencyKey: string;
+    trackingToken: string;
+  }): Promise<WebOrder> {
+    if (!authUser?.id) throw new Error('Connectez-vous avec votre compte client avant de valider la commande.');
+    if (!isOnline) throw new Error('Une connexion Internet est requise pour enregistrer la commande. Votre panier est conservé.');
+    if (!organizationId || !activeStore.id) throw new Error('Boutique indisponible. Rechargez la page puis réessayez.');
+    if (cart.length === 0) throw new Error('Votre panier est vide.');
+
+    const request = {
+      organization_id: organizationId,
+      store_id: activeStore.id,
+      customer_name: payload.customerName,
+      customer_phone: payload.customerPhone,
+      wilaya: payload.wilaya,
+      commune: payload.commune,
+      address_line: payload.addressLine,
+      landmark: payload.landmark || null,
+      fulfillment_mode: payload.fulfillmentMode,
+      idempotency_key: payload.idempotencyKey,
+      tracking_token: payload.trackingToken,
+      items: cart.map((item) => ({
+        product_id: item.product.id,
+        quantity: item.quantity,
+      })),
+    };
+    const { data, error } = await supabase.rpc('pos_create_web_order', { p_request: request });
+    if (error) {
+      const message = error.message || 'Erreur Supabase pendant la création de la commande.';
+      if (message.includes('customer_authentication_required')) {
+        throw new Error('La session client a expiré. Reconnectez-vous puis réessayez.');
+      }
+      if (message.includes('delivery_zone_unavailable')) {
+        throw new Error('Cette wilaya n’est pas desservie par la boutique.');
+      }
+      if (message.includes('insufficient_stock')) {
+        throw new Error('Stock insuffisant pour un ou plusieurs articles. Actualisez le catalogue avant de réessayer.');
+      }
+      if (message.includes('public_product_unavailable')) {
+        throw new Error('Un article du panier n’est plus disponible. Actualisez le catalogue.');
+      }
+      if (message.includes('idempotency_key_payload_conflict') || message.includes('tracking_token_mismatch')) {
+        throw new Error('La tentative précédente ne correspond plus au panier. Ne relancez pas une nouvelle commande ; contactez le magasin avec les informations de votre panier.');
+      }
+      throw new Error(message);
+    }
+    const result = data as Record<string, unknown> | null;
+    if (!result || typeof result.order_id !== 'string' || typeof result.order_number !== 'string'
+      || typeof result.tracking_token !== 'string' || result.tracking_token !== payload.trackingToken) {
+      throw new Error('Réponse de commande incomplète. Conservez votre panier et réessayez avec la même session.');
+    }
+
+    const createdAt = new Date().toISOString();
+    const order: WebOrder = {
+      id: result.order_id,
+      orderNumber: result.order_number,
+      trackingToken: result.tracking_token,
+      organizationId,
+      storeId: activeStore.id,
+      customerUid: authUser.id,
+      customerName: payload.customerName.trim(),
+      customerPhone: payload.customerPhone.trim(),
+      wilaya: payload.wilaya,
+      commune: payload.commune,
+      addressLine: payload.addressLine,
+      landmark: payload.landmark,
+      fulfillmentMode: 'home_delivery',
+      paymentMethod: 'cash_on_delivery',
+      orderStatus: 'placed',
+      deliveryStatus: 'not_scheduled',
+      paymentStatus: 'pending_collection',
+      subtotalMinor: Number(result.subtotal_minor || 0),
+      discountMinor: 0,
+      deliveryFeeMinor: Number(result.shipping_minor || 0),
+      totalMinor: Number(result.total_minor || 0),
+      currency: 'DZD',
+      lines: cart.map((item) => ({
+        id: `${result.order_id}:${item.product.id}`,
+        productId: item.product.id,
+        snapshotName: item.product.name,
+        snapshotSku: item.product.sku,
+        unitPriceMinor: item.product.unitPriceMinor,
+        quantity: item.quantity,
+        lineTotalMinor: Math.round(item.product.unitPriceMinor * item.quantity),
+      })),
+      timeline: [],
+      attempts: [],
+      deliveryOtp: '',
+      idempotencyKey: String(result.idempotency_key || payload.idempotencyKey),
+      createdAt,
+      updatedAt: createdAt,
+      syncState: 'synced',
+    };
+    setOrders((previous) => [order, ...previous.filter((item) => item.id !== order.id)]);
+    return order;
   }
 
   async function handleOpenSession(openingCashMinor: number) {
