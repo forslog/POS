@@ -1,4 +1,4 @@
-import type { Product, RegisterSession, Sale, SaleLine } from '../domain/types';
+import type { Product, RegisterSession, Sale, SaleLine, StockMovement } from '../domain/types';
 import { supabase } from '../auth/supabase';
 
 type RpcError = { message?: string } | null;
@@ -194,4 +194,137 @@ export async function finalizeSaleTransaction(input: {
     finalizedAt: requiredString(row, 'finalized_at'),
     syncState: 'synced',
   };
+}
+
+
+type ProductWritePayload = {
+  sku: string;
+  barcode: string;
+  name: string;
+  category: string;
+  description: string;
+  unit: string;
+  unitPriceMinor: number;
+  costPriceMinor: number;
+  imageUrl?: string;
+  imageLicenseSource?: string;
+  isExactPhoto: boolean;
+  allowOfflineSale: boolean;
+  isPublic: boolean;
+  initialStock?: number;
+};
+
+function productFromRpc(value: unknown): Product {
+  const row = record(value);
+  const metadata = row.metadata && typeof row.metadata === 'object'
+    ? row.metadata as Record<string, unknown>
+    : {};
+  return {
+    id: requiredString(row, 'product_id'),
+    organizationId: requiredString(row, 'organization_id'),
+    sku: requiredString(row, 'sku'),
+    barcode: typeof row.barcode === 'string' ? row.barcode : '',
+    name: requiredString(row, 'name'),
+    nameAr: typeof metadata.name_ar === 'string' ? metadata.name_ar : '',
+    category: typeof row.category === 'string' ? row.category : '',
+    description: typeof row.description === 'string' ? row.description : '',
+    unit: typeof row.unit === 'string' ? row.unit : 'pièce',
+    unitPriceMinor: requiredNumber(row, 'unit_price_minor'),
+    costPriceMinor: requiredNumber(row, 'cost_price_minor'),
+    taxBps: requiredNumber(row, 'tax_bps'),
+    imageUrl: typeof metadata.image_url === 'string' ? metadata.image_url : undefined,
+    imageLicenseSource: typeof metadata.image_license_source === 'string' ? metadata.image_license_source : undefined,
+    isExactPhoto: metadata.is_exact_photo === true,
+    allowOfflineSale: row.allow_offline_sale === true,
+    isPublic: row.is_public === true,
+    version: requiredNumber(row, 'version'),
+  };
+}
+
+export async function createProductTransaction(input: {
+  organizationId: string;
+  storeId: string;
+  warehouseId: string;
+  actorUid: string;
+  payload: ProductWritePayload;
+  idempotencyKey: string;
+}): Promise<{ product: Product; initialMovement: StockMovement | null }> {
+  const { data, error } = await rpc.rpc('pos_create_product', {
+    p_request: {
+      organization_id: input.organizationId,
+      store_id: input.storeId,
+      warehouse_id: input.warehouseId,
+      idempotency_key: input.idempotencyKey,
+      sku: input.payload.sku,
+      barcode: input.payload.barcode,
+      name: input.payload.name,
+      category: input.payload.category,
+      description: input.payload.description,
+      unit: input.payload.unit,
+      unit_price_minor: input.payload.unitPriceMinor,
+      cost_price_minor: input.payload.costPriceMinor,
+      tax_bps: 1900,
+      image_url: input.payload.imageUrl || null,
+      image_license_source: input.payload.imageLicenseSource || null,
+      is_exact_photo: input.payload.isExactPhoto,
+      allow_offline_sale: input.payload.allowOfflineSale,
+      is_public: input.payload.isPublic,
+      initial_stock: input.payload.initialStock || 0,
+    },
+  });
+  if (error) throw new Error(error.message || 'Création du produit refusée par Supabase.');
+  const row = record(data);
+  const product = productFromRpc(row);
+  const initialStock = Number(row.initial_stock || 0);
+  const movementId = typeof row.stock_movement_id === 'string' ? row.stock_movement_id : '';
+  const initialMovement = initialStock > 0 && movementId ? {
+    id: movementId,
+    organizationId: input.organizationId,
+    warehouseId: input.warehouseId,
+    productId: product.id,
+    delta: initialStock,
+    reason: 'adjustment' as const,
+    referenceType: 'manual' as const,
+    referenceId: product.id,
+    actorUid: input.actorUid,
+    idempotencyKey: `${input.idempotencyKey}:initial-stock`,
+    createdAt: new Date().toISOString(),
+  } : null;
+  return { product, initialMovement };
+}
+
+export async function updateProductTransaction(input: {
+  organizationId: string;
+  storeId: string;
+  warehouseId: string;
+  product: Product;
+  payload: ProductWritePayload;
+}): Promise<Product> {
+  const { data, error } = await rpc.rpc('pos_update_product', {
+    p_request: {
+      organization_id: input.organizationId,
+      store_id: input.storeId,
+      warehouse_id: input.warehouseId,
+      product_id: input.product.id,
+      expected_version: input.product.version,
+      patch: {
+        sku: input.payload.sku,
+        barcode: input.payload.barcode,
+        name: input.payload.name,
+        category: input.payload.category,
+        description: input.payload.description,
+        unit: input.payload.unit,
+        unit_price_minor: input.payload.unitPriceMinor,
+        cost_price_minor: input.payload.costPriceMinor,
+        tax_bps: input.product.taxBps,
+        image_url: input.payload.imageUrl || null,
+        image_license_source: input.payload.imageLicenseSource || null,
+        is_exact_photo: input.payload.isExactPhoto,
+        allow_offline_sale: input.payload.allowOfflineSale,
+        is_public: input.payload.isPublic,
+      },
+    },
+  });
+  if (error) throw new Error(error.message || 'Mise à jour du produit refusée par Supabase.');
+  return productFromRpc(data);
 }
