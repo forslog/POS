@@ -507,3 +507,10 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Test SQL transactionnel : taux catégorie 500→700 bps, suppression logique puis héritage global, modification globale à 1800 bps ; versions attendues 1→2→3→4. Transaction annulée, aucun article de test conservé.
 - Audit de `pos_finalize_sale_v1_internal` : la remise est allouée au prorata des lignes et la TVA est calculée sur le net après remise ; le taux est snapshoté par ligne. Aucun changement nécessaire sur ce calcul.
 - Correction des libellés d'export/reporting pour ne plus afficher un taux fixe de 19 % dans un système de TVA hiérarchique.
+
+
+## 2026-12-12 — Prévisualisation TVA de la caisse alignée sur le serveur
+
+- Correction de `PosView` : la TVA affichée ne reste plus calculée sur le montant brut lorsque la vente comporte une remise.
+- Répartition de la remise proportionnelle et déterministe par ID produit, avec répartition du reliquat identique au calcul SQL ; extraction de TVA incluse par taux article sur le montant net.
+- Validation automatisée du commit en attente ; scénarios UI multi-taux et remise à tester.
