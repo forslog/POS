@@ -51,6 +51,13 @@ impl LocalRuntimeControl {
         let _ = self.shutdown.send(true);
     }
 
+    pub async fn set_error(&self, message: String) {
+        let mut current = self.status.write().await;
+        current.state = "error".to_string();
+        current.message = message;
+        current.postgresql_version = None;
+    }
+
     async fn update(
         &self,
         state: &str,
