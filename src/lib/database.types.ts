@@ -3994,6 +3994,10 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: Json
       }
+      pos_transition_web_order: {
+        Args: { p_order_id: string; p_next_status: string; p_note?: string | null }
+        Returns: Json
+      }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
