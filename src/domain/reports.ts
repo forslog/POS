@@ -95,7 +95,7 @@ export function createProductRecord(input: CreateProductInput): {
           reason: 'purchase_receipt',
           referenceType: 'manual',
           referenceId: `init-${product.id}`,
-          actorUid: input.actor.firebaseUid,
+          actorUid: input.actor.authUserId,
           idempotencyKey: `init-stk-${product.id}`,
           createdAt: input.nowIso,
         }
@@ -104,7 +104,7 @@ export function createProductRecord(input: CreateProductInput): {
   const auditLog: AuditLogEntry = {
     id: `aud-prod-${product.id}`,
     organizationId: input.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: 'product.created',
     entityType: 'product',
@@ -153,7 +153,7 @@ export function updateProductRecord(input: {
   const auditLog: AuditLogEntry = {
     id: `aud-upd-${updated.id}-v${updated.version}`,
     organizationId: updated.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: 'product.updated',
     entityType: 'product',
@@ -202,7 +202,7 @@ export function receivePurchaseOrder(input: {
     reason: 'purchase_receipt',
     referenceType: 'manual',
     referenceId: input.po.poNumber,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     idempotencyKey: `po-rcpt-${input.po.id}-${idx + 1}`,
     createdAt: input.nowIso,
   }));
@@ -212,7 +212,7 @@ export function receivePurchaseOrder(input: {
     organizationId: input.po.organizationId,
     storeId: input.po.storeId,
     deviceId: input.deviceId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     entityType: 'stock_movement',
     entityId: input.po.id,
     operation: 'purchase_order.received',
@@ -226,7 +226,7 @@ export function receivePurchaseOrder(input: {
   const auditLog: AuditLogEntry = {
     id: `aud-po-${input.po.id}`,
     organizationId: input.po.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: 'purchase_order.received',
     entityType: 'purchase_order',
