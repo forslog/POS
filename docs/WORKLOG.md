@@ -250,3 +250,11 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Test `supabase/tests/security_definer_internal_acl.sql` exécuté sans exception ; vérification indépendante ACL : anon=false/authenticated=false sur les 8 fonctions ; helpers d'autorisation requis restent accessibles.
 - Deux memberships Owner organisationnels préservés. Compte système confirmé absent, test Owner positif impossible sans provisionnement réel.
 - Commits : `3f09aa34` migration, `eb594e03` test corrigé. CI/Pages du HEAD à confirmer.
+
+
+## 2026-12-12 — Premier tri des policies RLS et onboarding
+
+- Audit des 199 policies public : 166 référencent `has_org_role`, 42 `has_store_access` ou `has_warehouse_access` (chevauchement), 14 n'ont pas de référence textuelle à ces helpers. Parmi ces dernières, la plupart sont des catalogues publics filtrés, ou des SELECT stock qui appellent `has_warehouse_access`.
+- Policies membership Owner utilisent `has_org_role` ; trigger Owner UID et membership protège les changements directs. Pas de CREATE public pour anon/authenticated ; schema private non exposé à anon.
+- Risque à examiner : `keepalive_anon_all` autorise ALL=true aux rôles anon/authenticated, grants larges et trois pings existants. Appelant externe non trouvé dans le code ; pas de changement sans identifier le contrat pour éviter de casser un keepalive externe.
+- Aucune table DB notifications, demandes d'accès, invitations ou serial n'est présente. L'onboarding pending reste à implémenter ; la sémantique du serial doit être déterminée à partir de la décision produit antérieure, sans supposer s'il est global ou par organisation.
