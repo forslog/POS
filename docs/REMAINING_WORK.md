@@ -81,7 +81,7 @@ Travail :
 - [x] Faire évoluer `private.has_org_role` : bypass Owner système sans membership ; les memberships Owner d'organisations existantes conservent leur accès.
 - [x] Trigger BEFORE INSERT/UPDATE/DELETE protégeant tout membership `role='owner'` contre les modifications non Owner système ; protection supplémentaire de `organizations.owner_uid` et suppression d'organisation.
 - [x] Désactiver l'ancien `bootstrap_organization` (aucun utilisateur/service-role ne peut s'auto-attribuer Owner) ; ajouter `pos_create_organization` Owner-only, sans membership Owner conventionnel. Le parcours onboarding normal reste à construire.
-- [ ] Auditer les colonnes et fonctions de transfert de propriété d'organisation, ainsi que les politiques directes qui ne passent pas par `has_org_role`.
+- [ ] Auditer les colonnes et fonctions de transfert de propriété d'organisation, ainsi que les politiques directes qui ne passent pas par `has_org_role` (ACL/fonctions SECURITY DEFINER auditées ci-dessous ; policies directes à terminer).
 - [x] Exposer la RPC `pos_is_system_owner()` ; son résultat sert uniquement au routage, les protections restent côté DB.
 - [x] AuthGate distingue `system_owner` sans fabriquer de membership ; premier écran plateforme listant les organisations et création Owner-only. Les fonctions d'administration plateforme restent à développer.
 - [x] Tests SQL rollback-only exécutés sur le projet cible : spoof user_metadata/JWT refusé, owner membership INSERT/UPDATE/DELETE refusés à un Owner d'organisation ordinaire, owner_uid non modifiable, bootstrap et création plateforme refusés à un non-Owner. Compte Owner absent : test positif automatiquement sauté.
@@ -291,7 +291,7 @@ Critères de sortie : alertes fiables et dédupliquées ; statut d'envoi exact, 
 - [ ] Corriger les alertes `auth_rls_initplan` après vérification de plans et impact.
 - [ ] Examiner les policies multiples sur `devices`.
 - [ ] Vérifier les 4 tables techniques RLS sans policy (`cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`) et leurs grants/chemins serveur.
-- [ ] Vérifier les 10 fonctions SECURITY DEFINER identifiées dans le worklog : search_path, propriétaire, grants, contrôle JWT et validation entrée.
+- [x] Auditer les fonctions SECURITY DEFINER actuellement présentes (24 public/private) : search_path, propriétaire, ACL effective anon/authenticated/service_role ; corriger les ACL des fonctions internes. Les fonctions trigger et propagation TVA ne sont plus exécutables par anon/authenticated.\n- [ ] Auditer le contenu des 24 fonctions restantes (contrôles JWT, validation paramètres, scoping organisation/store/warehouse, privilèges indirects) et documenter les exceptions service_role.
 - [ ] Activer protection contre mots de passe compromis si disponible et approprié au projet, après analyse des effets Auth.
 - [ ] Ne pas supprimer les 133 index dits inutilisés sans mesures de charge, EXPLAIN et analyse des contraintes/écritures.
 - [ ] Générer/mettre à jour types DB depuis le schéma réellement appliqué et vérifier absence de drift.
@@ -407,3 +407,12 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Le test rollback `supabase/tests/stock_count_workflow.sql` couvre maintenant aussi le replay idempotent du démarrage, le refus d'un second comptage actif, le refus de finaliser avec des lignes non comptées, le refus de modifier une ligne après finalisation et l'idempotence de l'annulation.
 - Exécution sur Supabase : sans exception. Vérification post-rollback : 0 comptage, 0 ligne, 7 mouvements et 0 membership de test résiduel.
 - Commit test : `17699c92f32b27fbb2b174baba895beae9ed1e13`. CI/Pages de ce commit en cours au dernier contrôle.
+
+
+### Audit ACL SECURITY DEFINER — 12/12/2026
+
+- Audit Supabase : 24 fonctions SECURITY DEFINER dans les schémas `public` et `private`. Les fonctions internes de trigger/propagation TVA avaient hérité de EXECUTE via PUBLIC.
+- Correction appliquée : migration `20261212211000_security_definer_internal_function_acl.sql` ; retrait EXECUTE de PUBLIC, anon et authenticated pour 8 fonctions internes : guards Owner membership/owner_uid, guard stock pendant comptage, initialise balance, triggers TVA catégorie/organisation/produit et recompute TVA.
+- Test `supabase/tests/security_definer_internal_acl.sql` exécuté sans exception. Vérification ACL : anon=false et authenticated=false pour les 8 fonctions. Les helpers `private.has_org_role` et `private.is_system_owner` restent exécutables par authenticated.
+- Données vérifiées : 2 memberships Owner organisationnels inchangés ; aucun compte confirmé `forslog@gmail.com` provisionné. Test Owner positif réel toujours bloqué par absence de compte.
+- Commits : migration `3f09aa34`, test corrigé `eb594e03`. CI et Pages du HEAD `eb594e03` déclenchées, encore pending au contrôle.
