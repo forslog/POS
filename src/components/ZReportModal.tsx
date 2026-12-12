@@ -1,6 +1,6 @@
 import { Printer, X } from 'lucide-react';
 import { formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
+import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { SessionZReport } from '../domain/reports';
 import type { ShopBrandConfig } from '../domain/types';
 
