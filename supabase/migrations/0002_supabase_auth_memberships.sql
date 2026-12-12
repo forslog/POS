@@ -4,6 +4,9 @@
 alter table public.organization_members
   add column if not exists supabase_user_id uuid references auth.users(id) on delete cascade;
 
+alter table public.organizations
+  add column if not exists created_by uuid references auth.users(id) on delete restrict;
+
 create unique index if not exists organization_members_org_supabase_user_uidx
   on public.organization_members (organization_id, supabase_user_id)
   where supabase_user_id is not null;
@@ -19,13 +22,32 @@ create policy organization_members_read_own
   to authenticated
   using (supabase_user_id = (select auth.uid()));
 
+drop policy if exists organization_members_insert_owner on public.organization_members;
+create policy organization_members_insert_owner
+  on public.organization_members
+  for insert
+  to authenticated
+  with check (
+    supabase_user_id = (select auth.uid())
+    and role = 'owner'
+    and is_active = true
+    and exists (
+      select 1
+      from public.organizations o
+      where o.id = organization_id
+        and o.created_by = (select auth.uid())
+    )
+  );
+
 drop policy if exists organizations_read_member on public.organizations;
+drop policy if exists organizations_read_creator on public.organizations;
 create policy organizations_read_member
   on public.organizations
   for select
   to authenticated
   using (
-    exists (
+    created_by = (select auth.uid())
+    or exists (
       select 1
       from public.organization_members m
       where m.organization_id = organizations.id
@@ -34,10 +56,22 @@ create policy organizations_read_member
     )
   );
 
+drop policy if exists organizations_insert_creator on public.organizations;
+create policy organizations_insert_creator
+  on public.organizations
+  for insert
+  to authenticated
+  with check (created_by = (select auth.uid()));
+
+grant select, insert on public.organizations to authenticated;
+grant select, insert on public.organization_members to authenticated;
+
+-- SECURITY INVOKER is intentional: this function must obey RLS. The policies
+-- above allow only the caller to create an organization owned by that caller.
 create or replace function public.bootstrap_organization(p_name text)
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = public, pg_temp
 as $$
 declare
@@ -55,7 +89,6 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Serialize bootstrap attempts for the same identity to prevent duplicate owners.
   perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
 
   if exists (
@@ -76,12 +109,11 @@ begin
   from auth.users
   where id = v_user_id;
 
-  insert into public.organizations (name)
-  values (v_name)
+  insert into public.organizations (name, created_by)
+  values (v_name, v_user_id)
   returning id into v_organization_id;
 
-  -- firebase_uid is retained and populated for compatibility with legacy schema
-  -- policies and historical records. Supabase UUID is the authoritative identity.
+  -- Keep firebase_uid populated for compatibility with historical policies.
   insert into public.organization_members (
     organization_id,
     firebase_uid,
