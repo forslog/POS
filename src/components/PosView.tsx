@@ -325,11 +325,7 @@ export function PosView({
     }
   }
 
-  async function startNewTicket() {
-    if (cart.length) {
-      const saved = await saveCurrentDraft('parked');
-      if (!saved) return;
-    }
+  async function clearActiveTicketState() {
     setCart([]);
     setDiscountDzd('0');
     setTenderedDzd('');
@@ -339,6 +335,20 @@ export function PosView({
     setActiveDraftVersion(0);
     pendingDraftKeyRef.current = null;
     pendingSaleRef.current = null;
+  }
+
+  async function suspendCurrentTicket() {
+    if (!cart.length) return;
+    const saved = await saveCurrentDraft('parked');
+    if (saved) await clearActiveTicketState();
+  }
+
+  async function startNewTicket() {
+    if (cart.length) {
+      const saved = await saveCurrentDraft('parked');
+      if (!saved) return;
+    }
+    await clearActiveTicketState();
   }
 
   async function resumeCartDraft(draft: PosCartDraft) {
@@ -612,7 +622,7 @@ export function PosView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-semibold">Tickets de caisse · {cartDrafts.length} brouillon(s) sauvegardé(s)</div>
           <div className="flex gap-2">
-            <button type="button" disabled={draftBusy || !cart.length} onClick={() => void saveCurrentDraft('parked')} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre / sauvegarder'}</button>
+            <button type="button" disabled={draftBusy || !cart.length} onClick={() => void suspendCurrentTicket()} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre / sauvegarder'}</button>
             <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Nouveau ticket</button>
           </div>
         </div>
