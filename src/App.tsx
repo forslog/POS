@@ -167,6 +167,9 @@ export default function App() {
         movementsResult,
         sessionsResult,
         salesResult,
+        webOrdersResult,
+        webOrderLinesResult,
+        webTrackingEventsResult,
       ] = await Promise.all([
         supabase.from('stores').select('id, organization_id, name, phone, address').eq('organization_id', organizationId).eq('status', 'active').is('deleted_at', null).order('name').range(0, 99),
         supabase.from('warehouses').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
@@ -178,12 +181,16 @@ export default function App() {
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
         supabase.from('register_sessions').select('*').eq('organization_id', organizationId).order('opened_at', { ascending: false }).range(0, 199),
         supabase.from('sales').select('*, sale_lines(*)').eq('organization_id', organizationId).eq('status', 'completed').order('created_at', { ascending: false }).range(0, 199),
+        supabase.from('web_orders').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
+        supabase.from('web_order_lines').select('*').eq('organization_id', organizationId).range(0, 999),
+        supabase.from('web_order_tracking_events').select('*').eq('organization_id', organizationId).order('occurred_at').range(0, 1999),
       ]);
 
       const failed = [
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
         suppliersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
-        sessionsResult.error, salesResult.error,
+        sessionsResult.error, salesResult.error, webOrdersResult.error,
+        webOrderLinesResult.error, webTrackingEventsResult.error,
       ].find(Boolean);
       if (failed) {
         console.error('Supabase workspace read failed:', failed.message);
@@ -352,6 +359,69 @@ export default function App() {
           syncState: 'synced' as const,
         };
       }));
+
+      const webOrderLines = (webOrderLinesResult.data || []) as Array<Record<string, unknown>>;
+      const trackingRows = (webTrackingEventsResult.data || []) as Array<Record<string, unknown>>;
+      const courierName = (uid: string) => memberRows.find((member) => member.firebase_uid === uid)?.display_name || '';
+      setOrders(((webOrdersResult.data || []) as Array<Record<string, unknown>>).map((row) => {
+        const customer = row.customer_snapshot && typeof row.customer_snapshot === 'object'
+          ? row.customer_snapshot as Record<string, unknown> : {};
+        const address = row.address_snapshot && typeof row.address_snapshot === 'object'
+          ? row.address_snapshot as Record<string, unknown> : {};
+        const assignedUid = typeof row.assigned_courier_uid === 'string' ? row.assigned_courier_uid : undefined;
+        const orderId = String(row.id);
+        return {
+          id: orderId,
+          orderNumber: String(row.order_number),
+          trackingToken: '',
+          organizationId: String(row.organization_id),
+          storeId: String(row.store_id || ''),
+          customerUid: typeof row.customer_uid === 'string' ? row.customer_uid : undefined,
+          customerName: String(customer.name || ''),
+          customerPhone: String(customer.phone || address.phone || ''),
+          wilaya: String(address.wilaya || ''),
+          commune: String(address.commune || ''),
+          addressLine: String(address.address_line || ''),
+          landmark: typeof address.landmark === 'string' ? address.landmark : undefined,
+          fulfillmentMode: row.fulfillment_mode === 'click_and_collect' ? 'click_and_collect' as const : 'home_delivery' as const,
+          paymentMethod: 'cash_on_delivery' as const,
+          orderStatus: String(row.status) as OrderStatus,
+          deliveryStatus: String(row.delivery_status) as DeliveryStatus,
+          paymentStatus: String(row.payment_status) as WebOrder['paymentStatus'],
+          assignedCourierUid: assignedUid,
+          assignedCourierName: assignedUid ? courierName(assignedUid) : undefined,
+          subtotalMinor: Number(row.subtotal_minor),
+          discountMinor: Number(row.discount_minor),
+          deliveryFeeMinor: Number(row.delivery_fee_minor ?? row.shipping_minor),
+          totalMinor: Number(row.total_minor),
+          currency: 'DZD' as const,
+          lines: webOrderLines.filter((line) => line.order_id === orderId).map((line) => ({
+            id: String(line.id),
+            productId: String(line.product_id || ''),
+            snapshotName: String(line.name_snapshot),
+            snapshotSku: String(line.sku_snapshot || ''),
+            unitPriceMinor: Number(line.unit_price_minor),
+            quantity: Number(line.quantity),
+            lineTotalMinor: Number(line.line_total_minor),
+          })),
+          timeline: trackingRows.filter((event) => event.order_id === orderId).map((event, index) => ({
+            id: String(event.id || `${orderId}-event-${index}`),
+            timestamp: String(event.occurred_at),
+            actorUid: String(event.actor_uid || ''),
+            actorName: courierName(String(event.actor_uid || '')),
+            dimension: event.event_type === 'delivery_status_changed' ? 'delivery' as const : 'order' as const,
+            fromState: '',
+            toState: String(event.delivery_status || event.order_status),
+            note: String(event.description || ''),
+          })),
+          attempts: [],
+          deliveryOtp: '',
+          idempotencyKey: String(row.idempotency_key),
+          createdAt: String(row.created_at),
+          updatedAt: String(row.updated_at),
+          syncState: 'synced' as const,
+        };
+      }));
     }
 
     void loadWorkspace();
@@ -359,6 +429,8 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'web_orders', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'web_order_tracking_events', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .subscribe();
 
     return () => {
@@ -684,11 +756,33 @@ export default function App() {
     }
   }
 
-  function handleOrderTransition(orderId: string, nextStatus: OrderStatus, note?: string) {
+  async function handleOrderTransition(orderId: string, nextStatus: OrderStatus, note?: string) {
     if (!activeStaffMember) return;
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? transitionOrderStatus(o, nextStatus, activeStaffMember, new Date().toISOString(), note) : o)),
-    );
+    const { error: transitionError } = await supabase.rpc('pos_transition_web_order', {
+      p_order_id: orderId,
+      p_next_status: nextStatus,
+      p_note: note || null,
+    });
+    if (transitionError) {
+      console.error('Web order transition failed:', transitionError.message);
+      window.alert(`Impossible de modifier la commande : ${transitionError.message}`);
+      return;
+    }
+    setOrders((prev) => prev.map((order) => order.id === orderId ? {
+      ...order,
+      orderStatus: nextStatus,
+      updatedAt: new Date().toISOString(),
+      timeline: [...order.timeline, {
+        id: `local-${orderId}-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        actorUid: activeStaffMember.authUserId,
+        actorName: activeStaffMember.displayName,
+        dimension: 'order' as const,
+        fromState: order.orderStatus,
+        toState: nextStatus,
+        note,
+      }],
+    } : order));
   }
 
   function handleAssignCourier(orderId: string, courierUid: string) {
