@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
 import { getLocalRuntimeStatus, type LocalRuntimeStatus } from './localRuntime';
+import { MembershipRequestPanel } from './MembershipRequestPanel';
 
 export interface Membership {
   id: string;
@@ -444,6 +445,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </p>
     </div>
     <LocalRuntimePanel status={localRuntimeStatus} />
+    {state.status === 'no_membership' ? (
+      <MembershipRequestPanel
+        displayName={typeof state.user.user_metadata?.full_name === 'string' ? state.user.user_metadata.full_name : undefined}
+        onRefresh={() => void refreshSession(state.user)}
+      />
+    ) : null}
     {state.status === 'no_membership' ? (
       <button onClick={() => void handleSignOut()} className="w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
