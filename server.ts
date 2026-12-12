@@ -13,7 +13,6 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '.data');
 const CONFIG_PATH = path.resolve(DATA_DIR, 'integrations.json');
 const SYNC_LEDGER_PATH = path.resolve(DATA_DIR, 'sync-ledger.json');
-const MIGRATION_PATH = path.resolve(__dirname, 'supabase', 'migrations', '0001_initial_schema.sql');
 
 function isPrivateOrLoopbackHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -339,12 +338,10 @@ async function startServer() {
   });
 
   app.get('/api/integrations/migration-sql', (_req, res) => {
-    try {
-      const sql = fs.readFileSync(MIGRATION_PATH, 'utf-8');
-      res.json({ filename: '0001_initial_schema.sql', sql });
-    } catch {
-      res.status(404).json({ error: 'Fichier de migration introuvable.' });
-    }
+    res.status(410).json({
+      error: 'Le SQL historique Firebase est obsolète. Récupérez la baseline depuis le projet Supabase connecté avant toute migration.',
+      documentation: 'supabase/README.md',
+    });
   });
 
   app.get('/api/sync/status', (_req, res) => {
