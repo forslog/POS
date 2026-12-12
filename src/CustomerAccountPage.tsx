@@ -47,6 +47,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [orderActionBusy, setOrderActionBusy] = useState('');
   const [error, setError] = useState('');
 
   const loadOrders = useCallback(async () => {
@@ -112,6 +113,16 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
     setBusy(false);
   }
 
+  async function cancelOrder(orderId: string) {
+    if (!window.confirm('Annuler cette commande ? Le stock sera réintégré si elle n’a pas encore été prise en charge.')) return;
+    setOrderActionBusy(orderId);
+    setError('');
+    const { error: cancelError } = await supabase.rpc('pos_cancel_my_web_order', { p_order_id: orderId });
+    if (cancelError) setError(cancelError.message);
+    else await loadOrders();
+    setOrderActionBusy('');
+  }
+
   async function signOut() {
     setBusy(true);
     const { error: signOutError } = await supabase.auth.signOut();
@@ -166,6 +177,12 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div><p className="font-semibold">{order.order_number}</p><p className="text-xs text-slate-500">{new Date(order.created_at).toLocaleString('fr-DZ')}</p></div>
                         <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1D3477]">{order.delivery_status.replaceAll('_', ' ')}</span>
+                        {order.status === 'placed' && order.delivery_status === 'not_scheduled' ? (
+                          <button type="button" onClick={() => void cancelOrder(order.id)} disabled={orderActionBusy === order.id}
+                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
+                            {orderActionBusy === order.id ? 'Annulation…' : 'Annuler'}
+                          </button>
+                        ) : null}
                       </div>
                       <ul className="mt-3 space-y-1 text-sm text-slate-600">
                         {order.lines.map((line, index) => <li key={`${order.id}-${index}`} className="flex justify-between gap-3"><span>{line.name} × {line.quantity}</span><span>{formatMoney(line.line_total_minor, order.currency)}</span></li>)}
