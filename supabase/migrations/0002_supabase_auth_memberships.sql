@@ -22,6 +22,32 @@ create policy organization_members_read_own
   to authenticated
   using (supabase_user_id = (select auth.uid()));
 
+-- A private helper avoids recursive RLS evaluation between organizations
+-- and organization_members. It reveals only a boolean for the current caller.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create or replace function private.is_organization_creator(p_organization_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select auth.uid() is not null
+    and exists (
+      select 1
+      from public.organizations o
+      where o.id = p_organization_id
+        and o.created_by = auth.uid()
+    );
+$;
+
+revoke all on function private.is_organization_creator(uuid) from public;
+revoke all on function private.is_organization_creator(uuid) from anon;
+grant execute on function private.is_organization_creator(uuid) to authenticated;
+
 drop policy if exists organization_members_insert_owner on public.organization_members;
 create policy organization_members_insert_owner
   on public.organization_members
@@ -31,12 +57,7 @@ create policy organization_members_insert_owner
     supabase_user_id = (select auth.uid())
     and role = 'owner'
     and is_active = true
-    and exists (
-      select 1
-      from public.organizations o
-      where o.id = organization_id
-        and o.created_by = (select auth.uid())
-    )
+    and (select private.is_organization_creator(organization_id))
   );
 
 drop policy if exists organizations_read_member on public.organizations;
