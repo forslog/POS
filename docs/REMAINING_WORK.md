@@ -487,3 +487,14 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - [ ] CI complète verte et preuve de recette. Mettre à jour registre et WORKLOG avec commits, migrations et résultats reproductibles.
 
 Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma register/sales et permissions avant de concevoir les drafts ; ne pas supposer que le panier React actuel est persistant.
+
+
+### P1 — Drawer desktop par rôle + focus scanner HID (12/12/2026)
+
+**État : INTÉGRÉ PARTIELLEMENT — tests CI requis.**
+- [ ] Vérifier le drawer desktop avec les rôles guest/customer/cashier/courier/manager/admin/owner : rail latéral d'icônes et grille de cartes avec les seuls items déjà autorisés par le rôle. Aucun accès ne doit être ajouté par la seule UI.
+- [ ] Vérifier les icônes par destination, les badges, états actifs, fermeture après navigation, clavier et responsive.
+- [ ] Caisse desktop Web et EXE : champ scanner/recherche en majuscules, autoCapitalize=characters, autocorrect/spellcheck désactivés ; normalisation uppercase à la saisie.
+- [ ] Le champ scanner reprend le focus au chargement, après les changements de panier et au retour de focus de la fenêtre. Ne pas voler le focus quand le caissier édite volontairement un autre champ de formulaire (client, remise, paiement).
+- [ ] Tester un scanner HID physique en mode clavier (suffixe Enter), caractères alphanumériques, SKU sensibles à la casse, recherche manuelle, raccourcis et focus après clic sur boutons.
+- [ ] Recette sur navigateur desktop et binaire Windows EXE/Tauri ; le comportement visuel du curseur souris n'est pas une preuve de focus clavier HID.
