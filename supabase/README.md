@@ -52,7 +52,7 @@ Ne pas introduire une colonne `supabase_user_id` ni remplacer le RPC sans audit 
 
 ## Jeu de données d'exemple (optionnel)
 
-Les enregistrements d'exemple ne sont plus importés dans le bundle React. Le module historique `src/domain/seed.ts` a été supprimé ; les seuls objets fictifs conservés sont dans `src/domain/test-fixtures.ts`, importé exclusivement par les tests.
+Les enregistrements d'exemple ne sont plus importés dans le bundle React. Le module historique `src/domain/seed.ts` a été supprimé ; les seuls objets fictifs conservés sont dans `tests/fixtures/domain.ts`, importé exclusivement par les tests.
 
 Un jeu d'exemple optionnel peut être créé dans PostgreSQL pour l'organisation active :
 - Migration : `supabase/migrations/202612120001_seed_demo_catalog.sql` (appliquée sur le projet connecté).
