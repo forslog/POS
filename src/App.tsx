@@ -785,9 +785,17 @@ export default function App() {
     } : order));
   }
 
-  function handleAssignCourier(orderId: string, courierUid: string) {
+  async function handleAssignCourier(orderId: string, courierUid: string) {
     const courier = members.find((m) => m.authUserId === courierUid);
     if (!courier || !activeStaffMember) return;
+    const { error: assignmentError } = await supabase.rpc('pos_assign_web_order_courier', {
+      p_order_id: orderId,
+      p_courier_uid: courierUid,
+    });
+    if (assignmentError) {
+      window.alert(`Impossible d’affecter le livreur : ${assignmentError.message}`);
+      return;
+    }
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id !== orderId) return o;
@@ -815,8 +823,17 @@ export default function App() {
     );
   }
 
-  function handleAdvanceDelivery(orderId: string, nextStatus: DeliveryStatus, note?: string) {
+  async function handleAdvanceDelivery(orderId: string, nextStatus: DeliveryStatus, note?: string) {
     if (!activeStaffMember) return;
+    const { error: deliveryError } = await supabase.rpc('pos_transition_web_delivery', {
+      p_order_id: orderId,
+      p_next_delivery_status: nextStatus,
+      p_note: note || null,
+    });
+    if (deliveryError) {
+      window.alert(`Impossible de mettre à jour la livraison : ${deliveryError.message}`);
+      return;
+    }
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? transitionDeliveryStatus(o, nextStatus, activeStaffMember, new Date().toISOString(), note) : o)),
     );
