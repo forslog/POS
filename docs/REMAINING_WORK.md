@@ -400,3 +400,10 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Le test `supabase/tests/stock_ledger_privileges.sql` a été renforcé pour contrôler les quatre tables contre INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER/REFERENCES pour anon/authenticated, interdire SELECT anon, conserver SELECT authenticated et EXECUTE sur les 4 RPC. Exécution Supabase sans exception.
 - Dernier commit code/test : `4fb3550ae8ad72b2b62770d31b6d965a7b9b4d80`. CI/Pages déclenchées, en attente au dernier contrôle.
 - Le code `pos_create_product` insère le mouvement initial via le ledger ; le trigger de verrouillage partagé bloque donc cette création pendant un comptage actif. Les mutations produit et vente qui écrivent dans le ledger sont couvertes par le même garde.
+
+
+### Extension du test de workflow inventaire — 12/12/2026
+
+- Le test rollback `supabase/tests/stock_count_workflow.sql` couvre maintenant aussi le replay idempotent du démarrage, le refus d'un second comptage actif, le refus de finaliser avec des lignes non comptées, le refus de modifier une ligne après finalisation et l'idempotence de l'annulation.
+- Exécution sur Supabase : sans exception. Vérification post-rollback : 0 comptage, 0 ligne, 7 mouvements et 0 membership de test résiduel.
+- Commit test : `17699c92f32b27fbb2b174baba895beae9ed1e13`. CI/Pages de ce commit en cours au dernier contrôle.
