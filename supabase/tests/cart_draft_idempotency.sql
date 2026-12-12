@@ -60,6 +60,12 @@ begin
   if v_edited->>'status' <> 'parked' or (v_edited->>'version')::integer <> 2 then
     raise exception 'Draft update did not advance state/version';
   end if;
+  -- Replaying the same versioned update after its ACK was lost is idempotent.
+  v_replay := public.pos_save_cart_draft(v_update);
+  if v_replay->>'id' is distinct from v_edited->>'id'
+     or (v_replay->>'version')::integer <> 2 then
+    raise exception 'Update replay created a second version or draft';
+  end if;
 
   -- A replay after an edit returns the same current draft.
   v_replay := public.pos_save_cart_draft(v_request);
