@@ -156,7 +156,7 @@ test('Returns cannot exceed sold quantity and restock only after resellable insp
     requestedItems: [{ productId: fitting.id, quantity: 2 }],
     existingReturns: [],
     reason: 'Dimension non compatible',
-    actorUid: owner.firebaseUid,
+    actorUid: owner.authUserId,
     actorMember: owner,
     nowIso: '2026-12-11T11:00:00Z',
   });
@@ -172,7 +172,7 @@ test('Returns cannot exceed sold quantity and restock only after resellable insp
         requestedItems: [{ productId: fitting.id, quantity: 2 }],
         existingReturns: [ret1],
         reason: 'Autre retour',
-        actorUid: owner.firebaseUid,
+        actorUid: owner.authUserId,
         actorMember: owner,
         nowIso: '2026-12-11T11:05:00Z',
       }),
@@ -255,7 +255,7 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
     ...placed.order,
     orderStatus: 'ready_for_dispatch' as const,
     deliveryStatus: 'out_for_delivery' as const,
-    assignedCourierUid: courier.firebaseUid,
+    assignedCourierUid: courier.authUserId,
     assignedCourierName: courier.displayName,
   };
 
@@ -300,7 +300,7 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
         id: 'rec-1',
         organizationId: 'org-selsebil',
         storeId: store.id,
-        courierUid: courier.firebaseUid,
+        courierUid: courier.authUserId,
         courierName: courier.displayName,
         collections: [cod.collection],
         handedOverMinor: cod.collection.amountMinor - 10_000,
