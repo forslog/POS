@@ -376,7 +376,6 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
 #[cfg(test)]
 mod secret_tests {
     use super::*;
-    use uuid::Uuid;
 
     #[test]
     fn accepts_only_64_character_hex_secrets() {
