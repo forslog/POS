@@ -138,10 +138,10 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - [x] Le champ de recherche/scan reprend automatiquement le focus après l'ajout d'un article, afin de recevoir les lecteurs USB/Bluetooth en mode clavier.
 - [x] Le montant à payer est désormais présenté dans un bloc à fort contraste avec typographie agrandie (desktop/tablette).
 - [ ] Refaire la caisse en deux panneaux desktop/tablette : catalogue et lignes de ticket détaillées, ticket persistant à côté du catalogue ; conserver une mise en page mobile adaptée.
-- [ ] Gérer les codes QR contenant un identifiant produit (SKU, code-barres, UUID ou payload documenté), sans ajouter un code inconnu ou ambigu.
+- [x] Résolution du scan clavier/caméra pour EAN, SKU, UUID produit, QR JSON et URL avec paramètres reconnus ; un code inconnu ou ambigu est refusé. Tests de domaine ajoutés.
 - [ ] Le scanner caméra doit arrêter proprement le flux après fermeture et éviter les redétections répétées ; vérifier la compatibilité BarcodeDetector selon navigateur.
-- [ ] Remplacer la navigation basse sur tablette/desktop par un drawer latéral ; garder une navigation mobile compacte.
-- [ ] Ajouter une page « À propos » avec attribution « Ramzi — FORSLOG LTD » et informations de contact/éditeur uniquement si validées.
+- [x] Navigation tablette/desktop via drawer latéral par rôle ; barre basse conservée uniquement sur mobile.
+- [x] Entrée « À propos » accessible depuis le menu mobile et le drawer desktop/tablette, attribution « Ramzi · FORSLOG LTD » ; aucune coordonnée non fournie n'est inventée.
 
 ### Fiscalité et TVA configurable
 - [ ] Clarification du modèle : la TVA doit être configurable globalement, par catégorie et par article, avec priorité article > catégorie > globale.
@@ -162,4 +162,11 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - Toutes les écritures métier doivent être persistées transactionnellement, scopées organisation/dépôt, autorisées par RLS/RBAC et journalisées.
 - Les ventes historiques gardent leurs taux et montants fiscaux d'origine ; les clôtures d'année sont immuables et auditables.
 - Tests obligatoires : scanner clavier avec suffixe Enter/Tab, focus après ajout, code QR reconnu/inconnu, multi-taux et arrondis, inventaire avec écarts, double validation, interruption réseau, permissions et clôture annuelle sans perte de ledger.
+
+### Vérifications de schéma complémentaires
+- [x] Le schéma distant contient déjà `stock_counts` et `stock_count_lines`, avec RLS limité à l'organisation/dépôt et insert/update réservés aux rôles Owner/Admin/Manager ; ces tables n'ont pas encore de RPC métier de comptage/finalisation identifiée.
+- [x] `organizations.settings` est un JSONB disponible pour la configuration globale ; `categories` possède `organization_id` et `products.category_id`, mais aucune colonne TVA de catégorie.
+- [x] `products.tax_bps` est NOT NULL avec défaut 1900 ; `sale_lines.tax_rate_snapshot` et `tax_minor` existent déjà. La RPC actuelle calcule uniquement avec `products.tax_bps` et ignore la TVA globale/catégorie.
+- [ ] Avant d'activer l'héritage fiscal, concevoir une migration rétrocompatible permettant de distinguer les articles en héritage de ceux avec taux explicitement forcé ; préserver les taux et montants de toutes les ventes historiques. Ne pas réinterpréter automatiquement les taux existants.
+- [x] Diagnostic CI corrigé : le job Windows exécutait `cargo test` avant la génération de `src-tauri/icons/icon.ico`. Le workflow appelle maintenant `npm run tauri:icon` après installation des dépendances et avant les tests Rust.
 
