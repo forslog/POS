@@ -665,3 +665,20 @@ HEAD vérifié : `af9fd898d55ae66adfc10bc404875c3bb7ef1c29` sur `main`. CI `4903
 - Le registre conserve également des tâches ouvertes pour Owner système, scanner/focus, TVA, inventaire, onboarding, PostgreSQL local/API Rust, multipostes LAN/réplication, OAuth/installateurs, sécurité/RLS/migrations, notifications, releases et performance.
 
 Ne pas cocher ces tâches comme terminées avant preuve par code, tests et CI. La recette Owner réel et les essais matériels/comptes restent des dépendances externes ; poursuivre tous les tests automatisables.
+
+### P1 — Import autonome de produits de démonstration depuis Internet (13/12/2026)
+
+**État : À FAIRE — spécification isolée créée ; aucun code d'import ni aucune donnée de démonstration ajoutés par ce chantier.**
+
+- [ ] Implémenter le module optionnel `src/dev/demo-product-import/`, activé uniquement par flag explicite en développement/staging et absent du build production par défaut.
+- [ ] Ajouter un bouton d'import avec aperçu, progression, limite de volume, lot unique et bouton de nettoyage ciblant exclusivement les produits portant `metadata.demo_import=true` et le `demo_batch_id` courant.
+- [ ] Fournisseurs : DummyJSON pour le catalogue fictif multi-catégories ; Open Food Facts pour les produits alimentaires réels, avec prix DZD synthétiques clairement marqués et obligations de licence/attribution respectées.
+- [ ] Utiliser uniquement les lignes produits existantes et les champs JSONB `metadata` ; ne créer aucun magasin, dépôt, caisse, catégorie, fournisseur, client ou commande fictifs.
+- [ ] Ne pas réutiliser `seed_demo_catalog` / `seed-demo-data` : l'audit du 13/12/2026 confirme que ce seeder crée aussi magasin, dépôt, caisse, catégories et zone de livraison, contrairement au besoin.
+- [ ] Auditer les FK produits (ventes, commandes, retours, mouvements) et concevoir un nettoyage transactionnel qui protège les fiches déjà référencées par des documents immuables.
+- [ ] Écrire les tests de mapping, doublons, idempotence, RLS/RBAC, isolation inter-organisation, nettoyage du seul lot et absence d'exposition storefront.
+- [ ] Vérifier qu'un build sans flag ne contient aucun accès au module ni bouton, puis exécuter toute la CI Web/Android/Windows.
+- [ ] Préparer un script de désinstallation ciblé des seules fonctions SQL/Edge propres au module ; ne jamais supprimer des migrations historiques déjà appliquées ni des données sans nettoyage explicite.
+
+Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Sources examinées : documentation officielle DummyJSON et Open Food Facts. Open Food Facts est sous ODbL, les images sous CC BY-SA ; User-Agent personnalisé, attribution et limites d'appels obligatoires. DummyJSON fournit des produits fictifs, pas des références commerciales réelles.
+
