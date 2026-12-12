@@ -7,7 +7,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 - 62 tables dans `public`
 - 198 policies RLS dans `public`
 - 5 buckets Storage : `product-images`, `organization-assets`, `receipts`, `documents`, `imports-exports`
-- 8 migrations déjà appliquées :
+- 9 migrations déjà appliquées :
   - `20261211212100_pos_core_schema_and_storage`
   - `20261211212229_pos_integrity_bootstrap_and_privileges`
   - `20261211212325_pos_compat_returns_expenses_and_bootstrap`
@@ -16,6 +16,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
   - `20261211212614_pos_public_catalog_and_scoped_access`
   - `20261211212831_pos_updated_at_and_ledger_immutability`
   - `20261212092716_seed_demo_catalog`
+  - `20261212092717_demo_stock_opening_balance`
 
 Le dépôt ne contenait pas les sources SQL correspondant à ces migrations. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
@@ -58,7 +59,7 @@ Un jeu d'exemple optionnel peut être créé dans PostgreSQL pour l'organisation
 - RPC : `public.seed_demo_catalog(text, uuid)`, exécutable uniquement par `service_role`.
 - Edge Function : `seed-demo-data`, déployée avec `verify_jwt=true`.
 - Autorisation : le token est vérifié par Supabase Auth et le membership doit être Owner/Admin actif.
-- Données créées : magasin, dépôt, caisse, trois catégories, trois produits avec SKU `DEMO-*` et une zone de livraison.
+- Données créées : magasin, dépôt, caisse, trois catégories, trois produits avec SKU `DEMO-*`, 30 unités de stock initial (10 par référence) et une zone de livraison.
 - Aucune vente, commande, client, paiement ou encaissement fictif n'est créé.
 
 Le bouton de l'AuthGate est explicite et facultatif. Le seed est idempotent : une deuxième demande sur la même organisation retourne un conflit au lieu de dupliquer les lignes. Aucun enregistrement de démonstration n'a été créé automatiquement sur le projet connecté (organisation et membership à zéro lors de la dernière vérification).
