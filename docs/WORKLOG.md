@@ -241,3 +241,12 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Le test rollback couvre désormais le replay idempotent du démarrage, l'unicité du comptage actif par dépôt, le refus de finaliser tant que des lignes restent non comptées, le refus de modifier une ligne après finalisation et l'idempotence de l'annulation.
 - Exécution SQL sur Supabase sans exception ; après rollback : 0 comptage, 0 ligne, 7 mouvements et aucun membership de test résiduel.
 - Commit : `17699c92f32b27fbb2b174baba895beae9ed1e13`. CI/Pages à confirmer.
+
+
+## 2026-12-12 — Audit ACL des fonctions SECURITY DEFINER
+
+- Inventaire Supabase : 24 fonctions SECURITY DEFINER public/private. Audit des ACL effectives a révélé huit fonctions internes de trigger/propagation TVA exécutables par défaut via PUBLIC, bien qu'elles ne soient pas des RPC.
+- Migration `20261212211000_security_definer_internal_function_acl.sql` appliquée : retrait EXECUTE PUBLIC/anon/authenticated sur 8 fonctions trigger/interne ; les déclencheurs restent installés et exécutés par PostgreSQL, sans droit client.
+- Test `supabase/tests/security_definer_internal_acl.sql` exécuté sans exception ; vérification indépendante ACL : anon=false/authenticated=false sur les 8 fonctions ; helpers d'autorisation requis restent accessibles.
+- Deux memberships Owner organisationnels préservés. Compte système confirmé absent, test Owner positif impossible sans provisionnement réel.
+- Commits : `3f09aa34` migration, `eb594e03` test corrigé. CI/Pages du HEAD à confirmer.
