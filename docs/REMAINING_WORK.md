@@ -573,3 +573,19 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [ ] Pagination serveur des très grands catalogues et historique client ; les listes backoffice actuelles sont bornées.
 - [ ] Le handler historique `handlePlaceWebOrder` reste fail-closed dans l'ancien parcours applicatif ; le nouveau storefront public utilise uniquement la RPC transactionnelle.
 
+
+
+### P1 — Audit isolation multi-organisation et grants (12/12/2026)
+
+**État : AUDIT STRUCTUREL EFFECTUÉ — heartbeat et recette réelle inter-tenant restent ouverts.**
+- [x] 68 tables public ; RLS activé sur les 68 ; 205 policies.
+- [x] 4 tables sans organization_id classées : racine organizations, permissions/schema_versions globales, keepalive système.
+- [x] 5 tables RLS sans policy classées server-only ; accès direct à pos_cart_drafts révoqué.
+- [x] Aucun SECURITY DEFINER public sans configuration search_path ; CREATE public/private refusé à anon/authenticated.
+- [x] Tables web_orders/web_order_lines/web_order_tracking_events : SELECT authentifié seulement, écritures directes révoquées ; mutations RPC seulement.
+- [x] Stores, delivery_zones, customers et customer_addresses non lisibles par anon ; storefront via RPC explicitement filtrées.
+- [ ] keepalive_pings conserve une policy ALL anon/authenticated (USING/WITH CHECK true) ; identifier le caller avant remplacement sécurisé.
+- [ ] Recette d'isolation A/B avec deux comptes réels non-Owner et deux organisations indépendantes.
+- [ ] Convertir les anciennes fonctions SECURITY DEFINER à search_path public/private/pg_temp vers search_path vide après audit individuel de leurs dépendances.
+
+Voir `docs/SECURITY_TENANT_MATRIX.md` pour le détail des contrôles et limites.
