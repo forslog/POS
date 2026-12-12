@@ -64,6 +64,8 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
 
   useEffect(() => {
     let active = true;
+    setWarehouseId('');
+    setSelectedCountId('');
     void supabase.from('warehouses')
       .select('id,name,store_id,status')
       .eq('organization_id', organizationId)
@@ -75,7 +77,8 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
         if (queryError) setError(queryError.message);
         const next = data || [];
         setWarehouses(next);
-        if (!warehouseId && next.length) setWarehouseId(next[0].id);
+        setWarehouseId(next[0]?.id || '');
+        if (!next.length) setLoading(false);
       });
     return () => { active = false; };
   }, [organizationId]);
@@ -100,10 +103,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           const next = (data || []) as StockCountHeader[];
           setHistory(next);
           const activeCount = next.find((count) => count.status === 'in_progress');
-          if (activeCount) setSelectedCountId(activeCount.id);
-          else if (!next.some((count) => count.id === selectedCountId)) {
-            setSelectedCountId(next[0]?.id || '');
-          }
+          setSelectedCountId(activeCount?.id || next[0]?.id || '');
         }
         setLoading(false);
       });
