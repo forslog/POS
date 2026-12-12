@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './auth/supabase';
+
+interface OrderLine {
+  name: string;
+  sku: string | null;
+  quantity: number;
+  unit_price_minor: number;
+  tax_minor: number;
+  line_total_minor: number;
+}
+interface CustomerOrder {
+  id: string;
+  order_number: string;
+  status: string;
+  delivery_status: string;
+  payment_status: string;
+  currency: string;
+  subtotal_minor: number;
+  shipping_minor: number;
+  discount_minor: number;
+  tax_minor: number;
+  total_minor: number;
+  created_at: string;
+  shipping_snapshot: Record<string, unknown>;
+  address_snapshot: Record<string, unknown>;
+  lines: OrderLine[];
+}
+
+function formatMoney(amountMinor: number, currency: string) {
+  return new Intl.NumberFormat('fr-DZ', { style: 'currency', currency: currency || 'DZD', maximumFractionDigits: 2 }).format(amountMinor / 100);
+}
+
+export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState('');
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const { data, error: rpcError } = await supabase.rpc('pos_list_my_web_orders');
+    if (rpcError) setError(rpcError.message);
+    else setOrders((data || []) as unknown as CustomerOrder[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) setError(sessionError.message);
+      const user = data.session?.user;
+      setEmail(user?.email || '');
+      if (user) await loadOrders();
+      else setLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setEmail(session?.user.email || '');
+      if (session?.user) window.setTimeout(() => { if (active) void loadOrders(); }, 0);
+      else { setOrders([]); setLoading(false); }
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, [loadOrders]);
+
+  async function signIn() {
+    setBusy(true);
+    setError('');
+    const redirect = new URL(window.location.href);
+    redirect.hash = '#/account';
+    const { error: signInError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: redirect.toString(), queryParams: { prompt: 'select_account' } },
+    });
+    if (signInError) {
+      setError(signInError.message);
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) setError(signOutError.message);
+    setBusy(false);
+  }
+
+  return (
+    <main className="min-h-screen bg-[#F8F9FC] text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
+          <button type="button" onClick={onBack} className="text-sm font-semibold text-[#1D3477]">← Boutique</button>
+          <span className="text-sm font-semibold">Espace client</span>
+        </div>
+      </header>
+      <div className="mx-auto max-w-4xl px-4 py-10">
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+          <h1 className="text-2xl font-bold">Mon compte client</h1>
+          <p className="mt-2 text-sm text-slate-600">Connectez-vous pour retrouver vos commandes associées à ce compte.</p>
+          {!email ? (
+            <button type="button" onClick={() => void signIn()} disabled={busy}
+              className="mt-6 w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+              {busy ? 'Redirection…' : 'Continuer avec Google'}
+            </button>
+          ) : (
+            <>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+                <span className="text-sm">{email}</span>
+                <button type="button" onClick={() => void signOut()} disabled={busy} className="text-xs font-semibold text-red-700">Se déconnecter</button>
+              </div>
+              <div className="mt-7 flex items-center justify-between">
+                <h2 className="text-lg font-semibold">Mes commandes</h2>
+                <button type="button" onClick={() => void loadOrders()} className="text-xs font-semibold text-[#1D3477]">Actualiser</button>
+              </div>
+              {loading ? <p className="mt-4 text-sm text-slate-500">Chargement…</p> : orders.length ? (
+                <div className="mt-4 space-y-3">
+                  {orders.map((order) => (
+                    <article key={order.id} className="rounded-xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div><p className="font-semibold">{order.order_number}</p><p className="text-xs text-slate-500">{new Date(order.created_at).toLocaleString('fr-DZ')}</p></div>
+                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1D3477]">{order.delivery_status.replaceAll('_', ' ')}</span>
+                      </div>
+                      <ul className="mt-3 space-y-1 text-sm text-slate-600">
+                        {order.lines.map((line, index) => <li key={`${order.id}-${index}`} className="flex justify-between gap-3"><span>{line.name} × {line.quantity}</span><span>{formatMoney(line.line_total_minor, order.currency)}</span></li>)}
+                      </ul>
+                      <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-bold"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className="mt-4 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">Aucune commande associée à ce compte pour le moment.</p>}
+            </>
+          )}
+          {error ? <p role="alert" className="mt-4 text-sm text-red-700">{error}</p> : null}
+        </section>
+      </div>
+    </main>
+  );
+}
