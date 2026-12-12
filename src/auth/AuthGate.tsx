@@ -40,6 +40,7 @@ type AuthState =
   | { status: 'signed_out' }
   | { status: 'checking_session'; user: User }
   | { status: 'no_membership'; user: User }
+  | { status: 'system_owner'; user: User }
   | { status: 'ready'; user: User; memberships: Membership[] }
   | { status: 'error'; message: string; user?: User };
 
@@ -106,6 +107,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
+  const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string }>>([]);
+  const [platformLoading, setPlatformLoading] = useState(false);
+  const [platformError, setPlatformError] = useState('');
   const [error, setError] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedMessage, setSeedMessage] = useState('');
@@ -115,6 +119,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
     try {
+      const { data: isSystemOwner, error: ownerCheckError } = await supabase.rpc('pos_is_system_owner');
+      if (ownerCheckError) throw new Error(`Impossible de vérifier le rôle système : ${ownerCheckError.message}`);
+      if (isSystemOwner === true) {
+        setHasOperationalStore(false);
+        setState({ status: 'system_owner', user });
+        return;
+      }
       const memberships = await requestSession(user);
       if (memberships.length) {
         const { data: stores, error: storesError } = await supabase
@@ -139,6 +150,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
       });
     }
   }, []);
+
+  useEffect(() => {
+    if (state.status !== 'system_owner') return;
+    let active = true;
+    setPlatformLoading(true);
+    setPlatformError('');
+    void supabase.from('organizations')
+      .select('id, name, slug, status, created_at')
+      .order('created_at', { ascending: false })
+      .then(({ data, error: queryError }) => {
+        if (!active) return;
+        if (queryError) setPlatformError(queryError.message);
+        else setPlatformOrganizations(data || []);
+      })
+      .finally(() => {
+        if (active) setPlatformLoading(false);
+      });
+    return () => { active = false; };
+  }, [state.status]);
 
   useEffect(() => {
     if (!isWindowsNativeApp()) return;
@@ -233,8 +263,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
-  async function handleBootstrap() {
-    if (state.status !== 'no_membership') return;
+  async function handleCreateOrganization() {
+    if (state.status !== 'system_owner') return;
     const name = organizationName.trim();
     if (name.length < 2 || name.length > 120) {
       setError('Le nom de l’organisation doit contenir entre 2 et 120 caractères.');
@@ -243,15 +273,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
-      const { data, error: bootstrapError } = await supabase.functions.invoke(
-        'bootstrap-organization',
-        { body: { organizationName: name } },
-      );
-      if (bootstrapError) throw new Error(bootstrapError.message);
-      if (!data?.ok || !data?.result?.organization_id) {
-        throw new Error(data?.error || 'La création de l’organisation a échoué.');
-      }
-      await refreshSession(state.user);
+      const { error: createError } = await supabase.rpc('pos_create_organization', {
+        p_organization_name: name,
+      });
+      if (createError) throw new Error(createError.message);
+      setOrganizationName('');
+      const { data, error: listError } = await supabase.from('organizations')
+        .select('id, name, slug, status, created_at')
+        .order('created_at', { ascending: false });
+      if (listError) throw listError;
+      setPlatformOrganizations(data || []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
     } finally {
@@ -305,6 +336,40 @@ export function AuthGate({ children }: { children: ReactNode }) {
   async function handleSignOut() {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
+  }
+
+  if (state.status === 'system_owner') {
+    return <Panel>
+      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Administration plateforme</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Owner système</h1>
+      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
+        Identité et privilèges vérifiés par Supabase. Accès transversal sans membership organisationnel.
+      </p>
+      <div className="mt-5 rounded-xl border p-4">
+        <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
+        {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
+        {platformError ? <p role="alert" className="mt-2 text-sm text-red-600">{platformError}</p> : null}
+        <ul className="mt-3 space-y-2 max-h-64 overflow-auto">
+          {platformOrganizations.map((organization) => (
+            <li key={organization.id} className="rounded-lg bg-black/5 dark:bg-white/5 p-3">
+              <div className="font-medium text-sm">{organization.name}</div>
+              <div className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{organization.slug} · {organization.status}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="mt-4 rounded-xl border p-4">
+        <div className="font-medium text-sm">Créer une organisation</div>
+        <input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)}
+          maxLength={120} className="mt-3 w-full rounded-lg border p-3 bg-transparent" placeholder="Nom de l’organisation" />
+        <button onClick={() => void handleCreateOrganization()} disabled={busy}
+          className="mt-3 w-full rounded-lg bg-[#2F684E] text-white p-3 disabled:opacity-50">
+          {busy ? 'Création…' : 'Créer sans membership Owner'}
+        </button>
+      </div>
+      {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
+      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+    </Panel>;
   }
 
   if (state.status === 'ready') {
@@ -368,27 +433,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <div className="mb-6">
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">POS · Compte sécurisé</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">
-        {state.status === 'no_membership' ? 'Créer votre organisation' : 'Connexion'}
+        {state.status === 'no_membership' ? 'Accès en attente' : 'Connexion'}
       </h1>
       <p className="text-sm mt-2 text-[#5F6C64] dark:text-[#B6C1B9]">
         {state.status === 'no_membership'
-          ? `Compte connecté : ${state.user.email || state.user.id}. Aucun accès métier n’est accordé avant la création d’une organisation.`
+          ? `Compte connecté : ${state.user.email || state.user.id}. Aucun membership actif n’est associé à ce compte. Demandez à l’administrateur de votre organisation de vous inviter ou d’approuver votre accès.`
           : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
       </p>
     </div>
     <LocalRuntimePanel status={localRuntimeStatus} />
     {state.status === 'no_membership' ? (
-      <div className="space-y-3">
-        <label className="block text-sm font-medium">Nom de l’organisation
-          <input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)}
-            maxLength={120} className="mt-1 w-full rounded-lg border p-3 bg-transparent" placeholder="Nom de votre entreprise" />
-        </label>
-        <button onClick={() => void handleBootstrap()} disabled={busy}
-          className="w-full rounded-lg bg-[#2F684E] text-white p-3 disabled:opacity-50">
-          {busy ? 'Création…' : 'Créer l’organisation et devenir Owner'}
-        </button>
-        <button onClick={() => void handleSignOut()} className="w-full p-2 text-sm underline">Changer de compte</button>
-      </div>
+      <button onClick={() => void handleSignOut()} className="w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
       <button onClick={() => void handleGoogleSignIn()} disabled={busy}
         className="w-full rounded-lg border border-[#D8D3C7] p-3 font-medium disabled:opacity-50">
