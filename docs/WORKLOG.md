@@ -44,7 +44,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
 - 62 tables publiques.
 - 198 policies RLS (audit précédent).
 - 5 buckets Storage.
-- 8 migrations distantes.
+- 9 migrations distantes.
 - Edge Functions `bootstrap-organization` et `seed-demo-data` actives avec vérification JWT.
 - Dernière vérification : 0 organisation, 0 membership, 0 produit `DEMO-*`. Aucun seed de démonstration n'a été lancé automatiquement.
 - Le schéma conserve la colonne historique `organization_members.firebase_uid text`, mais le code métier utilise maintenant `authUserId`. Le nom SQL sera migré uniquement après analyse de toutes les policies et contraintes.
