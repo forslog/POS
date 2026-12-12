@@ -7,7 +7,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 - 62 tables dans `public`
 - 198 policies RLS dans `public`
 - 5 buckets Storage : `product-images`, `organization-assets`, `receipts`, `documents`, `imports-exports`
-- 13 migrations déjà appliquées :
+- 15 migrations déjà appliquées :
   - `20261211212100_pos_core_schema_and_storage`
   - `20261211212229_pos_integrity_bootstrap_and_privileges`
   - `20261211212325_pos_compat_returns_expenses_and_bootstrap`
@@ -21,6 +21,8 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
   - `20261212135848_pos_transactional_register_and_sales`
   - `20261212135920_stock_balance_null_variant_and_sale_validation`
   - `20261212135947_stock_balance_ledger_bootstrap`
+  - `20261212140410_pos_transactional_product_catalog`
+  - `20261212140544_pos_transactional_stock_adjustment`
 
 Les sources SQL des sept migrations de base (du 11 décembre) restent absentes du dépôt ; les trois migrations transactionnelles ajoutées le 12 décembre sont désormais versionnées avec les versions exactes enregistrées par Supabase. Le dépôt ne constitue donc pas encore une baseline complète et reproductible. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
@@ -77,6 +79,8 @@ Les RPC suivantes sont déployées et leurs sources sont suivies dans `supabase/
 - `pos_open_register_session` : ouverture de caisse avec vérification du membre actif, du rôle et du périmètre magasin.
 - `pos_close_register_session` : clôture atomique, calcul du cash attendu et verrouillage de la session.
 - `pos_finalize_sale` : vente serveur autoritaire, prix/taxes relus depuis PostgreSQL, contrôle du stock sous verrou, paiement, mouvement de stock, audit, outbox et reçu d'idempotence dans une transaction.
+- `pos_create_product` / `pos_update_product` : création et modification d'articles côté serveur, contrôle du rôle, idempotence à la création et verrouillage optimiste par version à la modification.
+- `pos_adjust_stock` : réception et ajustement de stock atomiques, contrôle du solde négatif, journal de mouvements et audit.
 - Projection de stock initialisée depuis le ledger des mouvements lorsqu'une ligne de solde manque ; unicité renforcée pour les variantes nulles.
 
-Le frontend POS appelle ces RPC pour ouvrir/clôturer une caisse et finaliser une vente. Une clé d'idempotence stable est conservée pendant les tentatives de renvoi. Les ventes hors ligne restent bloquées tant que l'Outbox locale transactionnelle n'est pas livrée. Les autres domaines (achats, fournisseurs, retours, e-commerce, livraisons, membres et configuration) ne doivent pas être considérés comme persistés tant que leurs handlers n'ont pas été raccordés à des transactions Supabase.
+Le frontend POS appelle ces RPC pour ouvrir/clôturer une caisse, finaliser une vente, créer/modifier les produits et enregistrer les mouvements manuels de stock. Une clé d'idempotence stable est conservée pendant les tentatives de renvoi. Les ventes hors ligne restent bloquées tant que l'Outbox locale transactionnelle n'est pas livrée. Les autres domaines (achats, fournisseurs, retours, e-commerce, livraisons, membres et configuration) ne doivent pas être considérés comme persistés tant que leurs handlers n'ont pas été raccordés à des transactions Supabase.
