@@ -274,3 +274,15 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Policies Storage : chemins préfixés par UUID organisation et vérification `private.has_org_role`; droits upload/update/delete séparés selon rôle. Pas de policy Storage anon trouvée.
 - Zéro objet stocké dans les cinq buckets au moment du contrôle. Aucun changement effectué.
 - Tests d'isolation cross-org, URLs signées et MIME réels restent à réaliser.
+
+
+## 2026-12-12 — Workflow d'onboarding pending et notifications
+
+- Implémentation Supabase : `membership_requests`, `admin_notifications`, RLS/grants, Realtime, RPC liste organisations/demandes/notifications, création idempotente de demande, approbation/rejet avec attribution serveur de rôle, audit et marquage lu.
+- Correction multi-organisation : un utilisateur déjà membre d'une organisation peut demander à rejoindre une seconde ; les contrôles d'existence sont scoped à l'organisation cible.
+- Sécurité : seul Owner/Admin de l'organisation peut approuver ; le demandeur ne peut pas approuver sa demande ; rôle Owner est refusé ; aucun accès métier avant membership actif.
+- UI : formulaire AuthGate pour demandes pending, panneau Équipe pour admins (demandes + notifications Realtime). Le formulaire ancien d'ajout/modification membre, qui ne persistait qu'en React, a été supprimé.
+- Création d'organisation : RPC Owner-only pour attribuer un premier Admin à un compte Auth existant et confirmé, sans créer de membership Owner pour le Owner système.
+- Tests SQL rollback passés : workflow multi-org, idempotence, notifications admin/demandeur, filtrage, approbation, rôle interdit, marquage lu, refus d'attribution Admin initial par un Owner client. Après rollback : 0 demande, 0 notification, 2 memberships et 1 audit row préservés.
+- Blocages : compte Owner système absent de `auth.users`, donc test positif Owner et recette réelle indisponibles ; serial stocké Supabase mais périmètre global/organisation et finalité pas confirmés.
+- CI `49014065903` : Web/typecheck/tests domaine/build verts ; Android/Windows en cours. Pages `49014065894` réussie.
