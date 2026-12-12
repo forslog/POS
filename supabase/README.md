@@ -4,27 +4,24 @@
 
 Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 
-- 62 tables dans `public`
-- 198 policies RLS dans `public`
-- 5 buckets Storage : `product-images`, `organization-assets`, `receipts`, `documents`, `imports-exports`
-- 15 migrations déjà appliquées :
-  - `20261211212100_pos_core_schema_and_storage`
-  - `20261211212229_pos_integrity_bootstrap_and_privileges`
-  - `20261211212325_pos_compat_returns_expenses_and_bootstrap`
-  - `20261211212348_lock_down_admin_rpc_and_helpers`
-  - `20261211212449_pos_store_scoped_rls_storefront_and_realtime`
-  - `20261211212614_pos_public_catalog_and_scoped_access`
-  - `20261211212831_pos_updated_at_and_ledger_immutability`
-  - `20261212092716_seed_demo_catalog`
-  - `20261212093959_demo_stock_opening_balance`
-  - `20261212094441_demo_seed_idempotency`
-  - `20261212135848_pos_transactional_register_and_sales`
-  - `20261212135920_stock_balance_null_variant_and_sale_validation`
-  - `20261212135947_stock_balance_ledger_bootstrap`
-  - `20261212140410_pos_transactional_product_catalog`
-  - `20261212140544_pos_transactional_stock_adjustment`
+- 68 tables physiques dans `public`
+- 205 policies RLS dans `public`
+- RLS activé sur les 68 tables (aucune table sans RLS)
+- 5 buckets Storage : `product-images` (public), `organization-assets`, `receipts`, `documents`, `imports-exports` (privés)
+- 51 migrations retournées par `mcp__Supabase__list_migrations`
+- 41 fichiers SQL présents dans `supabase/migrations`
 
-Les sources SQL des sept migrations de base (du 11 décembre) restent absentes du dépôt ; les trois migrations transactionnelles ajoutées le 12 décembre sont désormais versionnées avec les versions exactes enregistrées par Supabase. Le dépôt ne constitue donc pas encore une baseline complète et reproductible. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
+### Écart migration local/distant
+
+La liste Supabase MCP contient des versions d'application et des noms de migration qui ne correspondent pas toujours au préfixe/nom des fichiers locaux. Plusieurs migrations de base/historiques ne possèdent pas de source SQL locale ; certains noms historiques ont été appliqués sous un libellé différent. Les migrations e-commerce et durcissement les plus récentes sont suivies dans le dépôt, mais la baseline globale n'est pas encore reproductible par Supabase CLI.
+
+**Ne pas exécuter `supabase db push`, `migration repair`, `db reset` ou une réinitialisation distante avant d'avoir produit une table de correspondance version distante ↔ fichier local et récupéré les sources historiques manquantes.** Les opérations DDL effectuées par MCP sont déjà présentes sur le projet actif ; ne pas les réappliquer aveuglément.
+
+Le schéma a 4 tables sans `organization_id` : `organizations` (racine tenant), `permissions` et `schema_versions` (globales), `keepalive_pings` (heartbeat). Cinq tables RLS n'ont aucune policy et sont réservées à l'infrastructure/RPC : `cloud_outbox`, `mutation_receipts`, `sync_cursors`, `schema_versions`, `pos_cart_drafts`.
+
+Le détail de l'audit RLS/grants est dans `docs/SECURITY_TENANT_MATRIX.md`. Le risque `keepalive_pings` (policy ALL anon/authenticated) reste ouvert tant que son caller externe n'est pas identifié.
+
+L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
 ## Récupérer la baseline officielle
 
@@ -72,15 +69,36 @@ Le bouton de l'AuthGate est explicite et facultatif. Le seed est idempotent : un
 
 Les données de démonstration sont stockées dans Supabase et soumises aux politiques RLS de l'organisation ; elles ne sont pas chargées depuis un tableau statique du frontend.
 
-## Transactions POS ajoutées le 12 décembre 2026
+## Transactions POS et commerce ajoutées le 12 décembre 2026
+
+### POS et stock
 
 Les RPC suivantes sont déployées et leurs sources sont suivies dans `supabase/migrations` :
 
-- `pos_open_register_session` : ouverture de caisse avec vérification du membre actif, du rôle et du périmètre magasin.
-- `pos_close_register_session` : clôture atomique, calcul du cash attendu et verrouillage de la session.
-- `pos_finalize_sale` : vente serveur autoritaire, prix/taxes relus depuis PostgreSQL, contrôle du stock sous verrou, paiement, mouvement de stock, audit, outbox et reçu d'idempotence dans une transaction.
-- `pos_create_product` / `pos_update_product` : création et modification d'articles côté serveur, contrôle du rôle, idempotence à la création et verrouillage optimiste par version à la modification.
-- `pos_adjust_stock` : réception et ajustement de stock atomiques, contrôle du solde négatif, journal de mouvements et audit.
-- Projection de stock initialisée depuis le ledger des mouvements lorsqu'une ligne de solde manque ; unicité renforcée pour les variantes nulles.
+- `pos_open_register_session` / `pos_close_register_session` : ouverture et clôture de caisse atomiques.
+- `pos_finalize_sale` : vente serveur autoritaire, prix/taxes relus depuis PostgreSQL, contrôle stock sous verrou, paiements, mouvement ledger, audit, outbox et reçu d'idempotence.
+- `pos_create_product` / `pos_update_product` : création/modification articles côté serveur, contrôle rôle, idempotence et verrouillage optimiste.
+- `pos_adjust_stock` : réception/ajustement atomiques, contrôle solde négatif, ledger et audit.
+- Workflow inventaire physique : snapshot, comptage, verrouillage des mouvements et finalisation transactionnelle.
+- TVA hiérarchique : override article > catégorie > organisation, snapshot au niveau vente et allocation après remise.
 
-Le frontend POS appelle ces RPC pour ouvrir/clôturer une caisse, finaliser une vente, créer/modifier les produits et enregistrer les mouvements manuels de stock. Une clé d'idempotence stable est conservée pendant les tentatives de renvoi. Les ventes hors ligne restent bloquées tant que l'Outbox locale transactionnelle n'est pas livrée. Les autres domaines (achats, fournisseurs, retours, e-commerce, livraisons, membres et configuration) ne doivent pas être considérés comme persistés tant que leurs handlers n'ont pas été raccordés à des transactions Supabase.
+### Storefront et commandes web
+
+- `pos_list_public_storefronts` / `pos_get_public_storefront` : catalogue public par slug et zones de livraison ; les tables magasins/zones/clients ne sont plus lisibles directement par anon.
+- `pos_create_web_order` : checkout COD authentifié, prix/TVA/frais recalculés côté serveur, vérification et décrément stock dans la même transaction, snapshots, audit et idempotence.
+- `pos_cancel_my_web_order` : annulation client avant prise en charge avec restitution ledger/balance idempotente.
+- `pos_list_my_web_orders` : historique privé filtré par l'UID authentifié.
+- `pos_transition_web_order`, `pos_assign_web_order_courier`, `pos_transition_web_delivery` : traitement staff et progression du livreur.
+- `web_order_tracking_events` : timeline persistée par trigger et publiée Realtime ; RLS livreur limitée aux commandes explicitement affectées.
+
+Le frontend utilise un storefront public par défaut, un compte client séparé et un espace professionnel dédié. L'auth client fonctionne par lien e-mail ou Google OAuth. Le paiement disponible dans ce parcours est COD ; la collecte COD et son rapprochement ne sont pas encore persistés transactionnellement. Le suivi est interne au POS : aucune intégration DHL/UPS n'est revendiquée.
+
+Les écritures directes anon/authenticated sur `web_orders` et `web_order_lines` sont révoquées ; authenticated conserve SELECT sous RLS. Toutes les mutations passent par les RPC ci-dessus.
+
+### Limites restantes
+
+- Recette réelle OAuth/Magic Link, checkout, annulation et suivi avec comptes distincts.
+- Encaissement COD, rapprochement livreur, retours/remboursements post-dispatch.
+- Intégration transporteur externe après obtention d'un contrat/API et secrets réels.
+- Baseline de migrations locale/distance à réconcilier avant usage de Supabase CLI en écriture.
+
