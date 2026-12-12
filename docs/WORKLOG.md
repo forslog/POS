@@ -714,3 +714,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Migrations locales ajoutées pour les quatre versions distantes listées dans `REMAINING_WORK.md`. Baseline actuelle : 59 migrations distantes / 49 fichiers locaux ; les dix sources historiques restantes sont identifiées mais non reconstituées.
 - CI et Pages du HEAD courant après ces changements doivent être relues après le commit documentaire ; les runs précédents ont été annulés par les pushes successifs. Aucun état vert ne doit être déduit des runs précédents.
 - Limite explicite : la sauvegarde d'un draft intervient à la suspension, au changement de ticket et avant checkout. L'autosave de chaque modification et la recette multi-postes restent ouvertes ; une édition non encore sauvegardée peut être perdue lors d'un arrêt brutal.
+
+
+## 2026-12-13 — Checkout e-commerce : jeton privé et état réel de publication
+
+- Application distante de `20261212235209_web_order_private_tracking_token` : le checkout exige un jeton de suivi long, stocke uniquement son SHA-256 dans `web_orders`, renvoie le jeton à la confirmation et protège le replay avec la même clé et le même jeton. Le reçu d'idempotence ne contient pas le jeton brut.
+- Intégration du jeton à `PublicStorefrontPage` avec clé idempotente et jeton conservés lors des retries ; ajout du test SQL rollback-only `web_order_private_tracking_token.sql`.
+- Checkout interne `StorefrontView` rendu asynchrone via `pos_create_web_order`. Retrait magasin non proposé dans ce flux tant que le backend ne l'implémente pas.
+- CI du commit intermédiaire `4344c7a` a identifié un défaut TypeScript sur `setFulfillmentMode`; corrigé sur `cbf4e66`. Le pipeline du nouveau HEAD reste à confirmer.
+- Audit de publication : deux organisations actives, deux magasins actifs, zéro produit actif éligible, zéro storefront public activé. Aucun checkout réel ne peut être validé sans configuration commerciale réelle. Le test de bout en bout n'a pas été exécuté ; il n'a pas été remplacé par des données fictives.
+- Migration baseline : 61 versions distantes et 51 fichiers locaux ; dix sources historiques absentes déjà identifiées et différences de nommage additionnelles. Aucune migration repair/reset/db push exécutée.
