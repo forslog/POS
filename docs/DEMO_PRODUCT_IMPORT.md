@@ -1,60 +1,80 @@
-# Demo Product Import — chantier isolé
+# Import de produits de démonstration — plomberie
 
-## Objectif
+## Objectif et périmètre
 
-Fournir un outil temporaire de remplissage du catalogue avec des fiches produits provenant de sources Internet autorisées, afin de tester le catalogue, la recherche, les images, les filtres, la caisse et les parcours de stock. L'outil doit être supprimable sans refonte ni migration du cœur POS.
+Ajouter temporairement au catalogue d'une organisation des fiches de produits de plomberie issues de catalogues Internet consultables, afin de tester la recherche, les filtres, les fiches, les images autorisées et les parcours de gestion. L'outil est un module indépendant, activable explicitement et retirable sans migration du modèle métier.
 
-## Décisions de conception
+Le catalogue importé est exclusivement plomberie / sanitaire : tubes et tuyaux (PVC, PPR, PER, multicouche, cuivre), raccords, coudes, tés, manchons, réductions, vannes, clapets, robinets, flexibles, évacuation, siphons, robinetterie, sanitaires, chauffe-eau, pompes et accessoires directement liés à l'eau. Aucun produit alimentaire, électronique, cosmétique ou catalogue généraliste.
 
-- Module autonome sous `src/dev/demo-product-import/`, chargé paresseusement et compilé/activé uniquement lorsque le flag de build `VITE_ENABLE_DEMO_PRODUCT_IMPORT` est explicitement activé. Valeur par défaut : désactivé.
-- Bouton explicite « Charger des produits de démonstration » et action distincte « Supprimer les produits de démonstration ». Confirmation obligatoire avant import et avant suppression ; afficher le nombre et le lot ciblé.
-- Fonctionnement limité aux environnements de développement / staging. Le serveur doit refuser l'opération en production même si le frontend est manipulé. Aucun secret service-role dans le navigateur.
-- Aucun établissement, magasin, dépôt, caisse, catégorie, fournisseur, client, commande ou utilisateur fictif créé. Import des seules lignes `products` et, si nécessaire pour les tests POS, des mouvements initiaux strictement identifiés comme démo.
-- Aucun nouveau champ ni aucune nouvelle table métier. Utiliser `products.metadata` (JSONB déjà existant) pour marquer chaque fiche avec `demo_import=true`, `demo_batch_id`, `source_name`, `source_url`, `source_license` et `imported_at`. Le SKU reçoit également un préfixe technique non ambigu `DEMO-IMPORT-`, sans être l'unique critère de suppression.
-- Ne jamais utiliser `seed_demo_catalog` / `seed-demo-data` pour ce besoin : l'implémentation existante crée aussi magasin, dépôt, caisse, catégories et zone de livraison, ce qui est hors périmètre.
-- Toutes les écritures et suppressions passent par une fonction serveur dédiée, authentifiée, vérifiant côté serveur un membership actif Owner/Admin sur l'organisation cible. Scoping strict par `organization_id`, validation des champs, limite de volume, idempotence par lot et transaction atomique.
-- Les produits de démonstration restent `is_public=false` afin de ne jamais apparaître dans une boutique publique ni être commandables par de vrais clients. Ils sont clairement signalés « DÉMO » dans l'interface.
-- L'import ne doit pas écraser un SKU, un code-barres ou une fiche existante. Les doublons sont ignorés et comptabilisés dans le résultat.
-- Le nettoyage cible exclusivement `metadata.demo_import=true` et le `demo_batch_id` de l'organisation courante. Il doit refuser de supprimer un produit démo déjà référencé par une vente, une commande, un retour ou un autre document métier immuable ; ces cas sont signalés et conservés. Les mouvements initiaux associés sont supprimés uniquement si le schéma et les contraintes le permettent sans casser le ledger ; sinon utiliser une opération d'annulation dédiée et auditée.
-- Pas de scraping HTML agressif ni de contournement anti-bot. Utiliser des API publiques/documentées, respecter les licences, User-Agent, quotas et conditions d'utilisation.
+## État réel audité le 13/12/2026
 
-## Sources de données
+- Projet Supabase connecté : `mevzxtxsctuxmogywwyw` (PostgreSQL 17).
+- Deux organisations présentes : `Plomberie` et `POS`.
+- Six produits de démonstration préexistants : trois par organisation (robinetterie, raccords, évacuation). Ils ont `is_demo=true`, `metadata.demo=true`, SKU `DEMO-*`.
+- Les six produits avaient `is_public=true`. Leur visibilité publique a été désactivée ; vérification SQL après modification : 3 produits démo dans chaque organisation, zéro produit démo publiquement visible. Aucun produit ni mouvement n'a été supprimé.
+- `public.products` possède déjà `is_demo boolean not null default false` et `metadata jsonb`. Ne pas ajouter de colonne.
+- Le RPC actuel `pos_create_product` exige magasin + dépôt + rôle membre et ne définit pas `is_demo` ; il n'est donc pas adapté tel quel à un import isolé sans création de ressources métier.
+- Les tables de ventes, commandes, achats et stock référencent les produits par FK composite sans suppression en cascade. Le nettoyage doit vérifier toutes les références avant toute suppression physique.
+- Le seeder historique `seed_demo_catalog` crée aussi magasin, dépôt, caisse, catégories et zone de livraison. Il est interdit pour ce chantier.
 
-Le module doit isoler les fournisseurs derrière des adaptateurs pour pouvoir les remplacer sans modifier le POS.
+## Architecture isolée
 
-1. **DummyJSON** — catalogue général de démonstration multi-catégories, avec nom, description, marque, prix indicatif et images. Les produits sont fictifs : parfaits pour les tests UI/CRUD, mais ne doivent jamais être présentés comme des références commerciales réelles. Pagination et limite de volume obligatoires. Documentation : https://dummyjson.com/docs/products
-2. **Open Food Facts** — données de produits alimentaires réels (nom, marque, code-barres, catégories et photos) via API officielle. La source ne garantit pas un prix de vente ; le prix DZD utilisé pour les scénarios POS doit donc être explicitement synthétique et marqué comme tel. Respecter l'ODbL pour la base, la licence des contenus et CC BY-SA pour les images, l'attribution, le User-Agent applicatif personnalisé et les limites d'appels. Ne pas mélanger ses données avec une base propriétaire incompatible avec le partage à l'identique. Documentation : https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/
+- UI sous `src/dev/demo-product-import/`, import dynamique / lazy.
+- Activation par `VITE_ENABLE_DEMO_PRODUCT_IMPORT=true` uniquement en développement ou staging ; flag absent par défaut. Le build production doit exclure le module.
+- Le backend refuse explicitement l'import et le nettoyage en environnement production. Le contrôle serveur est obligatoire : le flag frontend n'est pas une frontière de sécurité.
+- Fonctions Edge dédiées et RPC SQL dédiée, sans modifier `pos_create_product`, les RPC métier existantes ou les contrats du catalogue.
+- Authentifier le JWT avec Supabase Auth puis vérifier côté serveur un membership actif Owner/Admin dans l'organisation cible. Vérification également dans la RPC ; pas de confiance dans `user_metadata`.
+- Le service-role reste uniquement côté Edge Function ; aucun secret dans le navigateur.
+- Boutons séparés : « Prévisualiser / importer » et « Supprimer le lot ». Afficher source, organisation, nombre détecté, importable, doublons, invalides et lot. Confirmation obligatoire avant écriture/suppression.
+- Limite par lot (par défaut 50, maximum 100), pagination, délai entre requêtes, timeout, annulation et idempotence.
 
-Le sélecteur de source doit expliquer clairement « catalogue fictif multi-catégories » vs « produits alimentaires réels ». Aucune source de boutique commerciale ne sera aspirée sans vérifier ses conditions de réutilisation.
+## Modèle de données et règles de sécurité
 
-## Mapping et garde-fous métier
+- Insérer uniquement dans `public.products`. Aucun magasin, dépôt, caisse, catégorie, marque, fournisseur, client, commande, vente ou utilisateur fictif.
+- Marquage obligatoire : `is_demo=true`, `is_public=false`, SKU technique `DEMO-IMPORT-<source>-<id>`, et metadata `demo_import=true`, `demo_batch_id`, `source_name`, `source_url`, `source_license_status`, `imported_at`, `synthetic_price=true` si le prix est simulé.
+- Les produits importés sont inactifs ou non publiés par défaut selon le parcours testé ; ils ne doivent jamais être visibles/commandables par le storefront client.
+- Prix source absent : prix DZD de test synthétique, clairement étiqueté comme tel. Ne jamais présenter un prix synthétique comme un prix fabricant ou un tarif local vérifié. Montants en unités mineures entières.
+- Ne jamais inventer un EAN/GTIN ou une référence fabricant. Garder la référence fabricant vide si elle n'est pas présente dans la source ; le SKU technique de démo ne doit pas être présenté comme une référence fabricant.
+- Ne jamais écraser une fiche réelle, SKU, code-barres ou produit existant. Détecter les doublons au sein de l'organisation et les ignorer avec rapport.
+- Pas de stock initial par défaut : cela évite de fabriquer des mouvements de ledger ou de dépendre d'un dépôt. Une option de stock de test ne sera ajoutée qu'avec un flux transactionnel dédié et une annulation auditée.
+- Images : conserver URL source et attribution seulement. Ne pas télécharger, copier dans Storage ni réhéberger les images tant que les droits de réutilisation / conditions du site ne sont pas établis. Ne jamais associer une image générique à une référence précise.
+- Respecter robots.txt, conditions d'utilisation, quotas et limites techniques ; pas de contournement anti-bot, de login ou de CAPTCHA. Les adaptateurs doivent être remplaçables et limiter les requêtes.
 
-- Convertir les prix en unités mineures entières DZD ; ne jamais stocker de flottants financiers. Tout prix calculé pour les tests est marqué comme synthétique.
-- Quantité initiale de démonstration configurable, avec valeur par défaut prudente ; mouvement de stock initial atomique et source `demo_import`.
-- Catégorie conservée comme texte ou catégorie existante uniquement : ne pas créer de catégories métier automatiquement.
-- Image URL conservée comme référence distante avec source/licence ; ne pas copier les images dans Storage sans validation des droits et du quota.
-- Barcode/SKU normalisés et validés ; pas de faux EAN présentés comme vrais.
-- `is_public=false`, pas de publication automatique, pas de commande ni de vente créée par le seeder.
-- Aperçu du nombre de produits trouvés, importables, doublons et invalides avant écriture.
+## Sources plomberie repérées
+
+1. **CAD Algérie** — catalogue public de plomberie avec 23 fiches techniques, marques BORSAN, CONFORT et TDM BRASS ; le catalogue global annonce 128 fiches. Exemple documenté : tube multicouche CONFORT PEX-b / aluminium / PEX-b, Ø16/Ø20, PN10. Source : https://www.cad-dz.com/produits/plomberie/ et https://www.cad-dz.com/produits/plomberie/confort-tube-multicouche/. La page de candidature revendeur propose de contacter CAD pour convenir des gammes, références et conditions commerciales : https://www.cad-dz.com/devenir-revendeur/. Le droit de réutiliser en masse les données et surtout les images n'est pas établi ; commencer par un adaptateur de découverte limité aux fiches textuelles publiques, et demander une autorisation pour les images / exports structurés.
+2. **MBB Algérie** — fabricant local de produits de plomberie, accessoires et sanitaire ; catalogue disponible sur https://www.mbb-dz.com/. Données et images à intégrer uniquement après vérification des conditions de réutilisation / accord du fabricant.
+3. **Energical Algérie** — fabricant de produits sanitaires et plomberie, catalogue public : https://energical.dz/wp-content/uploads/2023/05/catalogue-sanitaire.pdf. Le PDF sert à identifier les gammes et références ; aucune extraction/republication des photos sans autorisation.
+
+Aucune source généraliste (DummyJSON, Open Food Facts) n'est pertinente pour ce besoin et elles sont exclues.
+
+## Import serveur et nettoyage
+
+- Une RPC dédiée, exécutable uniquement par le service-role depuis l'Edge Function, valide à nouveau actor UID, membership actif Owner/Admin, organisation, taille du lot et forme des données. Elle insère de façon atomique, idempotente et scoped à l'organisation.
+- La RPC ne doit pas appeler `seed_demo_catalog` ni créer d'autres entités.
+- Nettoyage strict par `organization_id + demo_batch_id + is_demo=true + metadata.demo_import=true`. Ne jamais nettoyer par préfixe SKU seul.
+- Avant suppression physique, vérifier les références dans `product_variants`, `product_barcodes`, `product_prices`, `product_images`, `purchase_order_lines`, `sale_lines`, `cart_lines`, `web_order_lines`, `stock_balances`, `stock_movements`, `stock_reservations` et `stock_count_lines`. Les FK actuelles sont NO ACTION.
+- Si une fiche du lot est référencée, la conserver, la dépublier et la signaler comme « conservée — référence métier » ; ne jamais modifier ou supprimer les documents associés. Les produits non référencés peuvent être supprimés dans la même transaction après suppression ciblée des éventuelles données enfants non métier.
+- La suppression d'un lot est idempotente, atomique et journalisée. Elle ne touche jamais les produits qui ne portent pas tous les marqueurs de démo attendus.
 
 ## Désinstallation
 
-- Le module UI et ses adaptateurs résident dans un seul dossier indépendant.
-- Une seule intégration conditionnelle/lazy dans le backoffice ; aucune dépendance du domaine, de la caisse, du catalogue ou du démarrage de l'application.
-- Les fonctions serveur et leur migration sont isolées avec un script SQL de désinstallation explicite (`DROP FUNCTION` ciblé), après nettoyage des lots et vérification des dépendances.
-- Supprimer le dossier UI, le flag de build, l'Edge Function, les fonctions SQL dédiées et les tests du module suffit à retirer le code. Aucune migration de table ni modification des contrats POS n'est requise.
-- La désinstallation du code ne doit jamais supprimer silencieusement les produits démo déjà importés ; le bouton de nettoyage reste disponible jusqu'à ce que les lots soient vidés.
+- Le module UI et les adaptateurs résident dans un seul dossier.
+- L'intégration backoffice est conditionnelle et lazy.
+- Les Edge Functions, RPC SQL et migrations propres au module sont isolées. Le script de retrait ne supprime que ces fonctions après nettoyage/contrôle des lots.
+- Retirer le module ne supprime jamais automatiquement les produits importés ; le bouton de nettoyage doit rester disponible jusqu'à purge explicite des lots.
+- Aucun changement de schéma métier requis.
 
 ## Tests et critères de clôture
 
-- Tests unitaires du mapping, normalisation, prix en unités mineures, attribution de source, limites, doublons, pagination et erreurs réseau.
-- Tests d'intégration SQL transactionnels : import idempotent, scoping organisation, refus rôle non autorisé, rollback sur erreur, suppression du seul lot sélectionné, protection des produits liés à des documents immuables.
-- Tests UI : confirmation, progression, annulation, résumé import, nettoyage, erreurs et affichage du marqueur DÉMO.
-- Vérifier que les produits démo n'apparaissent jamais dans le storefront public, et que les vrais produits ne sont jamais affectés par le nettoyage.
-- Vérifier le build production avec le flag absent : aucun bouton, aucun import dynamique, aucune requête externe ni dépendance runtime ajoutée.
-- Exécuter lint, tests, build Web, Android et Windows/CI. Tester d'abord sur staging, jamais sur les données de production.
-- Ne déclarer le chantier terminé qu'après preuve des tests, CI et contrôle du nettoyage sur un lot dédié.
+- Tests unitaires : normalisation plomberie, mapping des dimensions/unités, prix synthétiques, provenance, licences, doublons, pagination, limites et erreurs réseau.
+- Tests SQL transactionnels : import idempotent, refus d'un rôle non autorisé, isolation inter-organisation, rollback, suppression par lot, protection de chaque FK.
+- Tests UI : aperçu, confirmation, progression, annulation, résumé, suppression et erreurs.
+- Vérifier que `is_demo=true` implique toujours `is_public=false` pour les imports et que le storefront ne les retourne jamais.
+- Build production sans flag : aucun bouton, module, appel fournisseur ou dépendance runtime importée.
+- Lint, tests, build Web, Android, Windows et CI complète. Recette staging avant tout usage réel.
+- Clôture uniquement après preuves de tests, CI verte et essai import/nettoyage sur un lot dédié.
 
-## État initial
+## État
 
-**À FAIRE — spécification créée, aucune importation exécutée, aucune donnée métier modifiée.** Le schéma existant possède déjà `products.metadata` JSONB et le POS utilise des RPC transactionnelles de création de produit ; les contrats exacts de suppression et les références FK doivent être audités avant toute implémentation.
+**EN COURS — audit GitHub/Supabase effectué, six produits démo existants rendus non publics et vérifiés. Aucun nouvel import Internet exécuté.** Les droits de réutilisation des images et les conditions d'extraction en masse restent à confirmer auprès des sources ; le code isolé, ses tests et son déploiement restent à réaliser.
