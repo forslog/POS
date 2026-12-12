@@ -255,7 +255,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
       } else if (isWindowsNativeApp()) {
         await signInWithGoogleWindows();
       } else {
-        const redirectTo = import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0];
+        const redirectUrl = new URL(import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0]);
+        redirectUrl.hash = '#/staff';
+        const redirectTo = redirectUrl.toString();
         const { error: authError } = await supabase.auth.signInWithOAuth({
           provider: 'google',
           options: { redirectTo, queryParams: { prompt: 'select_account' } },
