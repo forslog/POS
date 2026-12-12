@@ -329,22 +329,22 @@ export function BackofficeView({
       icon: Users,
       allowed: hasPermission(actor, 'suppliers.manage'),
     },
-    { id: 'orders', label: 'Commandes & COD', icon: Truck, allowed: hasPermission(actor, 'orders.view') },
-    { id: 'returns', label: 'Ventes & Retours', icon: RotateCcw, allowed: hasPermission(actor, 'sales.view_all') },
+    { id: 'orders', label: 'Commandes & COD', icon: Truck, allowed: false },
+    { id: 'returns', label: 'Ventes & Retours', icon: RotateCcw, allowed: false },
     { id: 'reports', label: 'Rapports & Exports', icon: BarChart3, allowed: hasPermission(actor, 'sales.view_all') },
-    { id: 'team', label: 'Équipe & Quotas', icon: Shield, allowed: actor.role === 'owner' || actor.role === 'admin' },
-    { id: 'sync', label: `Sync & Outbox (${pendingOutboxCount})`, icon: RefreshCw, allowed: true },
+    { id: 'team', label: 'Équipe & Quotas', icon: Shield, allowed: false },
+    { id: 'sync', label: `Sync & Outbox (${pendingOutboxCount})`, icon: RefreshCw, allowed: false },
     {
       id: 'store_config',
       label: 'Boutique & Logo',
       icon: StoreIcon,
-      allowed: hasPermission(actor, 'store.manage'),
+      allowed: false,
     },
     {
       id: 'integrations',
       label: 'Supabase',
       icon: Cloud,
-      allowed: hasPermission(actor, 'integrations.manage'),
+      allowed: false,
     },
   ];
 
