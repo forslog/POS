@@ -87,8 +87,8 @@ export function ClientTrackingView({
   );
 
   const customerOrders = useMemo(
-    () => (canViewCustomerAccount ? orders.filter((o) => o.customerUid === customer.firebaseUid) : []),
-    [orders, customer.firebaseUid, canViewCustomerAccount],
+    () => (canViewCustomerAccount ? orders.filter((o) => o.customerUid === customer.authUserId) : []),
+    [orders, customer.authUserId, canViewCustomerAccount],
   );
 
   const storeForOrder = trackedOrder ? stores.find((s) => s.id === trackedOrder.storeId) : undefined;
