@@ -138,8 +138,8 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - [x] Le champ de recherche/scan reprend automatiquement le focus après l'ajout d'un article, afin de recevoir les lecteurs USB/Bluetooth en mode clavier.
 - [x] Le montant à payer est désormais présenté dans un bloc à fort contraste avec typographie agrandie (desktop/tablette).
 - [ ] Refaire la caisse en deux panneaux desktop/tablette : catalogue et lignes de ticket détaillées, ticket persistant à côté du catalogue ; conserver une mise en page mobile adaptée.
-- [x] Résolution du scan clavier/caméra pour EAN, SKU, UUID produit, QR JSON et URL avec paramètres reconnus ; un code inconnu ou ambigu est refusé. Tests de domaine ajoutés.
-- [ ] Le scanner caméra doit arrêter proprement le flux après fermeture et éviter les redétections répétées ; vérifier la compatibilité BarcodeDetector selon navigateur.
+- [x] Résolution du scan clavier/caméra pour EAN, SKU, UUID produit, QR JSON et URL avec paramètres reconnus ; un code inconnu ou ambigu est refusé. Tests de domaine ajoutés (exécution CI en attente).
+- [x] Le flux caméra est arrêté à la fermeture ; le callback d'ajout stable évite de redémarrer la caméra à chaque rendu et un code maintenu dans le viseur n'est ajouté qu'une fois jusqu'à sa sortie du champ. Compatibilité BarcodeDetector dépendante du navigateur et à valider sur appareils réels.
 - [x] Navigation tablette/desktop via drawer latéral par rôle ; barre basse conservée uniquement sur mobile.
 - [x] Entrée « À propos » accessible depuis le menu mobile et le drawer desktop/tablette, attribution « Ramzi · FORSLOG LTD » ; aucune coordonnée non fournie n'est inventée.
 
