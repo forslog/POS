@@ -550,15 +550,26 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 
 ### P0 — Parcours e-commerce public et suivi client (12/12/2026)
 
-**État : NON IMPLÉMENTÉ — architecture et backend transactionnel à terminer.**
-- [x] Le catalogue produits possède déjà une policy SELECT anon limitée aux produits publics/actifs des organisations actives.
-- [ ] Entrée publique par boutique/établissement (slug/domaine), données publiques de magasin et zones de livraison sans exposer les colonnes privées.
-- [ ] Auth client indépendante des memberships employés (inscription/connexion, profil, adresses, historique de commandes).
-- [ ] AuthGate doit afficher le storefront public par défaut pour un visiteur/client, et proposer un point d'entrée explicite « Espace établissement » pour la connexion staff.
-- [ ] Après connexion client sans membership, afficher le compte client/e-commerce et non le formulaire « Demander un accès à une organisation ».
-- [ ] RPC transactionnelle de commande : prix/stock/frais recalculés serveur, snapshot lignes, idempotence, réservation/décrément stock cohérent, anti-double commande et RLS client.
-- [ ] Tracking privé par utilisateur + jeton à forte entropie, événements d'expédition immuables, timeline type DHL/UPS, statut préparation/expédition/en transit/tournée/livrée/échec/retour.
-- [ ] Intégration transporteur externe uniquement via API/contrat réel ; sinon tracking interne sans prétendre être connecté à DHL/UPS.
-- [ ] Tests e-commerce : client A ne lit jamais les commandes de B, retry/double clic, stock concurrent, suivi token invalide, annulation, livraison et COD.
-- [ ] Le handler actuel `handlePlaceWebOrder` échoue volontairement en mode fail-closed ; ne pas réactiver de commande fictive avant la RPC transactionnelle.
+**État : FONDATION FRONTEND + BACKEND TRANSACTIONNEL APPLIQUÉE — recette réelle et COD restant.**
+
+- [x] Entrée publique par défaut : répertoire des boutiques et catalogue via `#/shop/:slug`, données exposées par RPC SECURITY DEFINER avec champs publics explicites.
+- [x] Parcours professionnel isolé sur `#/staff` ; le callback OAuth retourne vers cet espace.
+- [x] Espace client indépendant des memberships staff sur `#/account`, connexion par lien e-mail Supabase et Google OAuth, retour possible à la boutique d'origine.
+- [x] RPC `pos_get_public_storefront` : magasins actifs, produits publics actifs et zones/frais de livraison ; aucune lecture publique directe des colonnes privées de magasins/zones.
+- [x] Panier public persistant localement par boutique ; formulaire livraison à domicile et paiement à la réception (COD).
+- [x] RPC `pos_create_web_order` : authentification obligatoire, magasin/organisation actifs, zone active, produits publics actifs, prix/TVA/frais calculés côté serveur, stock verrouillé et vérifié, mouvement ledger + balance, snapshots client/adresse/lignes, audit et idempotence via `mutation_receipts`.
+- [x] RPC `pos_cancel_my_web_order` : annulation client limitée au statut `placed` avant planification, restitution stock atomique et idempotente.
+- [x] Historique client via `pos_list_my_web_orders`, filtré strictement par `customer_uid = auth.uid()`, sans exposer le hash de tracking.
+- [x] Table `web_order_tracking_events` et trigger immuable côté client : événement initial, changements de statut commande et livraison ; publication Realtime active.
+- [x] Backoffice charge les commandes persistées, lignes et timeline ; transitions serveur `placed → accepted → preparing → ready_for_dispatch`.
+- [x] Affectation serveur du livreur et progression `assigned → picked_up → in_transit → out_for_delivery → delivered`, avec états d'échec et retour.
+- [x] Accès courier activé dans AuthGate ; RLS lignes/événements limitée aux commandes affectées. Aucun accès global aux commandes du magasin pour le livreur.
+- [x] Tests SQL transactionnels avec rollback : catalogue anon (1 magasin/3 produits/1 zone), création (1 commande/1 ligne/1 mouvement/1 événement), rejeu idempotent, stock insuffisant, annulation/restock, transitions staff, cycle livreur et isolation courier (1 commande/1 ligne/1 événement visibles sur deux commandes).
+- [ ] Recette navigateur réelle : Magic Link e-mail et Google OAuth, redirect allowlist Supabase, création client réelle, commande réelle, annulation et affichage historique. Aucun compte client/staff de test durable n'a été créé.
+- [ ] COD : persistance transactionnelle des encaissements, vérification de remise/collecte et rapprochement livreur. Le handler actuel de collecte COD reste local ; ne pas le présenter comme une collecte serveur validée.
+- [ ] Ajouter workflow de rejet staff et retour/remboursement après prise en charge avec mouvements ledger inverses contrôlés.
+- [ ] Intégration transporteur externe uniquement après contrat/API et secrets réels DHL/UPS ; le suivi actuel est interne au POS et ne prétend pas être un tracking transporteur.
+- [ ] Recette avec un vrai compte courier actif et un vrai membre Admin/Manager ; la base actuelle n'offre pas de compte courier non-Owner persistant.
+- [ ] Pagination serveur des très grands catalogues et historique client ; les listes backoffice actuelles sont bornées.
+- [ ] Le handler historique `handlePlaceWebOrder` reste fail-closed dans l'ancien parcours applicatif ; le nouveau storefront public utilise uniquement la RPC transactionnelle.
 
