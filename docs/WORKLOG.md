@@ -523,3 +523,9 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Ajout d'index de couverture des clés étrangères des paniers persistants (store, register, sale, session) et d'un index composite de recherche des paniers actifs par caisse/session.
 - Advisors performance : plus de finding « unindexed foreign keys » sur ces relations, plus de duplicate index, plus de multiple permissive policies. Restent 5 findings auth_rls_initplan hors de ce lot et 135 index marqués inutilisés à analyser sans suppression aveugle.
 - Les tables internes sans policy RLS restent sans accès direct client en raison des grants révoqués ; ne pas ouvrir ces tables pour faire disparaître un finding informatif.
+
+
+## 2026-12-12 — Durcissement du trigger keepalive
+
+- `public.keepalive_cap()` : search_path fixé à vide, objets entièrement qualifiés, EXECUTE retiré de PUBLIC/anon/authenticated.
+- Vérification SQL : trigger toujours attaché à sa table ; les rôles anon/authenticated ne peuvent pas exécuter directement la fonction.
