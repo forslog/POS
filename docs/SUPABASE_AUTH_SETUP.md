@@ -28,7 +28,7 @@ Dans Supabase Dashboard :
 4. Ajouter l'URL de callback OAuth fournie par Supabase aux URI autorisées du client Google.
 5. Dans **Authentication → URL Configuration**, définir le Site URL et les URL de redirection autorisées.
 
-Ajouter l'origine exacte de GitHub Pages, y compris son sous-chemin, à la liste des redirections autorisées. La callback Google vers Supabase et la redirection finale vers l'application sont deux URL différentes.
+Pour ce dépôt, l'origine JavaScript Google est `https://forslog.github.io` (sans chemin). Dans Supabase → Authentication → URL Configuration, ajouter l'URL exacte de retour Web `https://forslog.github.io/POS/` aux Redirect URLs et la définir comme Site URL si cette application est le site principal. La callback Google vers Supabase (`https://mevzxtxsctuxmogywwyw.supabase.co/auth/v1/callback`) doit être déclarée dans les Authorized redirect URIs du client OAuth Google ; elle est distincte de la redirection finale vers GitHub Pages.
 
 ## 3. Variables frontend
 
@@ -36,12 +36,12 @@ Ajouter l'origine exacte de GitHub Pages, y compris son sous-chemin, à la liste
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
 VITE_GOOGLE_WEB_CLIENT_ID=<web-client-id>.apps.googleusercontent.com
-VITE_AUTH_REDIRECT_URL=https://<owner>.github.io/<repository>/
+VITE_AUTH_REDIRECT_URL=https://forslog.github.io/POS/
 ```
 
 La clé publishable est publique. `VITE_SUPABASE_PUBLISHABLE_KEY` côté navigateur et `SUPABASE_PUBLISHABLE_KEY` côté Edge Function sont deux noms d'environnement pouvant contenir exactement la même valeur ; ce ne sont pas deux clés distinctes. `SUPABASE_SERVICE_ROLE_KEY` reste exclusivement côté Edge Function et ne doit jamais être exposée au navigateur.
 
-Le client Supabase est typé avec `src/lib/database.types.ts`, généré depuis la base distante. Regénérer ces types après toute migration.
+Le workflow GitHub Pages injecte explicitement `VITE_AUTH_REDIRECT_URL=https://forslog.github.io/POS/` au build. Toute modification du propriétaire ou du nom du dépôt doit être répercutée dans `.github/workflows/pages.yml`, `.github/workflows/release.yml` et dans les Redirect URLs Supabase. Le client Supabase est typé avec `src/lib/database.types.ts`, généré depuis la base distante. Regénérer ces types après toute migration.
 
 ## 4. Authentification et bootstrap Owner
 
