@@ -3919,6 +3919,10 @@ export type Database = {
         }
         Returns: Json
       }
+      seed_demo_catalog: {
+        Args: { p_actor_uid: string; p_organization_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
