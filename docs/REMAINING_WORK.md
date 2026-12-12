@@ -150,7 +150,7 @@ Critères de sortie : UI complète, backend autoritatif, cache effectif cohéren
 
 ### P1 — Inventaire physique, mouvements et clôture annuelle
 
-**État : TABLES EXISTANTES, WORKFLOW MÉTIER NON IMPLÉMENTÉ.**
+**État : PARTIALLY_VALIDATED — RPC atomiques et interface intégrées sur `main`; durcissement des privilèges client appliqué sur Supabase. Recette métier rollback et CI finale encore à compléter.**
 
 Éléments connus :
 - Tables `stock_counts` et `stock_count_lines` présentes, vides lors du dernier audit.
@@ -159,7 +159,7 @@ Critères de sortie : UI complète, backend autoritatif, cache effectif cohéren
 - Variantes produits présentes.
 
 Tâches :
-- [ ] Réinspecter colonnes, contraintes, index, triggers, grants, RLS, scopes dépôt et données réelles avant migration.
+- [x] Réinspecter colonnes, contraintes, index, triggers, grants, RLS, scopes dépôt et données réelles avant migration (audit du 12/12/2026).\n- [x] Ajouter les RPC `pos_start_stock_count`, `pos_record_stock_count_line`, `pos_finalize_stock_count`, `pos_cancel_stock_count` avec verrouillage transactionnel du dépôt, snapshot ledger, idempotence, contrôle de lignes comptées, mouvements d'écart et audit.\n- [x] Ajouter l'interface `StockCountPanel` avec pagination 30 lignes, sélection dépôt, historique, saisie de comptage et finalisation/annulation par RPC.\n- [x] Restreindre les tables `stock_counts`, `stock_count_lines`, `stock_balances`, `stock_movements` à la lecture côté client ; toutes les écritures passent par les RPC SECURITY DEFINER. Migration `20261212205500_stock_ledger_client_privilege_hardening.sql` appliquée ; test de privilèges `supabase/tests/stock_ledger_privileges.sql` ajouté.\n- [x] Vérifier sur Supabase : `authenticated` conserve SELECT sur les 4 tables ; `anon` n'a plus de privilège sur ces tables ; aucun droit INSERT/UPDATE/DELETE/TRUNCATE/trigger client n'est conservé sur les tables critiques ; EXECUTE conservé sur les 4 RPC.
 - [ ] Définir workflow session de comptage : brouillon → comptage en cours → soumis → validé/annulé ; une seule session active par organisation/dépôt, sauf décision métier documentée.
 - [ ] RPC start : idempotence, lock organisation+dépôt, snapshot des quantités théoriques depuis le ledger, lignes produits/variantes et utilisateur initiateur.
 - [ ] RPC record line : comptage, unité, opérateur, horodatage, commentaire, validation des valeurs et protection contre modification du snapshot.
@@ -172,10 +172,10 @@ Tâches :
 - [ ] Ajouter export rapport et historique auditable.
 - [ ] Définir méthode de valorisation, coût, devise et règles d'arrondi avant implémentation ; ne pas choisir une méthode comptable sans décision documentée.
 - [ ] Clôture annuelle : date de coupure, rapprochement, inventaire validé, valorisation, export, sauvegarde, verrouillage de période ; jamais reset/suppression du ledger.
-- [ ] Tests concurrence vente vs comptage, doubles validations, timeout/retry, variantes, produits non comptés, stock négatif et rollback.
+- [ ] Exécuter et compléter `supabase/tests/stock_count_workflow.sql` sur un fixture contrôlé ; le test actuel requiert un utilisateur confirmé non membre et doit couvrir aussi le refus d'accès, idempotence start, comptage partiel, retry, variantes et rollback.\n- [ ] Tests concurrence vente vs comptage, doubles validations, timeout/retry, variantes, produits non comptés, stock négatif et rollback.\n- [ ] Vérifier l'alignement du snapshot ledger et de `stock_balances` pour tous les produits/variantes ; les lignes de comptage actuelles prennent leur quantité attendue depuis le ledger.
 - [ ] Recette sur une organisation/dépôt de test isolé avant données réelles.
 
-Critères de sortie : cohérence ledger/projection, transactions atomiques, sessions immuables et auditables, RLS/RBAC, tests concurrence et reprise passés.
+Critères de sortie : cohérence ledger/projection, transactions atomiques, sessions immuables et auditables, RLS/RBAC, tests concurrence et reprise passés. Le backend et l'UI sont présents mais le chantier reste partiellement validé jusqu'aux tests d'intégration et de concurrence, recette réelle et CI verte.
 
 ### P1 — Authentification, onboarding et gestion des membres
 
@@ -382,3 +382,13 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 2. Recontrôler CI du HEAD et corriger le typecheck/build s'il échoue ; valider visuellement le panneau TVA sur desktop/tablette/mobile.
 3. Continuer P1 inventaire physique et onboarding pending ; garder P0 Owner positif et audit SECURITY DEFINER en parallèle, bloqués uniquement pour la recette compte réel.
 4. Mettre à jour ce registre à chaque commit et passer automatiquement au chantier suivant tant qu'aucune dépendance externe indispensable ne bloque.
+
+
+### Mise à jour sécurité inventaire — 12/12/2026
+
+- Audit Supabase : les clients ne disposaient pas d'INSERT/UPDATE/DELETE sur le ledger, mais des privilèges dangereux subsistaient, notamment TRUNCATE et TRIGGER sur plusieurs tables ; anon avait également DELETE/UPDATE/INSERT sur certaines tables. RLS ne protège pas contre TRUNCATE.
+- Correction : migration `20261212205500_stock_ledger_client_privilege_hardening.sql` appliquée. Les rôles `anon` et `authenticated` n'ont plus que SELECT pour authenticated sur `stock_counts`, `stock_count_lines`, `stock_balances`, `stock_movements`; aucune écriture directe ou TRUNCATE/trigger client.
+- Vérification SQL : assertions privilèges client et EXECUTE des quatre RPC passées ; données inchangées (0 sessions de comptage, 0 lignes, 7 mouvements lors du contrôle).
+- Test de non-régression ajouté : `supabase/tests/stock_ledger_privileges.sql`.
+- CI : run `49012364622` sur `59f9332` — typecheck/tests domaine/build web verts ; jobs Windows et Android encore en cours au dernier contrôle.
+- Restent : exécuter tests métier stock-count sur fixture autorisé, couvrir concurrence/retry/variantes, valider UI sur données de test et vérifier CI complète après commits de migration/tests/docs.
