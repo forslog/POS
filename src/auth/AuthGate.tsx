@@ -8,7 +8,7 @@ import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWin
 export interface Membership {
   id: string;
   organizationId: string;
-  firebaseUid: string;
+  authUserId: string;
   displayName: string;
   email: string;
   role: 'owner' | 'admin' | 'manager' | 'cashier' | 'courier';
@@ -57,7 +57,7 @@ async function requestSession(user: User): Promise<Membership[]> {
   return (data || []).map((membership) => ({
     id: membership.id,
     organizationId: membership.organization_id,
-    firebaseUid: membership.firebase_uid,
+    authUserId: membership.firebase_uid,
     displayName: membership.display_name || '',
     email: membership.email || '',
     role: membership.role as Membership['role'],
