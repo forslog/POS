@@ -8,7 +8,7 @@ import {
   hasPermission,
   resolveAssetUrl,
 } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
+import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import type { PosBottomAction } from './RoleBottomBar';
 import { ZReportModal } from './ZReportModal';
