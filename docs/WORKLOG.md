@@ -258,3 +258,11 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Policies membership Owner utilisent `has_org_role` ; trigger Owner UID et membership protège les changements directs. Pas de CREATE public pour anon/authenticated ; schema private non exposé à anon.
 - Risque à examiner : `keepalive_anon_all` autorise ALL=true aux rôles anon/authenticated, grants larges et trois pings existants. Appelant externe non trouvé dans le code ; pas de changement sans identifier le contrat pour éviter de casser un keepalive externe.
 - Aucune table DB notifications, demandes d'accès, invitations ou serial n'est présente. L'onboarding pending reste à implémenter ; la sémantique du serial doit être déterminée à partir de la décision produit antérieure, sans supposer s'il est global ou par organisation.
+
+
+## 2026-12-12 — Mise à jour de la reprise continue
+
+- HEAD documentation `1ff98198ed6645cd07e9ca9780b971d513a46e96` sur `main`. CI `49013266471` pending et Pages `49013266549` queued au contrôle.
+- Le tri RLS a identifié une exception keepalive à fort privilège dont le consommateur externe n'est pas identifié ; pas de changement risqué avant compréhension du contrat.
+- Onboarding pending non présent en DB : pas de tables requests/notifications/serial. Reprendre la décision serial dans l'historique projet avant conception pour ne pas choisir arbitrairement global ou par organisation.
+- Priorité suivante : CI finale, audit des policies restantes, puis onboarding et notifications.
