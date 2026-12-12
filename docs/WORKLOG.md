@@ -624,3 +624,13 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Conclusion : le site est accessible en tant qu'application, mais aucun client public ne peut actuellement trouver une boutique ni passer une commande. Ne pas publier artificiellement ni créer des produits de démonstration pour faire apparaître une boutique.
 - Limites commerciales : COD et suivi interne uniquement ; collecte/rapprochement COD et intégration transporteur DHL/UPS non réalisés.
 - CI : Web et Windows ont réussi sur le HEAD examiné. Android a échoué à cause de HTTP 429 Maven Central (dépendances externes), pas d'une erreur de compilation démontrée ; job Android relancé seul.
+
+
+## 2026-12-12 — Vérification de reprise HEAD et CI complète
+
+- HEAD vérifié sur `main` : `7e94dfc5d4e7f75a6eb2b582ffe7de8aadb100d5`.
+- CI `49026740875` : succès. Web : typecheck, tests domaine, build production ; Android : APK debug ; Windows : cargo fmt, tests Rust, build NSIS. Tous les jobs sont terminés avec succès.
+- Pages `49026740893` : succès sur le même SHA.
+- Audit e-commerce : route publique accessible, mais aucun storefront public publié et aucun produit public actif non-démo éligible ; pas de commande client publique réalisable dans l'état actuel. COD/suivi interne seulement ; intégration transporteur DHL/UPS et rapprochement COD restent absents.
+- Audit caisse : la protection backend empêche la clôture avec des drafts open/parked, mais le frontend multi-paniers n'est pas livré. Le panier e-commerce en état React ne doit pas être confondu avec des drafts caisse persistants.
+- Suite : intégrer les RPC cart drafts dans l'interface caisse, tester sauvegarde/reprise/transition/fermeture, sans fusionner avec le panier storefront ; poursuivre ensuite la matrice de persistance des modules et l'audit de sécurité restant.
