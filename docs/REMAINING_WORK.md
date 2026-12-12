@@ -56,7 +56,7 @@
 
 ### P0 — Sécurité critique : rôle Owner système (non conforme à l'audit)
 
-**État : OUVERT / BLOQUANT. Aucune protection n'a encore été implémentée ou validée dans le contexte de ce registre.**
+**État : PARTIALLY_VALIDATED — frontière serveur appliquée et tests négatifs transactionnels passés ; validation positive du compte système et CI finale encore ouvertes.**
 
 Exigences :
 - L'identité Owner système est déterminée exclusivement côté serveur Supabase. L'adresse `forslog@gmail.com` ne doit jamais être codée dans le frontend, bundle, variables Vite publiques ou logique client.
@@ -76,21 +76,21 @@ Constats audités :
 - Ne pas toucher aux memberships propriétaires actuels `connacri@gmail.com` et `la3youne.oran@gmail.com`.
 
 Travail :
-- [ ] Auditer tous les chemins de privilèges, policies RLS, RPC SECURITY DEFINER, Edge Functions et triggers liés aux rôles/organisations.
-- [ ] Ajouter `private.is_system_owner()` en SECURITY DEFINER, search_path strict, vérification exacte JWT email + JWT sub = auth.uid + correspondance `auth.users` + email confirmé.
-- [ ] Faire évoluer `private.has_org_role` pour que l'Owner système ait le scope global sans membership.
-- [ ] Ajouter un trigger protégeant les lignes membership `role='owner'` : aucun INSERT/UPDATE/DELETE par un non-Owner système ; bloquer toute modification d'un membership owner par un admin, pas seulement le changement de rôle.
-- [ ] Verrouiller `bootstrap_organization` pour qu'un utilisateur normal ne puisse plus s'auto-attribuer Owner. Concevoir en parallèle le parcours normal d'onboarding/approbation afin de ne pas rendre les nouvelles organisations impossibles à créer.
+- [x] Premier audit des helpers, policies membership/organizations, bootstrap RPC, Edge Function, triggers et grants. Audit global des autres fonctions SECURITY DEFINER encore à terminer.
+- [x] Ajouter `private.is_system_owner()` SECURITY DEFINER, search_path vide, égalité exacte du claim JWT email, binding sub/auth.uid, correspondance `auth.users` et email confirmé.
+- [x] Faire évoluer `private.has_org_role` : bypass Owner système sans membership ; les memberships Owner d'organisations existantes conservent leur accès.
+- [x] Trigger BEFORE INSERT/UPDATE/DELETE protégeant tout membership `role='owner'` contre les modifications non Owner système ; protection supplémentaire de `organizations.owner_uid` et suppression d'organisation.
+- [x] Désactiver l'ancien `bootstrap_organization` (aucun utilisateur/service-role ne peut s'auto-attribuer Owner) ; ajouter `pos_create_organization` Owner-only, sans membership Owner conventionnel. Le parcours onboarding normal reste à construire.
 - [ ] Auditer les colonnes et fonctions de transfert de propriété d'organisation, ainsi que les politiques directes qui ne passent pas par `has_org_role`.
-- [ ] Exposer une RPC de lecture `pos_is_system_owner()` pour le routage UI. Le résultat frontend ne constitue jamais une autorisation.
-- [ ] Ajouter un dashboard Owner séparé du contexte d'organisation ; ne pas fabriquer de faux membership pour passer AuthGate.
-- [ ] Tests SQL négatifs : admin ne peut pas insérer un Owner, modifier/démoter/supprimer un Owner ; utilisateur normal ne peut pas bootstrapper Owner ; JWT email non confirmé/refusé ; spoof user_metadata refusé.
+- [x] Exposer la RPC `pos_is_system_owner()` ; son résultat sert uniquement au routage, les protections restent côté DB.
+- [x] AuthGate distingue `system_owner` sans fabriquer de membership ; premier écran plateforme listant les organisations et création Owner-only. Les fonctions d'administration plateforme restent à développer.
+- [x] Tests SQL rollback-only exécutés sur le projet cible : spoof user_metadata/JWT refusé, owner membership INSERT/UPDATE/DELETE refusés à un Owner d'organisation ordinaire, owner_uid non modifiable, bootstrap et création plateforme refusés à un non-Owner. Compte Owner absent : test positif automatiquement sauté.
 - [ ] Tests positifs : Owner confirmé accède à plusieurs organisations sans membership et ne modifie pas implicitement les rôles clients.
-- [ ] Appliquer la migration Supabase après tests transactionnels isolés ; vérifier les données avant/après et les policies effectives.
-- [ ] Mettre à jour types DB, tests applicatifs, documentation et ce registre.
+- [x] Migration `20261212193000_system_owner_security_boundary.sql` appliquée ; fonctions/triggers présents, ACL bootstrap retirée, nombre de memberships Owner existants toujours 2 après tests rollback.
+- [x] Types DB, test SQL `supabase/tests/system_owner_security.sql`, AuthGate, Edge Function et registre mis à jour. CI finale de la dernière révision à confirmer.
 - [ ] Premier login réel du compte Owner puis recette d'accès transversal.
 
-Critères de sortie : tests négatifs/positifs passés, aucune fuite de l'adresse Owner dans le frontend compilé, RLS validée sur plusieurs organisations, migration versionnée et appliquée, CI verte. Tant que le compte réel n'est pas provisionné/confirmé, marquer uniquement cette recette comme bloquée externe.
+Critères de sortie : tests négatifs/positifs passés, aucune fuite de l'adresse Owner dans le frontend compilé, RLS validée sur plusieurs organisations, migration versionnée et appliquée, CI verte. À ce stade, tests négatifs passés ; recherche GitHub du code frontend ne trouve aucune occurrence de l'adresse ; le compte réel n'existe pas encore dans auth.users. Restent bloqués : premier login/confirmation Owner, tests positifs réels, test cross-org avec JWT réel, recette dashboard et CI verte.
 
 ### P1 — Caisse POS : parcours de vente et scanner
 
@@ -372,11 +372,12 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 
 | Date | Commit | Modification | Validation |
 |---|---|---|---|
-| 2026-12-12 | à renseigner après commit | Création du registre central de reprise à partir du worklog, audits Supabase et demandes POS récentes | CI du commit à contrôler |
+| 2026-12-12 | 7cae0d6 / b0ef1ed | Création du registre central et lien depuis WORKLOG | fichiers relus sur main |
+| 2026-12-12 | 1ae761c / 523ae47 / 562afd9 / 01fde1a / a0dde13 / efcce79 / 94db60f | Frontière Owner système, AuthGate séparé, RPC/types, Edge Function et tests SQL rollback | migration appliquée ; tests négatifs passés ; CI de 94db60f à confirmer ; CI précédente a détecté un `.finally` sur PromiseLike, corrigé dans 94db60f |
 
 ## 7. Prochaine action immédiate
 
-1. Recontrôler le statut de CI `49006555041` sur `6fe2a1c`.
-2. Commencer P0 Owner système : audit complet du schéma/policies/RPC, écrire migration et tests transactionnels rollback ; ne pas toucher aux données des organisations existantes.
-3. Continuer dans l'ordre P1 caisse/TVA/inventaire/onboarding/modules métier/Runtime LAN et réplication.
+1. Contrôler CI `49009446743` sur `94db60f` et corriger jusqu'au vert.
+2. Finaliser P0 : premier login réel `forslog@gmail.com`, vérifier confirmation, JWT exact, accès cross-org et absence de membership ; compléter dashboard Owner et audit SECURITY DEFINER.
+3. Continuer P1 TVA UI, inventaire physique, onboarding pending et modules métier selon les priorités ci-dessus.
 4. Mettre à jour ce registre à chaque commit et passer automatiquement au chantier suivant tant qu'aucune dépendance externe indispensable ne bloque.
