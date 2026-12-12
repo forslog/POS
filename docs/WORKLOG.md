@@ -567,3 +567,12 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - GitHub Pages : déploiement réussi sur ce HEAD.
 - Build Android : échec infrastructure Maven Central HTTP 429 (Too Many Requests) sur téléchargements de dépendances ; pas d'erreur TypeScript ou de compilation applicative observée dans ce job. Relancer le job après fin du workflow.
 - Build Windows Rust : tests unitaires encore en cours lors de la mise à jour du journal.
+
+
+## 2026-12-12 — Architecture commerciale multi-clients
+
+- Ajout de `docs/ARCHITECTURE_MULTI_CLIENTS.md` : cible hybride avec serveur local indépendant par client, Control Plane éditeur, isolation cloud, licences/abonnements, personnalisations séparées, migration sans perte et roadmap.
+- Décision proposée : projet Supabase métier dédié par client au démarrage ; aucune mutualisation avant audit RLS/API/Storage/Realtime et tests d'isolation A/B.
+- Ce document est une cible d'évolution, pas une preuve d'implémentation. Aucun changement de schéma métier ni migration de données de production n'a été effectué par ce commit.
+- Prochaine action : auditer les schémas distants et locaux réels, établir la matrice table/ressource → propriétaire → tenant scope → droits, puis ajouter des tests d'isolation inter-organisations.
+- Commit du document : `b5bc6a624173cf70d684290e8347aa302ac67367`.
