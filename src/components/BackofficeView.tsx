@@ -15,7 +15,6 @@ import {
   Shield,
   Store as StoreIcon,
   Truck,
-  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -23,7 +22,6 @@ import {
   computeSalesMarginReport,
   computeSessionZReport,
   generateCsvContent,
-  validateWorkspaceBackup,
   type SessionZReport,
   type WorkspaceBackupPayload,
 } from '../domain/reports';
@@ -154,7 +152,6 @@ interface BackofficeViewProps {
     reason: string;
   }) => void;
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
-  onImportBackup: (backup: WorkspaceBackupPayload) => void;
   activeTab?: BackofficeTab;
   onTabChange?: (tab: BackofficeTab) => void;
   shopConfig?: ShopBrandConfig;
@@ -207,7 +204,6 @@ export function BackofficeView({
   onUpsertMember,
   onInitiatePosReturn,
   onProcessReturn,
-  onImportBackup,
   activeTab,
   onTabChange,
   shopConfig,
@@ -524,27 +520,6 @@ export function BackofficeView({
     setFeedback('Sauvegarde JSON complète téléchargée.');
   }
 
-  function handleImportJsonBackup(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        const check = validateWorkspaceBackup(parsed);
-        if (!check.ok) {
-          setFeedback(check.error);
-          return;
-        }
-        onImportBackup(check.data);
-        setFeedback(`Sauvegarde restaurée (${check.data.products.length} produits, ${check.data.sales.length} ventes).`);
-      } catch {
-        setFeedback('Fichier JSON illisible ou corrompu.');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  }
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
@@ -1605,35 +1580,23 @@ export function BackofficeView({
                 </div>
               </section>
 
-              {/* Full JSON Backup & Restore */}
+              {/* Snapshot export is not a database backup or restore mechanism. */}
               <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-semibold">Sauvegarde &amp; Restauration locale (JSON)</h3>
+                  <h3 className="text-base font-semibold">Export JSON — instantané de l’interface</h3>
                   <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Exportez l’intégralité du catalogue, stock, ventes et commandes sans dépendance fournisseur.
+                    Export partiel des données actuellement chargées. Ce fichier ne remplace pas une sauvegarde PostgreSQL.
+                    La restauration est désactivée tant qu’un import transactionnel serveur n’est pas disponible.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleExportJsonBackup}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Exporter JSON</span>
-                  </button>
-                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-semibold cursor-pointer hover:border-[#2F684E]">
-                    <Upload className="h-3.5 w-3.5 text-[#2F684E]" />
-                    <span>Restaurer JSON</span>
-                    <input
-                      type="file"
-                      accept="application/json,.json"
-                      aria-label="Restaurer une sauvegarde JSON"
-                      onChange={handleImportJsonBackup}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleExportJsonBackup}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Exporter JSON</span>
+                </button>
               </section>
 
               {/* Register Sessions Table */}
