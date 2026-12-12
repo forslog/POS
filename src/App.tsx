@@ -1142,7 +1142,6 @@ export default function App() {
               })
             }
             onProcessReturn={handleProcessReturn}
-            onFlushOutbox={() => undefined}
             onImportBackup={handleImportBackup}
             activeTab={backofficeTab}
             onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'reports'].includes(tab) ? tab : 'dashboard')}
