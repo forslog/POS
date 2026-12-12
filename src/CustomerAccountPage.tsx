@@ -81,7 +81,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setError('');
     const redirect = new URL(window.location.href);
-    redirect.hash = '#/account';
+    redirect.hash = window.location.hash.startsWith('#/account') ? window.location.hash : '#/account';
     const { error: signInError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: redirect.toString(), queryParams: { prompt: 'select_account' } },
