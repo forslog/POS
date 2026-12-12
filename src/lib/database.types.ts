@@ -1326,6 +1326,7 @@ export type Database = {
           id: string
           name: string
           owner_uid: string
+          public_storefront_enabled: boolean
           settings: NonNullable<Json>
           slug: string
           status: string
@@ -1343,6 +1344,7 @@ export type Database = {
           id?: string
           name: string
           owner_uid: string
+          public_storefront_enabled?: boolean
           settings?: NonNullable<Json>
           slug: string
           status?: string
@@ -1359,6 +1361,7 @@ export type Database = {
           id?: string
           name?: string
           owner_uid?: string
+          public_storefront_enabled?: boolean
           settings?: NonNullable<Json>
           slug?: string
           status?: string
@@ -1743,6 +1746,7 @@ export type Database = {
           description: string | null
           id: string
           is_active: boolean
+          is_demo: boolean
           is_public: boolean
           metadata: NonNullable<Json>
           name: string
@@ -1771,6 +1775,7 @@ export type Database = {
           description?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           is_public?: boolean
           metadata?: NonNullable<Json>
           name: string
@@ -4106,6 +4111,10 @@ export type Database = {
       }
       pos_review_role_change_request: {
         Args: { p_request_id: string; p_decision: string }
+        Returns: Json
+      }
+      pos_set_public_storefront_enabled: {
+        Args: { p_organization_id: string; p_enabled: boolean }
         Returns: Json
       }
       pos_set_tax_configuration: {
