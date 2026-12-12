@@ -92,7 +92,7 @@ export default function App() {
   const [stores, setStores] = useState<Store[]>([]);
   const [lang, setLang] = useState<LanguageCode>('fr');
   const [darkMode, setDarkMode] = useState<boolean>(false);
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator === 'undefined' ? true : navigator.onLine);
   const [trackingToken, setTrackingToken] = useState<string>('');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [backofficeTab, setBackofficeTab] = useState<BackofficeTab>('dashboard');
@@ -100,6 +100,16 @@ export default function App() {
   const [posMode, setPosMode] = useState<'grid' | 'tickets'>('grid');
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
+
+  useEffect(() => {
+    const updateNetworkState = () => setIsOnline(navigator.onLine);
+    window.addEventListener('online', updateNetworkState);
+    window.addEventListener('offline', updateNetworkState);
+    return () => {
+      window.removeEventListener('online', updateNetworkState);
+      window.removeEventListener('offline', updateNetworkState);
+    };
+  }, []);
 
   // Persistent operational state
   const [products, setProducts] = useState<Product[]>([]);
@@ -384,10 +394,6 @@ export default function App() {
       failed: mine.filter((o) => o.deliveryStatus === 'delivery_failed' || o.attempts.some((a) => a.outcome === 'failed')).length,
     };
   }, [orders, activeStaffMember]);
-
-  function handleToggleOnline(nextOnline: boolean) {
-    setIsOnline(nextOnline);
-  }
 
   function handleAddToCart(product: Product, qty: number = 1) {
     setCart((prev) => {
@@ -997,24 +1003,17 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             <PWAInstallButton />
 
-            <button
-              type="button"
-              onClick={() => handleToggleOnline(!isOnline)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+            <span
+              role="status"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                 isOnline
                   ? 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E]'
                   : 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
               }`}
             >
               {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#2F684E]" /> : <WifiOff className="h-3.5 w-3.5" />}
-              <span>
-                {isOnline
-                  ? pendingOutboxCount > 0
-                    ? `En ligne · ${pendingOutboxCount} en attente`
-                    : 'Synchronisé'
-                  : `Hors ligne · Outbox (${pendingOutboxCount})`}
-              </span>
-            </button>
+              <span>{isOnline ? 'Réseau disponible · Supabase requis' : 'Hors ligne · ventes bloquées'}</span>
+            </span>
 
             <div className="flex items-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-0.5">
               {(['fr', 'ar', 'en'] as const).map((code) => (
