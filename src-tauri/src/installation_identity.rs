@@ -30,7 +30,10 @@ impl InstallationIdentity {
 
     fn validate(&self) -> Result<()> {
         if self.identity_version != 1 {
-            bail!("Version d'identité POS non prise en charge : {}", self.identity_version);
+            bail!(
+                "Version d'identité POS non prise en charge : {}",
+                self.identity_version
+            );
         }
         Uuid::parse_str(&self.installation_id)
             .context("Identifiant d'installation POS invalide")?;
@@ -55,8 +58,12 @@ fn read_identity(path: &Path) -> Result<InstallationIdentity> {
 /// A damaged existing identity is a hard error: silently generating a new ID could
 /// split one installation into multiple apparent servers and orphan its data.
 pub fn load_or_create_identity(data_root: &Path) -> Result<InstallationIdentity> {
-    fs::create_dir_all(data_root)
-        .with_context(|| format!("Création du répertoire POS impossible : {}", data_root.display()))?;
+    fs::create_dir_all(data_root).with_context(|| {
+        format!(
+            "Création du répertoire POS impossible : {}",
+            data_root.display()
+        )
+    })?;
 
     let identity_path: PathBuf = data_root.join("installation-identity.json");
     if identity_path.exists() {
@@ -72,7 +79,12 @@ pub fn load_or_create_identity(data_root: &Path) -> Result<InstallationIdentity>
             .write(true)
             .create_new(true)
             .open(&temporary_path)
-            .with_context(|| format!("Création du fichier temporaire impossible : {}", temporary_path.display()))?;
+            .with_context(|| {
+                format!(
+                    "Création du fichier temporaire impossible : {}",
+                    temporary_path.display()
+                )
+            })?;
         file.write_all(&serialized)?;
         file.sync_all()?;
         Ok(())
@@ -95,7 +107,10 @@ pub fn load_or_create_identity(data_root: &Path) -> Result<InstallationIdentity>
         Err(error) => {
             let _ = fs::remove_file(&temporary_path);
             Err(error).with_context(|| {
-                format!("Finalisation de l'identité POS impossible : {}", identity_path.display())
+                format!(
+                    "Finalisation de l'identité POS impossible : {}",
+                    identity_path.display()
+                )
             })
         }
     }
