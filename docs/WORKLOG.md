@@ -2,6 +2,7 @@
 
 > Mise à jour : 12 décembre 2026 — audit du dépôt et de Supabase. Branche de travail : `main` uniquement.
 > Les éléments « intégrés » ne sont pas considérés comme « validés production » avant build natif, tests sur appareils et recette métier.
+> Le registre opérationnel exhaustif et actualisable des tâches ouvertes, dépendances, critères de sortie et consignes de reprise est `docs/REMAINING_WORK.md`. Toute IA qui reprend le projet doit le lire et le mettre à jour à chaque chantier.
 
 ## Terminé dans le dépôt
 
