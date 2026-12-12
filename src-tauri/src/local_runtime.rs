@@ -5,6 +5,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use crate::installation_identity::load_or_create_identity;
 use axum::{extract::State, routing::get, Json, Router};
 use postgresql_embedded::{PostgreSQL, SettingsBuilder, VersionReq};
 use serde::Serialize;
@@ -191,6 +192,10 @@ pub async fn run_local_runtime(
 
     std::fs::create_dir_all(&data_root)
         .with_context(|| format!("Création du répertoire POS local impossible : {}", data_root.display()))?;
+
+    // Persist one identity per installation. This ID is not an authority grant and
+    // does not enable LAN access; cluster enrollment is a separate authenticated step.
+    let _installation_identity = load_or_create_identity(&data_root)?;
 
     control
         .update("installing", "Installation et initialisation de PostgreSQL 18…", None)
