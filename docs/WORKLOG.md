@@ -15,8 +15,10 @@
 - [x] Windows : OAuth Google PKCE via navigateur système et échange de code Supabase dans le callback natif.
 - [x] Android : Capacitor 8 et `@capgo/capacitor-social-login` v8 ajoutés ; Google Sign-In natif, nonce SHA-256 et échange Supabase `signInWithIdToken`.
 - [x] Script de préparation Android pour appliquer l'intégration native du plugin dans MainActivity.
-- [x] CI étendue aux builds natifs Windows Tauri et Android APK ; les résultats de compilation sont en attente de validation.
+- [x] CI étendue aux builds natifs Windows Tauri et Android APK ; le build Web/typecheck/tests et Pages sont validés sur `ec14075`, les builds natifs restent en cours.
 - [x] Suppression des données métier d'exemple du bundle frontend et des lectures/écritures localStorage de l'App.
+- [x] Checkout storefront fail-closed : le handler local qui fabriquait une commande en mémoire est neutralisé ; aucune commande n'est confirmée tant que la RPC transactionnelle Supabase n'existe pas.
+- [x] Suppression des valeurs d'adresse fictives du formulaire storefront ; la commune provient du magasin actif et l'adresse détaillée reste vide.
 - [x] Les fixtures de tests sont isolées dans `tests/fixtures/domain.ts`, non importées par l'application.
 - [x] App : lectures initiales limitées et scopées à l'organisation pour magasins, produits, fournisseurs, membres, zones et mouvements de stock ; abonnement Realtime sur magasins, produits et fournisseurs.
 - [x] Données d'exemple optionnelles : RPC SQL et Edge Function `seed-demo-data` déployés ; bouton Owner/Admin ; aucune vente, commande, client ou transaction fictive n'est créée.
@@ -58,13 +60,13 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Non validé / bloquant avant production
 
-- [ ] Résultats CI natifs Tauri Windows et Capacitor Android ; aucun EXE/APK natif n'est encore certifié par un build réussi dans cette session.
+- [ ] Résultats CI natifs Tauri Windows et Capacitor Android sur `ec14075` : les deux jobs sont encore en cours au dernier relevé ; aucun EXE/APK n'est certifié avant leur conclusion réussie et vérification des artefacts.
 - [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
 - [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
 - [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
 - [ ] Le contrôle AuthGate actuel ouvre l'application dès qu'un magasin actif est trouvé. Ce critère est insuffisant : plusieurs modules visibles ne disposent pas encore d'écritures durables. Ne pas assimiler « magasin présent » à « workspace métier certifié ».
 - [ ] Les RPC transactionnelles existantes sont raccordées pour ouverture/clôture de caisse, finalisation de vente, création/mise à jour de produit et ajustement de stock.
-- [ ] Les commandes Web, fournisseurs, commandes d'achat/réceptions, retours/remboursements, transitions de commande/livraison, affectation livreur, encaissements COD, rapprochements, zones, membres, adresses client et paramètres boutique sont encore modifiés en mémoire React dans `App.tsx`. Ils disparaissent au rechargement et ne sont pas acceptables en production.
+- [ ] Les commandes Web sont bloquées côté checkout jusqu'à création d'une RPC transactionnelle Supabase. Les autres mutations fournisseurs, commandes d'achat/réceptions, retours/remboursements, transitions commande/livraison, affectation livreur, encaissements COD, rapprochements, zones, membres, adresses client et paramètres boutique restent encore en mémoire React dans `App.tsx` : elles ne doivent pas être considérées comme persistées et doivent être raccordées ou masquées/bloquées avant production.
 - [ ] Le bouton/handler Outbox `onFlushOutbox` est actuellement un no-op. Aucun mécanisme réel de synchronisation ne doit être présenté comme actif.
 - [ ] L'écran d'administration doit être entièrement alimenté par les memberships, rôles et permissions réels ; aucun changement de rôle local ne doit accorder un accès serveur.
 - [ ] Outbox transactionnelle, idempotence, reprise, résolution des conflits et synchronisation multi-postes : non implémentées. Aucun ACK de synchronisation simulé.
@@ -89,7 +91,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Prochaine séquence
 
-1. Faire passer le typecheck, les tests et les builds natifs Windows/Android sur le dernier commit.
+1. Terminer et vérifier les jobs natifs Windows/Android déclenchés sur `ec14075` ; corriger toute erreur avant de déclarer les binaires valides.
 2. Corriger les erreurs de compilation natives jusqu'à obtenir un installateur Tauri et un APK debug reproductibles.
 3. Configurer et tester Google OAuth réel sur les trois plateformes (Web, Windows, Android).
 4. Reconstituer la baseline des migrations distantes et tester les policies RLS.
