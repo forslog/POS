@@ -14,8 +14,10 @@ export async function initializeWindowsOAuthCallback(
   if (!isTauri() || deepLinkListenerReady) return;
   deepLinkListenerReady = (async () => {
     const deepLink = await import('@tauri-apps/plugin-deep-link');
+    const handledUrls = new Set<string>();
     const handleUrl = async (url: string) => {
-      if (!url.startsWith('pos://auth/callback')) return;
+      if (!url.startsWith('pos://auth/callback') || handledUrls.has(url)) return;
+      handledUrls.add(url);
       const { error } = await supabase.auth.exchangeCodeForSession(url);
       if (error) onError(error.message);
     };
