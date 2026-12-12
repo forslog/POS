@@ -587,5 +587,6 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [ ] keepalive_pings conserve une policy ALL anon/authenticated (USING/WITH CHECK true) ; identifier le caller avant remplacement sécurisé.
 - [ ] Recette d'isolation A/B avec deux comptes réels non-Owner et deux organisations indépendantes.
 - [ ] Convertir les anciennes fonctions SECURITY DEFINER à search_path public/private/pg_temp vers search_path vide après audit individuel de leurs dépendances.
+- [ ] Réconcilier les 51 migrations distantes avec les 41 fichiers locaux, récupérer les sources historiques manquantes et établir la correspondance des versions avant toute utilisation de Supabase CLI en écriture.
 
 Voir `docs/SECURITY_TENANT_MATRIX.md` pour le détail des contrôles et limites.
