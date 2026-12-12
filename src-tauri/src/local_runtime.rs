@@ -159,25 +159,25 @@ async fn provision_application_role(
     if exists {
         let password = application_password.replace('\'', "''");
         let statement = format!("ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}'");
-        sqlx::raw_sql(&statement).execute(admin_pool).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement)).execute(admin_pool).await?;
     } else {
         let password = application_password.replace('\'', "''");
         let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
-        sqlx::query(&statement).execute(admin_pool).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement)).execute(admin_pool).await?;
     }
 
-    sqlx::raw_sql(&format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"))
-        .execute(admin_pool)
-        .await?;
-    sqlx::raw_sql(&format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"))
-        .execute(admin_pool)
-        .await?;
-    sqlx::raw_sql(&format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"))
-        .execute(admin_pool)
-        .await?;
-    sqlx::raw_sql(&format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"))
-        .execute(admin_pool)
-        .await?;
+    // Database and role identifiers are compile-time constants audited above.
+    let grants = [
+        format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"),
+        format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"),
+        format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"),
+        format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"),
+    ];
+    for statement in grants {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
+            .execute(admin_pool)
+            .await?;
+    }
 
     Ok(())
 }
