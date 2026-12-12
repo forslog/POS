@@ -3,6 +3,7 @@ import {
   BarChart3,
   Boxes,
   CheckCircle2,
+  ClipboardList,
   LayoutDashboard,
   Info,
   Lock,
