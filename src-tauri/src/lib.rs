@@ -1,4 +1,5 @@
 mod local_runtime;
+mod server_role;
 
 use local_runtime::{run_local_runtime, LocalRuntimeControl, LocalRuntimeStatus};
 use tauri::{Manager, RunEvent, State};
