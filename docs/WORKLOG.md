@@ -23,6 +23,20 @@
 - [x] Migrations distantes : 8 au total, dont `seed_demo_catalog`. Types TypeScript régénérés après cette migration.
 - [x] Documentation README, décisions, cahier des charges, pipeline et Supabase mise à jour pour refléter la stack active.
 
+## Décision architecture PostgreSQL local (12/12/2026)
+
+- [x] Décision actée : SQLite interdit sur toutes les plateformes.
+- [x] POS local monoposte/multiposte : PostgreSQL local, serveur hôte Windows et API LAN Rust.
+- [x] Postes clients Windows/Android : API Rust uniquement ; aucun accès direct PostgreSQL ni secret SQL côté client.
+- [x] Web/PWA/e-commerce : Supabase PostgreSQL obligatoire, même lorsque le POS local est actif.
+- [x] Séparation des données locales et Web documentée ; synchronisation locale → Supabase définie comme chantier distinct, non activée.
+- [ ] Provisionner PostgreSQL sur le poste hôte Windows (installation/version supportée, service Windows, port loopback/LAN fermé aux clients).
+- [ ] Implémenter le superviseur Rust : health check, init, migrations, sauvegarde/restauration, rotation et upgrade PostgreSQL.
+- [ ] Implémenter l'API Rust LAN : sessions/appareils, RBAC, TLS, validation, transactions SQL, audit et tests de concurrence.
+- [ ] Définir le modèle d'identité local et son fonctionnement en cas de perte Internet sans contourner les autorisations.
+- [ ] Implémenter repositories métier PostgreSQL locaux et repositories Web Supabase distincts.
+- [ ] Concevoir et tester la réplication local → Supabase avant tout déploiement.
+
 ## État vérifié de Supabase
 
 Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
@@ -58,7 +72,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
 - Capacitor 8 + Google Sign-In natif pour Android.
 - Supabase Auth/PostgreSQL/RLS/Storage/Realtime comme backend central.
 - `VITE_SUPABASE_PUBLISHABLE_KEY` et `SUPABASE_PUBLISHABLE_KEY` sont deux noms d'environnement pour la même clé publique. `SUPABASE_SERVICE_ROLE_KEY` reste serveur uniquement.
-- SQLite n'est pas une obligation. Pas de base locale ajoutée sans besoin offline documenté et Outbox transactionnelle.
+- SQLite est interdit. PostgreSQL local sert au POS local ; Supabase PostgreSQL reste obligatoire pour le Web.
 - Aucune donnée métier de démonstration dans le bundle. Les exemples sont insérés explicitement dans Supabase, identifiés `DEMO-*` et isolés dans l'organisation de l'utilisateur.
 - Une synchronisation n'est acquittée qu'après commit durable.
 - Toute version distribuable doit être publiée dans GitHub Releases avec binaires versionnés et checksums.
