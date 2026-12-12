@@ -179,10 +179,13 @@ export function resolveProductFromScan(products: Product[], rawValue: string): P
 
   const identifiers = new Set<string>([raw]);
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    for (const key of ['barcode', 'sku', 'productId', 'product_id', 'gtin', 'id']) {
-      const value = parsed[key];
-      if (typeof value === 'string' && value.trim()) identifiers.add(value.trim());
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const payload = parsed as Record<string, unknown>;
+      for (const key of ['barcode', 'sku', 'productId', 'product_id', 'gtin', 'id']) {
+        const value = payload[key];
+        if (typeof value === 'string' && value.trim()) identifiers.add(value.trim());
+      }
     }
   } catch {
     // Most scanners return a plain EAN/SKU; JSON is an optional QR payload.
