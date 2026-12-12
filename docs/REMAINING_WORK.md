@@ -428,3 +428,11 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 
 
 | 2026-12-12 | 3f09aa34 / eb594e03 / 2704ebeb / c342107 / 1ff98198 | Révocation ACL de 8 fonctions SECURITY DEFINER internes, test SQL, audit initial des policies RLS et registre onboarding | test ACL Supabase passé ; 199 policies triées ; CI du HEAD en attente |
+
+
+### Audit Storage Supabase — 12/12/2026
+
+- Buckets vérifiés : `documents`, `imports-exports`, `organization-assets`, `product-images`, `receipts`. Quatre privés ; `product-images` public pour l'affichage catalogue. Limites de taille et MIME configurées pour chaque bucket.
+- Policies Storage consultées : accès privé organisé par UUID d'organisation dans le premier segment du chemin et helper `private.has_org_role`; suppression admin/manager selon bucket ; bucket images produit autorise upload manager/admin/owner. Aucune policy Storage anon trouvée.
+- Aucun objet existant dans les cinq buckets lors du contrôle. Pas de changement de données.
+- Reste : tests négatifs/positifs Storage avec JWT de deux organisations, validation du chemin traversant et du MIME réel ; audit des accès public produit-images et des URLs signées. Pas de défaut immédiat démontré par la lecture des policies.
