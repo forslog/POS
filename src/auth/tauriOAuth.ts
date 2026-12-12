@@ -20,11 +20,11 @@ export async function initializeWindowsOAuthCallback(
       if (error) onError(error.message);
     };
 
-    const current = await deepLink.getCurrent();
-    for (const url of current ?? []) await handleUrl(url);
     await deepLink.onOpenUrl(async (urls) => {
       for (const url of urls) await handleUrl(url);
     });
+    const current = await deepLink.getCurrent();
+    for (const url of current ?? []) await handleUrl(url);
   })().catch((error: unknown) => {
     deepLinkListenerReady = undefined;
     onError(error instanceof Error ? error.message : 'Impossible d’initialiser le retour OAuth Windows.');
