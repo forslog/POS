@@ -62,6 +62,11 @@ begin
     new.tax_bps_override := new.tax_bps;
   end if;
 
+  if tg_op = 'UPDATE' and new.category is distinct from old.category
+     and new.category_id is not distinct from old.category_id then
+    new.category_id := null;
+  end if;
+
   if new.category_id is null and nullif(trim(coalesce(new.category, '')), '') is not null then
     select c.id into new.category_id
     from public.categories c
@@ -178,7 +183,7 @@ begin
   if v_org is null or v_scope not in ('global','category','product') then
     raise exception 'invalid_tax_configuration' using errcode = '22023';
   end if;
-  if jsonb_typeof(p_request->'tax_bps') not in ('number','null') then
+  if not (p_request ? 'tax_bps') or jsonb_typeof(p_request->'tax_bps') not in ('number','null') then
     raise exception 'invalid_tax_rate' using errcode = '22023';
   end if;
   if p_request->'tax_bps' = 'null'::jsonb then
