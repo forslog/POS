@@ -314,7 +314,9 @@ export function BackofficeView({
       id: 'suppliers',
       label: 'Fournisseurs & Achats',
       icon: Users,
-      allowed: hasPermission(actor, 'suppliers.manage'),
+      // Supplier and purchase-order writes are not yet backed by transactional RPCs.
+      // Keep the module inaccessible rather than persisting mutations in React state only.
+      allowed: false,
     },
     { id: 'orders', label: 'Commandes & COD', icon: Truck, allowed: false },
     { id: 'returns', label: 'Ventes & Retours', icon: RotateCcw, allowed: false },
