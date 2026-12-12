@@ -27,12 +27,12 @@ function RootRouter() {
   }
   const match = hash.match(/^#\/shop\/([^/?#]+)/);
   if (!hash || hash === '#' || hash === '#/') {
-    return <PublicStorefrontPage slug={null} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = slug ? `#/account?return=${encodeURIComponent('/shop/' + slug)}` : '#/account'; }} />;
+    return <PublicStorefrontPage slug={null} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = '#/account'; }} />;
   }
   if (match) {
     let slug = match[1];
     try { slug = decodeURIComponent(slug); } catch { /* Invalid encoding remains a non-matching slug. */ }
-    return <PublicStorefrontPage slug={slug} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = '#/account'; }} />;
+    return <PublicStorefrontPage slug={slug} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = `#/account?return=${encodeURIComponent('/shop/' + slug)}`; }} />;
   }
   return <AuthGate><App /></AuthGate>;
 }
