@@ -408,8 +408,8 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
         operation: 'sale.finalized',
         payloadVersion: 1,
         payloadHash,
-        status: 'acked',
-        attemptCount: 1,
+        status: 'pending',
+        attemptCount: 0,
         createdAt: existing.finalizedAt,
       },
       auditLog: {
@@ -459,7 +459,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
     payloadHash,
     lines,
     finalizedAt: input.nowIso,
-    syncState: input.isOnline ? 'synced' : 'pending_server',
+    syncState: 'pending_server',
   };
 
   const movements: StockMovement[] = lines.map((line, i) => ({
@@ -487,8 +487,8 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
     operation: 'sale.finalized',
     payloadVersion: 1,
     payloadHash,
-    status: input.isOnline ? 'acked' : 'pending',
-    attemptCount: input.isOnline ? 1 : 0,
+    status: 'pending',
+    attemptCount: 0,
     createdAt: input.nowIso,
   };
 
@@ -666,7 +666,7 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
     idempotencyKey: input.idempotencyKey,
     createdAt: input.nowIso,
     updatedAt: input.nowIso,
-    syncState: input.isOnline ? 'synced' : 'pending_cloud',
+    syncState: 'pending_cloud',
   };
 
   const outboxEvent: OutboxEvent = {
@@ -680,8 +680,8 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
     operation: 'web_order.placed',
     payloadVersion: 1,
     payloadHash: deterministicHash(JSON.stringify({ orderNumber: order.orderNumber, totalMinor })),
-    status: input.isOnline ? 'acked' : 'pending',
-    attemptCount: input.isOnline ? 1 : 0,
+    status: 'pending',
+    attemptCount: 0,
     createdAt: input.nowIso,
   };
 
@@ -845,8 +845,8 @@ export function recordCodCollection(input: {
         operation: 'cod.collected',
         payloadVersion: 1,
         payloadHash,
-        status: 'acked',
-        attemptCount: 1,
+        status: 'pending',
+        attemptCount: 0,
         createdAt: existing.collectedAt,
       },
       replayed: true,
@@ -880,7 +880,7 @@ export function recordCodCollection(input: {
     orderStatus: 'completed',
     paymentStatus: newPaymentStatus,
     updatedAt: input.nowIso,
-    syncState: input.isOnline ? 'synced' : 'pending_server',
+    syncState: 'pending_server',
     attempts: [
       ...input.order.attempts,
       {
@@ -929,8 +929,8 @@ export function recordCodCollection(input: {
     operation: 'cod.collected',
     payloadVersion: 1,
     payloadHash,
-    status: input.isOnline ? 'acked' : 'pending',
-    attemptCount: input.isOnline ? 1 : 0,
+    status: 'pending',
+    attemptCount: 0,
     createdAt: input.nowIso,
   };
 
