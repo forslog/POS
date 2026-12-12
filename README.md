@@ -110,3 +110,4 @@ Variables GitHub Actions :
 - [Configuration Supabase et Google](docs/SUPABASE_AUTH_SETUP.md)
 - [État des chantiers](docs/WORKLOG.md)
 - [Schéma Supabase réel](supabase/README.md)
+- [Architecture PostgreSQL local multiposte](docs/LOCAL_POSTGRESQL.md)
