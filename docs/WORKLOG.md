@@ -137,3 +137,59 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - **Validé** : run PostgreSQL `48873422348`, toutes les étapes terminées avec `success` sur le commit `318abc9`. Ce test exécute les RPC en tant que `service_role` avec les privilèges de tables attendus ; il ne contacte pas le projet Supabase de production et n'applique aucune migration distante.
 - **En cours de vérification** : CI TypeScript/tests/build et déploiement Pages sur le commit courant `a763cc6`.
 - **Limite persistante** : cette validation démontre la compatibilité SQL sur PostgreSQL 16 et les invariants couverts, pas le comportement d'un projet Supabase réel, ses paramètres Auth/RLS, ni l'activation via Firebase réel.
+
+
+## Revue des chantiers — 12 décembre 2026 (état constaté sur main)
+
+### Décision d'authentification corrigée
+
+- **Décision utilisateur définitive** : Google Sign-In uniquement, sans Firebase. ADR-011 remplace les ADR Firebase précédents.
+- **Code déjà présent** : src/auth/AuthGate.tsx utilise supabase.auth.signInWithOAuth avec provider google, et src/auth/supabase.ts initialise Supabase JS en PKCE avec persistance et renouvellement automatique. server.ts valide les access tokens avec l'endpoint Supabase Auth /auth/v1/user, puis recherche les memberships.
+- **Validation non acquise** : aucune preuve de connexion Google réelle dans un navigateur ni de callback Android/Windows. La configuration du provider Google et des URL autorisées reste à vérifier dans le Dashboard Supabase.
+- **Dette de nettoyage** : FirebaseIntegrationSettings, les paramètres Firebase de CloudIntegrationConfig, les composants Firebase de IntegrationsAdminPanel, les variables et les commentaires historiques subsistent. Les colonnes SQL firebase_uid/demo_owner_uid sont historiques et ne doivent pas être renommées sans migration rétrocompatible.
+
+### Vérification réelle du projet Supabase connecté
+
+- Projet actif : mevzxtxsctuxmogywwyw, PostgreSQL 17.12.
+- 62 tables métier dans public ; RLS activée sur toutes les tables listées. Les tables métier sont à zéro ligne, sauf permissions qui contient 25 entrées de référentiel système.
+- L'historique supabase_migrations.schema_migrations contient sept migrations datées 20261211212100 à 20261211212831 : pos_core_schema_and_storage, pos_integrity_bootstrap_and_privileges, pos_compat_returns_expenses_and_bootstrap, lock_down_admin_rpc_and_helpers, pos_store_scoped_rls_storefront_and_realtime, pos_public_catalog_and_scoped_access, pos_updated_at_and_ledger_immutability.
+- **Écart bloquant** : ces sept migrations ne correspondent pas aux fichiers versionnés 0001_initial_schema.sql, 0002_auth_bootstrap.sql, 0003_demo_tenant.sql. La fonction live public.bootstrap_organization(text,text,text) est une fonction SECURITY DEFINER, retourne jsonb, vérifie le claim service_role ou la correspondance du sub, et son ACL observée autorise service_role (ainsi que le propriétaire postgres). Elle n'est pas identique à la fonction SECURITY INVOKER du fichier local 0002. La fonction activate_demo_organization n'a pas été trouvée dans le projet connecté.
+- **Interdiction opérationnelle** : ne pas lancer db push, rejouer les migrations 0001 à 0003, ni appliquer le snapshot sur cette base. Faire d'abord un diff complet catalogue/live, reconstruire une baseline versionnée et une chaîne de migrations incrémentales non destructives.
+- Aucune migration SQL n'a été exécutée pendant cette revue. Aucune donnée métier n'a été créée, supprimée ou modifiée.
+
+### Contrôles CI, release et sécurité
+
+- Commit main observé : 3f4e1d857e585f9c6278829fc2a91198c03388de (docs(auth): flag Firebase and Supabase token mismatch).
+- CI GitHub Actions run 48879802002 : success sur ce commit.
+- Aucune GitHub Release n'est publiée à la date de cette revue. Les workflows présents (ci.yml, database.yml, pages.yml, release.yml) ne prouvent pas à eux seuls qu'un APK/EXE natif existe.
+- Le test PostgreSQL jetable 48873422348 avait validé les migrations locales sur PostgreSQL 16 ; il ne valide pas la dérive avec le projet Supabase connecté ni le parcours OAuth réel.
+- Advisor sécurité : quatre tables internes (cloud_outbox, mutation_receipts, schema_versions, sync_cursors) ont RLS sans politique. Vérifier leurs GRANTs et confirmer qu'elles sont intentionnellement réservées au backend avant tout accès client.
+- Advisor performance : trois politiques signalées (members_select_self_or_admin, web_orders_select_scoped, web_orders_update_scoped), une double politique permissive SELECT sur devices, et 147 index non utilisés. Ne pas supprimer les index sur une base sans charge réelle ; auditer les politiques puis optimiser avec tests RLS avant modification.
+
+### Registre des chantiers non terminés
+
+| Priorité | Chantier | État réel / condition de clôture |
+|---|---|---|
+| P0 | Google OAuth Supabase | Implémentation Web existante ; provider/redirects et test E2E réel à valider. Nettoyer les restes Firebase sans renommer les colonnes historiques prématurément. |
+| P0 | Alignement migrations | Bloqué par dérive entre sept migrations live et trois fichiers locaux. Établir baseline + diff, sans reset ni replay destructif. |
+| P0 | AuthGate et accès métier | L'état ready de AuthGate affiche actuellement un panneau de verrouillage au lieu de rendre children. C'est volontaire tant que les écrans consomment les fixtures ; remplacer par un workspace réellement chargé avant d'ouvrir l'accès. |
+| P0 | Données réelles | App.tsx initialise encore produits, ventes, commandes, sessions, stock, retours et Outbox depuis DEMO_*/localStorage. Repositories Supabase/API typés, organisation active et magasins réels manquants. |
+| P0 | Bootstrap Owner | RPC présente dans le projet live, mais définition différente du fichier local. Réconcilier la migration et tester avec vrai compte Google, concurrence, second bootstrap et refus d'accès. |
+| P1 | Mode Démo | Migration 0003 et endpoint sont dans le dépôt, mais la RPC n'est pas présente dans la base connectée. Pas de seed/reset déclaré disponible. Garder tenant Démo isolé, sans toucher à la production. |
+| P1 | API multi-tenant | /api/integrations/* et /api/sync/status sont volontairement bloqués en 501 tant que stockage et ledger ne sont pas isolés par organisation. Concevoir stockage tenant-scoped, chiffrement des secrets et audit. |
+| P1 | Transactions métier | Implémenter ventes, lignes, paiements, stock et mouvements en transactions atomiques, immutabilité des ventes, idempotence et audit. Aucun écran de caisse réel avant tests d'intégration. |
+| P1 | Outbox cloud | Endpoint actuel refuse volontairement l'acquittement metadata-only. Définir payloads métier versionnés, cloud_outbox, receipts idempotents, retries, conflits et reprise réseau. |
+| P2 | P2P LAN | Non implémenté. Pas de réplication métier avant authentification des pairs, atomicité locale, résolution de conflits et tests de convergence/perte réseau. |
+| P2 | Rust/SQLite et hôtes natifs | Aucun crate/hôte Rust/SQLite, hôte Android ou EXE Rust observé. Conserver React/Vite ; développer le cœur Rust et hôtes natifs avant d'annoncer Android/Windows natifs. |
+| P2 | Releases multiplateformes | Aucun asset Release actuellement. Construire et publier Web/PWA, APK et EXE seulement après existence des hôtes, builds reproductibles, signature/configuration et tests sur cibles. |
+
+### Prochaine séquence technique obligatoire
+
+1. Réconcilier le schéma Supabase live avec une baseline/migrations versionnées sans perte de données.
+2. Finaliser Google OAuth Supabase sur Web/PWA et tester session, expiration, révocation, bootstrap et isolation de deux organisations.
+3. Retirer la configuration Firebase obsolète du code et des écrans ; conserver les colonnes historiques firebase_uid comme alias jusqu'à migration sûre.
+4. Créer les repositories et remplacer progressivement les fixtures/localStorage par des lectures/écritures réelles tenant-scoped. Garder AuthGate fermé tant que les repositories ne sont pas opérationnels.
+5. Construire les transactions POS/stock, Outbox, reprise et conflits ; ensuite seulement étudier P2P.
+6. Ajouter le cœur Rust/SQLite et les hôtes Android/Windows, puis CI et GitHub Releases avec binaires réels.
+
+Aucun chantier ci-dessus n'est déclaré terminé sur la seule base de cette revue. Clôture uniquement avec code versionné, tests reproductibles, CI verte et, pour les livrables, Release publiée.
