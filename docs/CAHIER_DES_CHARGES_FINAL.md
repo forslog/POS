@@ -1,7 +1,7 @@
 # Cahier des Charges Final — Maison Selsebil (POS Multi-Postes, E-Commerce, COD & Gestion Commerciale)
 
 **Version :** 2.0 (Consolidée) — 11 décembre 2026  
-**Statut :** Spécification finale unifiée et implémentation de référence  
+**Statut :** Cahier des charges cible ; implémentation partielle, non certifiée production  
 **Langues prises en charge :** Français (par défaut), Arabe (RTL), Anglais  
 **Devise :** Dinar Algérien (DZD), stockée exclusivement en unités mineures entières (centimes)
 
@@ -49,16 +49,17 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 
 ---
 
-## 4. Architecture Sécurité, Firebase Auth & Supabase
+## 4. Architecture Sécurité, Supabase Auth & multi-plateforme
 
-- **Firebase Authentication (Identité uniquement)** : UID stocké en `text` (claim `sub`), claim `role = "authenticated"` requis pour l’intégration Supabase Third-Party Auth. Aucune utilisation de Firestore ou Firebase Storage pour les données métier.
-- **Supabase (PostgreSQL, Realtime, Storage)** : isolation multi-tenant stricte par `organization_id` et politiques RLS (`supabase/migrations/0001_initial_schema.sql`).
-- **Panneau Admin Firebase & Supabase (`/api/integrations/*`)** :
-  - Permet aux rôles `Owner` et `Admin` de configurer les identifiants projet non secrets (Firebase `projectId`, `authDomain`, `appId`, fournisseurs Auth ; Supabase `projectUrl`, `projectRef`, région, buckets Storage public/privé, Realtime, taille de lot Outbox).
-  - Vérifie l’état des variables serveur (`FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), valide strictement les hôtes HTTPS (protection anti-SSRF) et le rôle acteur, et exécute des tests de joignabilité côté serveur sans jamais exposer de clé privée dans le navigateur.
-  - Le relais serveur `POST /api/sync/push` reçoit les lots Outbox de manière idempotente et les transmet à Supabase (`outbox_events`) ou au journal local serveur (`.data/sync-ledger.json`).
-
----
+- **Identité** : Supabase Auth est le fournisseur d'identité de référence, avec Google comme fournisseur OAuth. Firebase Authentication n'est pas requis pour le fonctionnement métier et ne doit pas être présenté comme une dépendance active.
+- **Web/PWA** : React + Vite utilise Supabase Auth PKCE/OAuth et la clé publishable/anon côté client. La clé `service_role` ne doit jamais être exposée dans le bundle, le navigateur ou l'application cliente.
+- **Android** : APK construit depuis le client React ; l'intégration Google native et le callback profond doivent être testés sur appareil. Le package Flutter `google_sign_in` n'est pas directement compatible avec ce dépôt React.
+- **Windows** : client desktop cible basé sur Rust, avec authentification Google via navigateur système et callback sécurisé, puis session Supabase. Le wrapper Electron actuellement présent n'est pas conforme à la cible finale.
+- **Données cloud** : PostgreSQL, RLS, Storage et Realtime Supabase. Chaque table métier tenant doit appliquer une isolation `organization_id` vérifiée par `auth.uid()` ou par une fonction SQL sécurisée. Les rôles et memberships sont lus depuis la base, jamais depuis un rôle fourni par le navigateur.
+- **Identité historique** : la colonne `firebase_uid` existante est conservée pendant la migration afin de ne pas casser les données historiques. `supabase_user_id uuid` devient l'identifiant de rattachement Supabase. La migration additive `0002_supabase_auth_memberships.sql` ajoute le rattachement et une RPC transactionnelle de bootstrap Owner ; elle doit être appliquée et testée avant activation.
+- **Bootstrap Owner** : la fonction `bootstrap_organization(text)` exige une session authentifiée, valide le nom, sérialise les créations concurrentes et crée organisation + membership Owner dans une transaction. Aucun utilisateur non authentifié ne peut l'appeler.
+- **Backend** : les routes Express ne sont pas hébergées par GitHub Pages. Toute route serveur exposée doit vérifier le JWT Supabase, le membership et le rôle depuis PostgreSQL. L'API d'administration actuelle n'est pas encore certifiée sécurisée et ne doit pas être publiée telle quelle.
+- **Secrets** : les secrets de service sont exclusivement stockés dans l'environnement serveur ou dans les secrets CI adaptés. Les valeurs `VITE_*` sont publiques et ne doivent contenir que l'URL et la clé publishable/anon.
 
 ## 5. Matrice des Rôles & Interfaces Dédiées (RBAC)
 
@@ -79,28 +80,30 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 
 ## 6. Protocole Offline-First, PWA & Outbox Durable
 
-- **PWA Installable & Mises à jour** : `vite-plugin-pwa`, Web App Manifest (`standalone`), icônes 192×192, 512×512 (`any` & `maskable`), `apple-touch-icon.png`, cache Workbox, bouton d’installation in-app (`PWAInstallButton`) et alerte de mise à jour (`Mettre à jour`).
-- **Sauvegarde portable JSON** : export et restauration validée (`schemaVersion=1`) directement depuis le Back-Office.
-- En mode connecté, les ventes POS, réceptions fournisseur et encaissements COD sont persistés et marqués `acked`.
-- En cas de coupure réseau, chaque opération autorisée est enregistrée dans la file **Outbox** avec UUID, `idempotency_key` et empreinte `payload_hash` (`status = 'pending'`), puis synchronisée vers `/api/sync/push` à la reconnexion.
-
----
+- **PWA** : application Web installable via Workbox ; cache des ressources statiques uniquement tant que les repositories et les règles de synchronisation métier ne sont pas validés. Ne jamais mettre en cache des réponses privées sans stratégie tenant/session explicite.
+- **Persistance locale cible** : SQLite transactionnel via le noyau Rust sur Windows ; stockage local Android à définir et valider. Le navigateur PWA utilise IndexedDB uniquement si la stratégie offline et la gestion des conflits sont implémentées et testées.
+- **Outbox** : chaque opération métier doit être persistée localement dans la même transaction que la modification métier, avec `event_id`, `idempotency_key`, `payload_hash`, version de schéma et statut. Le serveur n'acquitte qu'après commit durable dans PostgreSQL.
+- **Rejeu** : livraison au moins une fois, traitement idempotent côté serveur, détection des collisions de clé avec hash différent, reprise exponentielle, dead-letter et journal d'audit. Aucun ACK local ou cloud ne doit être simulé.
+- **Conflits** : règles métier explicites par agrégat ; pas de last-write-wins générique pour les ventes, paiements, mouvements de stock ou encaissements COD.
+- **État actuel** : le endpoint historique `/api/sync/push` a été neutralisé en HTTP 503, car il pouvait acquitter des événements sans persistance transactionnelle complète. La synchronisation réelle reste à implémenter.
 
 ## 7. Pipeline CI/CD, GitHub Pages (Actions) & GitHub Releases
 
-- **CI (`.github/workflows/ci.yml`)** : validation automatique sur chaque PR et push `main` (`npm run lint`, tests unitaires domaine `npx tsx --test src/domain/*.test.ts`, builds racine et sous-chemin GitHub Pages).
-- **GitHub Pages sur GitHub Actions (`.github/workflows/pages.yml`)** : déclenché sur push `main`, configure `VITE_BASE_PATH` via `actions/configure-pages@v5`, génère `.nojekyll` et `404.html`, puis déploie via `actions/deploy-pages@v4`.
-- **CD & Releases (`.github/workflows/release.yml`)** : déclenché sur tag `v*.*.*` ou `workflow_dispatch` :
-  - **Web** : build `dist/`, archivage `.zip`/`.tar.gz` et déploiement vers **GitHub Pages (GitHub Actions)**.
-  - **Windows (`.exe`)** : packaging NSIS x64 sur `windows-latest` via `packaging/desktop/` (`VITE_BASE_PATH=./`).
-  - **Android (`.apk`)** : build Gradle sur `ubuntu-latest` avec Java 17 et Android SDK.
-  - **GitHub Releases** : génération de `SHA256SUMS.txt` et publication versionnée automatique incluant Web, `.exe`, `.apk` et notes de version.
+- **CI** : déclenchement sur push `main` et pull requests ; typecheck, tests et builds Web. Les validations actuellement réussies ne couvrent pas encore les migrations SQL, les tests RLS, le noyau Rust ou les builds natifs.
+- **GitHub Pages** : déploiement Web statique sur Actions. GitHub Pages ne fournit ni runtime Node/Express, ni API serveur, ni stockage persistant local.
+- **Release cible** : Web/PWA, APK Android et application Windows native Rust, tous versionnés et publiés dans une GitHub Release avec notes et SHA-256.
+- **État actuel du workflow** : le workflow de release existe mais produit encore un wrapper Electron pour Windows et un wrapper Capacitor pour Android. Il ne satisfait donc pas encore la cible Rust native ; aucune GitHub Release n'était publiée lors de l'audit du 12 décembre 2026.
+- **Condition de livraison** : ne pas annoncer une version production tant que les artefacts ne correspondent pas aux plateformes demandées, que les tests natifs ne passent pas et que les fichiers binaires ne sont pas attachés à une GitHub Release.
 
----
+## 8. Critères d'Acceptation & état de validation
 
-## 8. Critères d'Acceptation Vérifiés
+Les critères ci-dessous sont des exigences de recette, pas une déclaration de conformité déjà acquise.
 
-1. Suite de tests unitaires domaine (`src/domain/rules.test.ts`) : calculs entiers DZD, immutabilité absolue des ventes pour tous les rôles, plafonds de retour, inspection avant remise en stock, idempotence COD, création/édition produit, réception bon d’achat, Ticket Z / écart caisse, validation backup JSON, marge/TVA/CSV, et isolation stricte par rôle.
-2. Vérification navigateur multi-écrans sur **Desktop (`1440×900`)**, **Tablette (`768×1024`)** et **Mobile (`390×844`)** : commande COD + suivi par jeton, vente POS + scanner code-barres + ticket 80 mm + Ticket Z, création produit & réception fournisseur + rapports CSV/JSON, panneau Admin Firebase & Supabase (`/api/integrations/*`), tournée livreur + signature `<canvas>`.
-3. Validation TypeScript (`tsc --noEmit`) et build de production (`vite build`) sans erreur.
+1. **Domaine métier** : calculs DZD en unités mineures entières, immutabilité des ventes finalisées, retours compensatoires, mouvements de stock append-only, idempotence COD, contrôle des remises et rapprochement livreur. Tests unitaires existants : partiellement présents ; couverture de production à compléter.
+2. **Identité et sécurité** : connexion Google sur Web/PWA, Android et Windows ; bootstrap Owner atomique ; tests RLS positifs et négatifs sur chaque table tenant ; aucun accès inter-organisation. Migration 0002 ajoutée, mais application distante et tests RLS non encore confirmés.
+3. **Données réelles** : aucune donnée `DEMO_*` ne doit être utilisée comme donnée de production. Les écrans doivent charger et persister via des repositories réels ; cette intégration n'est pas terminée.
+4. **Synchronisation** : test multi-postes avec coupure réseau, rejeu, double envoi, collision d'idempotence, conflit métier, redémarrage et absence de perte. Non validé ; endpoint de push désactivé par sécurité.
+5. **Plateformes** : build Web/PWA, APK Android installable et Windows natif Rust/SQLite. Le build Web/Pages est validé ; Android et Windows ne sont pas encore conformes à la cible.
+6. **CI/CD** : typecheck, tests, migrations SQL/RLS, tests Rust, build multi-plateforme, publication d'une GitHub Release avec binaires et checksums. CI Web réussie ; chaîne de release non validée de bout en bout.
+7. **Recette UI** : parcours boutique, commande COD, suivi, POS, scanner, ticket, clôture Z, back-office, catalogue, stock, retours, livreur et rôles testés sur Desktop, tablette et mobile. Recette manuelle multi-écrans non effectuée.
 
