@@ -596,3 +596,11 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Les versions/noms distants ne correspondent pas systématiquement aux préfixes/identifiants locaux ; les migrations historiques de base sont partiellement absentes ou sous des libellés différents.
 - Les migrations storefront, checkout, suivi, courier et durcissement des grants apparaissent bien dans la liste distante.
 - Aucun insert/repair manuel de `supabase_migrations.schema_migrations` n'a été effectué. `db push`, `migration repair` et `db reset` restent interdits jusqu'à réconciliation complète de la baseline.
+
+
+## 2026-12-12 — Test RLS inter-tenant A/B
+
+- Test SQL avec deux UUID Owner distincts déjà présents dans deux organisations : chaque compte ne voit que ses magasins, mouvements de stock et memberships ; accès croisé nul.
+- Test complémentaire avec commande, ligne et événement synthétiques dans le tenant B : Owner A voit 0/0/0, Owner B voit 1/1/1.
+- Toutes les insertions de test et requêtes ont été exécutées dans des transactions rollbackées ; aucune donnée durable créée.
+- Limite : claims `sub` simulés en SQL, pas deux sessions navigateur réelles ni deux comptes non-Owner.
