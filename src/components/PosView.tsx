@@ -108,6 +108,7 @@ export function PosView({
   const pendingDraftKeyRef = useRef<string | null>(null);
   const lastSavedDraftSignatureRef = useRef('');
   const attemptedDraftSignatureRef = useRef('');
+  const draftSessionScopeRef = useRef<string | null>(null);
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
@@ -133,11 +134,30 @@ export function PosView({
   const [returnReason, setReturnReason] = useState('');
 
   useEffect(() => {
-    if (!session || session.status !== 'open') {
-      setCartDrafts([]);
+    const sessionScope = session?.id ?? null;
+    if (draftSessionScopeRef.current !== sessionScope) {
+      draftSessionScopeRef.current = sessionScope;
+      setCart([]);
+      setDiscountDzd('0');
+      setTenderedDzd('');
+      setCustomerName('');
+      setPaymentMethod('cash');
       setActiveDraftId(null);
       setActiveDraftVersion(0);
       pendingDraftKeyRef.current = null;
+      pendingSaleRef.current = null;
+      lastSavedDraftSignatureRef.current = '';
+      attemptedDraftSignatureRef.current = '';
+    }
+    if (!session || session.status !== 'open') {
+      setCartDrafts([]);
+      setCart([]);
+      setActiveDraftId(null);
+      setActiveDraftVersion(0);
+      pendingDraftKeyRef.current = null;
+      pendingSaleRef.current = null;
+      lastSavedDraftSignatureRef.current = '';
+      attemptedDraftSignatureRef.current = '';
       return;
     }
     let cancelled = false;
