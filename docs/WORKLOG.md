@@ -227,3 +227,10 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Vérification SQL réussie : privilèges SELECT présents, aucune écriture/TRUNCATE/trigger client, EXECUTE des RPC conservé. Données existantes inchangées : aucune session/ligne d'inventaire, 7 mouvements au moment du contrôle.
 - Test de régression ajouté : `supabase/tests/stock_ledger_privileges.sql`.
 - Le workflow inventaire reste partiellement validé : compléter tests intégration/concurrence et recette UI. CI complète du commit de durcissement à confirmer.
+
+
+## 2026-12-12 — Tests de non-régression inventaire
+
+- Exécution de `supabase/tests/stock_count_workflow.sql` sur Supabase sans exception. Le test rollback a trouvé un dépôt actif, produits trackés et utilisateur confirmé non membre ; il vérifie démarrage, blocage des mouvements concurrents, saisie de toutes les lignes, finalisation, idempotence, rapprochement ledger/balance et annulation. Après rollback : 0 comptage, 0 ligne et 7 mouvements existants, donc aucune donnée métier conservée.
+- `supabase/tests/stock_ledger_privileges.sql` renforcé : vérifie l'absence de tout privilège d'écriture/trigger/référence pour anon/authenticated sur les quatre tables de stock, absence de SELECT anon, SELECT authenticated et EXECUTE des RPC. Test exécuté sur Supabase sans exception.
+- Dernier commit de test : `4fb3550ae8ad72b2b62770d31b6d965a7b9b4d80`. CI/Pages à confirmer.
