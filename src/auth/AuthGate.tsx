@@ -159,6 +159,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Connexion Google impossible.');
+    } finally {
       setBusy(false);
     }
   }
