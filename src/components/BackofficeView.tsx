@@ -608,9 +608,9 @@ export function BackofficeView({
                   <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{sales.length} ticket(s) immuable(s)</div>
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">COD en attente d’encaissement</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{formatMoneyDzd(pendingCodMinor)}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{orders.length} commande(s) web</div>
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Articles catalogue actifs</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{products.length}</div>
+                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Produits chargés depuis Supabase</div>
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
                   <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Alertes stock bas (≤ 5)</div>
@@ -618,11 +618,9 @@ export function BackofficeView({
                   <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Dépôt {activeStore.warehouseId}</div>
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Événements Outbox en attente</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{pendingOutboxCount}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    {isOnline ? 'Liaison LAN/Cloud active' : 'Mode hors ligne actif'}
-                  </div>
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Sessions de caisse ouvertes</div>
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{sessions.filter((session) => session.status === 'open').length}</div>
+                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">État confirmé par PostgreSQL</div>
                 </div>
               </div>
 
