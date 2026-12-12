@@ -14,7 +14,8 @@
     "android:prepare": "node scripts/prepare-android.mjs",
     "android:sync": "cap sync android",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "npm run tauri:icon && tauri build",
+    "tauri:icon": "tauri icon public/icon.svg --output src-tauri/icons"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
