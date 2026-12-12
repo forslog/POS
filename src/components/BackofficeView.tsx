@@ -1901,20 +1901,15 @@ export function BackofficeView({
             <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold">File Outbox durable &amp; Synchronisation</h2>
+                  <h2 className="text-lg font-semibold">État de synchronisation</h2>
                   <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Chaque mutation locale est enregistrée avant envoi idempotent vers le serveur et Supabase.
+                    La synchronisation distante n’est pas encore activée. Aucun événement n’est acquitté sans confirmation du serveur.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={!isOnline || pendingOutboxCount === 0}
-                  onClick={onFlushOutbox}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
-                >
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 px-4 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Synchroniser maintenant ({pendingOutboxCount})
-                </button>
+                  Synchronisation non disponible
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
