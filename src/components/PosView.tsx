@@ -56,6 +56,7 @@ interface PosViewProps {
   actionRequest?: { type: PosBottomAction; seq: number } | null;
   onModeChange?: (mode: 'grid' | 'tickets') => void;
   shopConfig?: ShopBrandConfig;
+  allowReturns?: boolean;
 }
 
 export function PosView({
@@ -74,6 +75,7 @@ export function PosView({
   actionRequest,
   onModeChange,
   shopConfig,
+  allowReturns = false,
 }: PosViewProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
   const receiptLogoSrc = brand.showLogoOnReceipt ? resolveAssetUrl(brand.logoUrl) : undefined;
@@ -414,7 +416,7 @@ export function PosView({
                       >
                         Vérifier verrou
                       </button>
-                      {hasPermission(actor, 'sales.refund') && (
+                      {allowReturns && hasPermission(actor, 'sales.refund') && (
                         <button
                           type="button"
                           onClick={() => {
