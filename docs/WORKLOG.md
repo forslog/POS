@@ -163,7 +163,7 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 - CI GitHub Actions run 48879802002 : success sur ce commit.
 - Aucune GitHub Release n'est publiée à la date de cette revue. Les workflows présents (ci.yml, database.yml, pages.yml, release.yml) ne prouvent pas à eux seuls qu'un APK/EXE natif existe.
 - Le test PostgreSQL jetable 48873422348 avait validé les migrations locales sur PostgreSQL 16 ; il ne valide pas la dérive avec le projet Supabase connecté ni le parcours OAuth réel.
-- Advisor sécurité : quatre tables internes (cloud_outbox, mutation_receipts, schema_versions, sync_cursors) ont RLS sans politique. Vérifier leurs GRANTs et confirmer qu'elles sont intentionnellement réservées au backend avant tout accès client.
+- Advisor sécurité : quatre tables internes (cloud_outbox, mutation_receipts, schema_versions, sync_cursors) ont RLS sans politique. Contrôle des GRANTs effectué : SELECT refusé à anon et authenticated, autorisé à service_role sur les quatre tables. Le verrouillage backend-only est donc confirmé pour la lecture ; contrôler les autres privilèges lors de la revue complète des écritures.
 - Advisor performance : trois politiques signalées (members_select_self_or_admin, web_orders_select_scoped, web_orders_update_scoped), une double politique permissive SELECT sur devices, et 147 index non utilisés. Ne pas supprimer les index sur une base sans charge réelle ; auditer les politiques puis optimiser avec tests RLS avant modification.
 
 ### Registre des chantiers non terminés
@@ -193,3 +193,6 @@ Dernière revue : 11 décembre 2026. Branche de travail unique : `main`.
 6. Ajouter le cœur Rust/SQLite et les hôtes Android/Windows, puis CI et GitHub Releases avec binaires réels.
 
 Aucun chantier ci-dessus n'est déclaré terminé sur la seule base de cette revue. Clôture uniquement avec code versionné, tests reproductibles, CI verte et, pour les livrables, Release publiée.
+
+
+- **CI après mise à jour du registre** : run 48953229573 terminé avec success sur db18eed. Le déploiement Pages correspondant est encore en cours de finalisation ; ne pas le déclarer publié avant son statut final.
