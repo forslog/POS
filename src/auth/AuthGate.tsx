@@ -20,8 +20,9 @@ async function requestSession(user: User): Promise<Membership[]> {
   const { data, error } = await supabase
     .from('organization_members')
     .select('organization_id, role')
-    .eq('supabase_user_id', user.id)
-    .eq('is_active', true);
+    .eq('firebase_uid', user.id)
+    .eq('is_active', true)
+    .eq('status', 'active');
 
   if (error) {
     throw new Error(`Impossible de charger les autorisations Supabase : ${error.message}`);
@@ -123,13 +124,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
-      const { data: organizationId, error: bootstrapError } = await supabase.rpc(
-        'bootstrap_organization',
-        { p_name: name },
+      const { data, error: bootstrapError } = await supabase.functions.invoke(
+        'bootstrap-organization',
+        { body: { organizationName: name } },
       );
       if (bootstrapError) throw new Error(bootstrapError.message);
-      if (typeof organizationId !== 'string' || !organizationId) {
-        throw new Error('La création de l’organisation n’a retourné aucun identifiant.');
+      if (!data?.ok || !data?.result?.organization_id) {
+        throw new Error(data?.error || 'La création de l’organisation a échoué.');
       }
       await refreshSession(state.user);
     } catch (cause) {
@@ -149,7 +150,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
-        Session Supabase authentifiée ; memberships contrôlés par RLS. Organisations actives : {state.memberships.length} organisation(s).
+        Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
         L’espace métier reste verrouillé : les écrans actuels utilisent encore des données locales de démonstration.
