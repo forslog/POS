@@ -3814,6 +3814,56 @@ export type Database = {
           },
         ]
       }
+      web_order_tracking_events: {
+        Row: {
+          actor_uid: string | null
+          description: string
+          delivery_status: string
+          event_type: string
+          id: string
+          is_customer_visible: boolean
+          location_label: string | null
+          occurred_at: string
+          order_id: string
+          order_status: string
+          organization_id: string
+        }
+        Insert: {
+          actor_uid?: string | null
+          description: string
+          delivery_status: string
+          event_type: string
+          id?: string
+          is_customer_visible?: boolean
+          location_label?: string | null
+          occurred_at?: string
+          order_id: string
+          order_status: string
+          organization_id: string
+        }
+        Update: {
+          actor_uid?: string | null
+          description?: string
+          delivery_status?: string
+          event_type?: string
+          id?: string
+          is_customer_visible?: boolean
+          location_label?: string | null
+          occurred_at?: string
+          order_id?: string
+          order_status?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "web_order_tracking_events_order_fk"
+            columns: ["organization_id", "order_id"]
+            isOneToOne: false
+            referencedRelation: "web_orders"
+            referencedColumns: ["organization_id", "id"]
+          }
+        ]
+      }
       web_orders: {
         Row: {
           address_id: string | null
