@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
 import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
@@ -31,8 +31,10 @@ interface StorefrontViewProps {
     commune: string;
     addressLine: string;
     landmark?: string;
-    fulfillmentMode: 'home_delivery' | 'click_and_collect';
-  }) => WebOrder;
+    fulfillmentMode: 'home_delivery';
+    idempotencyKey: string;
+    trackingToken: string;
+  }) => Promise<WebOrder>;
   onOpenTracking: (token: string) => void;
   shopConfig?: ShopBrandConfig;
 }
@@ -63,13 +65,15 @@ export function StorefrontView({
   // Checkout state
   const [customerName, setCustomerName] = useState(customer.displayName);
   const [customerPhone, setCustomerPhone] = useState(customer.phone);
-  const [fulfillmentMode, setFulfillmentMode] = useState<'home_delivery' | 'click_and_collect'>('home_delivery');
+  const [fulfillmentMode] = useState<'home_delivery'>('home_delivery');
   const [wilaya, setWilaya] = useState(activeStore.wilaya);
   const [commune, setCommune] = useState(activeStore.commune);
   const [addressLine, setAddressLine] = useState('');
   const [landmark, setLandmark] = useState('');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<WebOrder | null>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const checkoutAttemptRef = useRef<{ idempotencyKey: string; trackingToken: string } | null>(null);
 
   const categories = useMemo(() => {
     const cats = Array.from(new Set(products.filter((p) => p.isPublic).map((p) => p.category)));
@@ -126,11 +130,21 @@ export function StorefrontView({
     return zones.filter((z) => z.storeId === activeStore.id && z.isActive).map((z) => z.wilaya);
   }, [zones, activeStore.id]);
 
-  function handleConfirmOrder(e: React.FormEvent) {
+  async function handleConfirmOrder(e: React.FormEvent) {
     e.preventDefault();
+    if (checkoutBusy || cart.length === 0) return;
     setCheckoutError(null);
+    setCheckoutBusy(true);
     try {
-      const created = onPlaceOrder({
+      if (!checkoutAttemptRef.current) {
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        checkoutAttemptRef.current = {
+          idempotencyKey: crypto.randomUUID(),
+          trackingToken: `trk_${Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')}`,
+        };
+      }
+      const created = await onPlaceOrder({
         customerName,
         customerPhone,
         wilaya,
@@ -138,11 +152,17 @@ export function StorefrontView({
         addressLine,
         landmark,
         fulfillmentMode,
+        ...checkoutAttemptRef.current,
       });
       setConfirmedOrder(created);
+      checkoutAttemptRef.current = null;
       onClearCart();
     } catch (err) {
+      // Keep the same idempotency key and token so a retry after a network timeout
+      // cannot create a second order or invalidate the private tracking token.
       setCheckoutError(err instanceof Error ? err.message : 'Erreur lors de la validation.');
+    } finally {
+      setCheckoutBusy(false);
     }
   }
 
@@ -493,7 +513,7 @@ export function StorefrontView({
 
                   {/* Checkout Form */}
                   <form id="cod-checkout-form" onSubmit={handleConfirmOrder} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#EFECE4] dark:bg-[#1B221E] p-1">
+                    <div className="grid grid-cols-1 gap-2 rounded-xl bg-[#EFECE4] dark:bg-[#1B221E] p-1">
                       <button
                         type="button"
                         onClick={() => setFulfillmentMode('home_delivery')}
@@ -505,17 +525,7 @@ export function StorefrontView({
                       >
                         Livraison à domicile
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setFulfillmentMode('click_and_collect')}
-                        className={`rounded-lg py-2 px-3 text-xs font-medium transition-colors ${
-                          fulfillmentMode === 'click_and_collect'
-                            ? 'bg-white dark:bg-[#242E28] text-[#1D2420] dark:text-white shadow-sm'
-                            : 'text-[#5F6C64] dark:text-[#94A199]'
-                        }`}
-                      >
-                        Retrait magasin
-                      </button>
+
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -667,10 +677,10 @@ export function StorefrontView({
                 <button
                   type="submit"
                   form="cod-checkout-form"
-                  disabled={Boolean(deliveryPreview.error)}
+                  disabled={Boolean(deliveryPreview.error) || checkoutBusy}
                   className="w-full rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
                 >
-                  {t.placeOrder} · {formatMoneyDzd(totalMinor)}
+                  {checkoutBusy ? 'Enregistrement sécurisé…' : `${t.placeOrder} · ${formatMoneyDzd(totalMinor)}`}
                 </button>
               </div>
             )}
