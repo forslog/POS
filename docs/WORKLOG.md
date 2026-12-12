@@ -604,3 +604,13 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Test complémentaire avec commande, ligne et événement synthétiques dans le tenant B : Owner A voit 0/0/0, Owner B voit 1/1/1.
 - Toutes les insertions de test et requêtes ont été exécutées dans des transactions rollbackées ; aucune donnée durable créée.
 - Limite : claims `sub` simulés en SQL, pas deux sessions navigateur réelles ni deux comptes non-Owner.
+
+
+## 2026-12-12 — Garde de clôture caisse avec paniers non terminés
+
+- Défaut identifié : pos_close_register_session fermait une session même si des drafts open ou parked y étaient attachés ; ces paniers devenaient impossibles à reprendre puisque pos_save_cart_draft exige une session ouverte.
+- Migration 20261212223000_prevent_closing_register_with_unfinished_carts.sql appliquée : la clôture refuse toute session contenant des drafts actifs/suspendus ; l'erreur indique de les reprendre/encaisser ou annuler.
+- La fonction de transition refuse maintenant de réouvrir un draft si la session correspondante est fermée.
+- Le verrou FOR UPDATE sur la session est partagé par la sauvegarde draft et la clôture : la vérification ne peut pas être contournée par une course save/close.
+- Test supabase/tests/register_unfinished_cart_guard.sql : deux drafts synthétiques (open + parked), fermeture refusée, annulation, fermeture autorisée ; exécution SQL sans exception, rollback intégral.
+- Le frontend multi-paniers reste à intégrer ; les RPC backend de base existent déjà (pos_list_cart_drafts, pos_save_cart_draft, pos_transition_cart_draft).
