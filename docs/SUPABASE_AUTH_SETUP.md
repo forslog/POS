@@ -1,18 +1,25 @@
 # Configuration Supabase Auth — POS
 
-Ce dépôt utilise Supabase Auth comme fournisseur d'identité et Google comme fournisseur OAuth. L'interface est React + Vite ; la cible desktop est Rust. Le client React interroge les memberships via RLS et crée la première organisation au moyen d'une RPC SQL transactionnelle. Les routes Express ne sont pas nécessaires au flux d'authentification Web/PWA.
+Le projet Supabase connecté est la source de vérité du schéma actuel. Audit du 12 décembre 2026 : 62 tables publiques, 198 policies RLS, 5 buckets Storage, 7 migrations distantes appliquées ; aucune organisation ni membership n'est encore créé.
 
-## 1. Projet Supabase
+## 1. Projet et schéma réellement déployé
 
-Créer un projet Supabase dédié à POS. Région recommandée : `eu-west-1` ou `eu-central-1`, à confirmer par mesure de latence depuis les postes cibles.
+Projet : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, état `ACTIVE_HEALTHY`.
 
-Appliquer les migrations du dossier `supabase/migrations` dans l'ordre :
-- `0001_initial_schema.sql` : schéma métier historique.
-- `0002_supabase_auth_memberships.sql` : liaison des memberships à `auth.users.id`, policies de lecture RLS et RPC de bootstrap Owner.
+Migrations présentes dans l'historique distant :
+- `20261211212100_pos_core_schema_and_storage`
+- `20261211212229_pos_integrity_bootstrap_and_privileges`
+- `20261211212325_pos_compat_returns_expenses_and_bootstrap`
+- `20261211212348_lock_down_admin_rpc_and_helpers`
+- `20261211212449_pos_store_scoped_rls_storefront_and_realtime`
+- `20261211212614_pos_public_catalog_and_scoped_access`
+- `20261211212831_pos_updated_at_and_ledger_immutability`
 
-La migration 0002 est additive : elle conserve `firebase_uid` et les lignes existantes. Elle doit d'abord être appliquée sur un environnement de test puis vérifiée avec les tests RLS avant application sur la base de production.
+Le dépôt contenait un ancien `0001_initial_schema.sql` incompatible avec ce schéma réel. Ne pas l'appliquer sur le projet connecté. Le fichier doit être archivé/remplacé par une baseline récupérée depuis la base distante avant de reprendre les migrations locales.
 
-## 2. Activer Google OAuth
+La table `organization_members` conserve `firebase_uid text`. Pour les nouvelles connexions Supabase Auth, cette colonne reçoit le `auth.users.id` (UUID) converti en texte ; les policies existantes comparent cette valeur au claim JWT `sub`. Ne pas créer une seconde colonne d'identité sans migration de compatibilité contrôlée.
+
+## 2. Google OAuth
 
 Dans Supabase Dashboard :
 1. Ouvrir **Authentication → Sign In / Providers → Google** et activer Google.
@@ -31,49 +38,44 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
 VITE_AUTH_REDIRECT_URL=https://<owner>.github.io/<repository>/
 ```
 
-La clé publishable (ou ancienne clé anon) est publique et peut être embarquée dans le bundle. Elle ne donne aucun droit d'administration. Ne jamais utiliser une clé `service_role` dans une variable `VITE_*`.
+La clé publishable (ou ancienne clé anon) est publique. Ne jamais utiliser une clé `service_role` ou `sb_secret` dans une variable `VITE_*`.
 
-Les workflows CI et Pages doivent recevoir `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` ou `VITE_SUPABASE_PUBLISHABLE_KEY` comme variables de dépôt. Sans elles, l'application affiche un état de configuration manquante.
+Le client Supabase est typé avec `src/lib/database.types.ts`, généré depuis la base distante. Regénérer ces types après toute migration.
 
-## 4. Parcours authentification / membership
+## 4. Authentification et bootstrap Owner
 
-1. Supabase JS initialise l'authentification en PKCE avec persistance et renouvellement de session.
-2. Le bouton Google utilise `signInWithOAuth({ provider: 'google' })`.
-3. `AuthGate` bloque l'interface métier tant que la session et les memberships ne sont pas chargés.
-4. Le client lit `organization_members` avec `supabase_user_id = auth.uid()` et `is_active = true`. La policy RLS `organization_members_read_own` limite la lecture aux memberships de l'utilisateur courant.
-5. Si aucun membership n'existe, le client appelle `bootstrap_organization(p_name)`. Cette fonction SQL exige `auth.uid()`, valide le nom, verrouille les créations concurrentes pour l'utilisateur et insère l'organisation et son Owner dans une seule transaction.
-6. Les memberships existants ne sont pas convertis automatiquement : le rattachement des comptes historiques nécessite une procédure de correspondance contrôlée entre Firebase UID et UUID Supabase.
+1. Supabase JS utilise PKCE et `signInWithOAuth({ provider: 'google' })`.
+2. `AuthGate` lit `organization_members` en filtrant `firebase_uid = user.id`, `is_active = true` et `status = 'active'`. Les policies RLS existantes filtrent l'utilisateur courant.
+3. Si aucun membership actif n'existe, le client appelle l'Edge Function `bootstrap-organization`.
+4. La fonction est déployée sur le projet connecté avec `verify_jwt=true). Elle vérifie le token avec `auth.getUser(token)), ignore tout identifiant utilisateur fourni par le client, puis appelle `public.bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec le client service-role côté serveur.
+5. Le RPC distant crée l'organisation, le membership Owner, les rôles, permissions et abonnement initial dans une transaction. Son exécution directe reste limitée à `service_role`.
 
-Le garde React protège l'interface, pas les données. Chaque accès aux tables métier doit être protégé par RLS. Toute API serveur devra valider le JWT auprès de Supabase et recharger les rôles depuis PostgreSQL ; elle ne doit jamais faire confiance à `actorRole` ou `organizationId` envoyés par le client.
+L'Edge Function ne retourne jamais la clé service-role. Le bootstrap est idempotent au niveau métier : un compte qui possède déjà un membership actif reçoit un conflit et ne crée pas une deuxième organisation.
 
-## 5. Android et Windows
+## 5. État de l'Edge Function
+
+- Nom : `bootstrap-organization`
+- Statut : ACTIVE
+- Version déployée : 1
+- Vérification JWT : activée
+- Source : `supabase/functions/bootstrap-organization/index.ts`
+
+## 6. Android et Windows
 
 Le flux OAuth PKCE navigateur couvre Web/PWA. Les applications natives devront ajouter leurs propres URL de deep-link/callback et les autoriser dans Supabase.
 - Android : intégrer un flux Google natif compatible avec React/Capacitor puis transmettre l'ID token à Supabase via `signInWithIdToken`, ou conserver OAuth système avec deep-link après validation sur appareil.
-- Windows : cible Rust native ; utiliser le navigateur système avec callback local/deep-link et PKCE. Le wrapper Electron présent dans l'ancien workflow n'est pas la cible validée.
-- Le package Flutter `google_sign_in` n'est pas directement utilisable dans ce dépôt React. Ne pas ajouter une dépendance Flutter dans le frontend React.
+- Windows : cible Rust native ; utiliser le navigateur système avec callback local/deep-link et PKCE.
+- Le package Flutter `google_sign_in` n'est pas directement utilisable dans ce dépôt React.
 
 Ces deux parcours natifs ne sont pas encore implémentés ni certifiés.
 
-## 6. État serveur et sécurité
+## 7. Sécurité et vérifications restantes
 
-GitHub Pages héberge uniquement les fichiers statiques. Il n'exécute pas `server.ts`, Express, les routes `/api/*`, ni un stockage local persistant.
-
-Le serveur Express actuel ne doit pas être exposé en production avant :
-- authentification de chaque route par JWT Supabase ;
-- contrôle serveur des memberships et rôles ;
-- sécurisation des routes de configuration intégration ;
-- remplacement de la synchronisation historique par une Outbox transactionnelle ;
-- ACK uniquement après commit durable.
-
-Le endpoint historique `POST /api/sync/push` renvoie volontairement HTTP 503 tant que cette implémentation n'existe pas. Aucun événement ne doit être marqué synchronisé par défaut ou simplement inscrit dans un ledger local.
-
-## 7. Vérifications avant production
-
-- Appliquer les migrations sur une base de test.
-- Tester un utilisateur non connecté, un compte sans membership, le bootstrap Owner, un membre actif et un compte révoqué.
-- Vérifier les accès croisés entre deux organisations : ils doivent échouer côté PostgreSQL, même en appelant directement l'API Supabase.
-- Vérifier que les tables métier et Storage ont des policies RLS adaptées.
-- Vérifier les buckets Storage et la publication Realtime séparément ; leur existence n'est pas prouvée par ce guide.
-- Scanner le bundle compilé pour confirmer l'absence de clé `service_role`.
+- Le garde React protège l'interface, pas les données ; toutes les tables et tous les buckets doivent être protégés par RLS/Storage policies.
+- Les advisors Supabase remontent actuellement 3 avertissements de performance RLS et 1 cas de policies permissives multiples ; aucun avertissement de sécurité de sévérité warning/critical n'a été retourné par ce scan.
+- Quatre tables ont RLS activé sans policy : `cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`. Cela peut être intentionnel pour accès backend seulement ; confirmer l'intention avant d'ajouter des policies.
+- Vérifier les policies des 5 buckets Storage avec tests d'accès anonymes, utilisateurs membres et utilisateurs d'une autre organisation.
+- GitHub Pages héberge uniquement les fichiers statiques. Il n'exécute pas `server.ts), Express, les routes `/api/*), ni un stockage local persistant.
+- Le endpoint historique `POST /api/sync/push` renvoie volontairement HTTP 503 tant que l'Outbox transactionnelle n'est pas implémentée. Aucun événement ne doit être marqué synchronisé sans commit durable.
+- Le serveur Express ne doit pas être exposé avant authentification de toutes les routes, contrôle RBAC en base et sécurisation des paramètres d'intégration.
 - Ne pas ouvrir l'espace métier tant que les repositories réels ne remplacent pas les jeux de données `DEMO_*`.
