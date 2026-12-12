@@ -3,25 +3,19 @@ import {
   BarChart3,
   Boxes,
   CheckCircle2,
-  Cloud,
   LayoutDashboard,
   Lock,
   MoreHorizontal,
   ReceiptText,
-  RefreshCw,
-  RotateCcw,
   ScanBarcode,
-  Shield,
   ShoppingBag,
   Store,
   Truck,
-  Users,
   Wallet,
   X,
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { canAccessSpace } from '../domain/rules';
 import type { ActorRole, AppSpace } from '../domain/types';
 import type { BackofficeTab } from './BackofficeView';
 import type { CourierFilterTab } from './CourierView';
