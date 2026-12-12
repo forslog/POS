@@ -238,7 +238,7 @@ export function PosView({
   }
 
   useEffect(() => {
-    if (!session || session.status !== 'open' || !isOnline || showHistory || (!cart.length && !activeDraftId)) return;
+    if (!session || session.status !== 'open' || !isOnline || (!cart.length && !activeDraftId)) return;
     const signature = currentCartSignature();
     if (signature === lastSavedDraftSignatureRef.current || signature === attemptedDraftSignatureRef.current) return;
     const timer = window.setTimeout(() => {
@@ -333,7 +333,12 @@ export function PosView({
   }, []);
 
   async function saveCurrentDraft(status: 'open' | 'parked'): Promise<{ id: string; version: number } | null> {
-    if (!session || session.status !== 'open' || (!cart.length && !activeDraftId) || !isOnline || draftBusy) return null;
+    if (!session || session.status !== 'open' || (!cart.length && !activeDraftId)) return null;
+    if (!isOnline) {
+      setErrorMsg('Connexion requise pour sauvegarder le ticket sur Supabase.');
+      return null;
+    }
+    if (draftBusy) return null;
     setDraftBusy(true);
     setErrorMsg(null);
     const tenderedMinor = tenderedDzd.trim() ? Math.round(Number(tenderedDzd) * 100) : totalMinor;
