@@ -105,7 +105,7 @@ interface BackofficeViewProps {
   outbox: OutboxEvent[];
   auditLogs: AuditLogEntry[];
   isOnline: boolean;
-  onAddStockMovement: (productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') => void;
+  onAddStockMovement: (productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') => Promise<void>;
   onCreateProduct: (payload: ProductFormPayload) => Promise<void>;
   onUpdateProduct: (productId: string, payload: ProductFormPayload) => Promise<void>;
   onCreateSupplier: (payload: {
@@ -228,6 +228,7 @@ export function BackofficeView({
 
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
   const [stockQty, setStockQty] = useState('10');
+  const [stockSaving, setStockSaving] = useState(false);
   const [handedOverDzd, setHandedOverDzd] = useState('');
   const [recJustification, setRecJustification] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -659,13 +660,17 @@ export function BackofficeView({
                   </button>
                 </div>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
+                    if (stockSaving) return;
+                    setStockSaving(true);
                     try {
-                      onAddStockMovement(stockProdId, Number(stockQty), 'purchase_receipt');
-                      setFeedback('Réception marchandise enregistrée dans le journal de stock.');
+                      await onAddStockMovement(stockProdId, Number(stockQty), 'purchase_receipt');
+                      setFeedback('Réception marchandise enregistrée dans Supabase.');
                     } catch (err) {
                       setFeedback(err instanceof Error ? err.message : 'Erreur stock.');
+                    } finally {
+                      setStockSaving(false);
                     }
                   }}
                   className="flex flex-wrap items-end gap-3"
@@ -702,9 +707,10 @@ export function BackofficeView({
                   </div>
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#2F684E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+                    disabled={stockSaving}
+                    className="rounded-xl bg-[#2F684E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-50"
                   >
-                    Enregistrer réception
+                    {stockSaving ? 'Enregistrement…' : 'Enregistrer réception'}
                   </button>
                 </form>
               </div>
