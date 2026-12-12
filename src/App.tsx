@@ -566,6 +566,8 @@ export default function App() {
     amountTenderedMinor: number;
     customerName?: string;
     idempotencyKey: string;
+    draftId?: string;
+    draftVersion?: number;
   }): Promise<Sale> {
     if (!isOnline) throw new Error('La vente exige une connexion Supabase active. La vente hors ligne sera activée après implémentation de l’Outbox transactionnelle locale.');
     if (!activeStaffMember || !activeSession) throw new Error('Compte employé et session de caisse ouverte requis.');
@@ -583,6 +585,8 @@ export default function App() {
       amountTenderedMinor: payload.amountTenderedMinor,
       customerName: payload.customerName,
       idempotencyKey: payload.idempotencyKey,
+      draftId: payload.draftId,
+      draftVersion: payload.draftVersion,
     });
     setSales((prev) => [sale, ...prev.filter((item) => item.id !== sale.id)]);
     setStockMovements((prev) => [
