@@ -59,6 +59,23 @@ export const TEST_STORES: Store[] = [
   },
 ];
 
+export const TEST_SHOP_CONFIG: ShopBrandConfig = {
+  shopName: 'Boutique de test',
+  tagline: '',
+  logoUrl: '',
+  wilaya: 'Oran',
+  commune: 'Commune de test',
+  address: '',
+  phone: '',
+  email: '',
+  nif: '',
+  rc: '',
+  receiptHeaderNote: '',
+  receiptFooterNote: '',
+  showLogoOnReceipt: false,
+  updatedAt: '2026-12-12T00:00:00Z',
+};
+
 export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-owner',
