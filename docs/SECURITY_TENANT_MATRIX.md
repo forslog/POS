@@ -72,7 +72,7 @@ L'isolation tenant complète doit encore être testée en navigateur avec deux c
 
 ## État de la baseline migrations
 
-La commande Supabase MCP `list_migrations` retourne 51 entrées ; le dépôt contient 41 fichiers SQL sous `supabase/migrations`. Les noms et versions distants ne sont pas toujours identiques aux préfixes/identifiants des fichiers locaux. Sept migrations initiales et plusieurs migrations historiques n'ont pas de source SQL locale ou ont été appliquées sous un libellé différent.
+La commande Supabase MCP `list_migrations` retourne 55 entrées ; le dépôt contient 45 fichiers SQL sous `supabase/migrations`. L'écart de 10 versions reste à réconcilier précisément. Les noms et versions distants ne sont pas toujours identiques aux préfixes/identifiants des fichiers locaux. Sept migrations initiales et plusieurs migrations historiques n'ont pas de source SQL locale ou ont été appliquées sous un libellé différent.
 
 Les nouvelles migrations storefront/checkout/tracking/courier et le durcissement des grants apparaissent dans la liste distante. Le dépôt n'est toutefois pas encore une baseline entièrement reproductible. Ne pas lancer `supabase db push`, `migration repair` ou `db reset` avant de construire une correspondance exhaustive et de récupérer les sources manquantes. Aucun changement manuel de `supabase_migrations.schema_migrations` n'a été effectué.
 
