@@ -91,8 +91,13 @@ export async function finalizeSaleTransaction(input: {
   amountTenderedMinor: number;
   customerName?: string;
   idempotencyKey: string;
+  draftId?: string;
+  draftVersion?: number;
 }): Promise<Sale> {
   if (!input.items.length) throw new Error('Le panier est vide.');
+  if (Boolean(input.draftId) !== Number.isInteger(input.draftVersion)) {
+    throw new Error('Version du ticket brouillon invalide.');
+  }
   const { data, error } = await rpc.rpc('pos_finalize_sale', {
     p_request: {
       organization_id: input.organizationId,
@@ -101,6 +106,7 @@ export async function finalizeSaleTransaction(input: {
       register_id: input.registerId,
       register_session_id: input.session.id,
       idempotency_key: input.idempotencyKey,
+      ...(input.draftId ? { draft_id: input.draftId, draft_version: input.draftVersion } : {}),
       payment_method: input.paymentMethod,
       discount_minor: input.discountMinor,
       amount_tendered_minor: input.amountTenderedMinor,
