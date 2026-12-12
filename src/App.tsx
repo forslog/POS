@@ -1236,7 +1236,7 @@ export default function App() {
       <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] pt-6 pb-24 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
         <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-4">
           <span>© 2026 {shopConfig.shopName} · {shopConfig.wilaya} · Interfaces dédiées par rôle</span>
-          <span>PWA Offline-First · Paiement COD · Ventes finalisées immuables</span>
+          <span>Transactions Supabase · Catalogue & Stock · Caisse POS</span>
         </div>
       </footer>
     </div>
