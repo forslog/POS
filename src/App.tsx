@@ -215,7 +215,7 @@ export default function App() {
       setMembers((membersResult.data || []).map((row) => ({
         id: row.id,
         organizationId: row.organization_id,
-        firebaseUid: row.firebase_uid,
+        authUserId: row.firebase_uid,
         displayName: row.display_name || '',
         email: row.email || '',
         role: row.role as StaffRole,
@@ -285,7 +285,7 @@ export default function App() {
   const t = getTranslations(lang);
   const activeStore = stores.find((s) => s.id === storeId) || stores[0] || EMPTY_STORE;
   const customerProfile = useMemo(
-    () => ({ id: authUser.id, firebaseUid: authUser.id, displayName: String(authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email || ''), phone: '', email: authUser.email || '', addresses: customerAddresses }),
+    () => ({ id: authUser.id, authUserId: authUser.id, displayName: String(authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email || ''), phone: '', email: authUser.email || '', addresses: customerAddresses }),
     [authUser, customerAddresses],
   );
   const activeStaffMember = useMemo(() => {
@@ -308,7 +308,7 @@ export default function App() {
   );
   const courierCounts = useMemo(() => {
     const mine = activeStaffMember?.role === 'courier'
-      ? orders.filter((o) => o.assignedCourierUid === activeStaffMember.firebaseUid)
+      ? orders.filter((o) => o.assignedCourierUid === activeStaffMember.authUserId)
       : [];
     return {
       active: mine.filter((o) => !['delivered', 'returned_to_store', 'delivery_failed'].includes(o.deliveryStatus)).length,
@@ -391,7 +391,7 @@ export default function App() {
       organizationId: organizationId,
       storeId: activeStore.id,
       registerId: activeStore.registerId,
-      openedByUid: activeStaffMember.firebaseUid,
+      openedByUid: activeStaffMember.authUserId,
       openedByName: activeStaffMember.displayName,
       openingCashMinor,
       status: 'open',
@@ -569,7 +569,7 @@ export default function App() {
         },
       ],
       totalCostMinor: Math.round(payload.quantity * payload.unitCostMinor),
-      createdByUid: activeStaffMember.firebaseUid,
+      createdByUid: activeStaffMember.authUserId,
       createdAt: new Date().toISOString(),
       note: payload.note?.trim() || undefined,
     };
@@ -612,7 +612,7 @@ export default function App() {
       requestedItems: [{ productId: payload.productId, quantity: payload.quantity }],
       existingReturns: returns,
       reason: payload.reason,
-      actorUid: activeStaffMember?.firebaseUid || authUser.id,
+      actorUid: activeStaffMember?.authUserId || authUser.id,
       actorMember: activeStaffMember,
       nowIso: new Date().toISOString(),
     });
@@ -645,14 +645,14 @@ export default function App() {
   }
 
   function handleAssignCourier(orderId: string, courierUid: string) {
-    const courier = members.find((m) => m.firebaseUid === courierUid);
+    const courier = members.find((m) => m.authUserId === courierUid);
     if (!courier || !activeStaffMember) return;
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id !== orderId) return o;
         return {
           ...o,
-          assignedCourierUid: courier.firebaseUid,
+          assignedCourierUid: courier.authUserId,
           assignedCourierName: courier.displayName,
           deliveryStatus: 'assigned',
           updatedAt: new Date().toISOString(),
@@ -661,7 +661,7 @@ export default function App() {
             {
               id: `tl-${o.id}-asg-${Date.now()}`,
               timestamp: new Date().toISOString(),
-              actorUid: activeStaffMember.firebaseUid,
+              actorUid: activeStaffMember.authUserId,
               actorName: activeStaffMember.displayName,
               dimension: 'delivery',
               fromState: o.deliveryStatus,
@@ -694,7 +694,7 @@ export default function App() {
             {
               id: `att-${Date.now()}`,
               timestamp: new Date().toISOString(),
-              courierUid: activeStaffMember.firebaseUid,
+              courierUid: activeStaffMember.authUserId,
               outcome: 'failed',
               reason,
             },
@@ -737,7 +737,7 @@ export default function App() {
 
   function handleReconcileCourier(courierUid: string, handedOverMinor: number, justification?: string) {
     if (!activeStaffMember) return;
-    const courier = members.find((m) => m.firebaseUid === courierUid);
+    const courier = members.find((m) => m.authUserId === courierUid);
     if (!courier) return;
     const rec = reconcileCourierCash({
       id: `rec-${Date.now()}`,
@@ -821,7 +821,7 @@ export default function App() {
       reason,
       referenceType: 'manual',
       referenceId: `man-${Date.now()}`,
-      actorUid: activeStaffMember.firebaseUid,
+      actorUid: activeStaffMember.authUserId,
       idempotencyKey: `stk-${Date.now()}`,
       createdAt: new Date().toISOString(),
     };
