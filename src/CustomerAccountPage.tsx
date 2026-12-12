@@ -33,6 +33,8 @@ function formatMoney(amountMinor: number, currency: string) {
 
 export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   const [email, setEmail] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -81,6 +83,26 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
     }
   }
 
+  async function signInWithEmail() {
+    const address = emailInput.trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(address)) {
+      setError('Adresse e-mail invalide.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMagicLinkSent(false);
+    const redirect = new URL(window.location.href);
+    redirect.hash = '#/account';
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: { emailRedirectTo: redirect.toString(), shouldCreateUser: true },
+    });
+    if (otpError) setError(otpError.message);
+    else setMagicLinkSent(true);
+    setBusy(false);
+  }
+
   async function signOut() {
     setBusy(true);
     const { error: signOutError } = await supabase.auth.signOut();
@@ -101,8 +123,19 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
           <h1 className="text-2xl font-bold">Mon compte client</h1>
           <p className="mt-2 text-sm text-slate-600">Connectez-vous pour retrouver vos commandes associées à ce compte.</p>
           {!email ? (
+            <form onSubmit={(event) => { event.preventDefault(); void signInWithEmail(); }} className="mt-6 space-y-3">
+              <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-600">Adresse e-mail</label>
+              <input id="customer-email" type="email" autoComplete="email" required value={emailInput}
+                onChange={(event) => setEmailInput(event.target.value)} placeholder="vous@exemple.com"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm" />
+              <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                {busy ? 'Envoi…' : 'Recevoir un lien de connexion'}
+              </button>
+            </form>
+            {magicLinkSent ? <p role="status" className="mt-3 text-sm text-emerald-700">Lien envoyé. Consultez votre boîte e-mail pour ouvrir votre compte.</p> : null}
+            <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />ou<span className="h-px flex-1 bg-slate-200" /></div>
             <button type="button" onClick={() => void signIn()} disabled={busy}
-              className="mt-6 w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1D3477] disabled:opacity-50">
               {busy ? 'Redirection…' : 'Continuer avec Google'}
             </button>
           ) : (
