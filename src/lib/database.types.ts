@@ -319,6 +319,7 @@ export type Database = {
           parent_id: string | null
           slug: string
           sort_order: number
+          tax_bps: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -333,6 +334,7 @@ export type Database = {
           parent_id?: string | null
           slug: string
           sort_order?: number
+          tax_bps?: number | null
           updated_at?: string
         }
         Update: {
@@ -1318,6 +1320,7 @@ export type Database = {
           created_at: string
           currency: string
           default_currency: string
+          default_tax_bps: number
           deleted_at: string | null
           id: string
           name: string
@@ -1334,6 +1337,7 @@ export type Database = {
           created_at?: string
           currency?: string
           default_currency?: string
+          default_tax_bps?: number
           deleted_at?: string | null
           id?: string
           name: string
@@ -1744,6 +1748,7 @@ export type Database = {
           product_type: string
           sku: string
           tax_bps: number
+          tax_bps_override: number | null
           track_stock: boolean
           unit: string
           unit_price_minor: number
@@ -1771,6 +1776,7 @@ export type Database = {
           product_type?: string
           sku: string
           tax_bps?: number
+          tax_bps_override?: number | null
           track_stock?: boolean
           unit?: string
           unit_price_minor?: number
@@ -3925,6 +3931,10 @@ export type Database = {
       }
       pos_create_organization: {
         Args: { p_organization_name: string }
+        Returns: Json
+      }
+      pos_set_tax_configuration: {
+        Args: { p_request: Json }
         Returns: Json
       }
       seed_demo_catalog: {
