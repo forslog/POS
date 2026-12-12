@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from './supabase';
+import { Capacitor } from '@capacitor/core';
+import { signInWithGoogleNative } from './googleNative';
+import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
 
 interface Membership {
   organizationId: string;
@@ -69,6 +72,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!isWindowsNativeApp()) return;
+    void initializeWindowsOAuthCallback((message) => {
+      setState({ status: 'error', message });
+    });
+  }, []);
+
+  useEffect(() => {
     if (!supabaseConfigured) return;
     let active = true;
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {
@@ -102,12 +112,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
-      const redirectTo = import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0];
-      const { error: authError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo, queryParams: { prompt: 'select_account' } },
-      });
-      if (authError) throw authError;
+      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+        await signInWithGoogleNative();
+      } else if (isWindowsNativeApp()) {
+        await signInWithGoogleWindows();
+      } else {
+        const redirectTo = import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0];
+        const { error: authError } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo, queryParams: { prompt: 'select_account' } },
+        });
+        if (authError) throw authError;
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Connexion Google impossible.');
       setBusy(false);
@@ -167,7 +183,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'configuration_error') {
     return <Panel>
       <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
-      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY (ou VITE_SUPABASE_ANON_KEY) dans l’environnement de build, puis appliquez les migrations Supabase.</p>
+      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build, puis appliquez les migrations Supabase.</p>
     </Panel>;
   }
 
