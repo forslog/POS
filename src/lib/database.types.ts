@@ -4010,6 +4010,22 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: Json
       }
+      pos_request_role_change: {
+        Args: { p_organization_id: string; p_requested_role: string; p_reason?: string | null }
+        Returns: Json
+      }
+      pos_list_my_role_change_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; organization_id: string; organization_name: string; previous_role: string; requested_role: string; reason: string | null; status: string; requested_at: string; reviewed_at: string | null }[]
+      }
+      pos_list_org_role_change_requests: {
+        Args: { p_organization_id: string; p_status?: string | null }
+        Returns: { id: string; organization_id: string; requester_uid: string; requester_email: string; display_name: string | null; previous_role: string; requested_role: string; reason: string | null; status: string; requested_at: string }[]
+      }
+      pos_review_role_change_request: {
+        Args: { p_request_id: string; p_decision: string }
+        Returns: Json
+      }
       pos_set_tax_configuration: {
         Args: { p_request: Json }
         Returns: Json
