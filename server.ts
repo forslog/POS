@@ -155,6 +155,12 @@ async function startServer() {
   });
 
   app.put('/api/integrations/config', (req, res) => {
+    // Fail closed until server-side Supabase JWT verification and database-backed
+    // Owner/Admin authorization are implemented. Never trust actorRole from JSON.
+    res.status(503).json({
+      error: 'Configuration distante désactivée : autorisation serveur Owner/Admin non implémentée.',
+    });
+    return;
     const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string; actorRole?: string };
     if (body?.actorRole && !['owner', 'admin'].includes(body.actorRole)) {
       res.status(403).json({ error: 'Accès refusé : seuls Owner ou Admin peuvent modifier ces réglages.' });
