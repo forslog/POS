@@ -290,8 +290,12 @@ Critères de sortie : alertes fiables et dédupliquées ; statut d'envoi exact, 
 
 ### P2 — Baseline migrations et sécurité Supabase
 
-**État : AUDIT PARTIEL, BASELINE NON REPRODUCTIBLE.**
+**État : AUDIT PARTIEL, BASELINE NON REPRODUCTIBLE ; durcissement de l'accès public aux organisations appliqué sur Supabase et test SQL A/B exécuté avec succès le 13/12/2026.**
 
+- [x] Migration incrémentale `20261212231042_harden_organization_public_access.sql` appliquée au projet distant : retrait de la policy anon obsolète `organizations_public_catalog` et révocation des privilèges directs anon/PUBLIC sur `public.organizations`. La lecture authentifiée scoped reste active ; les RPC storefront publiques restent exécutables.
+- [x] Test `supabase/tests/tenant_isolation.sql` exécuté sur le projet distant en transaction rollback : anon refusé sur la table organisations mais accès RPC storefront conservé ; deux comptes Auth confirmés dans deux organisations distinctes voient leurs propres organisations/magasins/memberships/produits et aucune ligne de l'autre tenant sur les tables testées.
+- [ ] Recette avec deux sessions navigateur réelles et deux comptes non-Owner distincts ; le test SQL utilise des claims JWT simulés et les deux memberships Owner existants, il ne remplace pas cette recette.
+- [ ] Baseline : réconcilier encore les migrations historiques distantes/locales ; ne pas lancer `db push`, `migration repair` ou `db reset` avant preuve exhaustive.
 - [ ] Récupérer les contenus exacts des migrations historiques enregistrées sur le projet distant. Sept migrations initiales étaient absentes du dépôt ; un autre audit récent mentionne huit fichiers absents : réconcilier précisément les versions avec `supabase migration list`.
 - [ ] Ne pas reconstruire les migrations historiques en prétendant qu'elles sont originales. Si contenus irrécupérables, documenter une baseline snapshot vérifiable, checksum, procédure de nouvel environnement et lien au schéma distant.
 - [ ] Auditer les 198 policies RLS, les policies Storage, les grants et toutes les fonctions SECURITY DEFINER.
