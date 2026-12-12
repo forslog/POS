@@ -509,3 +509,9 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [x] Contrôle des ventes : `pos_finalize_sale_v1_internal` répartit la remise au prorata des lignes et calcule la TVA sur le net après remise ; le taux est figé sur chaque ligne.
 - [x] Libellés de reporting corrigés : TVA affichée sans taux unique fixe à 19 %.
 - [ ] CI complète sur le commit de correction ; recette UI et vérification des exports en environnement réel.
+
+
+### Complément P1 — Prévisualisation TVA après remise (12/12/2026)
+
+- [x] La prévisualisation de TVA dans la caisse répartit désormais la remise au prorata des montants de ligne, dans le même ordre déterministe par ID produit que le serveur, puis calcule la TVA incluse sur le net remisé de chaque ligne.
+- [ ] CI du commit `8038d7c` et tests UI de remise multi-taux à valider.
