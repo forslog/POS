@@ -177,11 +177,12 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 Spécification détaillée : `docs/POS_CAISSE_TVA_INVENTAIRE.md` (commit `e1ae0857a3478bfb6a173adfa69e4dee5026a354`).
 
 - [ ] TVA multi-niveau : article > catégorie > globale organisation. Schéma actuel : `products.tax_bps` est NOT NULL avec défaut 1900 ; `categories` n'a pas de taux ; aucune table de configuration TVA globale identifiée. `sale_lines.tax_rate_snapshot` et `tax_minor` existent. La RPC `pos_finalize_sale_v1_internal` lit actuellement uniquement `products.tax_bps`, calcule une taxe incluse dans le prix, et fige le taux dans la ligne. Le taux global/catégorie ne doit pas être simulé côté client ; migration et remplacement transactionnel de la RPC requis.
-- [ ] Caisse desktop : la vue existante est une grille catalogue + panier, avec tickets historiques. Le layout demandé est un véritable ticket de caisse à côté du catalogue, total dominant et détail fiscal.
+- [x] Caisse desktop : le catalogue et le ticket sont déjà côte à côte ; le total a été agrandi (commit `554dad7`). Le ticket conserve ses lignes, quantités, remise et paiement.
+- [ ] Détail TVA multi-niveaux : un aperçu de TVA incluse utilisant le taux article actuel est affiché dans la caisse (commit `554dad7`), calculé selon la même formule que la RPC actuelle. Il ne remplace pas encore la configuration globale/catégorie, ni la validation de ces taux dans la RPC.
 - [x] Scanner HID : le champ de recherche reçoit les codes et le code actuel restaure déjà le focus lorsque la caisse est ouverte, après les mises à jour du panier. À compléter : garantir focus après tous les dialogues/actions, vérifier Enter/Tab et tests sur matériel.
-- [ ] QR : le scanner caméra existe ; valider les formats décodés, résolution produit et anti-doublon. Ne jamais interpréter un contenu arbitraire comme code exécutable.
-- [ ] Navigation : remplacer la barre basse par un drawer sur tablette/desktop ; conserver barre basse mobile et RBAC.
-- [ ] À propos : identité éditeur demandée « Ramzi — FORSLOG LTD » ; coordonnées non fournies, donc ne pas les inventer.
+- [x] QR : la caméra supporte `qr_code` et `resolveProductFromScan` accepte un code brut, un JSON d'identifiant ou une URL avec paramètre reconnu (`barcode`, `sku`, `productId`, `product_id`, `gtin`, `id`). La résolution exige un seul produit ; aucun contenu n'est exécuté. Tests anti-doublon matériel restant.
+- [x] Navigation : un bouton Menu ouvre déjà un drawer latéral desktop/tablette ; la barre basse reste mobile. Vérifier les breakpoints/tablettes et le parcours RBAC en recette.
+- [x] À propos : l'écran existant affiche « Ramzi · FORSLOG LTD ». Coordonnées non fournies et donc non inventées.
 - [ ] Inventaire : sessions, snapshot, comptage, écarts, validation atomique, mouvements immuables, reprise et clôture annuelle/valorisation.
 - [ ] Ruptures : seuils par article/dépôt, alertes in-app dédupliquées, intégration WhatsApp facultative côté serveur avec outbox et accusé d'envoi.
 - [ ] Tests métier et recette matérielle scanner HID/caméra Android et desktop.
