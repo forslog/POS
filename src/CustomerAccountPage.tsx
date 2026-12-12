@@ -132,6 +132,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
           <h1 className="text-2xl font-bold">Mon compte client</h1>
           <p className="mt-2 text-sm text-slate-600">Connectez-vous pour retrouver vos commandes associées à ce compte.</p>
           {!email ? (
+            <>
             <form onSubmit={(event) => { event.preventDefault(); void signInWithEmail(); }} className="mt-6 space-y-3">
               <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-600">Adresse e-mail</label>
               <input id="customer-email" type="email" autoComplete="email" required value={emailInput}
@@ -147,6 +148,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1D3477] disabled:opacity-50">
               {busy ? 'Redirection…' : 'Continuer avec Google'}
             </button>
+            </>
           ) : (
             <>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
