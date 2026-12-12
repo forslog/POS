@@ -15,6 +15,7 @@
 - [x] Migration additive `0002_supabase_auth_memberships.sql` : liaison UUID Supabase Auth sans supprimer les identifiants Firebase historiques, lecture RLS des memberships et création atomique de l'organisation Owner.
 - [x] AuthGate raccordé directement à Supabase Auth, à la table `organization_members` et à la RPC `bootstrap_organization` ; le parcours ne dépend plus de routes API absentes de GitHub Pages.
 - [x] Désactivation fail-closed de `/api/sync/push` : aucun événement n'est acquitté tant qu'une écriture transactionnelle durable n'est pas implémentée.
+- [x] Désactivation fail-closed de `PUT /api/integrations/config` : le serveur ne fait plus confiance au champ `actorRole` fourni par le client.
 
 ### Présent dans le dépôt, mais non validé comme production
 - [ ] Écrans POS, back-office, e-commerce, livraison et rôles : les composants existent, mais plusieurs écrans s'appuient encore sur `src/domain/seed.ts` et des données de démonstration.
@@ -50,3 +51,4 @@
 - `034b838c` — migration additive Supabase Auth et bootstrap Owner.
 - `5945d1b5` — AuthGate utilisant Supabase RLS et RPC de bootstrap.
 - `50fbf15f` — arrêt des faux ACK de synchronisation.
+- `f8b4d3e5` — blocage des écritures de configuration non authentifiées.
