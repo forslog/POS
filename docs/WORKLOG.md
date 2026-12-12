@@ -576,3 +576,15 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Ce document est une cible d'évolution, pas une preuve d'implémentation. Aucun changement de schéma métier ni migration de données de production n'a été effectué par ce commit.
 - Prochaine action : auditer les schémas distants et locaux réels, établir la matrice table/ressource → propriétaire → tenant scope → droits, puis ajouter des tests d'isolation inter-organisations.
 - Commit du document : `b5bc6a624173cf70d684290e8347aa302ac67367`.
+
+
+## 2026-12-12 — Audit de sécurité multi-tenant et grants
+
+- État public : 68 tables physiques, RLS actif partout, 205 policies, 0 table sans RLS.
+- 4 tables sans organization_id classées comme racine ou système ; 5 tables RLS sans policy identifiées comme infrastructure/RPC, sans grants directs actifs.
+- Aucun SECURITY DEFINER public sans configuration search_path ; CREATE sur public/private refusé à anon/authenticated.
+- Durcissement des commandes web : anon supprimé ; authenticated SELECT seulement pour web_orders, web_order_lines, web_order_tracking_events ; toutes les écritures via RPC.
+- Durcissement du storefront : anon ne lit plus stores, delivery_zones, customers, customer_addresses ; les RPC publiques n'exposent plus téléphone/e-mail internes ni barcode.
+- Vérification post-durcissement : RPC checkout fonctionne encore sous authenticated ; les privilèges directs INSERT/UPDATE sont refusés.
+- Exception conservée : keepalive_pings possède une policy ALL anon/authenticated et trois pings actifs ; ne pas casser le caller sans l'identifier.
+- Test courier inter-scope : le courier sans store scope ne lit que la commande explicitement affectée, sa ligne et son événement.
