@@ -297,3 +297,11 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Exigence d'intégrité : drafts persistés serveur avec scope caisse/appareil, RLS, version/concurrence, audit et RPC transactionnelles/idempotentes. localStorage ne doit pas devenir source de vérité.
 - Responsive : 3 zones en desktop/tablette paysage ; drawer/onglet en portrait/mobile, sans écraser les colonnes. Focus scanner conservé après switch/ajout/reprise.
 - Spécification détaillée et critères de sortie consignés dans `docs/REMAINING_WORK.md`, chantier explicitement « SPECIFIED — développement non commencé ».
+
+
+## 2026-12-12 — Drawer desktop et scanner caisse
+
+- Refonte du drawer desktop : rail vertical d'icônes et grille de cartes, alimentés exclusivement par les items de navigation déjà calculés selon le rôle ; aucune permission métier n'est accordée côté UI.
+- Caisse : saisie scanner/recherche normalisée en majuscules, auto-capitalisation, autocorrection et spellcheck désactivés.
+- Focus : restauration du champ scanner lors du montage/changement de panier et au retour de focus de fenêtre. Le focus n'est volontairement pas volé lorsqu'un autre champ de formulaire est actif, pour ne pas rendre les champs client/remise/paiement inutilisables.
+- Tests physiques HID et validation Windows EXE restent à effectuer ; ne pas déclarer ces points validés avant recette.
