@@ -120,6 +120,153 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>([]);
 
   useEffect(() => {
+    let active = true;
+
+    async function loadWorkspace() {
+      const [
+        storesResult,
+        warehousesResult,
+        registersResult,
+        productsResult,
+        suppliersResult,
+        membersResult,
+        zonesResult,
+        movementsResult,
+      ] = await Promise.all([
+        supabase.from('stores').select('id, organization_id, name, phone, address').eq('organization_id', organizationId).eq('status', 'active').is('deleted_at', null).order('name').range(0, 99),
+        supabase.from('warehouses').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
+        supabase.from('registers').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
+        supabase.from('products').select('*').eq('organization_id', organizationId).eq('is_active', true).is('deleted_at', null).order('name').range(0, 199),
+        supabase.from('suppliers').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
+        supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
+        supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
+        supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
+      ]);
+
+      const failed = [
+        storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
+        suppliersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
+      ].find(Boolean);
+      if (failed) {
+        console.error('Supabase workspace read failed:', failed.message);
+        return;
+      }
+      if (!active) return;
+
+      const warehouses = warehousesResult.data || [];
+      const registers = registersResult.data || [];
+      const nextStores: Store[] = (storesResult.data || []).map((row) => {
+        const address = row.address && typeof row.address === 'object' && !Array.isArray(row.address)
+          ? row.address as Record<string, unknown>
+          : {};
+        return {
+          id: row.id,
+          organizationId: row.organization_id,
+          name: row.name,
+          wilaya: typeof address.wilaya === 'string' ? address.wilaya : '',
+          commune: typeof address.commune === 'string' ? address.commune : '',
+          phone: row.phone || '',
+          warehouseId: warehouses.find((item) => item.store_id === row.id)?.id || '',
+          registerId: registers.find((item) => item.store_id === row.id)?.id || '',
+          clickAndCollectEnabled: address.click_and_collect_enabled === true,
+        };
+      });
+      setStores(nextStores);
+      setStoreId((current) => current && nextStores.some((store) => store.id === current) ? current : nextStores[0]?.id || '');
+
+      setProducts((productsResult.data || []).map((row) => {
+        const metadata = row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+          ? row.metadata as Record<string, unknown>
+          : {};
+        return {
+          id: row.id,
+          organizationId: row.organization_id,
+          sku: row.sku,
+          barcode: row.barcode || '',
+          name: row.name,
+          nameAr: typeof metadata.name_ar === 'string' ? metadata.name_ar : '',
+          category: row.category || '',
+          description: row.description || '',
+          unit: row.unit,
+          unitPriceMinor: row.unit_price_minor,
+          costPriceMinor: row.cost_price_minor,
+          taxBps: row.tax_bps,
+          imageUrl: typeof metadata.image_url === 'string' ? metadata.image_url : undefined,
+          imageLicenseSource: typeof metadata.image_license_source === 'string' ? metadata.image_license_source : undefined,
+          isExactPhoto: metadata.is_exact_photo === true,
+          allowOfflineSale: row.allow_offline_sale,
+          isPublic: row.is_public,
+          version: row.version,
+        };
+      }));
+
+      setSuppliers((suppliersResult.data || []).map((row) => ({
+        id: row.id,
+        organizationId: row.organization_id,
+        name: row.name,
+        contactName: '',
+        phone: row.phone || '',
+        email: row.email || '',
+        wilaya: '',
+        nif: row.tax_number || undefined,
+        isActive: row.is_active,
+      })));
+
+      setMembers((membersResult.data || []).map((row) => ({
+        id: row.id,
+        organizationId: row.organization_id,
+        firebaseUid: row.firebase_uid,
+        displayName: row.display_name || '',
+        email: row.email || '',
+        role: row.role as StaffRole,
+        storeIds: [],
+        maxDiscountBps: row.max_discount_bps,
+        maxRefundMinor: row.max_refund_minor,
+        isActive: row.is_active,
+      })));
+
+      setZones((zonesResult.data || []).map((row) => ({
+        id: row.id,
+        organizationId: row.organization_id,
+        storeId: nextStores[0]?.id || '',
+        wilaya: row.regions[0] || row.name,
+        commune: row.regions.slice(1).join(', ') || 'Toutes communes',
+        feeMinor: row.price_minor,
+        freeThresholdMinor: null,
+        minOrderMinor: 0,
+        estimatedDelayLabel: '',
+        isActive: row.is_active,
+      })));
+
+      setStockMovements((movementsResult.data || []).map((row) => ({
+        id: row.id,
+        organizationId: row.organization_id,
+        warehouseId: row.warehouse_id,
+        productId: row.product_id,
+        delta: row.quantity_delta,
+        reason: row.movement_type as StockMovement['reason'],
+        referenceType: 'manual',
+        referenceId: row.source_id || '',
+        actorUid: row.actor_uid,
+        idempotencyKey: row.idempotency_key,
+        createdAt: row.occurred_at,
+      })));
+    }
+
+    void loadWorkspace();
+    const channel = supabase.channel(`workspace:${organizationId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [organizationId]);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
