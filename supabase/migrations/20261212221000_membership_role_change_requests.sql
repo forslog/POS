@@ -2,7 +2,7 @@ create table if not exists public.membership_role_change_requests (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   requester_uid text not null,
-  current_role text not null check (current_role in ('admin','manager','cashier','courier')),
+  previous_role text not null check (previous_role in ('admin','manager','cashier','courier')),
   requested_role text not null check (requested_role in ('admin','manager','cashier','courier')),
   reason text,
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
@@ -49,10 +49,10 @@ begin
     and m.status='active' and m.is_active=true for update;
   if v_current is null then raise exception 'active_membership_required' using errcode='42501'; end if;
   if v_current='owner' then raise exception 'owner_role_is_immutable' using errcode='42501'; end if;
-  if v_current=v_role then raise exception 'requested_role_is_current_role' using errcode='22023'; end if;
+  if v_current=v_role then raise exception 'requested_role_is_previous_role' using errcode='22023'; end if;
   select u.email into v_email from auth.users u where u.id=auth.uid() and u.email_confirmed_at is not null;
   if v_email is null then raise exception 'confirmed_email_required' using errcode='42501'; end if;
-  insert into public.membership_role_change_requests(organization_id,requester_uid,current_role,requested_role,reason)
+  insert into public.membership_role_change_requests(organization_id,requester_uid,previous_role,requested_role,reason)
   values(p_organization_id,v_uid,v_current,v_role,nullif(left(trim(coalesce(p_reason,'')),500),''))
   returning * into v_request;
   insert into public.admin_notifications(organization_id,recipient_uid,notification_type,title,message,entity_type,entity_id)
@@ -65,16 +65,16 @@ begin
   on conflict(recipient_uid,notification_type,entity_id) do nothing;
   insert into public.audit_logs(organization_id,actor_uid,action,entity_type,entity_id,after_data)
   values(p_organization_id,v_uid,'membership_role_change.requested','membership_role_change_request',
-    v_request.id,jsonb_build_object('current_role',v_current,'requested_role',v_role));
+    v_request.id,jsonb_build_object('previous_role',v_current,'requested_role',v_role));
   return jsonb_build_object('request_id',v_request.id,'status','pending');
 end;
 $$;
 
 create or replace function public.pos_list_my_role_change_requests()
-returns table(id uuid,organization_id uuid,organization_name text,current_role text,requested_role text,reason text,status text,requested_at timestamptz,reviewed_at timestamptz)
+returns table(id uuid,organization_id uuid,organization_name text,previous_role text,requested_role text,reason text,status text,requested_at timestamptz,reviewed_at timestamptz)
 language sql stable security definer set search_path=''
 as $$
-  select r.id,r.organization_id,o.name,r.current_role,r.requested_role,r.reason,r.status,r.requested_at,r.reviewed_at
+  select r.id,r.organization_id,o.name,r.previous_role,r.requested_role,r.reason,r.status,r.requested_at,r.reviewed_at
   from public.membership_role_change_requests r
   join public.organizations o on o.id=r.organization_id
   where r.requester_uid=auth.uid()::text
@@ -82,7 +82,7 @@ as $$
 $$;
 
 create or replace function public.pos_list_org_role_change_requests(p_organization_id uuid,p_status text default 'pending')
-returns table(id uuid,organization_id uuid,requester_uid text,requester_email text,display_name text,current_role text,requested_role text,reason text,status text,requested_at timestamptz)
+returns table(id uuid,organization_id uuid,requester_uid text,requester_email text,display_name text,previous_role text,requested_role text,reason text,status text,requested_at timestamptz)
 language plpgsql stable security definer set search_path=''
 as $$
 begin
@@ -91,7 +91,7 @@ begin
   end if;
   return query
   select r.id,r.organization_id,r.requester_uid,coalesce(u.email,''),m.display_name,
-    r.current_role,r.requested_role,r.reason,r.status,r.requested_at
+    r.previous_role,r.requested_role,r.reason,r.status,r.requested_at
   from public.membership_role_change_requests r
   left join auth.users u on u.id::text=r.requester_uid
   left join public.organization_members m on m.organization_id=r.organization_id and m.firebase_uid=r.requester_uid
@@ -123,7 +123,7 @@ begin
   select * into v_member from public.organization_members
   where organization_id=v_request.organization_id and firebase_uid=v_request.requester_uid
     and status='active' and is_active=true for update;
-  if not found or v_member.role<>v_request.current_role then
+  if not found or v_member.role<>v_request.previous_role then
     raise exception 'membership_changed_since_request' using errcode='40001';
   end if;
   if p_decision='approve' then
@@ -135,8 +135,8 @@ begin
   insert into public.audit_logs(organization_id,actor_uid,action,entity_type,entity_id,before_data,after_data)
   values(v_request.organization_id,v_actor,'membership_role_change.'||p_decision,
     'membership_role_change_request',v_request.id,
-    jsonb_build_object('role',v_request.current_role,'status','pending'),
-    jsonb_build_object('role',case when p_decision='approve' then v_request.requested_role else v_request.current_role end,'status',p_decision));
+    jsonb_build_object('role',v_request.previous_role,'status','pending'),
+    jsonb_build_object('role',case when p_decision='approve' then v_request.requested_role else v_request.previous_role end,'status',p_decision));
   insert into public.admin_notifications(organization_id,recipient_uid,notification_type,title,message,entity_type,entity_id)
   values(v_request.organization_id,v_request.requester_uid,
     case when p_decision='approve' then 'role_change_approved' else 'role_change_rejected' end,
