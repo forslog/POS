@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'dz.selsebil.pos',
   appName: 'POS',
   webDir: 'dist',
-  bundledWebRuntime: false,
   plugins: {
     SocialLogin: {
       providers: {
