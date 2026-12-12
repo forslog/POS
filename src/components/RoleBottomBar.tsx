@@ -4,6 +4,7 @@ import {
   Boxes,
   CheckCircle2,
   LayoutDashboard,
+  Info,
   Lock,
   MoreHorizontal,
   Menu,
@@ -74,6 +75,7 @@ export function RoleBottomBar({
 }: RoleBottomBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // Close drawer whenever role or space switches
   useEffect(() => {
@@ -265,10 +267,38 @@ export function RoleBottomBar({
     );
   }
 
+  overflowItems.push({
+    id: 'about',
+    label: 'À propos',
+    icon: Info,
+    active: false,
+    onSelect: () => setAboutOpen(true),
+  });
+
   const hasOverflowActive = overflowItems.some((item) => item.active);
 
   return (
     <>
+      {aboutOpen && (
+        <div className="no-print fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="pos-about-title" onClick={() => setAboutOpen(false)}>
+          <section className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] p-6 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 id="pos-about-title" className="text-lg font-semibold">À propos du POS</h2>
+              <button type="button" aria-label="Fermer" onClick={() => setAboutOpen(false)} className="rounded-lg p-1.5 hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-1">
+              <p className="text-base font-semibold">Ramzi · FORSLOG LTD</p>
+              <p className="text-sm text-[#5F6C64] dark:text-[#B8C6BD]">Conception et édition de la plateforme POS.</p>
+            </div>
+            <div className="border-t border-[#E2DDD0] dark:border-[#26302B] pt-3 text-xs text-[#5F6C64] dark:text-[#94A199]">
+              Gestion commerciale, caisse, catalogue et inventaire.
+            </div>
+            <button type="button" onClick={() => setAboutOpen(false)} className="w-full rounded-xl bg-[#2F684E] px-4 py-2.5 text-sm font-semibold text-white">Fermer</button>
+          </section>
+        </div>
+      )}
       <button
         type="button"
         aria-label="Ouvrir le menu principal"
