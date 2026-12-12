@@ -32,7 +32,7 @@ jobs:
       - name: Build production Web bundle (root & Pages subpath)
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           npm run build
           VITE_BASE_PATH=/maison-selsebil/ npm run build
