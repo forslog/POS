@@ -1,65 +1,75 @@
 # Worklog — POS
 
-> Mise à jour : 2026-12-12. Référence de travail : branche `main` uniquement.
-> Les statuts ci-dessous distinguent les écrans présents du fonctionnement réellement validé en production.
+> Mise à jour : 12 décembre 2026. Branche de travail : `main` uniquement.
+> Les éléments « intégrés » ne sont pas considérés comme « validés production » avant build natif, tests sur appareils et recette métier.
 
-## État réel des chantiers
+## Terminé dans le dépôt
 
-### Terminé et vérifié
-- [x] Correction de la dépendance esbuild incompatible avec Vite 8.
-- [x] Déclaration de `@supabase/supabase-js` dans les dépendances.
-- [x] Compatibilité de la clé publique Supabase avec `VITE_SUPABASE_PUBLISHABLE_KEY` et `VITE_SUPABASE_ANON_KEY`.
-- [x] Activation du garde d'authentification dans le point d'entrée React.
-- [x] CI TypeScript, tests métier et build web validés jusqu'au commit `50fbf15f6cb0daa42d3fb5113e8a6bcc389cf563`.
-- [x] Déploiement GitHub Pages validé jusqu'au commit `50fbf15f6cb0daa42d3fb5113e8a6bcc389cf563`.
-- [ ] Validation du dernier lot (types Supabase générés, Edge Function exclue du tsconfig web et routes serveur nettoyées) en cours sur `36947958a56d493a4a0414f47c0128bcf5e4f1d4`.
-- [x] Audit de la base Supabase réelle : 62 tables publiques, 198 policies RLS, 5 buckets Storage ; 7 migrations distantes déjà appliquées. Organisations et memberships sont actuellement vides.
-- [x] Déploiement de l'Edge Function `bootstrap-organization` avec `verify_jwt=true` ; elle vérifie l'utilisateur Supabase puis appelle le RPC Owner existant avec la clé service-role côté serveur.
-- [x] Génération de `src/lib/database.types.ts` directement depuis le schéma Supabase réel et typage du client Supabase.
-- [x] AuthGate raccordé à Supabase Auth, memberships `firebase_uid` (UUID Supabase stocké en texte) + `status='active'`, et Edge Function de bootstrap ; le parcours ne dépend plus de routes API absentes de GitHub Pages.
-- [x] Désactivation fail-closed de `/api/sync/push` : aucun événement n'est acquitté tant qu'une écriture transactionnelle durable n'est pas implémentée.
-- [x] Désactivation fail-closed de `PUT /api/integrations/config` : le serveur ne fait plus confiance au champ `actorRole` fourni par le client.
+- [x] Dépendances Vite 8/esbuild corrigées ; client Supabase déclaré et typé depuis le schéma distant.
+- [x] AuthGate activé dans le point d'entrée ; Supabase Auth Google, contrôle des memberships actifs et bootstrap Owner via Edge Function JWT.
+- [x] Variables frontend standardisées sur `VITE_SUPABASE_PUBLISHABLE_KEY`. L'ancienne variable `VITE_SUPABASE_ANON_KEY` n'est plus utilisée par le client.
+- [x] Retrait de l'ancien fichier d'intégration local contenant des paramètres Firebase/Supabase obsolètes.
+- [x] Suppression du serveur Express non déployable sur GitHub Pages et de ses routes API locales incomplètes.
+- [x] Suppression des packages et fichiers de packaging Electron.
+- [x] Windows : shell Tauri 2/Rust, NSIS, permissions et deep-link `pos://auth/callback` ajoutés.
+- [x] Windows : OAuth Google PKCE via navigateur système et échange de code Supabase dans le callback natif.
+- [x] Android : Capacitor 8 et `@capgo/capacitor-social-login` v8 ajoutés ; Google Sign-In natif, nonce SHA-256 et échange Supabase `signInWithIdToken`.
+- [x] Script de préparation Android pour appliquer l'intégration native du plugin dans MainActivity.
+- [x] CI étendue aux builds natifs Windows Tauri et Android APK ; les résultats de compilation sont en attente de validation.
+- [x] Suppression des données métier d'exemple du bundle frontend et des lectures/écritures localStorage de l'App.
+- [x] Les fixtures de tests sont isolées dans `src/domain/test-fixtures.ts`, non importées par l'application.
+- [x] App : lectures initiales limitées et scopées à l'organisation pour magasins, produits, fournisseurs, membres, zones et mouvements de stock ; abonnement Realtime sur magasins, produits et fournisseurs.
+- [x] Données d'exemple optionnelles : RPC SQL et Edge Function `seed-demo-data` déployés ; bouton Owner/Admin ; aucune vente, commande, client ou transaction fictive n'est créée.
+- [x] Migrations distantes : 8 au total, dont `seed_demo_catalog`. Types TypeScript régénérés après cette migration.
+- [x] Documentation README, décisions, cahier des charges, pipeline et Supabase mise à jour pour refléter la stack active.
 
-### Présent dans le dépôt, mais non validé comme production
-- [ ] Écrans POS, back-office, e-commerce, livraison et rôles : les composants existent, mais plusieurs écrans s'appuient encore sur `src/domain/seed.ts` et des données de démonstration.
-- [ ] Le schéma distant réel conserve `firebase_uid` text comme identifiant `auth.uid()` en représentation texte. L'ancien `0001_initial_schema.sql` a été archivé sous `supabase/legacy/` ; il ne doit pas être appliqué. Les sources des 7 migrations distantes doivent être récupérées avec `supabase db pull`.
-- [ ] Audit RLS : 4 tables (`cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`) ont RLS sans policy ; confirmer leur usage backend-only. 3 avertissements RLS de performance et 1 cas de policies permissives multiples sont signalés par les advisors.
-- [ ] API Express : les routes d'intégration et de configuration ne disposent pas encore d'un contrôle d'accès serveur complet. Ne pas exposer ce serveur sur Internet avant correction.
-- [ ] Synchronisation Outbox : pas encore de pipeline cloud transactionnel complet (validation JWT, contrôle d'appartenance, payload intégral, idempotence, reprise, conflits et ACK après commit).
-- [ ] Stockage local durable SQLite et moteur métier Rust : absents à ce stade.
-- [ ] Application Windows : le workflow actuel produit un wrapper Electron ; ce n'est pas la cible native Rust demandée.
-- [ ] APK Android : le workflow génère un wrapper Capacitor à la volée ; l'intégration native Google Sign-In et le partage du noyau Rust ne sont pas réalisés.
-- [ ] Releases GitHub versionnées : workflow configuré, mais aucune Release publiée à la date de cette mise à jour.
-- [x] Présence des 5 buckets Storage confirmée ; 20 policies `storage.objects` sont définies pour les accès par organisation et rôle. Les tests d'accès négatifs restent à effectuer.
+## État vérifié de Supabase
 
-## Décisions techniques à respecter
-- Branche `main` uniquement ; aucun travail sur branche secondaire.
-- React + Vite pour l'interface Web/PWA.
-- Rust comme noyau métier et backend local Windows, avec SQLite transactionnel ; ne pas présenter Electron comme application native Rust.
-- Supabase Auth (Google), PostgreSQL/RLS, Storage et Realtime comme backend cloud.
-- Ne jamais transformer des données de démonstration en données métier, ni acquitter un événement non persisté.
-- Toute migration doit être additive et préserver les données existantes ; pas de DROP/DELETE destructif sans plan de migration et sauvegarde vérifiée.
-- Une Release GitHub avec binaires versionnés est la livraison ; un artefact Actions seul ne constitue pas une publication.
+Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
 
-## Prochaines actions prioritaires
-1. Valider CI et Pages sur le dernier commit `36947958a56d493a4a0414f47c0128bcf5e4f1d4`.
-2. Récupérer les 7 migrations distantes dans le dépôt avec `supabase db pull`, puis ajouter des tests SQL/RLS pour le bootstrap Owner, la lecture multi-organisation et les accès croisés interdits.
-3. Optimiser les 3 policies RLS signalées et examiner la policy multiple de `devices` sans élargir les accès.
-4. Sécuriser ou retirer les routes Express de configuration : identité vérifiée côté serveur, rôle Owner/Admin lu en base, aucune confiance dans `actorRole` fourni par le client.
-5. Concevoir les repositories réels et remplacer les imports `DEMO_*` par des lectures/écritures persistées.
-6. Implémenter l'Outbox transactionnelle avec ACK après commit et tests de rejeu/idempotence.
-7. Introduire le noyau Rust + SQLite, puis intégrer le client Windows natif et le build Android.
-8. Corriger le workflow de release pour produire les vrais binaires cibles et publier automatiquement les assets dans une GitHub Release.
+- 62 tables publiques.
+- 198 policies RLS (audit précédent).
+- 5 buckets Storage.
+- 8 migrations distantes.
+- Edge Functions `bootstrap-organization` et `seed-demo-data` actives avec vérification JWT.
+- Dernière vérification : 0 organisation, 0 membership, 0 produit `DEMO-*`. Aucun seed de démonstration n'a été lancé automatiquement.
+- Le schéma conserve la colonne historique `organization_members.firebase_uid text`, mais le code métier utilise maintenant `authUserId`. Le nom SQL sera migré uniquement après analyse de toutes les policies et contraintes.
 
-## Derniers commits de cette session
-- `b60a6b4d` — source Edge Function bootstrap Owner ajoutée au dépôt.
-- `f4f1a98e` — AuthGate aligné sur le schéma Supabase réel et l'Edge Function.
-- `89d6aa41` — suppression de la migration incompatible avec le schéma distant.
-- `ba19ee9f` — types TypeScript générés depuis la base Supabase.
-- `ac445efc` — client Supabase typé avec le schéma distant.
-- `f1a2eee1` — retrait de la migration obsolète du chemin actif.
-- `506c9e9b` — retrait du endpoint SQL historique.
-- `5f15d3b1` — documentation de la baseline Supabase distante.
-- `7306c9b5` — suppression du code d'écriture d'intégration non sécurisé.
-- `36947958` — exclusion des Edge Functions Deno du tsconfig Web.
-- `f8b4d3e5` — blocage des écritures de configuration non authentifiées.
+## Non validé / bloquant avant production
+
+- [ ] Résultats CI natifs Tauri Windows et Capacitor Android ; aucun EXE/APK natif n'est encore certifié par un build réussi dans cette session.
+- [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
+- [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
+- [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
+- [ ] Le shell métier reste verrouillé dans AuthGate. Les lectures Supabase sont en place pour les principales entités, mais les écritures CRUD métier ne sont pas encore raccordées aux RPC transactionnelles.
+- [ ] Les commandes, ventes, paiements, retours, stock, achats, sessions de caisse, membres et paramètres boutique doivent être reliés aux repositories Supabase et aux fonctions atomiques adaptées.
+- [ ] L'écran d'administration doit être entièrement alimenté par les memberships, rôles et permissions réels ; aucun changement de rôle local ne doit accorder un accès serveur.
+- [ ] Outbox transactionnelle, idempotence, reprise, résolution des conflits et synchronisation multi-postes : non implémentées. Aucun ACK de synchronisation simulé.
+- [ ] Le mode hors ligne durable n'est pas activé. SQLite n'est pas utilisé et n'est pas requis pour le shell Rust tant qu'une spécification offline-first n'est pas validée.
+- [ ] Audit complet des 198 policies RLS et des 20 policies Storage ; 3 avertissements de performance RLS et 1 cas de policies permissives multiples à examiner.
+- [ ] Récupération des 7 migrations historiques via `supabase db pull` afin de reconstituer une baseline versionnée locale. L'ancien schéma Firebase `0001_initial_schema.sql` reste archivé et ne doit pas être appliqué.
+- [ ] Aucune GitHub Release de cette nouvelle chaîne Tauri/Android n'a encore été publiée.
+
+## Décisions à respecter
+
+- `main` uniquement ; pas de branche secondaire.
+- React + Vite pour Web/PWA et interface partagée.
+- Tauri 2 + Rust pour l'application Windows ; aucun Electron.
+- Capacitor 8 + Google Sign-In natif pour Android.
+- Supabase Auth/PostgreSQL/RLS/Storage/Realtime comme backend central.
+- `VITE_SUPABASE_PUBLISHABLE_KEY` et `SUPABASE_PUBLISHABLE_KEY` sont deux noms d'environnement pour la même clé publique. `SUPABASE_SERVICE_ROLE_KEY` reste serveur uniquement.
+- SQLite n'est pas une obligation. Pas de base locale ajoutée sans besoin offline documenté et Outbox transactionnelle.
+- Aucune donnée métier de démonstration dans le bundle. Les exemples sont insérés explicitement dans Supabase, identifiés `DEMO-*` et isolés dans l'organisation de l'utilisateur.
+- Une synchronisation n'est acquittée qu'après commit durable.
+- Toute version distribuable doit être publiée dans GitHub Releases avec binaires versionnés et checksums.
+
+## Prochaine séquence
+
+1. Faire passer le typecheck, les tests et les builds natifs Windows/Android sur le dernier commit.
+2. Corriger les erreurs de compilation natives jusqu'à obtenir un installateur Tauri et un APK debug reproductibles.
+3. Configurer et tester Google OAuth réel sur les trois plateformes (Web, Windows, Android).
+4. Reconstituer la baseline des migrations distantes et tester les policies RLS.
+5. Implémenter les repositories CRUD et RPC transactionnelles, puis seulement déverrouiller les écrans métier.
+6. Implémenter Outbox durable et synchronisation multi-postes sans perte de données.
+7. Publier une première Release versionnée avec Web, EXE Windows et APK Android.
+
