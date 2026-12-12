@@ -23,7 +23,7 @@
 
 ## 1. État de la branche et preuves connues
 
-- Dernier commit connu : `6fe2a1c93a71859a33c5b95e2d2e1b549a4d580f` — persistance langue/thème par appareil local.
+- Dernier commit connu au 12/12/2026 : `1ff98198ed6645cd07e9ca9780b971d513a46e96` — audit ACL SECURITY DEFINER, tri RLS et registre onboarding.
 - GitHub Pages du commit ci-dessus : succès, workflow `49006555080`.
 - CI `49006555041` sur le même SHA : encore `in_progress` au dernier contrôle. Recontrôler avant de conclure.
 - CI précédente `dfcb4098f8435d666ce0d54acfed7f29209aa086` : succès ; Pages également succès.
@@ -425,3 +425,6 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Schémas : anon/authenticated n'ont pas CREATE sur public ; anon n'a pas USAGE sur private. Authenticated a USAGE sur private pour les helpers de policy mais ne peut pas exécuter les huit fonctions internes durcies.
 - Exception non close : `keepalive_anon_all` autorise ALL avec qual/with_check true pour anon/authenticated et les grants sont larges ; trois lignes heartbeat présentes. L'appelant externe n'est pas dans le repo. Ne pas révoquer sans identifier ce contrat, mais maintenir comme risque à examiner.
 - Tables onboarding/notifications/serial : aucune table publique correspondante n'existe actuellement (seulement `organization_members` et `member_store_scopes`). Le parcours demande d'accès n'est donc pas encore implémenté côté DB.
+
+
+| 2026-12-12 | 3f09aa34 / eb594e03 / 2704ebeb / c342107 / 1ff98198 | Révocation ACL de 8 fonctions SECURITY DEFINER internes, test SQL, audit initial des policies RLS et registre onboarding | test ACL Supabase passé ; 199 policies triées ; CI du HEAD en attente |
