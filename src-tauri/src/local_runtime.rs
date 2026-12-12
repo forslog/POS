@@ -56,7 +56,7 @@ impl LocalRuntimeControl {
     }
 
     pub fn request_shutdown(&self) {
-        let _ = self.shutdown.send(true);
+        self.shutdown.send_replace(true);
     }
 
     pub async fn set_error(&self, message: String) {
@@ -187,6 +187,7 @@ pub async fn run_local_runtime(
     control: LocalRuntimeControl,
 ) -> Result<()> {
     let mut shutdown_rx = control.shutdown_receiver();
+    if *shutdown_rx.borrow() { return Ok(()); }
 
     std::fs::create_dir_all(&data_root)
         .with_context(|| format!("Création du répertoire POS local impossible : {}", data_root.display()))?;
@@ -228,64 +229,75 @@ pub async fn run_local_runtime(
         .await;
     postgres.start().await.context("Démarrage PostgreSQL impossible")?;
 
-    if !postgres.database_exists(DATABASE_NAME).await? {
-        postgres.create_database(DATABASE_NAME).await?;
+    let runtime_result: Result<()> = async {
+        if *shutdown_rx.borrow() {
+            return Ok(());
+        }
+
+        if !postgres.database_exists(DATABASE_NAME).await? {
+            postgres.create_database(DATABASE_NAME).await?;
+        }
+
+        let admin_pool = PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(connection_options(DATABASE_ADMIN, &admin_password, DATABASE_NAME))
+            .await
+            .context("Connexion d'administration PostgreSQL impossible")?;
+
+        provision_application_role(&admin_pool, &app_password).await?;
+        admin_pool.close().await;
+
+        let pool = PgPoolOptions::new()
+            .max_connections(20)
+            .connect_with(connection_options(DATABASE_APP, &app_password, DATABASE_NAME))
+            .await
+            .context("Connexion applicative PostgreSQL impossible")?;
+
+        let postgresql_version = sqlx::query_scalar::<_, String>("SHOW server_version")
+            .fetch_one(&pool)
+            .await
+            .context("Lecture de la version PostgreSQL impossible")?;
+
+        control
+            .update(
+                "engine_ready",
+                "PostgreSQL local est prêt. Le schéma métier et les routes LAN restent à installer.",
+                Some(postgresql_version.clone()),
+            )
+            .await;
+
+        let api_state = ApiState {
+            pool: pool.clone(),
+            postgresql_version,
+        };
+        let cors = CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods([axum::http::Method::GET])
+            .allow_headers(Any);
+        let router = Router::new()
+            .route("/health", get(health))
+            .with_state(api_state)
+            .layer(cors);
+
+        let listener = TcpListener::bind(("127.0.0.1", LOCAL_API_PORT))
+            .await
+            .with_context(|| format!("Le port API local {LOCAL_API_PORT} est déjà utilisé"))?;
+
+        let serve_result = axum::serve(listener, router)
+            .with_graceful_shutdown(async move {
+                let _ = shutdown_rx.changed().await;
+            })
+            .await
+            .context("Arrêt inattendu de l'API locale");
+
+        pool.close().await;
+        serve_result
     }
+    .await;
 
-    let admin_pool = PgPoolOptions::new()
-        .max_connections(2)
-        .connect_with(connection_options(DATABASE_ADMIN, &admin_password, DATABASE_NAME))
-        .await
-        .context("Connexion d'administration PostgreSQL impossible")?;
-
-    provision_application_role(&admin_pool, &app_password).await?;
-    admin_pool.close().await;
-
-    let pool = PgPoolOptions::new()
-        .max_connections(20)
-        .connect_with(connection_options(DATABASE_APP, &app_password, DATABASE_NAME))
-        .await
-        .context("Connexion applicative PostgreSQL impossible")?;
-
-    let postgresql_version = sqlx::query_scalar::<_, String>("SHOW server_version")
-        .fetch_one(&pool)
-        .await
-        .context("Lecture de la version PostgreSQL impossible")?;
-
-    control
-        .update(
-            "engine_ready",
-            "PostgreSQL local est prêt. Le schéma métier et les routes LAN restent à installer.",
-            Some(postgresql_version.clone()),
-        )
-        .await;
-
-    let api_state = ApiState {
-        pool: pool.clone(),
-        postgresql_version,
-    };
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods([axum::http::Method::GET])
-        .allow_headers(Any);
-    let router = Router::new()
-        .route("/health", get(health))
-        .with_state(api_state)
-        .layer(cors);
-
-    let listener = TcpListener::bind(("127.0.0.1", LOCAL_API_PORT))
-        .await
-        .with_context(|| format!("Le port API local {LOCAL_API_PORT} est déjà utilisé"))?;
-
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async move {
-            let _ = shutdown_rx.changed().await;
-        })
-        .await
-        .context("Arrêt inattendu de l'API locale")?;
-
-    pool.close().await;
-    postgres.stop().await.context("Arrêt PostgreSQL impossible")?;
+    let stop_result = postgres.stop().await.context("Arrêt PostgreSQL impossible");
+    runtime_result?;
+    stop_result?;
     control
         .update("stopped", "PostgreSQL local est arrêté.", Some("18".to_string()))
         .await;
