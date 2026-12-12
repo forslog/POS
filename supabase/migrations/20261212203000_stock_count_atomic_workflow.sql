@@ -636,7 +636,7 @@ begin
   from public.products p
   where p.organization_id=v_org and p.track_stock and p.is_active and p.deleted_at is null
     and (
-      not exists(select 1 from public.product_variants pv where pv.organization_id=v_org and pv.product_id=p.id)
+      not exists(select 1 from public.product_variants pv where pv.organization_id=v_org and pv.product_id=p.id and pv.is_active)
       or exists(select 1 from public.stock_movements sm where sm.organization_id=v_org and sm.warehouse_id=v_warehouse and sm.product_id=p.id and sm.variant_id is null)
       or exists(select 1 from public.stock_balances b where b.organization_id=v_org and b.warehouse_id=v_warehouse and b.product_id=p.id and b.variant_id is null)
     );
@@ -764,11 +764,9 @@ begin
   select * into v_count from public.stock_counts
   where organization_id=v_org and id=v_count_id;
   if not found then raise exception 'stock_count_not_found' using errcode='P0002'; end if;
-  if v_count.status='completed' then
-    return coalesce(v_count.final_result,jsonb_build_object('stock_count_id',v_count_id,'status','completed'))
-      || jsonb_build_object('replayed',true);
+  if v_count.status not in ('in_progress','completed') then
+    raise exception 'stock_count_not_open' using errcode='55000';
   end if;
-  if v_count.status<>'in_progress' then raise exception 'stock_count_not_open' using errcode='55000'; end if;
 
   if not private.is_system_owner() then
     select * into v_member from public.organization_members m
@@ -780,6 +778,10 @@ begin
   end if;
   if not private.has_warehouse_access(v_org,v_count.warehouse_id) then
     raise exception 'warehouse_scope_denied' using errcode='42501';
+  end if;
+  if v_count.status='completed' then
+    return coalesce(v_count.final_result,jsonb_build_object('stock_count_id',v_count_id,'status','completed'))
+      || jsonb_build_object('replayed',true);
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(v_org::text || ':' || v_count.warehouse_id::text, 11));
