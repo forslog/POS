@@ -109,5 +109,6 @@ Variables GitHub Actions :
 - [Pipeline de release](docs/RELEASE_PIPELINE.md)
 - [Configuration Supabase et Google](docs/SUPABASE_AUTH_SETUP.md)
 - [État des chantiers](docs/WORKLOG.md)
+- [Architecture multi-clients et modèle commercial](docs/ARCHITECTURE_MULTI_CLIENTS.md)
 - [Schéma Supabase réel](supabase/README.md)
 - [Architecture PostgreSQL local multiposte](docs/LOCAL_POSTGRESQL.md)
