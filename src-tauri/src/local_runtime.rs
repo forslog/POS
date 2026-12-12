@@ -1,4 +1,6 @@
 use std::{
+    fs::{self, OpenOptions},
+    io::Write,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -111,8 +113,19 @@ async fn health(State(state): State<ApiState>) -> Json<HealthResponse> {
     })
 }
 
+fn validate_secret(secret: &str, file_name: &str) -> Result<String> {
+    let secret = secret.trim();
+    if secret.len() != 64 || !secret.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        anyhow::bail!(
+            "Le secret local {} est invalide. Une réparation contrôlée est nécessaire.",
+            file_name
+        );
+    }
+    Ok(secret.to_string())
+}
+
 fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
-    std::fs::create_dir_all(secret_dir).with_context(|| {
+    fs::create_dir_all(secret_dir).with_context(|| {
         format!(
             "Création du répertoire secret impossible : {}",
             secret_dir.display()
@@ -121,25 +134,45 @@ fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
     let secret_path = secret_dir.join(file_name);
 
     if secret_path.exists() {
-        let secret = std::fs::read_to_string(&secret_path)
+        let secret = fs::read_to_string(&secret_path)
             .with_context(|| format!("Lecture du secret {} impossible", file_name))?;
-        let secret = secret.trim().to_string();
-        if secret.len() >= 32 {
-            return Ok(secret);
-        }
-        anyhow::bail!(
-            "Le secret local {} est invalide. Une réparation contrôlée est nécessaire.",
-            file_name
-        );
+        return validate_secret(&secret, file_name);
     }
 
     let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let temporary_path = secret_path.with_extension("tmp");
-    std::fs::write(&temporary_path, &secret)
-        .with_context(|| format!("Écriture du secret {} impossible", file_name))?;
-    std::fs::rename(&temporary_path, &secret_path)
-        .with_context(|| format!("Finalisation du secret {} impossible", file_name))?;
-    Ok(secret)
+    let temporary_path = secret_dir.join(format!(".{file_name}-{}.tmp", Uuid::new_v4()));
+
+    let write_result = (|| -> Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary_path)
+            .with_context(|| format!("Création du fichier temporaire {} impossible", file_name))?;
+        file.write_all(secret.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(error) = write_result {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(error);
+    }
+
+    match fs::rename(&temporary_path, &secret_path) {
+        Ok(()) => Ok(secret),
+        Err(rename_error) if secret_path.exists() => {
+            let _ = fs::remove_file(&temporary_path);
+            let existing = fs::read_to_string(&secret_path)
+                .with_context(|| format!("Lecture du secret concurrent {} impossible", file_name))?;
+            validate_secret(&existing, file_name).with_context(|| {
+                format!("Une initialisation concurrente a créé un secret invalide : {rename_error}")
+            })
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&temporary_path);
+            Err(error).with_context(|| format!("Finalisation du secret {} impossible", file_name))
+        }
+    }
 }
 
 fn connection_options(username: &str, password: &str, database: &str) -> PgConnectOptions {
@@ -338,4 +371,32 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
         .await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn accepts_only_64_character_hex_secrets() {
+        assert!(validate_secret(&"a".repeat(64), "test.secret").is_ok());
+        assert!(validate_secret(&"g".repeat(64), "test.secret").is_err());
+        assert!(validate_secret(&"a".repeat(63), "test.secret").is_err());
+        assert!(validate_secret(&format!("{}'", "a".repeat(63)), "test.secret").is_err());
+    }
+
+    #[test]
+    fn secret_is_stable_and_invalid_existing_secret_fails_closed() {
+        let root = std::env::temp_dir().join(format!("pos-secret-{}", Uuid::new_v4()));
+        let first = load_or_create_secret(&root, "postgres-app.secret").expect("secret creation");
+        let second = load_or_create_secret(&root, "postgres-app.secret").expect("secret reload");
+        assert_eq!(first, second);
+        assert_eq!(first.len(), 64);
+
+        fs::write(root.join("broken.secret"), "not-a-valid-secret")
+            .expect("write invalid fixture");
+        assert!(load_or_create_secret(&root, "broken.secret").is_err());
+        let _ = fs::remove_dir_all(root);
+    }
 }
