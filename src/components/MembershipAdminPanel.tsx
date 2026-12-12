@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../auth/supabase';
+
+interface MembershipRequestRow {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  requester_uid: string;
+  requester_email: string;
+  display_name: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  requested_at: string;
+  assigned_role: string | null;
+}
+
+interface AdminNotificationRow {
+  id: string;
+  organization_id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+const assignableRoles = ['admin', 'manager', 'cashier', 'courier'] as const;
+
+export function MembershipAdminPanel({ organizationId }: { organizationId: string }) {
+  const [requests, setRequests] = useState<MembershipRequestRow[]>([]);
+  const [notifications, setNotifications] = useState<AdminNotificationRow[]>([]);
+  const [roles, setRoles] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const load = useCallback(async () => {
+    const [requestResult, notificationResult] = await Promise.all([
+      supabase.rpc('pos_list_membership_requests', { p_status: 'pending' }),
+      supabase.rpc('pos_list_admin_notifications', { p_limit: 50 }),
+    ]);
+    if (requestResult.error) setError(requestResult.error.message);
+    else {
+      const rows = (requestResult.data || []) as unknown as MembershipRequestRow[];
+      setRequests(rows.filter((request) => request.organization_id === organizationId));
+    }
+    if (notificationResult.error) setError((current) => current || notificationResult.error.message);
+    else {
+      const rows = (notificationResult.data || []) as unknown as AdminNotificationRow[];
+      setNotifications(rows.filter((notification) => notification.organization_id === organizationId));
+    }
+    setLoading(false);
+  }, [organizationId]);
+
+  useEffect(() => {
+    setLoading(true);
+    void load();
+    const channel = supabase.channel(`membership-admin-${organizationId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'admin_notifications',
+        filter: `organization_id=eq.${organizationId}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [load, organizationId]);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((notification) => !notification.read_at).length,
+    [notifications],
+  );
+
+  async function review(requestId: string, decision: 'approve' | 'reject') {
+    setBusyId(requestId);
+    setError('');
+    setFeedback('');
+    const { error: reviewError } = await supabase.rpc('pos_review_membership_request', {
+      p_request_id: requestId,
+      p_decision: decision,
+      p_role: decision === 'approve' ? roles[requestId] || 'cashier' : null,
+    });
+    if (reviewError) setError(reviewError.message);
+    else {
+      setFeedback(decision === 'approve' ? 'Accès approuvé et rôle attribué.' : 'Demande refusée.');
+      await load();
+    }
+    setBusyId('');
+  }
+
+  async function markRead(notificationId: string) {
+    const { error: readError } = await supabase.rpc('pos_mark_notification_read', {
+      p_notification_id: notificationId,
+    });
+    if (readError) setError(readError.message);
+    else await load();
+  }
+
+  return (
+    <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">Demandes d’accès et notifications</h2>
+          <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+            Toute nouvelle adhésion reste inactive jusqu’à une décision explicite d’un Owner ou Admin.
+          </p>
+        </div>
+        <span className="rounded-full border px-2.5 py-1 text-xs">{unreadCount} non lue(s)</span>
+      </div>
+
+      {loading ? <p className="text-sm">Chargement…</p> : null}
+      {!loading && requests.length === 0 ? (
+        <p className="rounded-lg bg-black/5 dark:bg-white/5 p-3 text-sm text-[#5F6C64]">Aucune demande en attente.</p>
+      ) : null}
+      <div className="space-y-3">
+        {requests.map((request) => (
+          <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold">{request.display_name || request.requester_email}</p>
+                <p className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{request.requester_email}</p>
+                <p className="mt-1 text-[11px] text-[#7B857E]">{new Date(request.requested_at).toLocaleString()}</p>
+              </div>
+              <span className="text-xs">En attente</span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor={`membership-role-${request.id}`} className="text-xs">Rôle</label>
+              <select
+                id={`membership-role-${request.id}`}
+                value={roles[request.id] || 'cashier'}
+                onChange={(event) => setRoles((current) => ({ ...current, [request.id]: event.target.value }))}
+                className="rounded-lg border bg-transparent px-2 py-1.5 text-xs"
+                disabled={busyId === request.id}
+              >
+                {assignableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={() => void review(request.id, 'approve')}
+                disabled={busyId === request.id}
+                className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {busyId === request.id ? 'Traitement…' : 'Approuver'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void review(request.id, 'reject')}
+                disabled={busyId === request.id}
+                className="rounded-lg border px-3 py-2 text-xs disabled:opacity-50"
+              >
+                Refuser
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {notifications.length > 0 ? (
+        <div className="border-t border-[#E2DDD0] dark:border-[#354239] pt-3">
+          <h3 className="text-sm font-semibold">Notifications récentes</h3>
+          <ul className="mt-2 space-y-2">
+            {notifications.map((notification) => (
+              <li key={notification.id} className="rounded-lg bg-black/5 dark:bg-white/5 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold">{notification.title}</p>
+                    <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{notification.message}</p>
+                    <p className="mt-1 text-[11px] text-[#7B857E]">{new Date(notification.created_at).toLocaleString()}</p>
+                  </div>
+                  {!notification.read_at ? (
+                    <button type="button" onClick={() => void markRead(notification.id)} className="shrink-0 text-xs underline">
+                      Marquer lue
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {feedback ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{feedback}</p> : null}
+      {error ? <p role="alert" className="text-xs text-red-600">{error}</p> : null}
+    </section>
+  );
+}
