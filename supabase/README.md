@@ -16,7 +16,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
   - `20261211212614_pos_public_catalog_and_scoped_access`
   - `20261211212831_pos_updated_at_and_ledger_immutability`
   - `20261212092716_seed_demo_catalog`
-  - `20261212092717_demo_stock_opening_balance`
+  - `20261212093959_demo_stock_opening_balance`
 
 Le dépôt ne contenait pas les sources SQL correspondant à ces migrations. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
