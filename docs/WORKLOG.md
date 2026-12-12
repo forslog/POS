@@ -170,3 +170,20 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - [ ] Avant d'activer l'héritage fiscal, concevoir une migration rétrocompatible permettant de distinguer les articles en héritage de ceux avec taux explicitement forcé ; préserver les taux et montants de toutes les ventes historiques. Ne pas réinterpréter automatiquement les taux existants.
 - [x] Diagnostic CI corrigé : le job Windows exécutait `cargo test` avant la génération de `src-tauri/icons/icon.ico`. Le workflow appelle maintenant `npm run tauri:icon` après installation des dépendances et avant les tests Rust.
 
+
+
+## Nouveau chantier métier — caisse, TVA, inventaire et alertes (12/12/2026)
+
+Spécification détaillée : `docs/POS_CAISSE_TVA_INVENTAIRE.md` (commit `e1ae0857a3478bfb6a173adfa69e4dee5026a354`).
+
+- [ ] TVA multi-niveau : article > catégorie > globale organisation. Schéma actuel : `products.tax_bps` est NOT NULL avec défaut 1900 ; `categories` n'a pas de taux ; aucune table de configuration TVA globale identifiée. `sale_lines.tax_rate_snapshot` et `tax_minor` existent. La RPC `pos_finalize_sale_v1_internal` lit actuellement uniquement `products.tax_bps`, calcule une taxe incluse dans le prix, et fige le taux dans la ligne. Le taux global/catégorie ne doit pas être simulé côté client ; migration et remplacement transactionnel de la RPC requis.
+- [ ] Caisse desktop : la vue existante est une grille catalogue + panier, avec tickets historiques. Le layout demandé est un véritable ticket de caisse à côté du catalogue, total dominant et détail fiscal.
+- [x] Scanner HID : le champ de recherche reçoit les codes et le code actuel restaure déjà le focus lorsque la caisse est ouverte, après les mises à jour du panier. À compléter : garantir focus après tous les dialogues/actions, vérifier Enter/Tab et tests sur matériel.
+- [ ] QR : le scanner caméra existe ; valider les formats décodés, résolution produit et anti-doublon. Ne jamais interpréter un contenu arbitraire comme code exécutable.
+- [ ] Navigation : remplacer la barre basse par un drawer sur tablette/desktop ; conserver barre basse mobile et RBAC.
+- [ ] À propos : identité éditeur demandée « Ramzi — FORSLOG LTD » ; coordonnées non fournies, donc ne pas les inventer.
+- [ ] Inventaire : sessions, snapshot, comptage, écarts, validation atomique, mouvements immuables, reprise et clôture annuelle/valorisation.
+- [ ] Ruptures : seuils par article/dépôt, alertes in-app dédupliquées, intégration WhatsApp facultative côté serveur avec outbox et accusé d'envoi.
+- [ ] Tests métier et recette matérielle scanner HID/caméra Android et desktop.
+
+La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typecheck/tests/build, APK Android, tests Rust, formatage Rust et installateur Windows NSIS. Pages également verte. Ce résultat valide le pipeline uniquement ; aucun test matériel, OAuth réel ou inventaire métier n'est certifié.
