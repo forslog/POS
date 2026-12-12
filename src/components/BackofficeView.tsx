@@ -421,7 +421,7 @@ export function BackofficeView({
 
   function handleExportSalesCsv() {
     const csv = generateCsvContent(
-      ['Ticket', 'Date', 'Magasin', 'Caissier', 'Client', 'Mode', 'Sous-total DZD', 'Remise DZD', 'TVA 19% DZD', 'Total TTC DZD'],
+      ['Ticket', 'Date', 'Magasin', 'Caissier', 'Client', 'Mode', 'Sous-total DZD', 'Remise DZD', 'TVA DZD', 'Total TTC DZD'],
       sales.map((s) => [
         s.receiptNumber,
         s.finalizedAt,
@@ -1499,7 +1499,7 @@ export function BackofficeView({
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">TVA collectée (19%)</div>
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">TVA collectée (taux effectifs)</div>
                   <div className="mt-2 font-mono-tabular text-2xl font-bold">
                     {formatMoneyDzd(marginReport.vatMinor)}
                   </div>
