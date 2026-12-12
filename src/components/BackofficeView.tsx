@@ -106,8 +106,8 @@ interface BackofficeViewProps {
   auditLogs: AuditLogEntry[];
   isOnline: boolean;
   onAddStockMovement: (productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') => void;
-  onCreateProduct: (payload: ProductFormPayload) => void;
-  onUpdateProduct: (productId: string, payload: ProductFormPayload) => void;
+  onCreateProduct: (payload: ProductFormPayload) => Promise<void>;
+  onUpdateProduct: (productId: string, payload: ProductFormPayload) => Promise<void>;
   onCreateSupplier: (payload: {
     name: string;
     contactName: string;
@@ -263,6 +263,7 @@ export function BackofficeView({
 
   // Product Create / Edit modal state
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productSaving, setProductSaving] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [prodSku, setProdSku] = useState('');
   const [prodBarcode, setProdBarcode] = useState('');
@@ -404,9 +405,11 @@ export function BackofficeView({
     reader.readAsDataURL(file);
   }
 
-  function submitProductModal(e: React.FormEvent) {
+  async function submitProductModal(e: React.FormEvent) {
     e.preventDefault();
+    if (productSaving) return;
     setFeedback(null);
+    setProductSaving(true);
     const payload: ProductFormPayload = {
       sku: prodSku,
       barcode: prodBarcode,
@@ -425,15 +428,17 @@ export function BackofficeView({
     };
     try {
       if (editingProduct) {
-        onUpdateProduct(editingProduct.id, payload);
-        setFeedback(`Produit ${payload.sku.toUpperCase()} mis à jour.`);
+        await onUpdateProduct(editingProduct.id, payload);
+        setFeedback(`Produit ${payload.sku.toUpperCase()} mis à jour dans Supabase.`);
       } else {
-        onCreateProduct(payload);
-        setFeedback(`Article ${payload.sku.toUpperCase()} ajouté au catalogue.`);
+        await onCreateProduct(payload);
+        setFeedback(`Article ${payload.sku.toUpperCase()} enregistré dans Supabase.`);
       }
       setProductModalOpen(false);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Erreur produit.');
+    } finally {
+      setProductSaving(false);
     }
   }
 
@@ -2161,8 +2166,8 @@ export function BackofficeView({
               >
                 Annuler
               </button>
-              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
-                {editingProduct ? 'Enregistrer modifications' : 'Créer le produit'}
+              <button type="submit" disabled={productSaving} className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                {productSaving ? 'Enregistrement Supabase…' : editingProduct ? 'Enregistrer modifications' : 'Créer le produit'}
               </button>
             </div>
           </form>
