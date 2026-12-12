@@ -173,6 +173,43 @@ export function formatMoneyDzd(minorUnits: number, locale: string = 'fr-DZ'): st
   })} DZD`;
 }
 
+export function resolveProductFromScan(products: Product[], rawValue: string): Product | null {
+  const raw = rawValue.trim();
+  if (!raw) return null;
+
+  const identifiers = new Set<string>([raw]);
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    for (const key of ['barcode', 'sku', 'productId', 'product_id', 'gtin', 'id']) {
+      const value = parsed[key];
+      if (typeof value === 'string' && value.trim()) identifiers.add(value.trim());
+    }
+  } catch {
+    // Most scanners return a plain EAN/SKU; JSON is an optional QR payload.
+  }
+
+  try {
+    const url = new URL(raw);
+    for (const key of ['barcode', 'sku', 'productId', 'product_id', 'gtin', 'id']) {
+      const value = url.searchParams.get(key);
+      if (value?.trim()) identifiers.add(value.trim());
+    }
+  } catch {
+    // A QR payload does not have to be a URL.
+  }
+
+  const matches = new Map<string, Product>();
+  for (const product of products) {
+    const found = [...identifiers].some((identifier) =>
+      product.barcode === identifier ||
+      product.sku.toLocaleLowerCase() === identifier.toLocaleLowerCase() ||
+      product.id === identifier
+    );
+    if (found) matches.set(product.id, product);
+  }
+  return matches.size === 1 ? [...matches.values()][0] : null;
+}
+
 export function resolveAssetUrl(path?: string): string | undefined {
   if (!path) return undefined;
   if (path.startsWith('data:') || path.startsWith('http://') || path.startsWith('https://')) {
