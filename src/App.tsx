@@ -11,7 +11,6 @@ import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar'
 import { getTranslations } from './domain/i18n';
 import {
   receivePurchaseOrder,
-  type WorkspaceBackupPayload,
 } from './domain/reports';
 import {
   addCustomerAddress,
@@ -451,24 +450,6 @@ export default function App() {
     setSessions((prev) => prev.map((session) => session.id === closedSession.id ? closedSession : session));
   }
 
-  function handleImportBackup(backup: WorkspaceBackupPayload) {
-    setProducts(backup.products);
-    setStockMovements(backup.stockMovements);
-    setSales(backup.sales);
-    if (Array.isArray(backup.suppliers)) setSuppliers(backup.suppliers as Supplier[]);
-    if (Array.isArray(backup.purchaseOrders)) setPurchaseOrders(backup.purchaseOrders as PurchaseOrder[]);
-    if (Array.isArray(backup.sessions)) setSessions(backup.sessions as RegisterSession[]);
-    if (Array.isArray(backup.orders)) setOrders(backup.orders as WebOrder[]);
-    if (Array.isArray(backup.collections)) setCollections(backup.collections as CodCollection[]);
-    if (Array.isArray(backup.reconciliations)) setReconciliations(backup.reconciliations);
-    if (Array.isArray(backup.returns)) setReturns(backup.returns as ReturnRecord[]);
-    if (Array.isArray(backup.outbox)) setOutbox(backup.outbox);
-    if (Array.isArray(backup.zones)) setZones(backup.zones);
-    if (Array.isArray(backup.members)) setMembers(backup.members);
-    if (Array.isArray(backup.auditLogs)) setAuditLogs(backup.auditLogs);
-    if (Array.isArray(backup.customerAddresses)) setCustomerAddresses(backup.customerAddresses);
-    if (backup.shopConfig) setShopConfig({ ...DEFAULT_SHOP_CONFIG, ...backup.shopConfig });
-  }
 
   async function handleFinalizePosSale(payload: {
     items: { product: Product; quantity: number }[];
@@ -1142,7 +1123,6 @@ export default function App() {
               })
             }
             onProcessReturn={handleProcessReturn}
-            onImportBackup={handleImportBackup}
             activeTab={backofficeTab}
             onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'reports'].includes(tab) ? tab : 'dashboard')}
             shopConfig={shopConfig}
