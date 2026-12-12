@@ -1,6 +1,6 @@
 # POS — Registre central des travaux restants
 
-> Dernière révision : 12 décembre 2026.
+> Dernière révision : 12 décembre 2026 (audit inventaire / privilèges).
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : `main` uniquement.
 > Ce fichier est le document de reprise prioritaire pour toute IA ou développeur qui continue le projet. Le `docs/WORKLOG.md` conserve l'historique ; ce registre décrit l'état courant, les tâches ouvertes et les critères de clôture.
@@ -392,3 +392,11 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Test de non-régression ajouté : `supabase/tests/stock_ledger_privileges.sql`.
 - CI : run `49012364622` sur `59f9332` — typecheck/tests domaine/build web verts ; jobs Windows et Android encore en cours au dernier contrôle.
 - Restent : exécuter tests métier stock-count sur fixture autorisé, couvrir concurrence/retry/variantes, valider UI sur données de test et vérifier CI complète après commits de migration/tests/docs.
+
+
+### Preuve complémentaire inventaire — 12/12/2026
+
+- Le test rollback `supabase/tests/stock_count_workflow.sql` a été exécuté sur Supabase sans exception. Les prérequis de fixture étaient présents (2 dépôts actifs, 6 produits trackés, 3 comptes confirmés dont 2 non membres pour chaque organisation testée). Après rollback : 0 comptage, 0 ligne, 7 mouvements ; aucun changement métier conservé.
+- Le test `supabase/tests/stock_ledger_privileges.sql` a été renforcé pour contrôler les quatre tables contre INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER/REFERENCES pour anon/authenticated, interdire SELECT anon, conserver SELECT authenticated et EXECUTE sur les 4 RPC. Exécution Supabase sans exception.
+- Dernier commit code/test : `4fb3550ae8ad72b2b62770d31b6d965a7b9b4d80`. CI/Pages déclenchées, en attente au dernier contrôle.
+- Le code `pos_create_product` insère le mouvement initial via le ledger ; le trigger de verrouillage partagé bloque donc cette création pendant un comptage actif. Les mutations produit et vente qui écrivent dans le ledger sont couvertes par le même garde.
