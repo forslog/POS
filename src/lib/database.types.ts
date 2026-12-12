@@ -3982,6 +3982,10 @@ export type Database = {
         Args: { p_slug: string }
         Returns: Json
       }
+      pos_list_my_web_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
