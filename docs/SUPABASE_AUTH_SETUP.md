@@ -35,10 +35,11 @@ Ajouter l'origine exacte de GitHub Pages, y compris son sous-chemin, à la liste
 ```dotenv
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
+VITE_GOOGLE_WEB_CLIENT_ID=<web-client-id>.apps.googleusercontent.com
 VITE_AUTH_REDIRECT_URL=https://<owner>.github.io/<repository>/
 ```
 
-La clé publishable (ou ancienne clé anon) est publique. Ne jamais utiliser une clé `service_role` ou `sb_secret` dans une variable `VITE_*`.
+La clé publishable est publique. `VITE_SUPABASE_PUBLISHABLE_KEY` côté navigateur et `SUPABASE_PUBLISHABLE_KEY` côté Edge Function sont deux noms d'environnement pouvant contenir exactement la même valeur ; ce ne sont pas deux clés distinctes. `SUPABASE_SERVICE_ROLE_KEY` reste exclusivement côté Edge Function et ne doit jamais être exposée au navigateur.
 
 Le client Supabase est typé avec `src/lib/database.types.ts`, généré depuis la base distante. Regénérer ces types après toute migration.
 
@@ -47,7 +48,7 @@ Le client Supabase est typé avec `src/lib/database.types.ts`, généré depuis 
 1. Supabase JS utilise PKCE et `signInWithOAuth({ provider: 'google' })`.
 2. `AuthGate` lit `organization_members` en filtrant `firebase_uid = user.id`, `is_active = true` et `status = 'active'`. Les policies RLS existantes filtrent l'utilisateur courant.
 3. Si aucun membership actif n'existe, le client appelle l'Edge Function `bootstrap-organization`.
-4. La fonction est déployée sur le projet connecté avec `verify_jwt=true). Elle vérifie le token avec `auth.getUser(token)), ignore tout identifiant utilisateur fourni par le client, puis appelle `public.bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec le client service-role côté serveur.
+4. La fonction est déployée sur le projet connecté avec `verify_jwt=true`. Elle vérifie le token avec `auth.getUser(token)`, ignore tout identifiant utilisateur fourni par le client, puis appelle `public.bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec le client service-role côté serveur.
 5. Le RPC distant crée l'organisation, le membership Owner, les rôles, permissions et abonnement initial dans une transaction. Son exécution directe reste limitée à `service_role`.
 
 L'Edge Function ne retourne jamais la clé service-role. Le bootstrap est idempotent au niveau métier : un compte qui possède déjà un membership actif reçoit un conflit et ne crée pas une deuxième organisation.
@@ -60,14 +61,37 @@ L'Edge Function ne retourne jamais la clé service-role. Le bootstrap est idempo
 - Vérification JWT : activée
 - Source : `supabase/functions/bootstrap-organization/index.ts`
 
-## 6. Android et Windows
+## 6. Authentification native Android et Windows
 
-Le flux OAuth PKCE navigateur couvre Web/PWA. Les applications natives devront ajouter leurs propres URL de deep-link/callback et les autoriser dans Supabase.
-- Android : intégrer un flux Google natif compatible avec React/Capacitor puis transmettre l'ID token à Supabase via `signInWithIdToken`, ou conserver OAuth système avec deep-link après validation sur appareil.
-- Windows : cible Rust native ; utiliser le navigateur système avec callback local/deep-link et PKCE.
-- Le package Flutter `google_sign_in` n'est pas directement utilisable dans ce dépôt React.
+### Android — Capacitor 8 + Google Credential Manager
 
-Ces deux parcours natifs ne sont pas encore implémentés ni certifiés.
+Le dépôt utilise `@capgo/capacitor-social-login` v8, maintenu pour Capacitor 8. L'ID token Google natif est transmis à Supabase par `signInWithIdToken()`. Le nonce brut est généré aléatoirement dans l'application ; son SHA-256 est envoyé à Google et le nonce brut à Supabase afin de prévenir le rejeu.
+
+Configuration requise :
+1. Dans Google Cloud, créer un client OAuth Web et le renseigner dans `VITE_GOOGLE_WEB_CLIENT_ID`.
+2. Créer un client OAuth Android pour le package `dz.selsebil.pos`.
+3. Enregistrer les SHA-1 des certificats debug et release réellement utilisés.
+4. Ajouter les IDs clients Web et Android dans les clients autorisés du fournisseur Google Supabase.
+5. Garder Google Play Services disponibles sur l'appareil. Les émulateurs doivent utiliser une image Google Play.
+6. Exécuter `npx cap sync android`, puis `npm run android:prepare` pour configurer le callback natif requis par le plugin.
+
+Le plugin historique `@codetrix-studio/capacitor-google-auth` est archivé et n'est pas utilisé.
+
+### Windows — Tauri 2 + Rust
+
+Windows est empaqueté en application Tauri 2 native ; Electron est supprimé. L'interface React/Vite est embarquée dans WebView2 et le shell natif est compilé en Rust.
+
+Le flux Google passe par le navigateur système via Supabase OAuth PKCE. Le retour est livré par le schéma d'application `pos://auth/callback`, intercepté par `tauri-plugin-deep-link`, puis échangé contre une session Supabase avec `exchangeCodeForSession()`.
+
+Ajouter exactement `pos://auth/callback` dans Supabase → Authentication → URL Configuration → Redirect URLs. Le client OAuth Web Google doit toujours autoriser le callback Supabase `https://<project-ref>.supabase.co/auth/v1/callback`.
+
+### Web et PWA
+
+Web/PWA continue d'utiliser `signInWithOAuth({ provider: 'google' })` avec PKCE et la redirection HTTPS autorisée du site.
+
+### Limites de validation
+
+Le code natif et les workflows sont présents, mais le build CI natif et les tests sur appareil Windows/Android doivent réussir avant certification. La configuration Google Cloud (IDs OAuth et SHA-1 de signature) est propre au projet et ne peut pas être inventée ou validée sans les identifiants configurés.
 
 ## 7. Sécurité et vérifications restantes
 
@@ -75,7 +99,7 @@ Ces deux parcours natifs ne sont pas encore implémentés ni certifiés.
 - Les advisors Supabase remontent actuellement 3 avertissements de performance RLS et 1 cas de policies permissives multiples ; aucun avertissement de sécurité de sévérité warning/critical n'a été retourné par ce scan.
 - Quatre tables ont RLS activé sans policy : `cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`. Cela peut être intentionnel pour accès backend seulement ; confirmer l'intention avant d'ajouter des policies.
 - Vérifier les policies des 5 buckets Storage avec tests d'accès anonymes, utilisateurs membres et utilisateurs d'une autre organisation.
-- GitHub Pages héberge uniquement les fichiers statiques. Il n'exécute pas `server.ts), Express, les routes `/api/*), ni un stockage local persistant.
+- GitHub Pages héberge uniquement les fichiers statiques. Il n'exécute pas `server.ts`, Express, les routes `/api/*`, ni un stockage local persistant.
 - Le endpoint historique `POST /api/sync/push` renvoie volontairement HTTP 503 tant que l'Outbox transactionnelle n'est pas implémentée. Aucun événement ne doit être marqué synchronisé sans commit durable.
 - Le serveur Express ne doit pas être exposé avant authentification de toutes les routes, contrôle RBAC en base et sécurisation des paramètres d'intégration.
 - Ne pas ouvrir l'espace métier tant que les repositories réels ne remplacent pas les jeux de données `DEMO_*`.
