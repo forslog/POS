@@ -189,3 +189,18 @@ Spécification détaillée : `docs/POS_CAISSE_TVA_INVENTAIRE.md` (commit `e1ae08
 - [ ] Tests métier et recette matérielle scanner HID/caméra Android et desktop.
 
 La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typecheck/tests/build, APK Android, tests Rust, formatage Rust et installateur Windows NSIS. Pages également verte. Ce résultat valide le pipeline uniquement ; aucun test matériel, OAuth réel ou inventaire métier n'est certifié.
+
+
+## 2026-12-12 — Frontière de sécurité Owner système
+
+- Migration `20261212193000_system_owner_security_boundary.sql` appliquée sur Supabase.
+- `private.is_system_owner()` vérifie le claim JWT email exact, le lien `sub = auth.uid()`, l'identité `auth.users` et `email_confirmed_at`.
+- `private.has_org_role()` accorde le scope global au seul Owner système validé côté serveur, sans membership synthétique.
+- Triggers empêchent les non-Owner système d'insérer, modifier ou supprimer un membership `owner`, de modifier `organizations.owner_uid` ou de supprimer une organisation.
+- L'ancien `bootstrap_organization` est désactivé. `pos_create_organization()` crée une organisation depuis le compte Owner système sans créer de membership conventionnel.
+- AuthGate vérifie la RPC `pos_is_system_owner()` avant le chargement des memberships ; écran Owner séparé, création organisationnelle Owner-only. Les comptes ordinaires sans membership voient un état d'accès en attente au lieu de devenir Owner automatiquement.
+- L'Edge Function de création conserve le JWT utilisateur et n'utilise plus service_role pour l'appel de création.
+- Tests rollback exécutés sur le projet cible : spoof JWT/user_metadata refusé ; modifications/insertions/suppressions Owner refusées à un propriétaire d'organisation ordinaire ; protection owner_uid ; ancien bootstrap et création plateforme refusés aux non-Owner. Les deux memberships Owner existants sont toujours présents.
+- Le compte `forslog@gmail.com` n'existait pas encore dans `auth.users` au dernier contrôle : le test positif et la recette cross-organisation avec son JWT restent bloqués jusqu'au premier login/confirmation.
+- CI a détecté une erreur TypeScript `PromiseLike.finally` dans l'écran plateforme ; corrigée dans `94db60f`. CI de cette révision à recontrôler.
+- Détails, critères de sortie et tâches ouvertes : `docs/REMAINING_WORK.md`.
