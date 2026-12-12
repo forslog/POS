@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Lock,
   MoreHorizontal,
+  Menu,
   ReceiptText,
   ScanBarcode,
   ShoppingBag,
@@ -72,10 +73,12 @@ export function RoleBottomBar({
   onSelectBackofficeTab,
 }: RoleBottomBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
 
   // Close drawer whenever role or space switches
   useEffect(() => {
     setDrawerOpen(false);
+    setDesktopDrawerOpen(false);
   }, [roleKey, space]);
 
   const primaryItems: BottomBarItem[] = [];
@@ -266,6 +269,62 @@ export function RoleBottomBar({
 
   return (
     <>
+      <button
+        type="button"
+        aria-label="Ouvrir le menu principal"
+        onClick={() => setDesktopDrawerOpen(true)}
+        className="no-print hidden md:flex fixed left-4 top-24 z-40 items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2.5 text-xs font-semibold shadow-lg hover:border-[#2F684E]"
+      >
+        <Menu className="h-4 w-4" />
+        Menu
+      </button>
+
+      {desktopDrawerOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 hidden bg-black/40 md:flex"
+          onClick={() => setDesktopDrawerOpen(false)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation principale"
+            onClick={(e) => e.stopPropagation()}
+            className="h-full w-80 max-w-[85vw] overflow-y-auto border-r border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] p-4 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
+              <span className="text-sm font-semibold">Navigation · {roleKey}</span>
+              <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="rounded-lg p-1.5 hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <nav className="space-y-1">
+              {[...primaryItems, ...overflowItems].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      item.onSelect();
+                      setDesktopDrawerOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors ${
+                      item.active
+                        ? 'bg-[#2F684E] text-white'
+                        : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.badge !== undefined && <span className="rounded-md bg-[#2F684E]/15 px-2 py-0.5 text-[10px] font-bold">{item.badge}</span>}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
       {drawerOpen && overflowItems.length > 0 && (
         <div
           className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-3 sm:p-4"
@@ -325,7 +384,7 @@ export function RoleBottomBar({
 
       <nav
         aria-label="Barre de navigation par rôle"
-        className="no-print fixed bottom-0 inset-x-0 z-40 border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] lg:bottom-4 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:w-auto lg:min-w-[460px] lg:max-w-3xl lg:rounded-2xl lg:border lg:shadow-xl"
+        className="no-print fixed bottom-0 inset-x-0 z-40 border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden lg:bottom-4 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:w-auto lg:min-w-[460px] lg:max-w-3xl lg:rounded-2xl lg:border lg:shadow-xl"
       >
         <div
           className={`mx-auto grid gap-1 px-2 py-1.5 sm:px-3 ${
