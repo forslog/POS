@@ -65,7 +65,7 @@ export function StorefrontView({
   // Checkout state
   const [customerName, setCustomerName] = useState(customer.displayName);
   const [customerPhone, setCustomerPhone] = useState(customer.phone);
-  const [fulfillmentMode] = useState<'home_delivery'>('home_delivery');
+  const [fulfillmentMode, setFulfillmentMode] = useState<'home_delivery'>('home_delivery');
   const [wilaya, setWilaya] = useState(activeStore.wilaya);
   const [commune, setCommune] = useState(activeStore.commune);
   const [addressLine, setAddressLine] = useState('');
