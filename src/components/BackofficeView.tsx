@@ -306,13 +306,6 @@ export function BackofficeView({
     : couriers[0]?.authUserId || '';
 
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
-  const pendingCodMinor = useMemo(
-    () =>
-      orders
-        .filter((o) => o.paymentStatus === 'pending_collection' && o.orderStatus !== 'cancelled')
-        .reduce((sum, o) => sum + o.totalMinor, 0),
-    [orders],
-  );
   const lowStockCount = useMemo(
     () => products.filter((p) => computeStockBalance(stockMovements, activeStore.warehouseId, p.id) <= 5).length,
     [products, stockMovements, activeStore.warehouseId],
