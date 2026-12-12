@@ -401,48 +401,6 @@ export interface OrganizationQuotas {
   maxMonthlyOrders: number;
 }
 
-export interface FirebaseIntegrationSettings {
-  enabled: boolean;
-  projectId: string;
-  authDomain: string;
-  appId: string;
-  providers: {
-    emailPassword: boolean;
-    phoneOtp: boolean;
-    google: boolean;
-  };
-  customRoleClaim: string;
-  uidStorageType: 'text';
-}
-
-export interface SupabaseIntegrationSettings {
-  enabled: boolean;
-  projectUrl: string;
-  projectRef: string;
-  region: string;
-  dbSchema: string;
-  publicBucket: string;
-  privateBucket: string;
-  realtimeEnabled: boolean;
-  thirdPartyFirebaseAuthEnabled: boolean;
-  outboxBatchSize: number;
-  syncIntervalSeconds: number;
-}
-
-export interface CloudIntegrationConfig {
-  firebase: FirebaseIntegrationSettings;
-  supabase: SupabaseIntegrationSettings;
-  updatedAt: string;
-  updatedBy: string;
-}
-
-export interface ServerSecretsReadiness {
-  hasFirebaseAdminEnv: boolean;
-  hasSupabaseServiceRoleEnv: boolean;
-  hasSupabasePublishableEnv: boolean;
-  hasSupabaseUrlEnv: boolean;
-}
-
 export interface Supplier {
   id: string;
   organizationId: string;
