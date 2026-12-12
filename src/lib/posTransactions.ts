@@ -328,3 +328,42 @@ export async function updateProductTransaction(input: {
   if (error) throw new Error(error.message || 'Mise à jour du produit refusée par Supabase.');
   return productFromRpc(data);
 }
+
+
+export async function adjustStockTransaction(input: {
+  organizationId: string;
+  storeId: string;
+  warehouseId: string;
+  productId: string;
+  quantityDelta: number;
+  reason: 'purchase_receipt' | 'adjustment';
+  actorUid: string;
+  idempotencyKey: string;
+}): Promise<StockMovement> {
+  const { data, error } = await rpc.rpc('pos_adjust_stock', {
+    p_request: {
+      organization_id: input.organizationId,
+      store_id: input.storeId,
+      warehouse_id: input.warehouseId,
+      product_id: input.productId,
+      quantity_delta: input.quantityDelta,
+      reason: input.reason,
+      idempotency_key: input.idempotencyKey,
+    },
+  });
+  if (error) throw new Error(error.message || 'Mouvement de stock refusé par Supabase.');
+  const row = record(data);
+  return {
+    id: requiredString(row, 'movement_id'),
+    organizationId: requiredString(row, 'organization_id'),
+    warehouseId: requiredString(row, 'warehouse_id'),
+    productId: requiredString(row, 'product_id'),
+    delta: requiredNumber(row, 'quantity_delta'),
+    reason: row.reason === 'purchase_receipt' ? 'purchase_receipt' : 'adjustment',
+    referenceType: 'manual',
+    referenceId: requiredString(row, 'product_id'),
+    actorUid: input.actorUid,
+    idempotencyKey: requiredString(row, 'idempotency_key'),
+    createdAt: requiredString(row, 'occurred_at'),
+  };
+}
