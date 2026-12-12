@@ -13,6 +13,19 @@ interface MembershipRequestRow {
   assigned_role: string | null;
 }
 
+interface RoleChangeRequestRow {
+  id: string;
+  organization_id: string;
+  requester_uid: string;
+  requester_email: string;
+  display_name: string | null;
+  previous_role: string;
+  requested_role: string;
+  reason: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  requested_at: string;
+}
+
 interface AdminNotificationRow {
   id: string;
   organization_id: string;
@@ -30,6 +43,7 @@ const assignableRoles = ['admin', 'manager', 'cashier', 'courier'] as const;
 export function MembershipAdminPanel({ organizationId }: { organizationId: string }) {
   const [requests, setRequests] = useState<MembershipRequestRow[]>([]);
   const [notifications, setNotifications] = useState<AdminNotificationRow[]>([]);
+  const [roleChangeRequests, setRoleChangeRequests] = useState<RoleChangeRequestRow[]>([]);
   const [roles, setRoles] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
@@ -37,9 +51,10 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
   const [feedback, setFeedback] = useState('');
 
   const load = useCallback(async () => {
-    const [requestResult, notificationResult] = await Promise.all([
+    const [requestResult, notificationResult, roleChangeResult] = await Promise.all([
       supabase.rpc('pos_list_membership_requests', { p_status: 'pending' }),
       supabase.rpc('pos_list_admin_notifications', { p_limit: 50 }),
+      supabase.rpc('pos_list_org_role_change_requests', { p_organization_id: organizationId, p_status: 'pending' }),
     ]);
     if (requestResult.error) setError(requestResult.error.message);
     else {
@@ -51,6 +66,8 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
       const rows = (notificationResult.data || []) as unknown as AdminNotificationRow[];
       setNotifications(rows.filter((notification) => notification.organization_id === organizationId));
     }
+    if (roleChangeResult.error) setError((current) => current || roleChangeResult.error.message);
+    else setRoleChangeRequests((roleChangeResult.data || []) as unknown as RoleChangeRequestRow[]);
     setLoading(false);
   }, [organizationId]);
 
@@ -85,6 +102,22 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
     if (reviewError) setError(reviewError.message);
     else {
       setFeedback(decision === 'approve' ? 'Accès approuvé et rôle attribué.' : 'Demande refusée.');
+      await load();
+    }
+    setBusyId('');
+  }
+
+  async function reviewRoleChange(requestId: string, decision: 'approve' | 'reject') {
+    setBusyId(requestId);
+    setError('');
+    setFeedback('');
+    const { error: reviewError } = await supabase.rpc('pos_review_role_change_request', {
+      p_request_id: requestId,
+      p_decision: decision,
+    });
+    if (reviewError) setError(reviewError.message);
+    else {
+      setFeedback(decision === 'approve' ? 'Rôle modifié et notification envoyée.' : 'Demande de changement de rôle refusée.');
       await load();
     }
     setBusyId('');
@@ -155,6 +188,36 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
             </div>
           </article>
         ))}
+      </div>
+
+      <div className="border-t border-[#E2DDD0] dark:border-[#354239] pt-3">
+        <h3 className="text-sm font-semibold">Demandes de changement de rôle ({roleChangeRequests.length})</h3>
+        {roleChangeRequests.length === 0 ? <p className="mt-2 text-xs text-[#5F6C64]">Aucune demande en attente.</p> : (
+          <div className="mt-2 space-y-2">
+            {roleChangeRequests.map((request) => (
+              <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{request.display_name || request.requester_email}</p>
+                    <p className="text-xs text-[#5F6C64]">{request.requester_email} · {request.previous_role} → {request.requested_role}</p>
+                    {request.reason ? <p className="mt-1 text-xs">{request.reason}</p> : null}
+                    <p className="mt-1 text-[11px] text-[#7B857E]">{new Date(request.requested_at).toLocaleString()}</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <button type="button" onClick={() => void reviewRoleChange(request.id, 'approve')}
+                      disabled={busyId === request.id} className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs text-white disabled:opacity-50">
+                      Approuver
+                    </button>
+                    <button type="button" onClick={() => void reviewRoleChange(request.id, 'reject')}
+                      disabled={busyId === request.id} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-50">
+                      Refuser
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
 
       {notifications.length > 0 ? (
