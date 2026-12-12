@@ -6,12 +6,6 @@ import type { BackofficeTab, ProductFormPayload } from './components/BackofficeV
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-const StorefrontView = lazy(() => import('./components/StorefrontView').then((module) => ({ default: module.StorefrontView })));
-const ClientTrackingView = lazy(() => import('./components/ClientTrackingView').then((module) => ({ default: module.ClientTrackingView })));
-const PosView = lazy(() => import('./components/PosView').then((module) => ({ default: module.PosView })));
-const BackofficeView = lazy(() => import('./components/BackofficeView').then((module) => ({ default: module.BackofficeView })));
-const CourierView = lazy(() => import('./components/CourierView').then((module) => ({ default: module.CourierView })));
-
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
 import {
@@ -66,6 +60,12 @@ import type {
   Supplier,
   WebOrder,
 } from './domain/types';
+
+const StorefrontView = lazy(() => import('./components/StorefrontView').then((module) => ({ default: module.StorefrontView })));
+const ClientTrackingView = lazy(() => import('./components/ClientTrackingView').then((module) => ({ default: module.ClientTrackingView })));
+const PosView = lazy(() => import('./components/PosView').then((module) => ({ default: module.PosView })));
+const BackofficeView = lazy(() => import('./components/BackofficeView').then((module) => ({ default: module.BackofficeView })));
+const CourierView = lazy(() => import('./components/CourierView').then((module) => ({ default: module.CourierView })));
 
 interface CartItem {
   product: Product;
