@@ -1,6 +1,6 @@
 # Configuration Supabase Auth — POS
 
-Le projet Supabase connecté est la source de vérité du schéma actuel. Audit du 12 décembre 2026 : 62 tables publiques, 198 policies RLS, 5 buckets Storage, 8 migrations distantes appliquées ; aucune organisation ni membership n'est encore créé.
+Le projet Supabase connecté est la source de vérité du schéma actuel. Audit du 12 décembre 2026 : 62 tables publiques, 198 policies RLS, 5 buckets Storage, 9 migrations distantes appliquées ; aucune organisation ni membership n'est encore créé.
 
 ## 1. Projet et schéma réellement déployé
 
