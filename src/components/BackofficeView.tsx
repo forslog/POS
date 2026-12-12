@@ -57,6 +57,7 @@ import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
 import { TaxSettingsPanel } from './TaxSettingsPanel';
 import { StockCountPanel } from './StockCountPanel';
 import { MembershipAdminPanel } from './MembershipAdminPanel';
+import { StorefrontPublicationPanel } from './StorefrontPublicationPanel';
 
 export type BackofficeTab =
   | 'dashboard'
@@ -1746,12 +1747,15 @@ export function BackofficeView({
           )}
 
           {tab === 'store_config' && (
-            <ShopSettingsPanel
-              actor={actor}
-              shopConfig={shopConfig ?? DEFAULT_SHOP_CONFIG}
-              onSaveShopConfig={(next) => onSaveShopConfig?.(next)}
-              onResetShopConfig={() => onResetShopConfig?.()}
-            />
+            <>
+              <StorefrontPublicationPanel organizationId={activeStore.organizationId} role={actor.role} />
+              <ShopSettingsPanel
+                actor={actor}
+                shopConfig={shopConfig ?? DEFAULT_SHOP_CONFIG}
+                onSaveShopConfig={(next) => onSaveShopConfig?.(next)}
+                onResetShopConfig={() => onResetShopConfig?.()}
+              />
+            </>
           )}
 
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
