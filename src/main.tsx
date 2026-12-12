@@ -20,7 +20,7 @@ function RootRouter() {
     if (returnMatch) {
       try {
         const route = decodeURIComponent(returnMatch[1]);
-        if (/^\/shop\/[a-zA-Z0-9-]+$/.test(route)) returnHash = \`#\${route}\`;
+        if (/^\/shop\/[a-zA-Z0-9-]+$/.test(route)) returnHash = '#' + route;
       } catch { /* Ignore malformed return route. */ }
     }
     return <CustomerAccountPage onBack={() => { window.location.hash = returnHash; }} />;
