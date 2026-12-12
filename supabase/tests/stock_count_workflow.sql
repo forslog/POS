@@ -17,7 +17,7 @@ declare
   v_line record;
   v_index integer := 0;
   v_blocked boolean := false;
-  v_counted numeric;
+  v_counted numeric;\n  v_idempotency_key text;\n  v_replayed jsonb;
 begin
   select w.organization_id,w.id into v_org,v_warehouse
   from public.warehouses w
