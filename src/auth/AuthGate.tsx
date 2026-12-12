@@ -109,15 +109,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedMessage, setSeedMessage] = useState('');
+  const [hasOperationalStore, setHasOperationalStore] = useState(false);
   const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
     try {
       const memberships = await requestSession(user);
-      setState(memberships.length
-        ? { status: 'ready', user, memberships }
-        : { status: 'no_membership', user });
+      if (memberships.length) {
+        const { data: stores, error: storesError } = await supabase
+          .from('stores')
+          .select('id')
+          .eq('organization_id', memberships[0].organizationId)
+          .eq('status', 'active')
+          .is('deleted_at', null)
+          .limit(1);
+        if (storesError) throw new Error(`Impossible de vérifier le magasin actif : ${storesError.message}`);
+        setHasOperationalStore((stores || []).length > 0);
+        setState({ status: 'ready', user, memberships });
+      } else {
+        setHasOperationalStore(false);
+        setState({ status: 'no_membership', user });
+      }
     } catch (cause) {
       setState({
         status: 'error',
@@ -272,6 +285,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           context.status === 409 &&
           payload?.error === 'Demo catalog is already loaded for this organization'
         ) {
+          setHasOperationalStore(true);
           setSeedMessage('Les données d’exemple sont déjà présentes dans Supabase : magasin, dépôt, caisse, 3 produits, stock initial et zone de livraison.');
           return;
         }
@@ -279,6 +293,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       if (!data?.ok) throw new Error(data?.error || 'Le jeu de données n’a pas été créé.');
       const count = Number(data.result?.products_created || 0);
+      setHasOperationalStore(true);
       setSeedMessage(`Données d’exemple enregistrées dans Supabase : ${count} produit(s), magasin, dépôt, caisse, stock initial et zone de livraison.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement des données d’exemple impossible.');
@@ -300,6 +315,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
       membership,
       memberships: state.memberships,
     };
+    if (membership.role === 'courier') {
+      return <OrganizationContext.Provider value={context}><Panel>
+        <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
+        <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Module livreur non disponible</h1>
+        <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">Le module de livraison n’est pas encore raccordé aux transactions Supabase. Aucun encaissement COD ne sera simulé.</p>
+        <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+      </Panel></OrganizationContext.Provider>;
+    }
+    if (hasOperationalStore) {
+      return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
+    }
     return <OrganizationContext.Provider value={context}><Panel>
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
@@ -308,7 +334,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </p>
       <LocalRuntimePanel status={localRuntimeStatus} />
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
-        L’espace métier reste verrouillé jusqu’à la finalisation des écritures transactionnelles Supabase. Les jeux de données historiques ont été retirés du bundle frontend.
+        Aucun magasin actif n’est configuré dans cette organisation. Créez les données d’exemple ou configurez un magasin avant d’ouvrir l’espace métier.
       </p>
       {['owner', 'admin'].includes(membership.role) ? (
         <div className="mt-4 rounded-xl border p-4">
