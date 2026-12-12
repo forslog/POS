@@ -526,3 +526,10 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [ ] Optimiser les 5 policies RLS signalées `auth_rls_initplan` (organization_members, web_orders SELECT/UPDATE, membership_requests, admin_notifications) avec sous-select initplan, après tests de non-régression.
 - [ ] Ne pas supprimer les 135 index « unused » sur le seul constat de l'Advisor : vérifier d'abord les requêtes de production, plans et période d'observation.
 - [ ] Les tables internes `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` sans policy RLS sont volontairement non accessibles en écriture client ; les grants et RPC doivent rester la frontière effective.
+
+
+### P1 — Fonction trigger keepalive (12/12/2026)
+
+- [x] `public.keepalive_cap()` utilise désormais `search_path = ''` avec noms de tables qualifiés.
+- [x] EXECUTE révoqué de PUBLIC/anon/authenticated ; l'attachement du trigger est conservé. Vérification SQL : trigger toujours attaché, anon/authenticated sans EXECUTE.
+- [ ] Recontrôler l'Advisor sécurité après le commit ; conserver l'audit des autres RPC SECURITY DEFINER exposées (les RPC métier authentifiées sont attendues, leur validation porte sur le contrôle interne).
