@@ -190,67 +190,25 @@ export function RoleBottomBar({
       },
       {
         id: 'bo-catalog',
-        label: 'Stock',
+        label: 'Catalogue & Stock',
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
       },
       {
-        id: 'bo-suppliers',
-        label: 'Achats',
-        icon: Users,
-        active: space === 'backoffice' && backofficeTab === 'suppliers',
-        onSelect: () => onSelectBackofficeTab('suppliers'),
-      },
-      {
-        id: 'bo-orders',
-        label: 'Commandes',
-        icon: Truck,
-        active: space === 'backoffice' && backofficeTab === 'orders',
-        onSelect: () => onSelectBackofficeTab('orders'),
-      },
-    );
-    overflowItems.push(
-      {
-        id: 'bo-returns',
-        label: 'Ventes & Retours',
-        icon: RotateCcw,
-        active: space === 'backoffice' && backofficeTab === 'returns',
-        onSelect: () => onSelectBackofficeTab('returns'),
-      },
-      {
         id: 'bo-reports',
-        label: 'Rapports & JSON',
+        label: 'Rapports',
         icon: BarChart3,
         active: space === 'backoffice' && backofficeTab === 'reports',
         onSelect: () => onSelectBackofficeTab('reports'),
       },
       {
-        id: 'bo-sync',
-        label: 'Sync & Outbox',
-        icon: RefreshCw,
-        active: space === 'backoffice' && backofficeTab === 'sync',
-        badge: pendingOutboxCount > 0 ? pendingOutboxCount : undefined,
-        onSelect: () => onSelectBackofficeTab('sync'),
+        id: 'space-pos',
+        label: 'Caisse POS',
+        icon: ReceiptText,
+        active: space === 'pos',
+        onSelect: () => onSelectSpace('pos'),
       },
-      {
-        id: 'bo-store-config',
-        label: 'Boutique & Logo',
-        icon: Store,
-        active: space === 'backoffice' && backofficeTab === 'store_config',
-        onSelect: () => onSelectBackofficeTab('store_config'),
-      },
-      ...(canAccessSpace(roleKey, 'pos')
-        ? [
-            {
-              id: 'space-pos',
-              label: 'Caisse POS',
-              icon: ReceiptText,
-              active: space === 'pos',
-              onSelect: () => onSelectSpace('pos'),
-            },
-          ]
-        : []),
     );
   } else if (roleKey === 'admin') {
     primaryItems.push(
@@ -262,11 +220,11 @@ export function RoleBottomBar({
         onSelect: () => onSelectBackofficeTab('dashboard'),
       },
       {
-        id: 'bo-team',
-        label: 'Équipe',
-        icon: Shield,
-        active: space === 'backoffice' && backofficeTab === 'team',
-        onSelect: () => onSelectBackofficeTab('team'),
+        id: 'bo-catalog',
+        label: 'Catalogue & Stock',
+        icon: Boxes,
+        active: space === 'backoffice' && backofficeTab === 'catalog',
+        onSelect: () => onSelectBackofficeTab('catalog'),
       },
       {
         id: 'bo-reports',
@@ -275,61 +233,9 @@ export function RoleBottomBar({
         active: space === 'backoffice' && backofficeTab === 'reports',
         onSelect: () => onSelectBackofficeTab('reports'),
       },
-      {
-        id: 'bo-integrations',
-        label: 'Cloud',
-        icon: Cloud,
-        active: space === 'backoffice' && backofficeTab === 'integrations',
-        onSelect: () => onSelectBackofficeTab('integrations'),
-      },
-    );
-    overflowItems.push(
-      {
-        id: 'bo-catalog',
-        label: 'Catalogue & Stock',
-        icon: Boxes,
-        active: space === 'backoffice' && backofficeTab === 'catalog',
-        onSelect: () => onSelectBackofficeTab('catalog'),
-      },
-      {
-        id: 'bo-suppliers',
-        label: 'Fournisseurs & Achats',
-        icon: Users,
-        active: space === 'backoffice' && backofficeTab === 'suppliers',
-        onSelect: () => onSelectBackofficeTab('suppliers'),
-      },
-      {
-        id: 'bo-orders',
-        label: 'Commandes & COD',
-        icon: Truck,
-        active: space === 'backoffice' && backofficeTab === 'orders',
-        onSelect: () => onSelectBackofficeTab('orders'),
-      },
-      {
-        id: 'bo-returns',
-        label: 'Ventes & Retours',
-        icon: RotateCcw,
-        active: space === 'backoffice' && backofficeTab === 'returns',
-        onSelect: () => onSelectBackofficeTab('returns'),
-      },
-      {
-        id: 'bo-sync',
-        label: 'Sync & Outbox',
-        icon: RefreshCw,
-        active: space === 'backoffice' && backofficeTab === 'sync',
-        badge: pendingOutboxCount > 0 ? pendingOutboxCount : undefined,
-        onSelect: () => onSelectBackofficeTab('sync'),
-      },
-      {
-        id: 'bo-store-config',
-        label: 'Boutique & Logo',
-        icon: Store,
-        active: space === 'backoffice' && backofficeTab === 'store_config',
-        onSelect: () => onSelectBackofficeTab('store_config'),
-      },
     );
   } else {
-    // owner
+    // Owner: only transactionally persisted workspace modules are exposed.
     primaryItems.push(
       {
         id: 'bo-dashboard',
@@ -340,17 +246,10 @@ export function RoleBottomBar({
       },
       {
         id: 'bo-catalog',
-        label: 'Stock',
+        label: 'Catalogue & Stock',
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
-      },
-      {
-        id: 'bo-orders',
-        label: 'Commandes',
-        icon: Truck,
-        active: space === 'backoffice' && backofficeTab === 'orders',
-        onSelect: () => onSelectBackofficeTab('orders'),
       },
       {
         id: 'bo-reports',
@@ -359,73 +258,13 @@ export function RoleBottomBar({
         active: space === 'backoffice' && backofficeTab === 'reports',
         onSelect: () => onSelectBackofficeTab('reports'),
       },
-    );
-    overflowItems.push(
       {
-        id: 'bo-suppliers',
-        label: 'Fournisseurs & Achats',
-        icon: Users,
-        active: space === 'backoffice' && backofficeTab === 'suppliers',
-        onSelect: () => onSelectBackofficeTab('suppliers'),
+        id: 'space-pos',
+        label: 'Caisse POS',
+        icon: ReceiptText,
+        active: space === 'pos',
+        onSelect: () => onSelectSpace('pos'),
       },
-      {
-        id: 'bo-returns',
-        label: 'Ventes & Retours',
-        icon: RotateCcw,
-        active: space === 'backoffice' && backofficeTab === 'returns',
-        onSelect: () => onSelectBackofficeTab('returns'),
-      },
-      {
-        id: 'bo-team',
-        label: 'Équipe & Quotas',
-        icon: Shield,
-        active: space === 'backoffice' && backofficeTab === 'team',
-        onSelect: () => onSelectBackofficeTab('team'),
-      },
-      {
-        id: 'bo-sync',
-        label: 'Sync & Outbox',
-        icon: RefreshCw,
-        active: space === 'backoffice' && backofficeTab === 'sync',
-        badge: pendingOutboxCount > 0 ? pendingOutboxCount : undefined,
-        onSelect: () => onSelectBackofficeTab('sync'),
-      },
-      {
-        id: 'bo-store-config',
-        label: 'Boutique & Logo',
-        icon: Store,
-        active: space === 'backoffice' && backofficeTab === 'store_config',
-        onSelect: () => onSelectBackofficeTab('store_config'),
-      },
-      {
-        id: 'bo-integrations',
-        label: 'Firebase & Supabase',
-        icon: Cloud,
-        active: space === 'backoffice' && backofficeTab === 'integrations',
-        onSelect: () => onSelectBackofficeTab('integrations'),
-      },
-      ...(canAccessSpace(roleKey, 'pos')
-        ? [
-            {
-              id: 'space-pos',
-              label: 'Caisse POS',
-              icon: ReceiptText,
-              active: space === 'pos',
-              onSelect: () => onSelectSpace('pos'),
-            },
-          ]
-        : []),
-      ...(canAccessSpace(roleKey, 'storefront')
-        ? [
-            {
-              id: 'space-storefront',
-              label: 'Boutique',
-              icon: Store,
-              active: space === 'storefront',
-              onSelect: () => onSelectSpace('storefront'),
-            },
-          ]
-        : []),
     );
   }
 
