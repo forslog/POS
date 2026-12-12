@@ -347,12 +347,15 @@ export function PosView({
     if (cart.length) {
       const saved = await saveCurrentDraft('parked');
       if (!saved) return;
+    } else if (activeDraftId) {
+      await abandonCurrentDraft();
+      return;
     }
     await clearActiveTicketState();
   }
 
   async function resumeCartDraft(draft: PosCartDraft) {
-    if (!session || draftBusy || draft.id === activeDraftId) return;
+    if (!session || draftBusy || (draft.id === activeDraftId && cart.length > 0)) return;
     if (cart.length) {
       const saved = await saveCurrentDraft('parked');
       if (!saved) return;
@@ -636,7 +639,7 @@ export function PosView({
             <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Nouveau ticket</button>
           </div>
         </div>
-        {cartDrafts.length > 0 ? <div className="flex gap-2 overflow-x-auto pb-1">{cartDrafts.map((draft) => <button key={draft.id} type="button" disabled={draftBusy || draft.id === activeDraftId} onClick={() => void resumeCartDraft(draft)} className="shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs disabled:opacity-50"><span className="block font-semibold">{draft.customer_name || 'Client comptoir'}</span><span className="block text-[#5F6C64] dark:text-[#94A199]">{draft.status === 'parked' ? 'Suspendu' : 'Ouvert'} · {draft.items.reduce((sum, item) => sum + item.quantity, 0)} article(s) · v{draft.version}</span></button>)}</div> : <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun ticket sauvegardé pour cette session.</p>}
+        {cartDrafts.length > 0 ? <div className="flex gap-2 overflow-x-auto pb-1">{cartDrafts.map((draft) => <button key={draft.id} type="button" disabled={draftBusy || (draft.id === activeDraftId && cart.length > 0)} onClick={() => void resumeCartDraft(draft)} className="shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs disabled:opacity-50"><span className="block font-semibold">{draft.customer_name || 'Client comptoir'}</span><span className="block text-[#5F6C64] dark:text-[#94A199]">{draft.status === 'parked' ? 'Suspendu' : 'Ouvert'} · {draft.items.reduce((sum, item) => sum + item.quantity, 0)} article(s) · v{draft.version}</span></button>)}</div> : <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun ticket sauvegardé pour cette session.</p>}
       </section>
 
       {errorMsg && (
