@@ -84,6 +84,13 @@ begin
   end;
   if not v_blocked then raise exception 'FAIL: platform organization creation was not blocked'; end if;
 
+  v_blocked := false;
+  begin
+    perform public.pos_assign_organization_admin(v_actor.organization_id,v_actor.email);
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'FAIL: organization owner assigned initial admin through system-only RPC'; end if;
+
   -- A forged JWT email is insufficient when the auth.users row does not match it.
   perform set_config('request.jwt.claims',
     json_build_object(
