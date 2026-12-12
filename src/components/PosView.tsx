@@ -613,6 +613,7 @@ export function PosView({
   }
 
   function openCloseSessionModal() {
+    if (!session || session.status !== 'open') return;
     if (draftBusy) {
       setErrorMsg('Attendez la fin de la sauvegarde du ticket avant de clôturer la caisse.');
       return;
@@ -621,7 +622,8 @@ export function PosView({
       setErrorMsg('Suspendez, encaissez ou abandonnez tous les tickets ouverts avant la clôture de caisse.');
       return;
     }
-    setClosingInputDzd(String(liveZPreview.expectedCashMinor / 100));
+    const liveZ = computeSessionZReport(session, sales);
+    setClosingInputDzd(String(liveZ.expectedCashMinor / 100));
     setVarianceNote('');
     setClosingModalOpen(true);
   }
