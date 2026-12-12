@@ -1077,7 +1077,7 @@ export default function App() {
             stores={stores}
             zones={zones}
             initialToken={trackingToken}
-            canViewCustomerAccount={roleKey === 'customer'}
+            canViewCustomerAccount={false}
             onAddAddress={handleAddCustomerAddress}
             onRemoveAddress={handleRemoveCustomerAddress}
             onRequestReturn={({ orderId, productId, quantity, reason }) =>
