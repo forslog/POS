@@ -45,3 +45,17 @@
 - Le client appelle uniquement `POST /api/demo/activate` avec son Firebase ID token. Le serveur vérifie le token et appelle la RPC avec la clé `service_role` ; la fonction SQL n'est exécutable que par `service_role`.
 - La première tranche seed uniquement les entités prises en charge par le schéma réellement présent (organisation, Owner, boutique, dépôt, produits et mouvements de stock). Les autres agrégats attendent leur modèle SQL et leurs invariants.
 - Aucun reset n'est autorisé tant qu'une procédure transactionnelle et exhaustive, respectant les FK, l'immutabilité et l'audit, n'a pas été définie et testée. Aucune migration ne doit être appliquée à un projet Supabase non dédié au POS.
+
+
+## ADR-011 — Identité Google via Supabase Auth, sans Firebase (12 décembre 2026)
+
+Cette décision remplace les choix Firebase des ADR-004, ADR-007, ADR-008 et ADR-010 lorsqu'ils concernent l'identité et l'authentification.
+
+- **Fournisseur d'identité** : Google OAuth 2.0 / OpenID Connect, configuré comme provider Google dans Supabase Auth. Aucun Firebase Authentication, Firebase Admin SDK, Firebase ID token, Firebase project ou Firebase Third-Party Auth ne doit être requis.
+- **Gestion des sessions** : Supabase Auth est l'unique gestionnaire de session. Le client React/Vite utilise @supabase/supabase-js, PKCE, signInWithOAuth avec provider google, persistance et renouvellement de session Supabase.
+- **Autorisation** : le serveur vérifie chaque access token Supabase auprès de Supabase Auth, puis charge les memberships depuis PostgreSQL. Les rôles ne proviennent jamais des claims modifiables par l'utilisateur ni du navigateur. RLS demeure la seconde barrière.
+- **Plateformes** : Web/PWA utilise le flux OAuth Supabase navigateur. Windows et Android doivent utiliser des redirections OAuth adaptées à leurs hôtes et revenir vers la même session Supabase ; aucune intégration native n'est déclarée prête tant que les hôtes Rust/Android et les tests de callback ne sont pas présents.
+- **Identifiants historiques** : les colonnes firebase_uid et demo_owner_uid présentes dans le schéma sont des noms historiques. Elles contiennent l'identifiant utilisateur Supabase (auth.users.id, claim sub) sous forme texte. Aucun renommage n'est autorisé avant une migration rétrocompatible couvrant contraintes, index, fonctions, politiques RLS et clients.
+- **Secrets** : le Client ID/Secret Google est configuré dans Supabase Auth. La clé Supabase publishable/anon peut être publique ; service_role reste exclusivement serveur. Aucun secret OAuth confidentiel dans le bundle, l'APK ou l'EXE.
+- **Bootstrap** : la création initiale de l'organisation/Owner est déclenchée uniquement par un access token Supabase validé et exécutée transactionnellement côté serveur. Les fonctions SQL doivent limiter strictement les droits d'exécution et vérifier l'identité appelante.
+- **Conséquence** : supprimer progressivement toutes les références de configuration Firebase des types, interfaces, variables d'environnement, procédures et documentation. Ne pas supprimer les colonnes historiques sans migration de compatibilité.
