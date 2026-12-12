@@ -533,3 +533,32 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [x] `public.keepalive_cap()` utilise désormais `search_path = ''` avec noms de tables qualifiés.
 - [x] EXECUTE révoqué de PUBLIC/anon/authenticated ; l'attachement du trigger est conservé. Vérification SQL : trigger toujours attaché, anon/authenticated sans EXECUTE.
 - [ ] Recontrôler l'Advisor sécurité après le commit ; conserver l'audit des autres RPC SECURITY DEFINER exposées (les RPC métier authentifiées sont attendues, leur validation porte sur le contrôle interne).
+
+
+### P1 — Espace personnel et demandes de changement de rôle (12/12/2026)
+
+**État : BACKEND APPLIQUÉ + UI INTÉGRÉE — validation CI et recette multi-comptes en attente.**
+- [x] Migration `20261212221000_membership_role_change_requests.sql` : demandes liées à un membership existant, rôle actuel figé, rôle demandé limité à admin/manager/cashier/courier, motif facultatif, statut et reviewer.
+- [x] RPC demande, historique personnel, liste Admin/Owner et décision Admin/Owner.
+- [x] Refus serveur du rôle Owner, des demandes sans membership actif, de l'auto-approbation et des demandes obsolètes si le rôle a changé depuis la demande.
+- [x] Notifications au personnel d'administration et au demandeur ; audit des demandes/décisions.
+- [x] Espace personnel accessible depuis l'en-tête : affiche les memberships, permet de demander un rôle et de se déconnecter.
+- [x] Backoffice équipe : liste et approuve/refuse les demandes de changement de rôle.
+- [x] ACL contrôlées : EXECUTE refusé à anon, autorisé authenticated ; fonctions SECURITY DEFINER avec search_path vide ; RLS de lecture limitée au demandeur et aux admins/Owners.
+- [ ] Tests positifs avec deux vrais comptes staff (demandeur + approbateur). Le projet ne contient actuellement que deux memberships Owner actifs, donc pas de compte non-Owner disponible pour une recette réelle.
+- [ ] CI complète sur le commit courant.
+
+### P0 — Parcours e-commerce public et suivi client (12/12/2026)
+
+**État : NON IMPLÉMENTÉ — architecture et backend transactionnel à terminer.**
+- [x] Le catalogue produits possède déjà une policy SELECT anon limitée aux produits publics/actifs des organisations actives.
+- [ ] Entrée publique par boutique/établissement (slug/domaine), données publiques de magasin et zones de livraison sans exposer les colonnes privées.
+- [ ] Auth client indépendante des memberships employés (inscription/connexion, profil, adresses, historique de commandes).
+- [ ] AuthGate doit afficher le storefront public par défaut pour un visiteur/client, et proposer un point d'entrée explicite « Espace établissement » pour la connexion staff.
+- [ ] Après connexion client sans membership, afficher le compte client/e-commerce et non le formulaire « Demander un accès à une organisation ».
+- [ ] RPC transactionnelle de commande : prix/stock/frais recalculés serveur, snapshot lignes, idempotence, réservation/décrément stock cohérent, anti-double commande et RLS client.
+- [ ] Tracking privé par utilisateur + jeton à forte entropie, événements d'expédition immuables, timeline type DHL/UPS, statut préparation/expédition/en transit/tournée/livrée/échec/retour.
+- [ ] Intégration transporteur externe uniquement via API/contrat réel ; sinon tracking interne sans prétendre être connecté à DHL/UPS.
+- [ ] Tests e-commerce : client A ne lit jamais les commandes de B, retry/double clic, stock concurrent, suivi token invalide, annulation, livraison et COD.
+- [ ] Le handler actuel `handlePlaceWebOrder` échoue volontairement en mode fail-closed ; ne pas réactiver de commande fictive avant la RPC transactionnelle.
+
