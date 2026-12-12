@@ -47,3 +47,19 @@ La CLI Supabase v3 est locale par défaut et peut demander confirmation pour les
 La table distante `organization_members` utilise encore `firebase_uid text`. Pour Supabase Auth, elle stocke l'UUID Supabase sous forme de texte, correspondant au claim JWT `sub`. L'Edge Function `bootstrap-organization` vérifie le JWT puis appelle le RPC protégé `bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)`.
 
 Ne pas introduire une colonne `supabase_user_id` ni remplacer le RPC sans audit de compatibilité avec les policies et les rôles déjà déployés.
+
+## Jeu de données d'exemple (optionnel)
+
+Les enregistrements d'exemple ne sont plus importés dans le bundle React. Le module historique `src/domain/seed.ts` a été supprimé ; les seuls objets fictifs conservés sont dans `src/domain/test-fixtures.ts`, importé exclusivement par les tests.
+
+Un jeu d'exemple optionnel peut être créé dans PostgreSQL pour l'organisation active :
+- Migration : `supabase/migrations/202612120001_seed_demo_catalog.sql` (appliquée sur le projet connecté).
+- RPC : `public.seed_demo_catalog(text, uuid)`, exécutable uniquement par `service_role`.
+- Edge Function : `seed-demo-data`, déployée avec `verify_jwt=true`.
+- Autorisation : le token est vérifié par Supabase Auth et le membership doit être Owner/Admin actif.
+- Données créées : magasin, dépôt, caisse, trois catégories, trois produits avec SKU `DEMO-*` et une zone de livraison.
+- Aucune vente, commande, client, paiement ou encaissement fictif n'est créé.
+
+Le bouton de l'AuthGate est explicite et facultatif. Le seed est idempotent : une deuxième demande sur la même organisation retourne un conflit au lieu de dupliquer les lignes. Aucun enregistrement de démonstration n'a été créé automatiquement sur le projet connecté (organisation et membership à zéro lors de la dernière vérification).
+
+Les données de démonstration sont stockées dans Supabase et soumises aux politiques RLS de l'organisation ; elles ne sont pas chargées depuis un tableau statique du frontend.
