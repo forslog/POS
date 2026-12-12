@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useOrganizationContext } from './auth/AuthGate';
 import { supabase } from './auth/supabase';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
@@ -7,6 +7,13 @@ import { ClientTrackingView } from './components/ClientTrackingView';
 import { CourierView, type CourierFilterTab } from './components/CourierView';
 import { PosView } from './components/PosView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+
+const StorefrontView = lazy(() => import('./components/StorefrontView').then((module) => ({ default: module.StorefrontView })));
+const ClientTrackingView = lazy(() => import('./components/ClientTrackingView').then((module) => ({ default: module.ClientTrackingView })));
+const PosView = lazy(() => import('./components/PosView').then((module) => ({ default: module.PosView })));
+const BackofficeView = lazy(() => import('./components/BackofficeView').then((module) => ({ default: module.BackofficeView })));
+const CourierView = lazy(() => import('./components/CourierView').then((module) => ({ default: module.CourierView })));
+
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { StorefrontView } from './components/StorefrontView';
 import { getTranslations } from './domain/i18n';
@@ -1019,6 +1026,7 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1">
+        <Suspense fallback={<div className="p-6 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">Chargement du module…</div>}>
         {space === 'storefront' && canAccessSpace(roleKey, 'storefront') && (
           <StorefrontView
             t={t}
@@ -1159,6 +1167,7 @@ export default function App() {
             onTabChange={setCourierTab}
           />
         )}
+        </Suspense>
       </div>
 
       {/* Role-Dedicated Responsive Bottom Bar */}
