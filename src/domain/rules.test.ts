@@ -28,7 +28,7 @@ import {
   TEST_STOCK_MOVEMENTS,
   TEST_STORES,
   TEST_ZONES,
-} from './test-fixtures';
+} from '../../tests/fixtures/domain';
 import {
   computeSalesMarginReport,
   computeSessionZReport,
