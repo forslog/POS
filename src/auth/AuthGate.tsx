@@ -257,7 +257,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
       const { data, error: seedError } = await supabase.functions.invoke('seed-demo-data', {
         body: { organizationId: membership.organizationId },
       });
-      if (seedError) throw new Error(seedError.message);
+      if (seedError) {
+        const context = (seedError as { context?: unknown }).context;
+        let payload: { error?: string } | null = null;
+        if (context instanceof Response) {
+          try {
+            payload = await context.clone().json() as { error?: string };
+          } catch {
+            payload = null;
+          }
+        }
+        if (
+          context instanceof Response &&
+          context.status === 409 &&
+          payload?.error === 'Demo catalog is already loaded for this organization'
+        ) {
+          setSeedMessage('Les données d’exemple sont déjà présentes dans Supabase : magasin, dépôt, caisse, 3 produits, stock initial et zone de livraison.');
+          return;
+        }
+        throw new Error(payload?.error || seedError.message);
+      }
       if (!data?.ok) throw new Error(data?.error || 'Le jeu de données n’a pas été créé.');
       const count = Number(data.result?.products_created || 0);
       setSeedMessage(`Données d’exemple enregistrées dans Supabase : ${count} produit(s), magasin, dépôt, caisse, stock initial et zone de livraison.`);
