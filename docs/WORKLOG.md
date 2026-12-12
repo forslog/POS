@@ -204,3 +204,17 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Le compte `forslog@gmail.com` n'existait pas encore dans `auth.users` au dernier contrôle : le test positif et la recette cross-organisation avec son JWT restent bloqués jusqu'au premier login/confirmation.
 - CI a détecté une erreur TypeScript `PromiseLike.finally` dans l'écran plateforme ; corrigée dans `94db60f`. CI de cette révision à recontrôler.
 - Détails, critères de sortie et tâches ouvertes : `docs/REMAINING_WORK.md`.
+
+
+## 2026-12-12 — TVA hiérarchique et calcul après remise
+
+- Panneau `TaxSettingsPanel` ajouté et intégré au Backoffice pour les rôles Owner/Admin ; navigation desktop/tablette et bottom bar mobile mises à jour.
+- Taux organisation, catégorie et article modifiables ; vide = héritage, 0 = exonération ; affichage du taux effectif et de sa source.
+- Produits chargés par pages de 30 ; catégories chargées en limite bornée.
+- Types DB mis à jour pour `default_tax_bps`, `categories.tax_bps`, `products.tax_bps_override` et RPC TVA.
+- `private.recompute_org_product_tax` incrémente désormais `version` et `updated_at` uniquement lorsque le taux effectif hérité change. L'archivage d'une catégorie déclenche aussi le recalcul.
+- RPC TVA autorise l'Owner système vérifié sans membership ; les administrateurs/owners d'organisation restent limités à leur organisation.
+- Correction de la remise ticket : allocation déterministe au prorata des lignes, centimes restants distribués de façon stable, TVA calculée sur le montant TTC net remisé, `sale_lines.discount_minor` et `line_total_minor` cohérents, TVA entête pré-calculée avant insertion de la vente immuable.
+- Test SQL rollback exécuté : variation globale/catégorie, archivage, version cache, vente multi-taux avec remise, total net et somme des taxes lignes/entête. Tous les changements de test sont annulés ; aucune vente de test ni membership de test n'est conservé.
+- Migrations TVA appliquées : `20261212194500_tax_recompute_product_version`, `20261212195000_tax_category_lifecycle_recompute`, `20261212195500_system_owner_tax_configuration_scope`, `20261212200000_pos_sale_discount_vat_allocation`, `20261212200500_pos_sale_tax_snapshot_after_discount`, `20261212201000_pos_sale_discount_vat_precompute`.
+- CI du nouveau panneau et de ces migrations à confirmer sur le HEAD ; voir `docs/REMAINING_WORK.md`.
