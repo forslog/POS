@@ -57,3 +57,11 @@ Afficher l'identité éditeur : Ramzi — FORSLOG LTD. Coordonnées (adresse, t�
 - Tests d'intégration : vente concurrente, stock insuffisant, coupure réseau, redémarrage, rejeu idempotent, RLS inter-organisations, outbox WhatsApp.
 - CI verte ne vaut pas recette matérielle : tester scanner HID et caméra sur desktop/Android réels.
 - Modules non persistés cachés ou explicitement lecture seule ; aucune mutation de stock sans transaction backend.
+
+## 8. Caisse multi-paniers et tickets simultanés
+
+- Disposition de référence : liste des paniers/tickets à gauche, catalogue et scan au centre, ticket actif et encaissement à droite ; montant à payer très visible.
+- Sections distinctes : en cours, suspendus, payés. Switch entre paniers sans mélange d'articles, client, remise ou paramètres de paiement. Suspension ne constitue jamais une vente ; seul le commit serveur marque un ticket payé.
+- Les brouillons doivent être persistés côté serveur et scopés organisation/magasin/caisse/appareil, avec RLS, version/concurrence, audit et idempotence. Les ventes payées restent immuables et liées au ledger.
+- Responsive : 3 zones en desktop/tablette paysage ; drawer/onglet en portrait/mobile. Focus scanner conservé après les opérations de panier.
+- Détail des exigences et tests dans `docs/REMAINING_WORK.md`.
