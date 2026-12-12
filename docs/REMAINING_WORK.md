@@ -120,7 +120,7 @@ Critères de sortie : tests automatiques verts, pas de perte/double scan, focus 
 
 ### P1 — TVA configurable hiérarchique
 
-**État : BACKEND PARTIELLEMENT IMPLÉMENTÉ ET MIGRATION APPLIQUÉE ; UI D'ADMINISTRATION RESTANTE.**
+**État : PARTIALLY_VALIDATED — backend, UI globale/catégorie/article et tests transactionnels intégrés ; CI et recette navigateur restent à valider.**
 
 Implémentation connue :
 - Migration `supabase/migrations/20261212180000_hierarchical_vat_configuration.sql` appliquée.
@@ -134,19 +134,19 @@ Implémentation connue :
 - Preview TVA et total proéminent dans l'écran caisse, commit `554dad7`.
 
 Tâches restantes :
-- [ ] Créer `TaxSettingsPanel.tsx` : configuration globale organisation, par catégorie, par article ; affichage du taux effectif et de sa source (article/catégorie/global).
-- [ ] Intégrer le panneau dans Backoffice pour Owner/Admin seulement, avec contrôles RBAC côté serveur.
-- [ ] Charger catégories et produits en lazy/pagination ; ne pas charger toute la base en mémoire inutilement.
-- [ ] Connecter la sauvegarde à `pos_set_tax_configuration`, avec validation, feedback d'erreur, audit et rafraîchissement ciblé.
-- [ ] Mettre à jour `src/lib/database.types.ts` et les types métier.
-- [ ] Corriger `private.recompute_org_product_tax` pour incrémenter `products.version = version + 1` sur les produits hérités lors d'un changement global/catégorie, afin de déclencher correctement les synchronisations/observateurs.
-- [ ] Auditer l'effet des remises sur la TVA : déterminer si la TVA incluse est calculée sur le prix net après remise ou avant ; adapter la RPC et preview de façon identique, avec allocation correcte des remises multi-taux.
-- [ ] Tests d'arrondis, quantité décimale, remise ligne, remise ticket répartie, taux 0, taux max autorisé, catégorie changée, article déplacé de catégorie, override retiré, modification globale et ventes concurrentes.
+- [x] Créer `TaxSettingsPanel.tsx` : configuration globale organisation, catégorie, article ; affichage du taux effectif et de sa source.
+- [x] Intégrer le panneau dans Backoffice Owner/Admin ; RPC vérifie le rôle côté serveur et accepte aussi l'Owner système vérifié.
+- [x] Produits chargés par pages de 30 ; catégories chargées avec limite 500 ; rechercher/faire évoluer la pagination catégorie si le volume réel dépasse cette limite.
+- [x] Sauvegarde via `pos_set_tax_configuration`, validation 0–100 %, feedback et audit. Le rafraîchissement recharge la page courante.
+- [x] Mettre à jour `src/lib/database.types.ts` pour les colonnes TVA et RPC.
+- [x] Corriger `private.recompute_org_product_tax` : version + 1 et updated_at pour produits hérités dont le taux effectif change ; migration catégorie archivée incluse.
+- [x] Remise ticket allouée au prorata des lignes, avec distribution déterministe des centimes restants ; TVA recalculée sur chaque montant TTC net remisé ; snapshot ligne et entête synchronisés avant insertion immuable.
+- [x] Tests transactionnels rollback exécutés : changement catégorie/global, archivage catégorie, incrément version, vente multi-taux avec remise répartie, somme des remises, total net et TVA ligne/entête. Restent tests exhaustifs quantité décimale, taux 0/max, concurrence et toutes variantes d'interface.
 - [ ] Vérifier les règles fiscales applicables à la juridiction cible avant d'imposer un taux par défaut réglementaire ; ne pas inventer de conformité.
 - [ ] Vérifier qu'une vente ancienne conserve ses snapshots même après changement de configuration.
 - [ ] Vérifier les permissions Admin/Manager/Cashier (aucune modification TVA par rôle non autorisé).
 
-Critères de sortie : UI complète, backend autoritatif, cache effectif cohérent/versionné, tests domaine/RPC/arrondis/remises passés, historique inchangé.
+Critères de sortie : UI complète, backend autoritatif, cache effectif cohérent/versionné, tests domaine/RPC/arrondis/remises passés, historique inchangé. Les tests SQL rollback sont passés sur Supabase ; build/typecheck du dernier commit et recette visuelle restent à confirmer.
 
 ### P1 — Inventaire physique, mouvements et clôture annuelle
 
@@ -373,11 +373,12 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 | Date | Commit | Modification | Validation |
 |---|---|---|---|
 | 2026-12-12 | 7cae0d6 / b0ef1ed | Création du registre central et lien depuis WORKLOG | fichiers relus sur main |
-| 2026-12-12 | 1ae761c / 523ae47 / 562afd9 / 01fde1a / a0dde13 / efcce79 / 94db60f | Frontière Owner système, AuthGate séparé, RPC/types, Edge Function et tests SQL rollback | migration appliquée ; tests négatifs passés ; CI de 94db60f à confirmer ; CI précédente a détecté un `.finally` sur PromiseLike, corrigé dans 94db60f |
+| 2026-12-12 | 1ae761c / 523ae47 / 562afd9 / 01fde1a / a0dde13 / efcce79 / 94db60f | Frontière Owner système, AuthGate séparé, RPC/types, Edge Function et tests SQL rollback | migration appliquée ; tests négatifs passés ; test typecheck web réussi sur 94db60f ; Windows CI inachevée ; recette Owner réelle bloquée compte absent |
+| 2026-12-12 | ab22c17 / 526ea45 / c4c68af / 23a9139 / 9e8e928 / 58d09fd / a924a0b / 7caaffb / b60f453 / e34bddf / 50f2b7d / 6aecaf7 / a4df732 / 7586d72 / 6aecaf7 / a417ca7 | UI TVA hiérarchique, navigation mobile/tablette, version cache, propagation catégorie archivée, remise ticket répartie et TVA nette | migrations TVA appliquées ; tests SQL rollback passés ; CI finale du commit a417ca7 en attente |
 
 ## 7. Prochaine action immédiate
 
 1. Contrôler CI `49009446743` sur `94db60f` et corriger jusqu'au vert.
-2. Finaliser P0 : premier login réel `forslog@gmail.com`, vérifier confirmation, JWT exact, accès cross-org et absence de membership ; compléter dashboard Owner et audit SECURITY DEFINER.
-3. Continuer P1 TVA UI, inventaire physique, onboarding pending et modules métier selon les priorités ci-dessus.
+2. Recontrôler CI du HEAD et corriger le typecheck/build s'il échoue ; valider visuellement le panneau TVA sur desktop/tablette/mobile.
+3. Continuer P1 inventaire physique et onboarding pending ; garder P0 Owner positif et audit SECURITY DEFINER en parallèle, bloqués uniquement pour la recette compte réel.
 4. Mettre à jour ce registre à chaque commit et passer automatiquement au chantier suivant tant qu'aucune dépendance externe indispensable ne bloque.
