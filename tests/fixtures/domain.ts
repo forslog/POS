@@ -17,7 +17,7 @@ import type {
   Store,
   Supplier,
   WebOrder,
-} from './types';
+} from '../../src/domain/types';
 
 export const TEST_ORGANIZATION = {
   id: 'org-selsebil',
