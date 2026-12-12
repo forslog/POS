@@ -154,7 +154,6 @@ interface BackofficeViewProps {
     reason: string;
   }) => void;
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
-  onFlushOutbox: () => void;
   onImportBackup: (backup: WorkspaceBackupPayload) => void;
   activeTab?: BackofficeTab;
   onTabChange?: (tab: BackofficeTab) => void;
@@ -208,7 +207,6 @@ export function BackofficeView({
   onUpsertMember,
   onInitiatePosReturn,
   onProcessReturn,
-  onFlushOutbox,
   onImportBackup,
   activeTab,
   onTabChange,
