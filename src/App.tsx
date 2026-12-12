@@ -83,7 +83,7 @@ const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
 };
 
 export default function App() {
-  const { organizationId, user: authUser, membership } = useOrganizationContext();
+  const { organizationId, user: authUser, membership, memberships } = useOrganizationContext();
   const roleKey: ActorRole = membership.role;
   const [space, setSpace] = useState<AppSpace>(getDefaultSpaceForRole(membership.role));
   const [storeId, setStoreId] = useState<string>('');
@@ -1210,7 +1210,7 @@ export default function App() {
       {accountOpen ? (
         <AccountPanel
           userEmail={authUser.email || authUser.id}
-          memberships={membership ? [membership] : []}
+          memberships={memberships}
           onClose={() => setAccountOpen(false)}
           onSignOut={() => { void supabase.auth.signOut(); }}
           onRefresh={() => window.location.reload()}
