@@ -25,7 +25,6 @@ import {
   transitionDeliveryStatus,
   transitionOrderStatus,
   upsertDeliveryZone,
-  upsertOrganizationMember,
 } from './domain/rules';
 import { DEFAULT_SHOP_CONFIG } from './domain/defaults';
 import type {
@@ -49,7 +48,6 @@ import type {
   ReturnStatus,
   Sale,
   ShopBrandConfig,
-  StaffRole,
   StockMovement,
   Store,
   Supplier,
@@ -826,28 +824,6 @@ export default function App() {
     setAuditLogs((prev) => [res.auditLog, ...prev]);
   }
 
-  function handleUpsertMember(payload: {
-    memberId?: string;
-    displayName: string;
-    email: string;
-    role: StaffRole;
-    storeIds: string[];
-    maxDiscountBps: number;
-    maxRefundMinor: number;
-    isActive: boolean;
-  }) {
-    if (!activeStaffMember) return;
-    const res = upsertOrganizationMember({
-      ...payload,
-      organizationId: organizationId,
-      existingMembers: members,
-      actor: activeStaffMember,
-      nowIso: new Date().toISOString(),
-    });
-    setMembers(res.members);
-    setAuditLogs((prev) => [res.auditLog, ...prev]);
-  }
-
   function handleAddCustomerAddress(payload: Omit<CustomerAddress, 'id'>) {
     setCustomerAddresses((prev) => addCustomerAddress(prev, payload));
   }
@@ -1147,7 +1123,6 @@ export default function App() {
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
             onUpsertZone={handleUpsertZone}
-            onUpsertMember={handleUpsertMember}
             onInitiatePosReturn={({ saleId, productId, quantity, reason }) =>
               handleInitiateReturn({
                 sourceType: 'pos_sale',
