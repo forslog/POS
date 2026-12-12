@@ -39,6 +39,20 @@
 - [ ] Implémenter repositories métier PostgreSQL locaux et repositories Web Supabase distincts.
 - [ ] Concevoir et tester la réplication local → Supabase avant tout déploiement.
 
+### Exigences obligatoires : multipostes, offline et réplication Supabase
+
+Ces exigences sont transversales à tous les modules métier et bloquantes pour la production.
+
+- Le POS doit rester opérationnel sans Internet : le PostgreSQL local de l'établissement est la base transactionnelle du POS local ; Supabase n'est jamais requis pour valider une vente locale, un mouvement de stock ou une clôture de caisse.
+- En multipostes, les clients Windows et Android passent par l'API Rust du serveur hôte sur le LAN. Les écritures sont transactionnelles côté hôte et visibles sur les autres postes après commit local, sans attendre Supabase.
+- Une perte d'Internet ne doit ni bloquer le LAN ni empêcher la file locale → Supabase de continuer à accumuler les changements.
+- La reprise Internet déclenche une réplication durable et idempotente vers Supabase : outbox persistante, identifiant d'événement stable, curseurs, reçus d'idempotence, retry avec backoff, tombstones et ACK uniquement après commit distant confirmé. Les doublons et reprises doivent être sans effet métier supplémentaire.
+- Supabase Realtime notifie les changements distants ; il ne remplace ni le journal transactionnel ni le protocole de réplication. Les événements distants doivent être appliqués de manière idempotente et scopée à l'organisation/au magasin.
+- L'état de synchronisation doit distinguer au minimum : local validé, en attente de réplication, synchronisé, conflit, erreur à reprendre. « En ligne » ne signifie jamais « synchronisé ».
+- Le poste hôte constitue actuellement un point de disponibilité unique : si le LAN ou l'hôte est indisponible, les clients ne peuvent pas effectuer de transactions partagées. Avant de promettre un offline autonome sur chaque client, il faut concevoir un journal local durable par appareil et un protocole de réconciliation/conflits. Tant que ce protocole n'est pas implémenté et testé, les opérations métier partagées sur un client isolé doivent être bloquées explicitement ou enregistrées comme brouillons non comptabilisés ; jamais présentées comme ventes validées.
+- Les tests de recette doivent couvrir : Internet coupé/LAN actif, Internet rétabli, redémarrage du serveur hôte avec outbox en attente, redémarrage d'un client, LAN coupé, double livraison d'événement, événement hors ordre, suppression/tombstone, deux clients modifiant la même ressource et panne pendant un commit.
+- Les ventes, stocks, paiements, remboursements et clôtures exigent une cohérence transactionnelle stricte. Pas de résolution automatique « last write wins » sur ces agrégats financiers ou de stock.
+
 ## État vérifié de Supabase — audit du 12/12/2026
 
 Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12, statut `ACTIVE_HEALTHY`.
@@ -73,7 +87,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - [ ] Le transport Outbox transactionnel et son acquittement après commit serveur restent à implémenter. Aucun mécanisme réel de synchronisation n'est actif.
 - [ ] L'écran d'administration doit être entièrement alimenté par les memberships, rôles et permissions réels ; aucun changement de rôle local ne doit accorder un accès serveur.
 - [ ] Outbox transactionnelle, idempotence, reprise, résolution des conflits et synchronisation multi-postes : non implémentées. Aucun ACK de synchronisation simulé.
-- [ ] Le mode hors ligne durable n'est pas activé. SQLite n'est pas utilisé et n'est pas requis pour le shell Rust tant qu'une spécification offline-first n'est pas validée.
+- [ ] Le mode offline durable n'est pas encore activé. SQLite reste interdit ; l'offline POS repose sur PostgreSQL local hôte, et la tolérance à la perte du LAN nécessite un journal durable par client + protocole de réconciliation avant d'autoriser des transactions partagées isolées.
 - [ ] Revue exhaustive des 198 policies RLS et des policies Storage ; traiter les 3 alertes RLS, le cas `devices` et vérifier les 6 fonctions `SECURITY DEFINER` sans affaiblir les contrôles d'accès.
 - [ ] Reconstituer les 8 migrations distantes absentes du dépôt avec une baseline reproductible. L'ancien schéma Firebase `0001_initial_schema.sql` reste archivé et ne doit pas être appliqué.
 - [ ] Aucune GitHub Release de cette chaîne Tauri/Android n'a encore été publiée. Le dépôt ne contient aucune release à ce jour.
@@ -99,6 +113,6 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 3. Configurer et tester Google OAuth réel sur les trois plateformes (Web, Windows, Android).
 4. Reconstituer la baseline des migrations distantes et tester les policies RLS.
 5. Implémenter les repositories CRUD et RPC transactionnelles, puis seulement déverrouiller les écrans métier.
-6. Implémenter Outbox durable et synchronisation multi-postes sans perte de données.
+6. Implémenter d'abord les transactions locales PostgreSQL + API LAN Rust, puis l'outbox durable locale → Supabase, les curseurs/ACK idempotents et Realtime ; tester les scénarios Internet/LAN/hôte dégradés et les conflits avant ouverture des modules.
 7. Publier une première Release versionnée avec Web, EXE Windows et APK Android.
 
