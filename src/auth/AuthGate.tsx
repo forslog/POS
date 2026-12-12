@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
-import { signInWithGoogleNative } from './googleNative';
+import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
 
 export interface Membership {
@@ -108,6 +108,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (!isWindowsNativeApp()) return;
     void initializeWindowsOAuthCallback((message) => {
       setState({ status: 'error', message });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!supabaseConfigured || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    void initializeGoogleNative().catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : 'Initialisation Google Android impossible.');
     });
   }, []);
 
