@@ -311,10 +311,7 @@ export function PosView({
       }
     } else if (actionRequest.type === 'close_session') {
       if (session?.status === 'open') {
-        const liveZ = computeSessionZReport(session, sales);
-        setClosingInputDzd(String(liveZ.expectedCashMinor / 100));
-        setVarianceNote('');
-        setClosingModalOpen(true);
+        openCloseSessionModal();
       } else {
         document.getElementById('opening-cash')?.focus();
       }
@@ -615,6 +612,20 @@ export function PosView({
     }
   }
 
+  function openCloseSessionModal() {
+    if (draftBusy) {
+      setErrorMsg('Attendez la fin de la sauvegarde du ticket avant de clôturer la caisse.');
+      return;
+    }
+    if (cart.length > 0 || cartDrafts.length > 0) {
+      setErrorMsg('Suspendez, encaissez ou abandonnez tous les tickets ouverts avant la clôture de caisse.');
+      return;
+    }
+    setClosingInputDzd(String(liveZPreview.expectedCashMinor / 100));
+    setVarianceNote('');
+    setClosingModalOpen(true);
+  }
+
   if (!session || session.status !== 'open') {
     return (
       <>
@@ -686,11 +697,7 @@ export function PosView({
           </button>
           <button
             type="button"
-            onClick={() => {
-              setClosingInputDzd(String(liveZPreview.expectedCashMinor / 100));
-              setVarianceNote('');
-              setClosingModalOpen(true);
-            }}
+            onClick={openCloseSessionModal}
             className="rounded-lg border border-red-300 dark:border-red-900 px-3 py-1.5 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30"
           >
             {t.posCloseSession}
@@ -698,16 +705,7 @@ export function PosView({
         </div>
       </div>
 
-      <section className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm font-semibold">Tickets de caisse · {cartDrafts.length} brouillon(s) sauvegardé(s)</div>
-          <div className="flex gap-2">
-            <button type="button" disabled={draftBusy || !cart.length} onClick={() => void suspendCurrentTicket()} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre / sauvegarder'}</button>
-            <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Nouveau ticket</button>
-          </div>
-        </div>
-        {cartDrafts.length > 0 ? <div className="flex gap-2 overflow-x-auto pb-1">{cartDrafts.map((draft) => <button key={draft.id} type="button" disabled={draftBusy || (draft.id === activeDraftId && cart.length > 0)} onClick={() => void resumeCartDraft(draft)} className="shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs disabled:opacity-50"><span className="block font-semibold">{draft.customer_name || 'Client comptoir'}</span><span className="block text-[#5F6C64] dark:text-[#94A199]">{draft.status === 'parked' ? 'Suspendu' : 'Ouvert'} · {draft.items.reduce((sum, item) => sum + item.quantity, 0)} article(s) · v{draft.version}</span></button>)}</div> : <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun ticket sauvegardé pour cette session.</p>}
-      </section>
+
 
       {errorMsg && (
         <div role="alert" className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-300">
@@ -786,8 +784,33 @@ export function PosView({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left: High-Contrast Fast Product Grid */}
-          <div className="min-w-0 lg:col-span-7 xl:col-span-8 space-y-3">
+          <div className="min-w-0 lg:col-span-2">
+            <section className="h-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3 space-y-3">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold">Tickets de caisse</h2>
+                <p className="text-[11px] text-[#5F6C64] dark:text-[#94A199]">{cartDrafts.length} brouillon(s) sauvegardé(s)</p>
+              </div>
+              <div className="flex gap-2 lg:flex-col">
+                <button type="button" disabled={draftBusy || !cart.length} onClick={() => void suspendCurrentTicket()} className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-2 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre'}</button>
+                <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="flex-1 rounded-lg bg-[#2F684E] px-2 py-2 text-xs font-semibold text-white disabled:opacity-40">Nouveau</button>
+              </div>
+              {cartDrafts.length > 0 ? (
+                <div className="flex gap-2 overflow-x-auto pb-1 lg:max-h-[65vh] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
+                  {cartDrafts.map((draft) => (
+                    <button key={draft.id} type="button" disabled={draftBusy || (draft.id === activeDraftId && cart.length > 0)} onClick={() => void resumeCartDraft(draft)} className="min-w-[175px] shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs disabled:opacity-50 lg:w-full lg:min-w-0">
+                      <span className="block truncate font-semibold">{draft.customer_name || 'Client comptoir'}</span>
+                      <span className="mt-1 block text-[#5F6C64] dark:text-[#94A199]">{draft.status === 'parked' ? 'Suspendu' : 'Ouvert'}</span>
+                      <span className="block text-[#5F6C64] dark:text-[#94A199]">{draft.items.reduce((sum, item) => sum + item.quantity, 0)} article(s) · v{draft.version}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun ticket sauvegardé pour cette session.</p>
+              )}
+            </section>
+          </div>
+          {/* Center: Fast Product Grid */}
+          <div className="min-w-0 lg:col-span-6 xl:col-span-6 space-y-3">
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="flex flex-1 gap-2">
                 <div className="relative flex-1">
@@ -865,7 +888,7 @@ export function PosView({
           </div>
 
           {/* Right: Always-Visible Ticket / Cart Panel */}
-          <aside className="min-w-0 lg:col-span-5 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
+          <aside className="min-w-0 lg:col-span-4 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
                 <div className="flex items-center gap-2">
