@@ -356,38 +356,41 @@ export function RoleBottomBar({
             aria-modal="true"
             aria-label="Navigation principale"
             onClick={(e) => e.stopPropagation()}
-            className="h-full w-80 max-w-[85vw] overflow-y-auto border-r border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] p-4 shadow-2xl"
+            className="m-auto flex h-[min(680px,90vh)] w-[min(920px,94vw)] overflow-hidden rounded-[28px] border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] shadow-2xl"
           >
-            <div className="mb-4 flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
-              <span className="text-sm font-semibold">Navigation · {roleKey}</span>
-              <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="rounded-lg p-1.5 hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <nav className="space-y-1">
-              {[...primaryItems, ...overflowItems].map((item) => {
+            <nav aria-label={`Navigation rapide ${roleKey}`} className="flex w-[76px] shrink-0 flex-col items-center gap-3 bg-[#20202E] px-2 py-5 text-white">
+              <div className="mb-3 grid h-10 w-10 place-items-center rounded-2xl bg-white/10 text-sm font-black uppercase">{roleKey.slice(0,1)}</div>
+              {[...primaryItems].slice(0,7).map((item) => {
                 const Icon = item.icon;
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      item.onSelect();
-                      setDesktopDrawerOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors ${
-                      item.active
-                        ? 'bg-[#2F684E] text-white'
-                        : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.badge !== undefined && <span className="rounded-md bg-[#2F684E]/15 px-2 py-0.5 text-[10px] font-bold">{item.badge}</span>}
+                  <button key={item.id} type="button" title={item.label} aria-label={item.label} onClick={() => { item.onSelect(); setDesktopDrawerOpen(false); }}
+                    className={`grid h-11 w-11 place-items-center rounded-2xl transition-colors ${item.active ? 'bg-[#2F684E] text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
+                    <Icon className="h-5 w-5" />
                   </button>
                 );
               })}
+              <div className="mt-auto">
+                <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="grid h-10 w-10 place-items-center rounded-xl text-white/70 hover:bg-white/10"><X className="h-4 w-4" /></button>
+              </div>
             </nav>
+            <section className="min-w-0 flex-1 overflow-y-auto p-6 sm:p-8">
+              <div className="mb-6 flex items-center justify-between">
+                <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2F684E]">Espace de travail</p><h2 className="mt-1 text-xl font-bold">Navigation · {roleKey}</h2><p className="mt-1 text-xs text-[#78827B]">Accès adaptés aux autorisations de votre rôle</p></div>
+                <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="rounded-xl border border-[#D7D1C3] p-2 hover:bg-[#EFECE4]"><X className="h-4 w-4" /></button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+                {[...primaryItems, ...overflowItems].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button key={item.id} type="button" onClick={() => { item.onSelect(); setDesktopDrawerOpen(false); }}
+                      className={`group flex min-h-[126px] flex-col items-start justify-between rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${item.active ? 'border-[#2F684E] bg-[#2F684E]/10' : 'border-[#E3E0D8] bg-white dark:border-[#2C3731] dark:bg-[#1B221E]'}`}>
+                      <span className={`grid h-11 w-11 place-items-center rounded-2xl ${item.active ? 'bg-[#2F684E] text-white' : 'bg-[#F0F1F5] text-[#24243A] dark:bg-white/10 dark:text-white'}`}><Icon className="h-5 w-5" /></span>
+                      <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold"><span className="truncate">{item.label}</span>{item.badge !== undefined && <span className="rounded-full bg-[#2F684E]/15 px-2 py-0.5 text-[10px]">{item.badge}</span>}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           </aside>
         </div>
       )}
