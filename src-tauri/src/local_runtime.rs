@@ -162,8 +162,9 @@ fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
         Ok(()) => Ok(secret),
         Err(rename_error) if secret_path.exists() => {
             let _ = fs::remove_file(&temporary_path);
-            let existing = fs::read_to_string(&secret_path)
-                .with_context(|| format!("Lecture du secret concurrent {} impossible", file_name))?;
+            let existing = fs::read_to_string(&secret_path).with_context(|| {
+                format!("Lecture du secret concurrent {} impossible", file_name)
+            })?;
             validate_secret(&existing, file_name).with_context(|| {
                 format!("Une initialisation concurrente a créé un secret invalide : {rename_error}")
             })
@@ -393,8 +394,7 @@ mod secret_tests {
         assert_eq!(first, second);
         assert_eq!(first.len(), 64);
 
-        fs::write(root.join("broken.secret"), "not-a-valid-secret")
-            .expect("write invalid fixture");
+        fs::write(root.join("broken.secret"), "not-a-valid-secret").expect("write invalid fixture");
         assert!(load_or_create_secret(&root, "broken.secret").is_err());
         let _ = fs::remove_dir_all(root);
     }
