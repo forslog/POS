@@ -1,0 +1,60 @@
+# Matrice de sécurité multi-organisation — 12/12/2026
+
+## Périmètre et méthode
+
+Audit en lecture du schéma Supabase du projet POS, des tables `public`, des politiques RLS, des grants, des fonctions SECURITY DEFINER et des RPC de storefront/commandes. Les tests de mutations sont exécutés dans des transactions SQL terminées par `ROLLBACK`. Aucun compte, commande, mouvement de stock ou donnée métier de test n'est conservé.
+
+## Résultat global
+
+| Contrôle | Résultat observé |
+|---|---:|
+| Tables physiques dans `public` | 68 |
+| Tables sans RLS | 0 |
+| Politiques RLS dans `public` | 205 |
+| Tables RLS sans aucune policy | 5 |
+| Tables sans colonne `organization_id` | 4 |
+| SECURITY DEFINER sans configuration `search_path` | 0 |
+| CREATE sur les schémas `public` / `private` pour anon/authenticated | Refusé |
+
+Les quatre tables sans `organization_id` sont des racines ou objets système : `organizations`, `permissions`, `schema_versions`, `keepalive_pings`. `organizations` est la racine tenant ; `permissions` et `schema_versions` sont globales ; `keepalive_pings` est un heartbeat système.
+
+Les cinq tables RLS sans policy sont `cloud_outbox`, `mutation_receipts`, `sync_cursors`, `schema_versions`, `pos_cart_drafts`. Elles sont destinées à l'infrastructure/RPC. Aucun accès direct anon/authenticated n'est conservé sur ces tables après durcissement de `pos_cart_drafts`.
+
+## Contrôles appliqués pendant cet audit
+
+### Commandes web
+
+- `web_orders`, `web_order_lines` et `web_order_tracking_events` : accès direct anon supprimé.
+- Authenticated conserve uniquement SELECT ; INSERT/UPDATE/DELETE directs sont révoqués. Les mutations passent par les RPC SECURITY DEFINER qui valident l'identité, le tenant, le magasin, le rôle, l'état métier et l'idempotence.
+- Les événements de suivi sont en lecture staff Owner/Admin/Manager ou courier explicitement affecté à la commande.
+- Les lignes de commande sont en lecture Owner/Admin/Manager ou courier affecté.
+- Le courier n'a plus de droit UPDATE direct sur `web_orders`; ses transitions passent par `pos_transition_web_delivery`.
+
+### Données publiques storefront
+
+- Accès direct anon supprimé sur `stores`, `delivery_zones`, `customers` et `customer_addresses`.
+- Les visiteurs utilisent uniquement `pos_list_public_storefronts` et `pos_get_public_storefront`.
+- Les RPC exposent uniquement magasins actifs (id/nom), produits explicitement publics et actifs (id/SKU/nom/description/catégorie/unité/prix/TVA/image publique) et zones actives (nom/régions/frais/pays).
+- Téléphone/e-mail internes du magasin et code-barres ne sont pas exposés dans le payload public.
+- Les RPC publiques sont SECURITY DEFINER, `search_path = ''`, et limitées aux organisations/magasins actifs et produits `is_public = true`.
+
+### Fonctions SECURITY DEFINER
+
+Aucune fonction SECURITY DEFINER publique ne présente une absence de configuration `search_path`. Certaines fonctions historiques utilisent `search_path = public, private, pg_temp`. Les privilèges CREATE sur `public` et `private` sont refusés à anon/authenticated et `pg_temp` est positionné en dernier ; ces fonctions restent à convertir progressivement vers des noms qualifiés et `search_path = ''` lorsqu'un audit de leur corps aura confirmé l'absence de dépendances implicites.
+
+## Risque ouvert — heartbeat
+
+`keepalive_pings` possède une policy `ALL` pour `anon, authenticated` avec `USING true` et `WITH CHECK true`. La table ne contient que `id`, `label`, `note`, `created_at`, `updated_at`, et trois pings horodatés ont été observés le 12/12/2026.
+
+Cette policy permet à tout visiteur d'insérer, lire, modifier et supprimer les lignes. Elle n'a pas été restreinte dans cette passe car le caller externe du heartbeat n'est pas encore identifié ; une modification prématurée pourrait interrompre le mécanisme de maintien en activité. Action requise : retrouver le job/caller, le remplacer par une RPC minimale (upsert d'un seul heartbeat) ou un endpoint protégé, puis supprimer la policy ALL.
+
+## Validation ciblée
+
+- `has_table_privilege` confirme : anon ne peut plus lire stores/zones/customers ; authenticated peut lire les commandes selon RLS, mais ne peut plus insérer/modifier directement commandes ou lignes.
+- Les RPC checkout/annulation/transitions/affectation/livraison restent exécutables par authenticated et refusées à anon.
+- Test après durcissement : appel checkout authenticated via RPC toujours fonctionnel ; l'écriture directe reste interdite.
+- Test courier : sur deux commandes d'un même tenant, un courier sans store scope voit uniquement la commande explicitement affectée, sa ligne et son événement (1/1/1).
+
+## Limites de l'audit
+
+L'isolation tenant complète doit encore être testée avec deux comptes réels non-Owner appartenant chacun à une organisation différente. Les données de production actuelles ne fournissent pas de paire de comptes staff indépendants pour une recette navigateur complète. Les tests SQL simulés ont été rollbackés et ne remplacent pas cette recette.
