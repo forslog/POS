@@ -112,7 +112,46 @@ export async function finalizeSaleTransaction(input: {
     },
   });
   if (error) throw new Error(error.message || 'La transaction de vente a échoué.');
-  const row = record(data);
+  let row = record(data);
+  if (row.replayed === true) {
+    const saleId = requiredString(row, 'sale_id');
+    const { data: persistedData, error: persistedError } = await supabase
+      .from('sales')
+      .select('*, sale_lines(*)')
+      .eq('organization_id', input.organizationId)
+      .eq('id', saleId)
+      .single();
+    if (persistedError) throw new Error(`Vente déjà enregistrée, relecture impossible : ${persistedError.message}`);
+    const persisted = persistedData as unknown as Record<string, unknown>;
+    const snapshot = persisted.customer_snapshot && typeof persisted.customer_snapshot === 'object'
+      ? persisted.customer_snapshot as Record<string, unknown>
+      : {};
+    const persistedLines = Array.isArray(persisted.sale_lines)
+      ? (persisted.sale_lines as Array<Record<string, unknown>>).map((line) => ({
+          id: line.id,
+          product_id: line.product_id,
+          sku: line.sku_snapshot,
+          name: line.name_snapshot,
+          unit_price_minor: line.unit_price_minor,
+          quantity: line.quantity,
+          line_total_minor: line.line_total_minor,
+        }))
+      : [];
+    row = {
+      ...row,
+      sale_id: persisted.id,
+      sale_number: persisted.sale_number,
+      subtotal_minor: persisted.subtotal_minor,
+      discount_minor: persisted.discount_minor,
+      tax_minor: persisted.tax_minor,
+      total_minor: persisted.total_minor,
+      amount_tendered_minor: snapshot.amount_tendered_minor ?? persisted.total_minor,
+      change_due_minor: snapshot.change_due_minor ?? 0,
+      payment_method: snapshot.payment_method ?? input.paymentMethod,
+      finalized_at: persisted.finalized_at ?? persisted.created_at,
+      lines: persistedLines,
+    };
+  }
   const lines = Array.isArray(row.lines) ? row.lines.map((raw): SaleLine => {
     const line = record(raw);
     return {
