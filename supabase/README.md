@@ -7,7 +7,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 - 62 tables dans `public`
 - 198 policies RLS dans `public`
 - 5 buckets Storage : `product-images`, `organization-assets`, `receipts`, `documents`, `imports-exports`
-- 7 migrations déjà appliquées :
+- 8 migrations déjà appliquées :
   - `20261211212100_pos_core_schema_and_storage`
   - `20261211212229_pos_integrity_bootstrap_and_privileges`
   - `20261211212325_pos_compat_returns_expenses_and_bootstrap`
@@ -15,6 +15,7 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
   - `20261211212449_pos_store_scoped_rls_storefront_and_realtime`
   - `20261211212614_pos_public_catalog_and_scoped_access`
   - `20261211212831_pos_updated_at_and_ledger_immutability`
+  - `20261212092716_seed_demo_catalog`
 
 Le dépôt ne contenait pas les sources SQL correspondant à ces migrations. L'ancien `supabase/migrations/0001_initial_schema.sql` décrivait un schéma Firebase historique incompatible ; il a été déplacé vers `supabase/legacy/` et ne doit jamais être appliqué au projet actif.
 
