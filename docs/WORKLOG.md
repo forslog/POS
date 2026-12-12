@@ -588,3 +588,11 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Vérification post-durcissement : RPC checkout fonctionne encore sous authenticated ; les privilèges directs INSERT/UPDATE sont refusés.
 - Exception conservée : keepalive_pings possède une policy ALL anon/authenticated et trois pings actifs ; ne pas casser le caller sans l'identifier.
 - Test courier inter-scope : le courier sans store scope ne lit que la commande explicitement affectée, sa ligne et son événement.
+
+
+## 2026-12-12 — Réconciliation de l'historique Supabase
+
+- `mcp__Supabase__list_migrations` confirme 51 migrations distantes ; le dépôt contient 41 fichiers SQL locaux.
+- Les versions/noms distants ne correspondent pas systématiquement aux préfixes/identifiants locaux ; les migrations historiques de base sont partiellement absentes ou sous des libellés différents.
+- Les migrations storefront, checkout, suivi, courier et durcissement des grants apparaissent bien dans la liste distante.
+- Aucun insert/repair manuel de `supabase_migrations.schema_migrations` n'a été effectué. `db push`, `migration repair` et `db reset` restent interdits jusqu'à réconciliation complète de la baseline.
