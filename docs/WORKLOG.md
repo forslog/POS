@@ -687,3 +687,12 @@ Ne pas cocher ces tâches comme terminées avant preuve par code, tests et CI. L
 
 Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà `products.is_demo` et `products.metadata`; aucun nouveau champ métier n'est requis. `pos_create_product` n'est pas adapté tel quel car il exige un magasin/dépôt et ne marque pas `is_demo`. Le nettoyage devra vérifier les FK NO ACTION vers variantes, codes-barres, prix, images, achats, ventes, paniers, commandes et stock. CAD Algérie publie 23 fiches plomberie ; les données techniques peuvent être utilisées comme source de découverte, mais les droits d'extraction en masse et de réutilisation des images ne sont pas établis. MBB et Energical sont des sources complémentaires, sous réserve de leurs conditions. Les prix absents seront synthétiques et explicitement marqués ; aucun GTIN ou SKU fabricant ne sera inventé.
 
+
+
+## 2026-12-13 — Durcissement organisations publiques et isolation tenant
+
+- Audit ciblé : la policy anon `organizations_public_catalog` existait encore sur `public.organizations`, alors que le rôle anon n'avait déjà aucun privilège SELECT direct. Le chemin était actuellement inerte, mais représentait une surface d'exposition future si un GRANT était réintroduit.
+- Migration `20261212231042_harden_organization_public_access.sql` commitée sur `main` et appliquée au projet Supabase distant : REVOKE ALL à `PUBLIC, anon`, DROP POLICY anon obsolète. Les droits SELECT authenticated et les deux RPC publiques storefront sont préservés.
+- Test `supabase/tests/tenant_isolation.sql` commitée et exécutée via Supabase distant. Transaction rollback intégrale ; deux comptes Auth confirmés/Owners dans deux organisations : chaque compte voit son organisation, magasin, membership et produits ; aucune donnée de l'autre tenant dans les tables scopées testées. Anon ne peut pas lire directement organizations, mais peut encore appeler les deux RPC storefront publiques.
+- Vérification post-migration : 68 tables public / 68 avec RLS ; 204 policies ; anon SELECT organizations=false ; authenticated SELECT=true ; storefront RPC anon EXECUTE=true.
+- CI du commit final à vérifier. Recette avec deux sessions navigateur et comptes non-Owner reste ouverte. La baseline des migrations distantes/locales n'est pas encore reproductible ; aucune réparation historique n'a été faite.
