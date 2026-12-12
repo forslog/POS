@@ -2,10 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useOrganizationContext } from './auth/AuthGate';
 import { supabase } from './auth/supabase';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
-import { BackofficeView, type BackofficeTab, type ProductFormPayload } from './components/BackofficeView';
-import { ClientTrackingView } from './components/ClientTrackingView';
-import { CourierView, type CourierFilterTab } from './components/CourierView';
-import { PosView } from './components/PosView';
+import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
+import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 const StorefrontView = lazy(() => import('./components/StorefrontView').then((module) => ({ default: module.StorefrontView })));
@@ -15,7 +13,6 @@ const BackofficeView = lazy(() => import('./components/BackofficeView').then((mo
 const CourierView = lazy(() => import('./components/CourierView').then((module) => ({ default: module.CourierView })));
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
-import { StorefrontView } from './components/StorefrontView';
 import { getTranslations } from './domain/i18n';
 import {
   computeSessionZReport,
