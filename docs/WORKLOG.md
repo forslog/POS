@@ -17,7 +17,7 @@
 - [x] Script de préparation Android pour appliquer l'intégration native du plugin dans MainActivity.
 - [x] CI étendue aux builds natifs Windows Tauri et Android APK ; les résultats de compilation sont en attente de validation.
 - [x] Suppression des données métier d'exemple du bundle frontend et des lectures/écritures localStorage de l'App.
-- [x] Les fixtures de tests sont isolées dans `src/domain/test-fixtures.ts`, non importées par l'application.
+- [x] Les fixtures de tests sont isolées dans `tests/fixtures/domain.ts`, non importées par l'application.
 - [x] App : lectures initiales limitées et scopées à l'organisation pour magasins, produits, fournisseurs, membres, zones et mouvements de stock ; abonnement Realtime sur magasins, produits et fournisseurs.
 - [x] Données d'exemple optionnelles : RPC SQL et Edge Function `seed-demo-data` déployés ; bouton Owner/Admin ; aucune vente, commande, client ou transaction fictive n'est créée.
 - [x] Migrations distantes : 8 au total, dont `seed_demo_catalog`. Types TypeScript régénérés après cette migration.
