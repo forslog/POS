@@ -3918,8 +3918,8 @@ export type Database = {
           p_organization_name: string
         }
         Returns: Json
-      }
-,      pos_is_system_owner: {
+      },
+      pos_is_system_owner: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
