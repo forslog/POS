@@ -514,3 +514,12 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Correction de `PosView` : la TVA affichée ne reste plus calculée sur le montant brut lorsque la vente comporte une remise.
 - Répartition de la remise proportionnelle et déterministe par ID produit, avec répartition du reliquat identique au calcul SQL ; extraction de TVA incluse par taux article sur le montant net.
 - Validation automatisée du commit en attente ; scénarios UI multi-taux et remise à tester.
+
+
+## 2026-12-12 — Optimisation des index et policies RLS
+
+- Suppression de l'index unique strictement redondant sur `stock_balances`, conservation de l'index d'identité NULLS NOT DISTINCT historique.
+- Décomposition de la policy devices ALL en policies INSERT/UPDATE/DELETE admin ; SELECT reste géré par la policy scoped. Le finding Advisor « multiple permissive policies » a disparu.
+- Ajout d'index de couverture des clés étrangères des paniers persistants (store, register, sale, session) et d'un index composite de recherche des paniers actifs par caisse/session.
+- Advisors performance : plus de finding « unindexed foreign keys » sur ces relations, plus de duplicate index, plus de multiple permissive policies. Restent 5 findings auth_rls_initplan hors de ce lot et 135 index marqués inutilisés à analyser sans suppression aveugle.
+- Les tables internes sans policy RLS restent sans accès direct client en raison des grants révoqués ; ne pas ouvrir ces tables pour faire disparaître un finding informatif.
