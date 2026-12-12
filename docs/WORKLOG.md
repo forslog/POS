@@ -35,6 +35,7 @@
 - [ ] Provisionner PostgreSQL sur le poste hôte Windows (installation/version supportée, service Windows, port loopback/LAN fermé aux clients).
 - [ ] Implémenter le superviseur Rust : health check, init, migrations, sauvegarde/restauration, rotation et upgrade PostgreSQL.
 - [x] Ajouter un premier modèle Rust pur d'évaluation des annonces de serveurs LAN : serveur unique, absence d'autorité vérifiée, autorités multiples dans un cluster et clusters distincts pour la même organisation. Tests unitaires ajoutés ; CI complète réussie sur `439ff78889340d42005ceb3e8785511c587ab4de` (Web/Rust, Android APK, Windows natif et Pages).
+- [ ] Identité persistante par installation ajoutée dans `src-tauri/src/installation_identity.rs` : UUID d'installation + UUID serveur stables, cluster initialement non affecté, version de format, écriture temporaire puis renommage atomique. Une identité existante corrompue ou de version inconnue provoque un échec fermé ; aucune régénération silencieuse. Trois tests unitaires ajoutés. Intégrée au démarrage Rust ; CI du commit `b3dda09` à vérifier.
 - [ ] Brancher ce modèle sur une identité persistante, la découverte mDNS/DNS-SD et l'alerte UI. Le modèle actuel n'effectue aucune découverte et n'autorise aucune écriture LAN.
 - [ ] Implémenter l'API Rust LAN : sessions/appareils, RBAC, TLS, validation, transactions SQL, audit et tests de concurrence.
 - [ ] Définir le modèle d'identité local et son fonctionnement en cas de perte Internet sans contourner les autorisations.
@@ -124,7 +125,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 ## Prochaine séquence
 
 1. CI du modèle Rust LAN validée sur `439ff78889340d42005ceb3e8785511c587ab4de` ; le modèle reste une évaluation pure, sans découverte ni autorisation d'écriture.
-2. Définir et persister l'identité serveur/cluster avec une stratégie de migration et de protection des secrets ; l'identité d'organisation doit provenir d'un enrôlement autorisé, jamais d'une valeur inventée.
+2. Identité d'installation et serveur persistée. Prochaine étape : enrôlement authentifié du cluster et association à l'organisation via un flux d'administration ; le cluster reste volontairement `None` et aucun droit d'autorité n'est déduit de l'identité locale. Les secrets d'authentification et certificats devront être protégés séparément (DPAPI/stockage sécurisé), pas ajoutés à ce fichier d'identité.
 3. Implémenter la découverte LAN et les annonces authentifiées, puis l'autorité exclusive (lease/epoch/fencing) avant toute API LAN en écriture.
 4. Construire l'alerte UI et le workflow administrateur de résolution/transfert, avec sauvegarde et journal d'audit.
 5. Tester les scénarios double serveur, split-brain, panne réseau, redémarrage et transfert avant toute activation multiposte.
