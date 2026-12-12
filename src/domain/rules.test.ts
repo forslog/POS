@@ -19,7 +19,7 @@ import {
   upsertDeliveryZone,
   upsertOrganizationMember,
 } from './rules';
-import { DEFAULT_SHOP_CONFIG } from './defaults';
+import { TEST_SHOP_CONFIG } from './test-fixtures';
 import {
   TEST_MEMBERS,
   TEST_PRODUCTS,
@@ -478,7 +478,7 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
     () =>
       sanitizeShopConfig(
         { shopName: 'Nouvelle Boutique' },
-        DEFAULT_SHOP_CONFIG,
+        TEST_SHOP_CONFIG,
         cashier,
         '2026-12-11T19:05:00Z',
       ),
@@ -489,7 +489,7 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
     () =>
       sanitizeShopConfig(
         { logoUrl: 'javascript:alert(1)' },
-        DEFAULT_SHOP_CONFIG,
+        TEST_SHOP_CONFIG,
         admin,
         '2026-12-11T19:06:00Z',
       ),
@@ -502,7 +502,7 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
       logoUrl: 'data:image/png;base64,iVBORw0KGgo=',
       showLogoOnReceipt: true,
     },
-    DEFAULT_SHOP_CONFIG,
+    TEST_SHOP_CONFIG,
     admin,
     '2026-12-11T19:07:00Z',
   );
