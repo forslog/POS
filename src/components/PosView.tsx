@@ -37,8 +37,8 @@ interface PosViewProps {
   session: RegisterSession | null;
   sales: Sale[];
   isOnline: boolean;
-  onOpenSession: (openingCashMinor: number) => void;
-  onCloseSession: (closingCashMinor: number, varianceNote?: string) => void;
+  onOpenSession: (openingCashMinor: number) => Promise<void>;
+  onCloseSession: (closingCashMinor: number, varianceNote?: string) => Promise<void>;
   onFinalizeSale: (payload: {
     items: PosCartItem[];
     discountMinor: number;
@@ -46,7 +46,7 @@ interface PosViewProps {
     amountTenderedMinor: number;
     customerName?: string;
     idempotencyKey: string;
-  }) => Sale;
+  }) => Promise<Sale>;
   onInitiateReturn: (payload: {
     saleId: string;
     productId: string;
@@ -86,6 +86,7 @@ export function PosView({
   const [tenderedDzd, setTenderedDzd] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -142,7 +143,7 @@ export function PosView({
       }
       if (e.key === 'F2' && cart.length > 0 && session?.status === 'open') {
         e.preventDefault();
-        handleCheckout();
+        void handleCheckout();
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -211,13 +212,15 @@ export function PosView({
     }
   }
 
-  function handleCheckout() {
+  async function handleCheckout() {
+    if (isSubmitting) return;
     setErrorMsg(null);
+    setIsSubmitting(true);
     const tenderedMinor = tenderedDzd.trim()
       ? Math.round(Number(tenderedDzd) * 100)
       : totalMinor;
     try {
-      const sale = onFinalizeSale({
+      const sale = await onFinalizeSale({
         items: cart,
         discountMinor,
         paymentMethod,
@@ -232,6 +235,21 @@ export function PosView({
       setCustomerName('');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de l’encaissement.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function submitOpenSession(openingCashMinor: number) {
+    if (isSubmitting) return;
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    try {
+      await onOpenSession(openingCashMinor);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Ouverture de caisse impossible.');
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -267,7 +285,8 @@ export function PosView({
             </div>
             <button
               type="button"
-              onClick={() => onOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
+              onClick={() => void submitOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
+              disabled={isSubmitting}
               className="w-full rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
             >
               {t.posOpenSession}
@@ -604,11 +623,11 @@ export function PosView({
 
               <button
                 type="button"
-                disabled={cart.length === 0}
+                disabled={cart.length === 0 || isSubmitting}
                 onClick={handleCheckout}
                 className="w-full rounded-xl bg-[#2F684E] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
               >
-                {t.posPayNow} (F2) · {formatMoneyDzd(totalMinor)}
+                {isSubmitting ? 'Enregistrement sécurisé…' : `${t.posPayNow} (F2) · ${formatMoneyDzd(totalMinor)}`}
               </button>
             </div>
           </aside>
@@ -781,6 +800,7 @@ export function PosView({
               <button
                 type="button"
                 onClick={() => {
+                  if (isSubmitting) return;
                   if (liveVariancePreview !== 0 && !varianceNote.trim()) {
                     setErrorMsg('Une justification est requise lorsqu’il y a un écart de caisse.');
                     return;
@@ -795,10 +815,18 @@ export function PosView({
                     },
                     sales,
                   );
-                  onCloseSession(closingMinor, varianceNote.trim() || undefined);
-                  setClosingModalOpen(false);
-                  setClosedZReport(zReport);
+                  setIsSubmitting(true);
+                  void onCloseSession(closingMinor, varianceNote.trim() || undefined)
+                    .then(() => {
+                      setClosingModalOpen(false);
+                      setClosedZReport(zReport);
+                    })
+                    .catch((err: unknown) => {
+                      setErrorMsg(err instanceof Error ? err.message : 'Clôture de caisse impossible.');
+                    })
+                    .finally(() => setIsSubmitting(false));
                 }}
+                disabled={isSubmitting}
                 className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white"
               >
                 Confirmer &amp; Générer Ticket Z
