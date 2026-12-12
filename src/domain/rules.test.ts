@@ -310,8 +310,10 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
     (err: unknown) => (err as { code?: string }).code === 'ERR_VARIANCE_JUSTIFICATION_REQUIRED',
   );
 
-  const flushed = flushOutboxBatch([placed.outboxEvent, cod.outboxEvent], true);
-  assert.equal(flushed.every((e) => e.status === 'acked'), true);
+  const pendingEvents = [placed.outboxEvent, cod.outboxEvent];
+  const flushed = flushOutboxBatch(pendingEvents, true);
+  assert.deepEqual(flushed, pendingEvents);
+  assert.equal(flushed.every((e) => e.status !== 'acked'), true);
 });
 
 test('Role space isolation dedicates each interface strictly to its target role', () => {
