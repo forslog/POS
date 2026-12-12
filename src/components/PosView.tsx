@@ -7,6 +7,7 @@ import {
   formatMoneyDzd,
   hasPermission,
   resolveAssetUrl,
+  resolveProductFromScan,
 } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -212,13 +213,15 @@ export function PosView({
   }
 
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter' && query.trim()) {
-      const exactBarcode = products.find((p) => p.barcode === query.trim() || p.sku.toLowerCase() === query.trim().toLowerCase());
-      if (exactBarcode) {
-        e.preventDefault();
-        addProduct(exactBarcode);
-        setQuery('');
-      }
+    if (e.key !== 'Enter' || !query.trim()) return;
+    e.preventDefault();
+    const match = resolveProductFromScan(products, query);
+    if (match) {
+      addProduct(match);
+      setQuery('');
+    } else {
+      setErrorMsg('Code inconnu ou associé à plusieurs articles. Vérifiez le code et le catalogue.');
+      setQuery('');
     }
   }
 
