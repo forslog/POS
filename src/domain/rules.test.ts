@@ -83,6 +83,8 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
   assert.equal(res.sale.status, 'completed');
   assert.equal(res.sale.immutable, true);
   assert.equal(res.sale.totalMinor, faucet.unitPriceMinor * 2);
+  assert.equal(res.sale.syncState, 'pending_server');
+  assert.equal(res.outboxEvent.status, 'pending');
 
   const afterStock = computeStockBalance([...TEST_STOCK_MOVEMENTS, ...res.movements], store.warehouseId, faucet.id);
   assert.equal(afterStock, initialStock - 2);
@@ -110,6 +112,7 @@ test('POS sale finalization creates immutable sale, snapshots, stock ledger move
   });
   assert.equal(replay.replayed, true);
   assert.equal(replay.movements.length, 0);
+  assert.equal(replay.outboxEvent.status, 'pending');
 
   // Absolute immutability: even Owner cannot edit or delete finalized sale
   assert.throws(
@@ -251,6 +254,26 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
   assert.equal(placed.order.paymentStatus, 'pending_collection');
   assert.equal(placed.outboxEvent.status, 'pending');
 
+  const onlinePlaced = placeWebOrder({
+    orderId: 'ord-test-online',
+    orderNumber: 'CMD-7002',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    customerName: 'Amine Khelifi',
+    customerPhone: '0550123456',
+    wilaya: 'Alger',
+    commune: 'Hydra',
+    addressLine: '14 Rue Paradou',
+    fulfillmentMode: 'home_delivery',
+    items: [{ product, quantity: 1 }],
+    zones: TEST_ZONES,
+    isOnline: true,
+    idempotencyKey: 'idem-ord-online',
+    nowIso: '2026-12-11T12:01:00Z',
+  });
+  assert.equal(onlinePlaced.order.syncState, 'pending_cloud');
+  assert.equal(onlinePlaced.outboxEvent.status, 'pending');
+
   const assignedOrder = {
     ...placed.order,
     orderStatus: 'ready_for_dispatch' as const,
@@ -275,6 +298,21 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
   assert.equal(cod.updatedOrder.paymentStatus, 'collected');
   assert.equal(cod.updatedOrder.deliveryStatus, 'delivered');
   assert.equal(cod.outboxEvent.status, 'pending');
+
+  const onlineCod = recordCodCollection({
+    order: assignedOrder,
+    courier,
+    amountMinor: assignedOrder.totalMinor,
+    recipientName: 'Amine Khelifi',
+    otpInput: assignedOrder.deliveryOtp,
+    deviceId: 'android-courier-1',
+    idempotencyKey: 'idem-cod-online',
+    existingCollections: [],
+    isOnline: true,
+    nowIso: '2026-12-11T14:00:30Z',
+  });
+  assert.equal(onlineCod.outboxEvent.status, 'pending');
+  assert.equal(onlineCod.updatedOrder.syncState, 'pending_server');
 
   // Replaying same idempotency key with DIFFERENT amount throws conflict
   assert.throws(
