@@ -18,7 +18,6 @@ import {
   canAccessSpace,
   createReturnRequest,
   getDefaultSpaceForRole,
-  placeWebOrder,
   processReturnStep,
   reconcileCourierCash,
   recordCodCollection,
@@ -422,29 +421,10 @@ export default function App() {
     landmark?: string;
     fulfillmentMode: 'home_delivery' | 'click_and_collect';
   }): WebOrder {
-    const orderNum = `CMD-2026-${String(403 + orders.length).padStart(4, '0')}`;
-    const res = placeWebOrder({
-      orderId: `ord-${Date.now()}`,
-      orderNumber: orderNum,
-      organizationId: organizationId,
-      storeId: activeStore.id,
-      customerUid: roleKey === 'customer' ? authUser.id : undefined,
-      customerName: payload.customerName,
-      customerPhone: payload.customerPhone,
-      wilaya: payload.wilaya,
-      commune: payload.commune,
-      addressLine: payload.addressLine,
-      landmark: payload.landmark,
-      fulfillmentMode: payload.fulfillmentMode,
-      items: cart,
-      zones,
-      isOnline,
-      idempotencyKey: `web-${Date.now()}`,
-      nowIso: new Date().toISOString(),
-    });
-    setOrders((prev) => [res.order, ...prev]);
-    setOutbox((prev) => [res.outboxEvent, ...prev]);
-    return res.order;
+    void payload;
+    throw new Error(
+      'La prise de commande en ligne est temporairement indisponible : le service de création transactionnelle Supabase n’est pas encore déployé. Aucune commande n’a été enregistrée.',
+    );
   }
 
   async function handleOpenSession(openingCashMinor: number) {
