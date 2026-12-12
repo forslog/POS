@@ -218,3 +218,12 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Test SQL rollback exécuté : variation globale/catégorie, archivage, version cache, vente multi-taux avec remise, total net et somme des taxes lignes/entête. Tous les changements de test sont annulés ; aucune vente de test ni membership de test n'est conservé.
 - Migrations TVA appliquées : `20261212194500_tax_recompute_product_version`, `20261212195000_tax_category_lifecycle_recompute`, `20261212195500_system_owner_tax_configuration_scope`, `20261212200000_pos_sale_discount_vat_allocation`, `20261212200500_pos_sale_tax_snapshot_after_discount`, `20261212201000_pos_sale_discount_vat_precompute`.
 - CI du nouveau panneau et de ces migrations à confirmer sur le HEAD ; voir `docs/REMAINING_WORK.md`.
+
+
+## 2026-12-12 — Durcissement des privilèges des tables d'inventaire
+
+- Audit des privilèges a révélé des grants client superflus : `anon` détenait notamment INSERT/UPDATE/DELETE/TRUNCATE sur certaines tables de stock ; `authenticated` détenait TRUNCATE et TRIGGER. RLS ne constitue pas une protection contre TRUNCATE.
+- Migration `20261212205500_stock_ledger_client_privilege_hardening.sql` appliquée à Supabase : retrait de tous les privilèges client sur les tables critiques, puis SELECT uniquement à `authenticated`. Les écritures sont réservées aux RPC SECURITY DEFINER ; les quatre RPC de comptage restent exécutables.
+- Vérification SQL réussie : privilèges SELECT présents, aucune écriture/TRUNCATE/trigger client, EXECUTE des RPC conservé. Données existantes inchangées : aucune session/ligne d'inventaire, 7 mouvements au moment du contrôle.
+- Test de régression ajouté : `supabase/tests/stock_ledger_privileges.sql`.
+- Le workflow inventaire reste partiellement validé : compléter tests intégration/concurrence et recette UI. CI complète du commit de durcissement à confirmer.
