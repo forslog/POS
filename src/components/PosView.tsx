@@ -451,7 +451,15 @@ export function PosView({
   }
 
   async function handleCheckout() {
-    if (isSubmitting) return;
+    if (isSubmitting || draftBusy) return;
+    if (!session || session.status !== 'open') {
+      setErrorMsg('Une session de caisse ouverte est requise.');
+      return;
+    }
+    if (!isOnline) {
+      setErrorMsg('La sauvegarde du ticket et son encaissement exigent une connexion Supabase.');
+      return;
+    }
     setErrorMsg(null);
     setIsSubmitting(true);
     const tenderedMinor = tenderedDzd.trim()
@@ -482,15 +490,17 @@ export function PosView({
       };
     }
     try {
+      const pendingSale = pendingSaleRef.current;
+      if (!pendingSale) throw new Error('Référence de vente idempotente absente.');
       const sale = await onFinalizeSale({
         items: cart,
         discountMinor,
         paymentMethod,
         amountTenderedMinor: tenderedMinor,
         customerName: customer,
-        idempotencyKey: pendingSaleRef.current.key,
-        draftId: pendingSaleRef.current.draftId,
-        draftVersion: pendingSaleRef.current.draftVersion,
+        idempotencyKey: pendingSale.key,
+        draftId: pendingSale.draftId,
+        draftVersion: pendingSale.draftVersion,
       });
       pendingSaleRef.current = null;
       setLastReceipt(sale);
