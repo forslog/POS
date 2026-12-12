@@ -4,6 +4,7 @@ import { supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
+import { getLocalRuntimeStatus, type LocalRuntimeStatus } from './localRuntime';
 
 export interface Membership {
   id: string;
@@ -78,6 +79,27 @@ function Panel({ children }: { children: ReactNode }) {
   );
 }
 
+function LocalRuntimePanel({ status }: { status: LocalRuntimeStatus | null }) {
+  if (!status) return null;
+  const label = status.state === 'engine_ready'
+    ? 'Moteur prêt'
+    : status.state === 'error'
+      ? 'Erreur'
+      : status.state === 'stopped'
+        ? 'Arrêté'
+        : 'Initialisation';
+  return (
+    <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-3">
+      <div className="flex items-center justify-between gap-3 text-sm font-medium">
+        <span>PostgreSQL local · Windows</span>
+        <span className={status.state === 'engine_ready' ? 'text-emerald-700' : status.state === 'error' ? 'text-red-600' : 'text-amber-700'}>{label}</span>
+      </div>
+      <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{status.message}</p>
+      {status.postgresql_version ? <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">PostgreSQL {status.postgresql_version}</p> : null}
+    </div>
+  );
+}
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(
     supabaseConfigured ? { status: 'loading' } : { status: 'configuration_error' },
@@ -87,6 +109,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedMessage, setSeedMessage] = useState('');
+  const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
@@ -109,6 +132,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
     void initializeWindowsOAuthCallback((message) => {
       setState({ status: 'error', message });
     });
+  }, []);
+
+  useEffect(() => {
+    if (!isWindowsNativeApp()) return;
+    let active = true;
+    const refreshLocalRuntime = async () => {
+      try {
+        const status = await getLocalRuntimeStatus();
+        if (active) setLocalRuntimeStatus(status);
+      } catch (cause) {
+        if (active) {
+          setLocalRuntimeStatus({
+            state: 'error',
+            message: cause instanceof Error ? cause.message : 'État du moteur PostgreSQL local indisponible.',
+            postgresql_version: null,
+            api_url: 'http://127.0.0.1:8765',
+          });
+        }
+      }
+    };
+    void refreshLocalRuntime();
+    const timer = window.setInterval(() => void refreshLocalRuntime(), 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -238,6 +287,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
+      <LocalRuntimePanel status={localRuntimeStatus} />
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
         L’espace métier reste verrouillé jusqu’à la finalisation des écritures transactionnelles Supabase. Les jeux de données historiques ont été retirés du bundle frontend.
       </p>
@@ -281,6 +331,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
       </p>
     </div>
+    <LocalRuntimePanel status={localRuntimeStatus} />
     {state.status === 'no_membership' ? (
       <div className="space-y-3">
         <label className="block text-sm font-medium">Nom de l’organisation
