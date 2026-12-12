@@ -345,97 +345,14 @@ async function startServer() {
     res.json(readSyncLedger());
   });
 
-  app.post('/api/sync/push', async (req, res) => {
-    const rawEvents: unknown[] | null = Array.isArray(req.body?.events) ? (req.body.events as unknown[]) : null;
-    if (!rawEvents) {
-      res.status(400).json({ error: 'Un tableau events est requis.' });
-      return;
-    }
-    if (rawEvents.length > 200) {
-      res.status(400).json({ error: 'Lot maximal de 200 événements par synchronisation.' });
-      return;
-    }
-
-    const sanitizedEvents = rawEvents
-      .filter(
-        (e: unknown): e is Record<string, unknown> =>
-          Boolean(e && typeof e === 'object' && typeof (e as Record<string, unknown>).eventId === 'string'),
-      )
-      .map((e: Record<string, unknown>) => ({
-        eventId: String(e.eventId).slice(0, 128),
-        organizationId: String(e.organizationId || 'org-selsebil').slice(0, 64),
-        deviceId: String(e.deviceId || 'web').slice(0, 64),
-        entityType: String(e.entityType || 'sale').slice(0, 64),
-        entityId: String(e.entityId || '').slice(0, 128),
-        operation: String(e.operation || 'sync').slice(0, 64),
-        payloadHash: String(e.payloadHash || '').slice(0, 128),
-        createdAt: String(e.createdAt || new Date().toISOString()),
-      }));
-
-    const cfg = readConfig();
-    const ledger = readSyncLedger();
-    const knownSet = new Set(ledger.syncedIds);
-    let mode: 'supabase' | 'local-ledger' = 'local-ledger';
-
-    if (
-      cfg.supabase.enabled &&
-      cfg.supabase.projectUrl &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY &&
-      sanitizedEvents.length > 0
-    ) {
-      const safeSb = validateSafeHttpsUrl(cfg.supabase.projectUrl);
-      if (safeSb.ok) {
-        try {
-          const rows = sanitizedEvents.map((ev) => ({
-            event_id: ev.eventId,
-            organization_id: ev.organizationId,
-            device_id: ev.deviceId,
-            entity_type: ev.entityType,
-            entity_id: ev.entityId,
-            operation: ev.operation,
-            payload_hash: ev.payloadHash,
-            status: 'acked',
-            created_at: ev.createdAt,
-          }));
-          const resp = await fetch(`${safeSb.url}/rest/v1/outbox_events`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-              Prefer: 'resolution=ignore-duplicates',
-            },
-            body: JSON.stringify(rows),
-          });
-          if (resp.ok) {
-            mode = 'supabase';
-          }
-        } catch {
-          // Graceful fallback to local server ledger when cloud is temporarily unreachable
-        }
-      }
-    }
-
-    const ackedIds: string[] = [];
-    for (const ev of sanitizedEvents) {
-      knownSet.add(ev.eventId);
-      ackedIds.push(ev.eventId);
-    }
-
-    const updatedLedger: SyncLedgerRecord = {
-      syncedIds: Array.from(knownSet).slice(-1000),
-      lastSyncedAt: new Date().toISOString(),
-      mode,
-      totalAcked: knownSet.size,
-    };
-    writeSyncLedger(updatedLedger);
-
-    res.json({
-      ok: true,
-      mode,
-      ackedIds,
-      lastSyncedAt: updatedLedger.lastSyncedAt,
-      totalAcked: updatedLedger.totalAcked,
+  // Deliberately fail closed: the previous handler acknowledged events without
+  // persisting their complete payload transactionally. Never report a sync ACK
+  // until the authenticated Supabase outbox implementation is deployed.
+  app.post('/api/sync/push', (_req, res) => {
+    res.status(503).json({
+      ok: false,
+      code: 'SYNC_BACKEND_NOT_READY',
+      error: 'Synchronisation désactivée : le backend transactionnel authentifié n’est pas encore déployé. Aucun événement n’a été acquitté.',
     });
   });
 
