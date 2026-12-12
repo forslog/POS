@@ -634,3 +634,34 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Audit e-commerce : route publique accessible, mais aucun storefront public publié et aucun produit public actif non-démo éligible ; pas de commande client publique réalisable dans l'état actuel. COD/suivi interne seulement ; intégration transporteur DHL/UPS et rapprochement COD restent absents.
 - Audit caisse : la protection backend empêche la clôture avec des drafts open/parked, mais le frontend multi-paniers n'est pas livré. Le panier e-commerce en état React ne doit pas être confondu avec des drafts caisse persistants.
 - Suite : intégrer les RPC cart drafts dans l'interface caisse, tester sauvegarde/reprise/transition/fermeture, sans fusionner avec le panier storefront ; poursuivre ensuite la matrice de persistance des modules et l'audit de sécurité restant.
+
+
+### Reprise vérifiée — 12/12/2026 : identité client e-commerce vs personnel
+
+HEAD vérifié : `af9fd898d55ae66adfc10bc404875c3bb7ef1c29` sur `main`. CI `49036024518` = success ; GitHub Pages `49036024600` = success. Ces résultats valident le pipeline, pas les recettes métier externes.
+
+**Règle métier P0 explicitement confirmée par le propriétaire du produit : deux catégories d'identité, deux surfaces d'accès.**
+
+1. **Client e-commerce (customer)** : personne externe qui utilise uniquement le site public pour consulter les boutiques/produits publiés, créer son compte, commander, payer, consulter son historique et suivre ses livraisons. Aucun accès au POS, backoffice, gestion de stock, administration ou données d'une organisation.
+2. **Personnel d'établissement (organization member / staff)** : employé d'une organisation, rattaché à un ou plusieurs magasins/dépôts selon le modèle. Ses rôles (cashier, stock, manager, admin, owner, courier, etc.) et permissions gouvernent l'accès aux modules internes POS.
+3. Supabase Auth peut fournir une identité technique commune si nécessaire, mais les profils, relations métier, guards, APIs et policies restent distincts. Un utilisateur peut cumuler les deux contextes, sans héritage automatique de privilèges entre eux.
+4. Ne jamais créer le rôle `customer` dans `organization_members`. L'identité customer ne crée aucun membership et ne peut pas s'auto-attribuer un rôle interne.
+5. Les autorisations sont vérifiées côté serveur/RLS ; les guards frontend ne sont qu'une protection UX. Les commandes client sont isolées par identité et n'exposent que les données autorisées.
+
+**Travaux P0 à exécuter après audit du schéma (aucune migration prématurée) :**
+- [ ] Cartographier les tables et relations existantes : `auth.users`, profils, customers, `organization_members`, commandes, storefronts, adresses, sessions et toutes les policies/RPC associées.
+- [ ] Choisir/réutiliser le profil client existant ou ajouter un profil customer sans dupliquer inutilement les identités Auth.
+- [ ] Séparer les guards/routes publiques e-commerce et routes staff POS ; une personne sans membership doit pouvoir utiliser le storefront public sans pouvoir entrer dans l'app interne.
+- [ ] Séparer les requêtes et mutations customer/staff, y compris les contextes de session et les contrôles d'accès.
+- [ ] Tester les matrices customer seul, staff seul, customer + staff, utilisateur non authentifié, membership suspendu, rôle insuffisant et accès cross-tenant.
+- [ ] Prouver par tests RLS qu'un customer ne peut lire/modifier que ses propres commandes/adresses et ne peut accéder à aucune donnée interne ; prouver qu'un staff ne voit que les organisations/magasins autorisés.
+- [ ] Vérifier qu'aucune route ou action frontend ne permet l'élévation de privilèges ; auditer les RPC SECURITY DEFINER correspondantes.
+
+**Autres constats ouverts confirmés par le registre et l'audit du code :**
+- Le checkout e-commerce reste fail-closed : `handlePlaceWebOrder` signale que la RPC transactionnelle n'est pas déployée ; aucune commande ne doit être annoncée comme créée.
+- Le storefront public n'a actuellement aucune boutique publiée éligible (audit précédent : RPC storefront vide, boutiques désactivées et aucun produit public actif non-démo).
+- `src/App.tsx` conserve un panier React pour le storefront ; il ne prouve pas une persistance serveur du panier ni une commande transactionnelle.
+- Les RPC de drafts caisse existent, mais leur intégration UI multi-paniers et les tests de bout en bout restent ouverts.
+- Le registre conserve également des tâches ouvertes pour Owner système, scanner/focus, TVA, inventaire, onboarding, PostgreSQL local/API Rust, multipostes LAN/réplication, OAuth/installateurs, sécurité/RLS/migrations, notifications, releases et performance.
+
+Ne pas cocher ces tâches comme terminées avant preuve par code, tests et CI. La recette Owner réel et les essais matériels/comptes restent des dépendances externes ; poursuivre tous les tests automatisables.
