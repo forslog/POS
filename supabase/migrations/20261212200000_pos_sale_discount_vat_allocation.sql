@@ -242,6 +242,10 @@ begin
     ));
   end loop;
 
+  update public.sales
+  set tax_minor = v_tax
+  where organization_id = v_org and id = v_sale_id;
+
   insert into public.payments (
     organization_id, sale_id, payment_method, status, currency,
     amount_minor, idempotency_key, received_by, paid_at
