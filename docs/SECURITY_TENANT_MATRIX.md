@@ -55,9 +55,19 @@ Cette policy permet à tout visiteur d'insérer, lire, modifier et supprimer les
 - Test après durcissement : appel checkout authenticated via RPC toujours fonctionnel ; l'écriture directe reste interdite.
 - Test courier : sur deux commandes d'un même tenant, un courier sans store scope voit uniquement la commande explicitement affectée, sa ligne et son événement (1/1/1).
 
+## Test inter-tenant A/B
+
+Deux UUID Owner existants et distincts ont été utilisés comme `request.jwt.claim.sub` dans des transactions SQL terminées par ROLLBACK :
+
+- Owner A : voit 1 magasin et 3 mouvements dans son organisation ; voit 0 magasin, 0 mouvement et 0 membre dans l'organisation B.
+- Owner B : voit 1 magasin et 4 mouvements dans son organisation ; voit 0 magasin, 0 mouvement et 0 membre dans l'organisation A.
+- Avec une commande/lignes/événement synthétiques insérés puis rollbackés dans l'organisation B : Owner A voit 0 commande, 0 ligne et 0 événement ; Owner B voit 1 de chacun.
+
+Ce test confirme les policies RLS sur les magasins, ledger, memberships, commandes, lignes et événements pour deux tenants distincts. Il utilise les UUID d'Owner réels mais un claim JWT simulé en transaction ; il ne remplace pas la recette navigateur avec deux sessions authentifiées réelles.
+
 ## Limites de l'audit
 
-L'isolation tenant complète doit encore être testée avec deux comptes réels non-Owner appartenant chacun à une organisation différente. Les données de production actuelles ne fournissent pas de paire de comptes staff indépendants pour une recette navigateur complète. Les tests SQL simulés ont été rollbackés et ne remplacent pas cette recette.
+L'isolation tenant complète doit encore être testée en navigateur avec deux comptes réels non-Owner appartenant chacun à une organisation différente. Les tests SQL simulés ont été rollbackés et ne remplacent pas cette recette.
 
 
 ## État de la baseline migrations
