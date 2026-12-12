@@ -25,9 +25,8 @@ Deno.serve(async (req: Request) => {
     Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
     Deno.env.get("SUPABASE_ANON_KEY") ??
     "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-  if (!supabaseUrl || !publishableKey || !serviceRoleKey) {
+  if (!supabaseUrl || !publishableKey) {
     console.error("Missing required Supabase function environment variables.");
     return json({ error: "Bootstrap service is not configured" }, 503);
   }
@@ -66,22 +65,21 @@ Deno.serve(async (req: Request) => {
       authData.user.email?.split("@")[0] ||
       "Owner";
 
-    // The caller identity comes exclusively from the verified Supabase Auth user.
-    // The service-role client is kept inside this Edge Function and is never returned.
-    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    // Keep the caller JWT on the database request. The RPC performs the
+    // server-side system-owner check; this endpoint never uses service_role.
+    const userClient = createClient(supabaseUrl, publishableKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await adminClient.rpc("bootstrap_organization", {
-      p_auth_user_id: authData.user.id,
+    const { data, error } = await userClient.rpc("pos_create_organization", {
       p_organization_name: organizationName,
-      p_display_name: displayName,
     });
 
     if (error) {
-      const duplicate = error.message.includes("active_membership_already_exists");
+      const denied = error.code === "42501" || error.message.includes("system_owner_required");
       return json(
-        { error: duplicate ? "This account already belongs to an active organization" : "Organization bootstrap failed" },
-        duplicate ? 409 : 400,
+        { error: denied ? "System Owner access required" : "Organization creation failed" },
+        denied ? 403 : 400,
       );
     }
 
