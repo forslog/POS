@@ -14,10 +14,20 @@ function RootRouter() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  if (hash === '#/account') return <CustomerAccountPage onBack={() => { window.location.hash = '#/'; }} />;
+  if (hash.startsWith('#/account')) {
+    const returnMatch = hash.match(/[?&]return=([^&]+)/);
+    let returnHash = '#/';
+    if (returnMatch) {
+      try {
+        const route = decodeURIComponent(returnMatch[1]);
+        if (/^\\/shop\\/[a-zA-Z0-9-]+$/.test(route)) returnHash = `#${route}`;
+      } catch { /* Ignore malformed return route. */ }
+    }
+    return <CustomerAccountPage onBack={() => { window.location.hash = returnHash; }} />;
+  }
   const match = hash.match(/^#\/shop\/([^/?#]+)/);
   if (!hash || hash === '#' || hash === '#/') {
-    return <PublicStorefrontPage slug={null} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = '#/account'; }} />;
+    return <PublicStorefrontPage slug={null} onOpenStaff={() => { window.location.hash = '#/staff'; }} onOpenAccount={() => { window.location.hash = slug ? `#/account?return=${encodeURIComponent('/shop/' + slug)}` : '#/account'; }} />;
   }
   if (match) {
     let slug = match[1];
