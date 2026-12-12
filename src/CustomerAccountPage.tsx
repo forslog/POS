@@ -9,6 +9,14 @@ interface OrderLine {
   tax_minor: number;
   line_total_minor: number;
 }
+interface TrackingEvent {
+  event_type: string;
+  order_status: string;
+  delivery_status: string;
+  description: string;
+  location_label: string | null;
+  occurred_at: string;
+}
 interface CustomerOrder {
   id: string;
   order_number: string;
@@ -25,6 +33,7 @@ interface CustomerOrder {
   shipping_snapshot: Record<string, unknown>;
   address_snapshot: Record<string, unknown>;
   lines: OrderLine[];
+  events: TrackingEvent[];
 }
 
 function formatMoney(amountMinor: number, currency: string) {
@@ -160,6 +169,16 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                         {order.lines.map((line, index) => <li key={`${order.id}-${index}`} className="flex justify-between gap-3"><span>{line.name} × {line.quantity}</span><span>{formatMoney(line.line_total_minor, order.currency)}</span></li>)}
                       </ul>
                       <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-bold"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
+                      <div className="mt-4 border-t border-slate-100 pt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Suivi de livraison</p>
+                        {order.events?.length ? <ol className="mt-3 space-y-3 border-l-2 border-blue-100 pl-4">
+                          {order.events.map((event, index) => <li key={`${order.id}-event-${index}`} className="relative">
+                            <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[#1D3477]" />
+                            <p className="text-sm font-medium">{event.description}</p>
+                            <p className="text-[11px] text-slate-500">{new Date(event.occurred_at).toLocaleString('fr-DZ')}{event.location_label ? ` · ${event.location_label}` : ''}</p>
+                          </li>)}
+                        </ol> : <p className="mt-2 text-xs text-slate-500">Le suivi détaillé apparaîtra dès la prise en charge de la commande.</p>}
+                      </div>
                     </article>
                   ))}
                 </div>
