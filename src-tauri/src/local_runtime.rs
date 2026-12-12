@@ -168,7 +168,9 @@ async fn provision_application_role(admin_pool: &PgPool, application_password: &
     } else {
         let password = application_password.replace('\'', "''");
         let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
-        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement)).execute(admin_pool).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
+            .execute(admin_pool)
+            .await?;
     }
 
     // Database and role identifiers are compile-time constants audited above.
