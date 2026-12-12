@@ -63,7 +63,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-owner',
     organizationId: 'org-selsebil',
-    firebaseUid: 'uid-owner-1',
+    authUserId: 'uid-owner-1',
     displayName: 'Yacine Benali',
     email: 'yacine@selsebil.dz',
     role: 'owner',
@@ -75,7 +75,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-admin',
     organizationId: 'org-selsebil',
-    firebaseUid: 'uid-admin-1',
+    authUserId: 'uid-admin-1',
     displayName: 'Nadia Mansouri',
     email: 'nadia@selsebil.dz',
     role: 'admin',
@@ -87,7 +87,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-manager',
     organizationId: 'org-selsebil',
-    firebaseUid: 'uid-manager-1',
+    authUserId: 'uid-manager-1',
     displayName: 'Sofiane Boudiaf',
     email: 'sofiane@selsebil.dz',
     role: 'manager',
@@ -99,7 +99,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-cashier',
     organizationId: 'org-selsebil',
-    firebaseUid: 'uid-cashier-1',
+    authUserId: 'uid-cashier-1',
     displayName: 'Lina Haddad',
     email: 'lina@selsebil.dz',
     role: 'cashier',
@@ -111,7 +111,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-courier',
     organizationId: 'org-selsebil',
-    firebaseUid: 'uid-courier-1',
+    authUserId: 'uid-courier-1',
     displayName: 'Karim Belkacem',
     email: 'karim.livreur@selsebil.dz',
     role: 'courier',
@@ -124,7 +124,7 @@ export const TEST_MEMBERS: OrganizationMember[] = [
 
 export const TEST_CUSTOMER: CustomerProfile = {
   id: 'cust-1',
-  firebaseUid: 'uid-customer-1',
+  authUserId: 'uid-customer-1',
   displayName: 'Meriem Zerrouki',
   phone: '0551 84 22 10',
   email: 'meriem.z@exemple.dz',
