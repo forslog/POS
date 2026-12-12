@@ -21,6 +21,7 @@ interface TaxProduct {
   category_id: string | null;
   tax_bps: number;
   tax_bps_override: number | null;
+  category_rate: { tax_bps: number | null } | null;
 }
 
 const PAGE_SIZE = 30;
@@ -66,7 +67,7 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
       supabase.from('organizations').select('default_tax_bps').eq('id', organizationId).single(),
       supabase.from('categories').select('id, name, tax_bps')
         .eq('organization_id', organizationId).is('deleted_at', null).order('name').range(0, 499),
-      supabase.from('products').select('id, name, sku, category_id, tax_bps, tax_bps_override', { count: 'exact' })
+      supabase.from('products').select('id, name, sku, category_id, tax_bps, tax_bps_override, category_rate:categories!products_category_fk(tax_bps)', { count: 'exact' })
         .eq('organization_id', organizationId).is('deleted_at', null).order('name')
         .range(productOffset, productOffset + PAGE_SIZE - 1),
     ]).then(([organizationResult, categoriesResult, productsResult]) => {
@@ -226,10 +227,9 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
           <>
             <div className="mt-3 divide-y divide-[#E8E3D8] dark:divide-[#2C3731]">
               {filteredProducts.map((product) => {
-                const category = categories.find((item) => item.id === product.category_id);
                 const source = product.tax_bps_override !== null
                   ? 'Article'
-                  : category?.tax_bps !== null && category?.tax_bps !== undefined
+                  : product.category_rate?.tax_bps !== null && product.category_rate?.tax_bps !== undefined
                     ? 'Catégorie'
                     : 'Global';
                 return (
