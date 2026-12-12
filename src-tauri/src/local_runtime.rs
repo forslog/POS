@@ -159,23 +159,23 @@ async fn provision_application_role(
     if exists {
         let password = application_password.replace('\'', "''");
         let statement = format!("ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}'");
-        sqlx::query(&statement).execute(admin_pool).await?;
+        sqlx::raw_sql(&statement).execute(admin_pool).await?;
     } else {
         let password = application_password.replace('\'', "''");
         let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
         sqlx::query(&statement).execute(admin_pool).await?;
     }
 
-    sqlx::query(&format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"))
+    sqlx::raw_sql(&format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"))
         .execute(admin_pool)
         .await?;
-    sqlx::query(&format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"))
+    sqlx::raw_sql(&format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"))
         .execute(admin_pool)
         .await?;
-    sqlx::query(&format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"))
+    sqlx::raw_sql(&format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"))
         .execute(admin_pool)
         .await?;
-    sqlx::query(&format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"))
+    sqlx::raw_sql(&format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"))
         .execute(admin_pool)
         .await?;
 
