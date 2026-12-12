@@ -68,7 +68,9 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
               const codes = await detector.detect(videoRef.current);
               const val = codes[0]?.rawValue?.trim();
               const now = Date.now();
-              if (val && (val !== lastScanned || now - lastTime > 1500)) {
+              if (!val && now - lastTime > 700) {
+                lastScanned = '';
+              } else if (val && val !== lastScanned) {
                 lastScanned = val;
                 lastTime = now;
                 const match = resolveProductFromScan(products, val);
@@ -76,7 +78,7 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
                   onScanMatch(match);
                   setFeedback({ type: 'ok', text: `Ajouté : ${match.name} (${match.sku})` });
                 } else {
-                  setFeedback({ type: 'err', text: `Code inconnu : ${val}` });
+                  setFeedback({ type: 'err', text: `Code inconnu ou ambigu : ${val}` });
                 }
               }
             } catch {
