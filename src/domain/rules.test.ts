@@ -13,6 +13,7 @@ import {
   placeWebOrder,
   processReturnStep,
   reconcileCourierCash,
+  resolveProductFromScan,
   recordCodCollection,
   removeCustomerAddress,
   sanitizeShopConfig,
@@ -660,4 +661,14 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
   assert.equal(removeCustomerAddress(addrs, addrs[0].id).length, 0);
 });
 
+test('Scanner resolves plain barcodes, SKUs, QR JSON and URL payloads without guessing ambiguous codes', () => {
+  const product = TEST_PRODUCTS[0];
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, product.barcode), product);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, product.sku.toLowerCase()), product);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, JSON.stringify({ productId: product.id })), product);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, `https://pos.example/item?sku=${encodeURIComponent(product.sku)}`), product);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, 'UNKNOWN-CODE-000'), null);
 
+  const duplicate = { ...TEST_PRODUCTS[1], id: 'duplicate-product', barcode: product.barcode };
+  assert.equal(resolveProductFromScan([...TEST_PRODUCTS, duplicate], product.barcode), null);
+});
