@@ -2870,6 +2870,12 @@ export type Database = {
           counted_at: string | null
           counted_by: string | null
           counted_quantity: number | null
+          count_note: string | null
+          product_name_snapshot: string | null
+          product_sku_snapshot: string | null
+          unit_snapshot: string | null
+          variant_name_snapshot: string | null
+          variant_sku_snapshot: string | null
           created_at: string
           expected_quantity: number
           id: string
@@ -2884,6 +2890,12 @@ export type Database = {
           counted_at?: string | null
           counted_by?: string | null
           counted_quantity?: number | null
+          count_note?: string | null
+          product_name_snapshot?: string | null
+          product_sku_snapshot?: string | null
+          unit_snapshot?: string | null
+          variant_name_snapshot?: string | null
+          variant_sku_snapshot?: string | null
           created_at?: string
           expected_quantity: number
           id?: string
@@ -2897,6 +2909,12 @@ export type Database = {
           counted_at?: string | null
           counted_by?: string | null
           counted_quantity?: number | null
+          count_note?: string | null
+          product_name_snapshot?: string | null
+          product_sku_snapshot?: string | null
+          unit_snapshot?: string | null
+          variant_name_snapshot?: string | null
+          variant_sku_snapshot?: string | null
           created_at?: string
           expected_quantity?: number
           id?: string
@@ -2948,6 +2966,14 @@ export type Database = {
         Row: {
           completed_at: string | null
           completed_by: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          final_result: Json | null
+          idempotency_key: string | null
+          notes: string | null
+          payload_hash: string | null
+          snapshot_at: string | null
           count_number: string
           created_at: string
           id: string
@@ -2962,6 +2988,14 @@ export type Database = {
         Insert: {
           completed_at?: string | null
           completed_by?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          final_result?: Json | null
+          idempotency_key?: string | null
+          notes?: string | null
+          payload_hash?: string | null
+          snapshot_at?: string | null
           count_number: string
           created_at?: string
           id?: string
@@ -2975,6 +3009,14 @@ export type Database = {
         Update: {
           completed_at?: string | null
           completed_by?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          final_result?: Json | null
+          idempotency_key?: string | null
+          notes?: string | null
+          payload_hash?: string | null
+          snapshot_at?: string | null
           count_number?: string
           created_at?: string
           id?: string
@@ -3937,6 +3979,22 @@ export type Database = {
         Returns: Json
       }
       pos_set_tax_configuration: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_start_stock_count: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_record_stock_count_line: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_finalize_stock_count: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_cancel_stock_count: {
         Args: { p_request: Json }
         Returns: Json
       }
