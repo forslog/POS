@@ -515,3 +515,14 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 
 - [x] La prévisualisation de TVA dans la caisse répartit désormais la remise au prorata des montants de ligne, dans le même ordre déterministe par ID produit que le serveur, puis calcule la TVA incluse sur le net remisé de chaque ligne.
 - [ ] CI du commit `8038d7c` et tests UI de remise multi-taux à valider.
+
+
+### P1 — Optimisation RLS et index (12/12/2026)
+
+**État : CORRECTIFS APPLIQUÉS — Advisors recontrôlés.**
+- [x] Suppression de l'index unique redondant `stock_balances_identity_nulls_not_distinct_uidx`; conservation de `stock_balances_org_wh_product_variant_nnd_uq` (même définition, NULLS NOT DISTINCT).
+- [x] Remplacement de la policy `devices_manage_admin FOR ALL` par INSERT/UPDATE/DELETE admin dédiées ; la policy SELECT scoped reste seule pour SELECT. Le warning « multiple permissive policies » a disparu.
+- [x] Index couvrant les FKs `pos_cart_drafts` vers store/register/sale/session et index de lookup des paniers actifs par caisse/session. L'Advisor « unindexed foreign keys » ne signale plus ces FKs.
+- [ ] Optimiser les 5 policies RLS signalées `auth_rls_initplan` (organization_members, web_orders SELECT/UPDATE, membership_requests, admin_notifications) avec sous-select initplan, après tests de non-régression.
+- [ ] Ne pas supprimer les 135 index « unused » sur le seul constat de l'Advisor : vérifier d'abord les requêtes de production, plans et période d'observation.
+- [ ] Les tables internes `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` sans policy RLS sont volontairement non accessibles en écriture client ; les grants et RPC doivent rester la frontière effective.
