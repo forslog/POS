@@ -75,8 +75,8 @@ if (![major, minor, patch].every(Number.isInteger)) throw new Error(`Version And
 const versionCode = major * 1_000_000 + minor * 1_000 + patch;
 if (versionCode < 1 || versionCode > 2_100_000_000) throw new Error(`versionCode Android hors limite : ${versionCode}`);
 let gradle = fs.readFileSync(gradlePath, 'utf8');
-gradle = gradle.replace(/versionCode\\s*(?:=\\s*)?\\d+/, `versionCode ${versionCode}`);
-gradle = gradle.replace(/versionName\\s*(?:=\\s*)?"[^"]+"/, `versionName "${version}"`);
+gradle = gradle.replace(/versionCode\s*(?:=\s*)?\\d+/, `versionCode ${versionCode}`);
+gradle = gradle.replace(/versionName\s*(?:=\s*)?"[^"]+"/, `versionName "${version}"`);
 if (!gradle.includes(`versionName "${version}"`)) throw new Error('Impossible de configurer versionName dans build.gradle.');
 fs.writeFileSync(gradlePath, gradle);
 console.log(`Android version set to ${version} (code ${versionCode})`);
