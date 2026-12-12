@@ -179,19 +179,26 @@ Critères de sortie : cohérence ledger/projection, transactions atomiques, sess
 
 ### P1 — Authentification, onboarding et gestion des membres
 
-**État : PARTIEL / FLUX BOOTSTRAP ACTUEL À SÉCURISER.**
+**État : PARTIALLY_VALIDATED — workflow SQL + UI intégrés ; CI native et recette utilisateur réelle restantes.**
 
-- [ ] Supprimer le parcours self-service qui donne automatiquement le rôle Owner à tout utilisateur sans membership.
-- [ ] Concevoir le parcours d'inscription/connexion utilisateur : compte authentifié → demande d'accès/enrôlement → statut pending → notification durable admin → approbation et attribution de rôle par admin autorisé.
-- [ ] Clarifier le modèle de serial : déterminer s'il est global ou par organisation. Ne pas coder une hypothèse. Le serial est stocké dans Supabase, jamais en secret frontend ; rotation/révocation, expiration, limite d'utilisation et audit.
+- [x] Supprimer le parcours self-service qui donnait automatiquement le rôle Owner à tout utilisateur sans membership ; aucun bootstrap libre n'est autorisé.
+- [x] Parcours d'accès : utilisateur authentifié sans membership → choisit une organisation active → demande pending ; aucune permission métier avant approbation.
+- [x] Tables Supabase `membership_requests` et `admin_notifications`, contraintes, index, RLS, grants lecture seule et Realtime sur notifications.
+- [x] RPC sécurisées : liste organisations rejoignables, demande idempotente, lecture demandes personnelles/admin, approbation/rejet, lecture notifications et marquage lu.
+- [x] L'admin doit être Owner/Admin de l'organisation ; le rôle est choisi côté serveur parmi admin/manager/cashier/courier. Toute tentative d'attribuer `owner` est rejetée ; le demandeur ne peut pas approuver sa propre demande.
+- [x] Notifications persistantes envoyées aux Owner/Admin actifs, notification au demandeur après décision, journalisation `audit_logs`.
+- [x] UI AuthGate de demande d'accès et affichage de statut ; UI Backoffice onglet Équipe pour consulter les demandes, attribuer le rôle, approuver/refuser, lire les notifications et recevoir les nouveaux événements Realtime.
+- [x] Suppression du formulaire d'ajout/modification membre qui ne modifiait que l'état React et affichait une fausse réussite ; le tableau membres est désormais lecture seule en attendant un workflow transactionnel complet.
+- [x] Owner système peut désigner le premier Admin d'une organisation créée, via RPC `pos_assign_organization_admin` strictement Owner-only ; compte cible doit exister dans Auth et email confirmé. Aucun membership Owner système synthétique n'est créé.
+- [x] Test rollback `supabase/tests/membership_request_workflow.sql` exécuté : membre d'une autre organisation autorisé à demander l'accès à une seconde, replay idempotent, notifications admin et demandeur, refus de self-approval, refus d'attribuer Owner, approbation manager, listes filtrées, marquage lu. Après rollback : 0 demande, 0 notification, memberships inchangés (2), audit inchangé (1).
+- [x] Test négatif `supabase/tests/system_owner_security.sql` étendu : Owner d'organisation ordinaire ne peut pas utiliser la RPC d'attribution Admin initial ; test exécuté sans exception.
+- [ ] Tests positifs avec vrai compte Owner système : attribution Admin initial, accès transversal, création org et parcours admin ; bloqué car `forslog@gmail.com` n'est pas encore provisionné/confirmé dans `auth.users`.
+- [ ] Clarifier le modèle de serial : l'historique confirme qu'il doit être stocké dans Supabase, mais l'utilisateur n'a pas encore confirmé s'il est global ou par organisation, ni s'il sert à l'accès organisationnel ou à l'enrôlement appareil. Ne pas coder une hypothèse. Ajouter rotation/révocation/expiration/limite d'utilisation et audit après décision.
 - [ ] Définir l'enrôlement appareil et l'association organisation/magasin/dépôt/caisse.
-- [ ] Ajouter table notifications persistantes + RLS + Realtime + marquage lu + déduplication.
-- [ ] Implémenter RPC d'approbation/rejet/changement rôle avec validation serveur, limites remise/remboursement et audit.
-- [ ] Vérifier qu'un administrateur ne peut pas attribuer Owner système ni modifier ses droits.
-- [ ] AuthGate doit distinguer configuration_error, signed_out, pending, no_access, system_owner, ready ; ne jamais ouvrir l'app sur la seule présence d'un magasin.
-- [ ] Mettre à jour UI et types DB, tests de transitions et RLS.
+- [ ] Recette navigateur et appareils réels, notification temps réel entre deux sessions, rôles et multi-organisation.
+- [ ] Valider CI complète sur HEAD (Web verte ; Android/Windows encore en cours au dernier contrôle).
 
-Critères de sortie : aucun auto-Owner, demandes pending durables, notification admin, approbation auditée et refus serveur des rôles interdits.
+Critères de sortie : aucun auto-Owner, demandes pending durables, notification admin, approbation auditée, refus serveur des rôles interdits, CI complète et recette réelle.
 
 ### P1 — Fonctions métier encore non persistées / e-commerce
 
@@ -436,3 +443,14 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Policies Storage consultées : accès privé organisé par UUID d'organisation dans le premier segment du chemin et helper `private.has_org_role`; suppression admin/manager selon bucket ; bucket images produit autorise upload manager/admin/owner. Aucune policy Storage anon trouvée.
 - Aucun objet existant dans les cinq buckets lors du contrôle. Pas de changement de données.
 - Reste : tests négatifs/positifs Storage avec JWT de deux organisations, validation du chemin traversant et du MIME réel ; audit des accès public produit-images et des URLs signées. Pas de défaut immédiat démontré par la lecture des policies.
+
+
+### Onboarding pending et attribution du premier Admin — 12/12/2026
+
+- Migrations appliquées : `20261212213000_membership_requests_multi_org_scope.sql`, `20261212214000_membership_request_and_notification_read_apis.sql`, `20261212215000_system_owner_initial_organization_admin_assignment.sql` (versions effectives consignées dans `supabase_migrations.schema_migrations`).
+- Tests rollback passés : `supabase/tests/membership_request_workflow.sql` et extension de `supabase/tests/system_owner_security.sql`. Après rollback, 0 request, 0 notification, 2 memberships Owner clients inchangés, 1 audit row existante inchangée.
+- UI : `MembershipRequestPanel` dans AuthGate ; `MembershipAdminPanel` dans l'onglet Équipe ; Owner système peut attribuer le premier Admin après création d'organisation.
+- Le formulaire d'ajout/modification membre local React a été retiré : il n'était pas persistant et pouvait annoncer une réussite trompeuse. La gestion s'effectue désormais par demande approuvée ou par attribution Owner-only du premier Admin.
+- Recherche du code frontend : aucune occurrence de l'adresse système Owner dans les sources recherchées. Le compte réel n'existe toujours pas dans `auth.users`, donc recette positive Owner bloquée.
+- CI HEAD `e82e742` : Web/typecheck/tests domaine/build réussis ; Windows et Android en cours. Pages du même SHA déployées avec succès.
+- Serial Supabase non implémenté : la décision antérieure confirme stockage serveur, mais pas le périmètre global/organisation ni le rôle exact (licence vs demande d'accès vs enrôlement appareil). Aucune hypothèse codée.
