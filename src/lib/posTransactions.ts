@@ -1,0 +1,158 @@
+import type { Product, RegisterSession, Sale, SaleLine } from '../domain/types';
+import { supabase } from '../auth/supabase';
+
+type RpcError = { message?: string } | null;
+type RpcClient = {
+  rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: RpcError }>;
+};
+
+const rpc = supabase as unknown as RpcClient;
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Réponse transactionnelle Supabase invalide.');
+  }
+  return value as Record<string, unknown>;
+}
+
+function requiredString(source: Record<string, unknown>, key: string): string {
+  const value = source[key];
+  if (typeof value !== 'string' || !value) throw new Error(`Réponse Supabase incomplète : ${key}.`);
+  return value;
+}
+
+function requiredNumber(source: Record<string, unknown>, key: string): number {
+  const value = Number(source[key]);
+  if (!Number.isFinite(value)) throw new Error(`Réponse Supabase invalide : ${key}.`);
+  return value;
+}
+
+export async function openRegisterSession(input: {
+  organizationId: string;
+  storeId: string;
+  registerId: string;
+  openingCashMinor: number;
+  actorName: string;
+}): Promise<RegisterSession> {
+  const { data, error } = await rpc.rpc('pos_open_register_session', {
+    p_organization_id: input.organizationId,
+    p_store_id: input.storeId,
+    p_register_id: input.registerId,
+    p_opening_cash_minor: input.openingCashMinor,
+  });
+  if (error) throw new Error(error.message || 'Ouverture de caisse refusée par Supabase.');
+  const row = record(data);
+  return {
+    id: requiredString(row, 'id'),
+    organizationId: requiredString(row, 'organization_id'),
+    storeId: requiredString(row, 'store_id'),
+    registerId: requiredString(row, 'register_id'),
+    openedByUid: requiredString(row, 'opened_by'),
+    openedByName: input.actorName,
+    openingCashMinor: requiredNumber(row, 'opening_cash_minor'),
+    status: 'open',
+    openedAt: requiredString(row, 'opened_at'),
+  };
+}
+
+export async function closeRegisterSession(input: {
+  organizationId: string;
+  session: RegisterSession;
+  closingCashMinor: number;
+}): Promise<RegisterSession> {
+  const { data, error } = await rpc.rpc('pos_close_register_session', {
+    p_organization_id: input.organizationId,
+    p_session_id: input.session.id,
+    p_closing_cash_minor: input.closingCashMinor,
+  });
+  if (error) throw new Error(error.message || 'Clôture de caisse refusée par Supabase.');
+  const row = record(data);
+  return {
+    ...input.session,
+    status: 'closed',
+    closingCashMinor: requiredNumber(row, 'closing_cash_minor'),
+    expectedCashMinor: requiredNumber(row, 'expected_cash_minor'),
+    varianceMinor: requiredNumber(row, 'variance_minor'),
+    closedAt: requiredString(row, 'closed_at'),
+  };
+}
+
+export async function finalizeSaleTransaction(input: {
+  organizationId: string;
+  storeId: string;
+  warehouseId: string;
+  registerId: string;
+  session: RegisterSession;
+  cashierUid: string;
+  cashierName: string;
+  items: { product: Product; quantity: number }[];
+  discountMinor: number;
+  paymentMethod: 'cash' | 'card' | 'mixed';
+  amountTenderedMinor: number;
+  customerName?: string;
+  idempotencyKey: string;
+}): Promise<Sale> {
+  if (!input.items.length) throw new Error('Le panier est vide.');
+  const { data, error } = await rpc.rpc('pos_finalize_sale', {
+    p_request: {
+      organization_id: input.organizationId,
+      store_id: input.storeId,
+      warehouse_id: input.warehouseId,
+      register_id: input.registerId,
+      register_session_id: input.session.id,
+      idempotency_key: input.idempotencyKey,
+      payment_method: input.paymentMethod,
+      discount_minor: input.discountMinor,
+      amount_tendered_minor: input.amountTenderedMinor,
+      customer_name: input.customerName || '',
+      items: input.items.map(({ product, quantity }) => ({
+        product_id: product.id,
+        quantity,
+      })),
+    },
+  });
+  if (error) throw new Error(error.message || 'La transaction de vente a échoué.');
+  const row = record(data);
+  const lines = Array.isArray(row.lines) ? row.lines.map((raw): SaleLine => {
+    const line = record(raw);
+    return {
+      id: requiredString(line, 'id'),
+      productId: requiredString(line, 'product_id'),
+      snapshotName: requiredString(line, 'name'),
+      snapshotSku: typeof line.sku === 'string' ? line.sku : '',
+      unitPriceMinor: requiredNumber(line, 'unit_price_minor'),
+      quantity: requiredNumber(line, 'quantity'),
+      lineTotalMinor: requiredNumber(line, 'line_total_minor'),
+    };
+  }) : [];
+
+  if (!lines.length) throw new Error('La vente a été enregistrée, mais les lignes du ticket sont absentes de la réponse.');
+  const totalMinor = requiredNumber(row, 'total_minor');
+  const amountTenderedMinor = requiredNumber(row, 'amount_tendered_minor');
+  return {
+    id: requiredString(row, 'sale_id'),
+    receiptNumber: requiredString(row, 'sale_number'),
+    organizationId: input.organizationId,
+    storeId: input.storeId,
+    registerId: input.registerId,
+    sessionId: input.session.id,
+    cashierUid: input.cashierUid,
+    cashierName: input.cashierName,
+    customerName: input.customerName,
+    currency: 'DZD',
+    paymentMethod: input.paymentMethod,
+    amountTenderedMinor,
+    changeDueMinor: requiredNumber(row, 'change_due_minor'),
+    subtotalMinor: requiredNumber(row, 'subtotal_minor'),
+    discountMinor: requiredNumber(row, 'discount_minor'),
+    taxMinor: requiredNumber(row, 'tax_minor'),
+    totalMinor,
+    status: 'completed',
+    immutable: true,
+    idempotencyKey: input.idempotencyKey,
+    payloadHash: input.idempotencyKey,
+    lines,
+    finalizedAt: requiredString(row, 'finalized_at'),
+    syncState: 'synced',
+  };
+}
