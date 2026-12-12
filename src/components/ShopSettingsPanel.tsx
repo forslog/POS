@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ImagePlus, Printer, RotateCcw, Save, Store as StoreIcon } from 'lucide-react';
 import { formatMoneyDzd, resolveAssetUrl, sanitizeShopConfig } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
+import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { OrganizationMember, ShopBrandConfig } from '../domain/types';
 
 interface ShopSettingsPanelProps {
