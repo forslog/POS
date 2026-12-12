@@ -3990,6 +3990,10 @@ export type Database = {
         Args: { p_request: Json }
         Returns: Json
       }
+      pos_cancel_my_web_order: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
