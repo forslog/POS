@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ScanBarcode, X } from 'lucide-react';
 import type { Product } from '../domain/types';
+import { resolveProductFromScan } from '../domain/rules';
 
 interface BarcodeScannerModalProps {
   products: Product[];
@@ -70,9 +71,7 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
               if (val && (val !== lastScanned || now - lastTime > 1500)) {
                 lastScanned = val;
                 lastTime = now;
-                const match = products.find(
-                  (p) => p.barcode === val || p.sku.toLowerCase() === val.toLowerCase(),
-                );
+                const match = resolveProductFromScan(products, val);
                 if (match) {
                   onScanMatch(match);
                   setFeedback({ type: 'ok', text: `Ajouté : ${match.name} (${match.sku})` });
@@ -108,9 +107,7 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
     e.preventDefault();
     const q = manualCode.trim();
     if (!q) return;
-    const match = products.find(
-      (p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase(),
-    );
+    const match = resolveProductFromScan(products, q);
     if (match) {
       onScanMatch(match);
       setFeedback({ type: 'ok', text: `Ajouté au ticket : ${match.name} (${match.sku})` });
