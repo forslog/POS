@@ -10,6 +10,8 @@ import {
   resolveProductFromScan,
 } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
+import { supabase } from '../auth/supabase';
+import type { Json } from '../lib/database.types';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import type { PosBottomAction } from './RoleBottomBar';
 import { ZReportModal } from './ZReportModal';
@@ -27,6 +29,19 @@ import type {
 interface PosCartItem {
   product: Product;
   quantity: number;
+}
+
+interface PosCartDraft {
+  id: string;
+  status: 'open' | 'parked';
+  version: number;
+  customer_name: string;
+  items: { product_id: string; quantity: number }[];
+  discount_minor: number;
+  payment_method: 'cash' | 'card' | 'mixed';
+  amount_tendered_minor: number;
+  idempotency_key: string;
+  updated_at: string;
 }
 
 interface PosViewProps {
@@ -47,6 +62,8 @@ interface PosViewProps {
     amountTenderedMinor: number;
     customerName?: string;
     idempotencyKey: string;
+    draftId?: string;
+    draftVersion?: number;
   }) => Promise<Sale>;
   onInitiateReturn: (payload: {
     saleId: string;
@@ -84,13 +101,18 @@ export function PosView({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Tous');
   const [cart, setCart] = useState<PosCartItem[]>([]);
+  const [cartDrafts, setCartDrafts] = useState<PosCartDraft[]>([]);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const [activeDraftVersion, setActiveDraftVersion] = useState(0);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const pendingDraftKeyRef = useRef<string | null>(null);
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const pendingSaleRef = useRef<{ signature: string; key: string } | null>(null);
+  const pendingSaleRef = useRef<{ signature: string; key: string; draftId: string; draftVersion: number } | null>(null);
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -107,6 +129,31 @@ export function PosView({
   const [returnProductId, setReturnProductId] = useState('');
   const [returnQty, setReturnQty] = useState(1);
   const [returnReason, setReturnReason] = useState('');
+
+  useEffect(() => {
+    if (!session || session.status !== 'open') {
+      setCartDrafts([]);
+      setActiveDraftId(null);
+      setActiveDraftVersion(0);
+      pendingDraftKeyRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    void supabase.rpc('pos_list_cart_drafts', {
+      p_organization_id: session.organizationId,
+      p_store_id: session.storeId,
+      p_register_id: session.registerId,
+      p_register_session_id: session.id,
+    }).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) {
+        setErrorMsg(`Chargement des tickets suspendus impossible : ${error.message}`);
+        return;
+      }
+      setCartDrafts(Array.isArray(data) ? data as unknown as PosCartDraft[] : []);
+    });
+    return () => { cancelled = true; };
+  }, [session?.id, session?.status, session?.organizationId, session?.storeId, session?.registerId]);
 
   const categories = useMemo(() => {
     return ['Tous', ...Array.from(new Set(products.map((p) => p.category)))];
@@ -234,6 +281,144 @@ export function PosView({
     });
   }, []);
 
+  async function saveCurrentDraft(status: 'open' | 'parked'): Promise<{ id: string; version: number } | null> {
+    if (!session || session.status !== 'open' || !cart.length || !isOnline || draftBusy) return null;
+    setDraftBusy(true);
+    setErrorMsg(null);
+    const tenderedMinor = tenderedDzd.trim() ? Math.round(Number(tenderedDzd) * 100) : totalMinor;
+    const request: Record<string, unknown> = {
+      organization_id: session.organizationId,
+      store_id: session.storeId,
+      register_id: session.registerId,
+      register_session_id: session.id,
+      status,
+      customer_name: customerName.trim(),
+      items: cart.map(({ product, quantity }) => ({ product_id: product.id, quantity })),
+      discount_minor: discountMinor,
+      payment_method: paymentMethod,
+      amount_tendered_minor: tenderedMinor,
+    };
+    if (activeDraftId) {
+      request.draft_id = activeDraftId;
+      request.expected_version = activeDraftVersion;
+    } else {
+      if (!pendingDraftKeyRef.current) {
+        pendingDraftKeyRef.current = `cart-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+      }
+      request.idempotency_key = pendingDraftKeyRef.current;
+    }
+    try {
+      const { data, error } = await supabase.rpc('pos_save_cart_draft', { p_request: request as Json });
+      if (error) throw new Error(error.message);
+      const saved = data as unknown as PosCartDraft;
+      if (!saved?.id || !Number.isInteger(saved.version)) throw new Error('Réponse serveur invalide pour le ticket brouillon.');
+      setActiveDraftId(saved.id);
+      setActiveDraftVersion(saved.version);
+      pendingDraftKeyRef.current = null;
+      setCartDrafts((previous) => [saved, ...previous.filter((draft) => draft.id !== saved.id)]);
+      return { id: saved.id, version: saved.version };
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Sauvegarde du ticket impossible.');
+      return null;
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function startNewTicket() {
+    if (cart.length) {
+      const saved = await saveCurrentDraft('parked');
+      if (!saved) return;
+    }
+    setCart([]);
+    setDiscountDzd('0');
+    setTenderedDzd('');
+    setCustomerName('');
+    setPaymentMethod('cash');
+    setActiveDraftId(null);
+    setActiveDraftVersion(0);
+    pendingDraftKeyRef.current = null;
+    pendingSaleRef.current = null;
+  }
+
+  async function resumeCartDraft(draft: PosCartDraft) {
+    if (!session || draftBusy || draft.id === activeDraftId) return;
+    if (cart.length) {
+      const saved = await saveCurrentDraft('parked');
+      if (!saved) return;
+    }
+    setDraftBusy(true);
+    setErrorMsg(null);
+    try {
+      const { data, error } = await supabase.rpc('pos_save_cart_draft', {
+        p_request: {
+          organization_id: session.organizationId,
+          store_id: session.storeId,
+          register_id: session.registerId,
+          register_session_id: session.id,
+          draft_id: draft.id,
+          expected_version: draft.version,
+          status: 'open',
+          customer_name: draft.customer_name,
+          items: draft.items,
+          discount_minor: draft.discount_minor,
+          payment_method: draft.payment_method,
+          amount_tendered_minor: draft.amount_tendered_minor,
+        } as Json,
+      });
+      if (error) throw new Error(error.message);
+      const resumed = data as unknown as PosCartDraft;
+      const nextCart = resumed.items.map((line) => {
+        const product = products.find((candidate) => candidate.id === line.product_id);
+        if (!product) throw new Error(`Le produit ${line.product_id} n'est plus chargé. Rechargez le catalogue avant de reprendre ce ticket.`);
+        return { product, quantity: line.quantity };
+      });
+      setCart(nextCart);
+      setCustomerName(resumed.customer_name || '');
+      setDiscountDzd(String(resumed.discount_minor / 100));
+      setPaymentMethod(resumed.payment_method);
+      setTenderedDzd(resumed.amount_tendered_minor ? String(resumed.amount_tendered_minor / 100) : '');
+      setActiveDraftId(resumed.id);
+      setActiveDraftVersion(resumed.version);
+      pendingDraftKeyRef.current = null;
+      setCartDrafts((previous) => [resumed, ...previous.filter((item) => item.id !== resumed.id)]);
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Reprise du ticket impossible.');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function abandonCurrentDraft() {
+    if (activeDraftId && session) {
+      setDraftBusy(true);
+      try {
+        const { error } = await supabase.rpc('pos_transition_cart_draft', {
+          p_organization_id: session.organizationId,
+          p_draft_id: activeDraftId,
+          p_expected_version: activeDraftVersion,
+          p_status: 'cancelled',
+        });
+        if (error) throw new Error(error.message);
+        setCartDrafts((previous) => previous.filter((draft) => draft.id !== activeDraftId));
+      } catch (error) {
+        setErrorMsg(error instanceof Error ? error.message : 'Abandon du ticket impossible.');
+        setDraftBusy(false);
+        return;
+      }
+      setDraftBusy(false);
+    }
+    setCart([]);
+    setDiscountDzd('0');
+    setTenderedDzd('');
+    setCustomerName('');
+    setPaymentMethod('cash');
+    setActiveDraftId(null);
+    setActiveDraftVersion(0);
+    pendingDraftKeyRef.current = null;
+    pendingSaleRef.current = null;
+  }
+
   function updateQty(productId: string, qty: number) {
     if (qty <= 0) {
       setCart((prev) => prev.filter((i) => i.product.id !== productId));
@@ -271,10 +456,20 @@ export function PosView({
       customer,
     });
     if (!pendingSaleRef.current || pendingSaleRef.current.signature !== signature) {
+      const persistedDraft = await saveCurrentDraft('open');
+      if (!persistedDraft) {
+        setIsSubmitting(false);
+        return;
+      }
       const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      pendingSaleRef.current = { signature, key: `pos-${randomPart}` };
+      pendingSaleRef.current = {
+        signature,
+        key: `pos-${randomPart}`,
+        draftId: persistedDraft.id,
+        draftVersion: persistedDraft.version,
+      };
     }
     try {
       const sale = await onFinalizeSale({
@@ -284,6 +479,8 @@ export function PosView({
         amountTenderedMinor: tenderedMinor,
         customerName: customer,
         idempotencyKey: pendingSaleRef.current.key,
+        draftId: pendingSaleRef.current.draftId,
+        draftVersion: pendingSaleRef.current.draftVersion,
       });
       pendingSaleRef.current = null;
       setLastReceipt(sale);
@@ -291,6 +488,15 @@ export function PosView({
       setDiscountDzd('0');
       setTenderedDzd('');
       setCustomerName('');
+      setActiveDraftId(null);
+      setActiveDraftVersion(0);
+      pendingDraftKeyRef.current = null;
+      void supabase.rpc('pos_list_cart_drafts', {
+        p_organization_id: session.organizationId,
+        p_store_id: session.storeId,
+        p_register_id: session.registerId,
+        p_register_session_id: session.id,
+      }).then(({ data }) => setCartDrafts(Array.isArray(data) ? data as unknown as PosCartDraft[] : []));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de l’encaissement.');
     } finally {
@@ -401,6 +607,17 @@ export function PosView({
           </button>
         </div>
       </div>
+
+      <section className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-semibold">Tickets de caisse · {cartDrafts.length} brouillon(s) sauvegardé(s)</div>
+          <div className="flex gap-2">
+            <button type="button" disabled={draftBusy || !cart.length} onClick={() => void saveCurrentDraft('parked')} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre / sauvegarder'}</button>
+            <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Nouveau ticket</button>
+          </div>
+        </div>
+        {cartDrafts.length > 0 ? <div className="flex gap-2 overflow-x-auto pb-1">{cartDrafts.map((draft) => <button key={draft.id} type="button" disabled={draftBusy || draft.id === activeDraftId} onClick={() => void resumeCartDraft(draft)} className="shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs disabled:opacity-50"><span className="block font-semibold">{draft.customer_name || 'Client comptoir'}</span><span className="block text-[#5F6C64] dark:text-[#94A199]">{draft.status === 'parked' ? 'Suspendu' : 'Ouvert'} · {draft.items.reduce((sum, item) => sum + item.quantity, 0)} article(s) · v{draft.version}</span></button>)}</div> : <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun ticket sauvegardé pour cette session.</p>}
+      </section>
 
       {errorMsg && (
         <div role="alert" className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-300">
@@ -561,11 +778,14 @@ export function PosView({
           <aside className="min-w-0 lg:col-span-5 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
-                <h2 className="text-base font-semibold">Ticket en cours</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold">Ticket en cours</h2>
+                  {activeDraftId && <span className="rounded-full bg-[#2F684E]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2F684E]">Brouillon v{activeDraftVersion}</span>}
+                </div>
                 {cart.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setCart([])}
+                    onClick={() => void abandonCurrentDraft()
                     className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
