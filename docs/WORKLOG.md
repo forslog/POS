@@ -668,17 +668,22 @@ Ne pas cocher ces tâches comme terminées avant preuve par code, tests et CI. L
 
 ### P1 — Import autonome de produits de démonstration depuis Internet (13/12/2026)
 
-**État : À FAIRE — spécification isolée créée ; aucun code d'import ni aucune donnée de démonstration ajoutés par ce chantier.**
+**État : EN COURS — audit GitHub/Supabase effectué ; six produits démo préexistants (3 dans Plomberie, 3 dans POS) étaient publics malgré leur marqueur `is_demo=true`. Les six ont été dépubliés et la vérification confirme zéro produit démo public. Aucun nouvel import Internet exécuté.**
 
 - [ ] Implémenter le module optionnel `src/dev/demo-product-import/`, activé uniquement par flag explicite en développement/staging et absent du build production par défaut.
 - [ ] Ajouter un bouton d'import avec aperçu, progression, limite de volume, lot unique et bouton de nettoyage ciblant exclusivement les produits portant `metadata.demo_import=true` et le `demo_batch_id` courant.
-- [ ] Fournisseurs : DummyJSON pour le catalogue fictif multi-catégories ; Open Food Facts pour les produits alimentaires réels, avec prix DZD synthétiques clairement marqués et obligations de licence/attribution respectées.
-- [ ] Utiliser uniquement les lignes produits existantes et les champs JSONB `metadata` ; ne créer aucun magasin, dépôt, caisse, catégorie, fournisseur, client ou commande fictifs.
+- [ ] Fournisseurs : plomberie uniquement. Source candidate prioritaire : catalogue public CAD Algérie (23 fiches plomberie ; marques BORSAN, CONFORT, TDM BRASS). MBB Algérie et Energical sont des sources complémentaires à auditer. Aucun scraping alimentaire/généraliste. Les droits de réutilisation des images et les conditions d'extraction en masse doivent être confirmés avant téléchargement/républication.
+- [ ] Utiliser uniquement `products.is_demo` et `products.metadata` déjà existants ; ne créer aucun magasin, dépôt, caisse, catégorie, fournisseur, client ou commande fictifs.
 - [ ] Ne pas réutiliser `seed_demo_catalog` / `seed-demo-data` : l'audit du 13/12/2026 confirme que ce seeder crée aussi magasin, dépôt, caisse, catégories et zone de livraison, contrairement au besoin.
 - [ ] Auditer les FK produits (ventes, commandes, retours, mouvements) et concevoir un nettoyage transactionnel qui protège les fiches déjà référencées par des documents immuables.
 - [ ] Écrire les tests de mapping, doublons, idempotence, RLS/RBAC, isolation inter-organisation, nettoyage du seul lot et absence d'exposition storefront.
 - [ ] Vérifier qu'un build sans flag ne contient aucun accès au module ni bouton, puis exécuter toute la CI Web/Android/Windows.
 - [ ] Préparer un script de désinstallation ciblé des seules fonctions SQL/Edge propres au module ; ne jamais supprimer des migrations historiques déjà appliquées ni des données sans nettoyage explicite.
+- [x] Audit du projet Supabase `mevzxtxsctuxmogywwyw` : six produits de démonstration plomberie préexistants, trois par organisation (`Plomberie` et `POS`), tous marqués `is_demo=true` et `metadata.demo=true`.
+- [x] Correction de visibilité : `is_public=false` appliqué aux six seules fiches correspondant simultanément à `is_demo=true`, `metadata.demo=true` et SKU `DEMO-%`. Vérification post-écriture : zéro produit démo public dans les deux organisations. Aucune suppression ni modification de stock/vente/commande.
+- [ ] Implémenter une RPC/Edge Function dédiée ; ne pas réutiliser `pos_create_product` (exige store/warehouse et ne positionne pas `is_demo`) ni `seed_demo_catalog`.
+- [ ] Les images de CAD/MBB/Energical restent exclues du téléchargement/ré-hébergement tant que les droits de réutilisation ne sont pas confirmés.
 
-Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Sources examinées : documentation officielle DummyJSON et Open Food Facts. Open Food Facts est sous ODbL, les images sous CC BY-SA ; User-Agent personnalisé, attribution et limites d'appels obligatoires. DummyJSON fournit des produits fictifs, pas des références commerciales réelles.
+
+Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà `products.is_demo` et `products.metadata`; aucun nouveau champ métier n'est requis. `pos_create_product` n'est pas adapté tel quel car il exige un magasin/dépôt et ne marque pas `is_demo`. Le nettoyage devra vérifier les FK NO ACTION vers variantes, codes-barres, prix, images, achats, ventes, paniers, commandes et stock. CAD Algérie publie 23 fiches plomberie ; les données techniques peuvent être utilisées comme source de découverte, mais les droits d'extraction en masse et de réutilisation des images ne sont pas établis. MBB et Energical sont des sources complémentaires, sous réserve de leurs conditions. Les prix absents seront synthétiques et explicitement marqués ; aucun GTIN ou SKU fabricant ne sera inventé.
 
