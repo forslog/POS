@@ -3919,6 +3919,14 @@ export type Database = {
         }
         Returns: Json
       }
+,      pos_is_system_owner: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      pos_create_organization: {
+        Args: { p_organization_name: string }
+        Returns: Json
+      }
       seed_demo_catalog: {
         Args: { p_actor_uid: string; p_organization_id: string }
         Returns: Json
