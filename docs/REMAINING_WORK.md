@@ -602,3 +602,25 @@ Voir `docs/SECURITY_TENANT_MATRIX.md` pour le détail des contrôles et limites.
 - [x] Test supabase/tests/register_unfinished_cart_guard.sql exécuté sur deux drafts synthétiques (open + parked) : clôture refusée, annulation des deux drafts, clôture autorisée ensuite. Transaction rollbackée.
 - [ ] UI : expliquer au caissier quels paniers restent à traiter avant la clôture et fournir un accès direct à la liste des paniers.
 - [ ] Intégrer les RPC drafts existantes dans PosView et terminer la caisse multi-paniers selon la spécification ci-dessus.
+
+
+## E-commerce public — vérification de l'état réel Supabase (12/12/2026)
+
+**État : CODE ET RPC PRÉSENTS, MAIS AUCUNE BOUTIQUE PUBLIQUE ACTUELLEMENT OPÉRATIONNELLE.**
+- [x] Routage public indépendant de AuthGate : `#/`, `#/shop/{slug}`, `#/account`; `#/staff` reste dans l'espace protégé.
+- [x] Catalogue public servi par RPC dédiées ; accès direct anon aux tables organisations/produits révoqué.
+- [x] Publication explicite Owner/Admin, boutique privée par défaut, validation magasin + produits publics non-démo + zone de livraison.
+- [x] Checkout client authentifié, COD, prix/taxe/frais/stock recalculés côté serveur, idempotence et snapshot de commande.
+- [x] Annulation client limitée avant prise en charge, restitution de stock transactionnelle.
+- [x] Timeline de suivi interne et workflow d'affectation/livraison courier.
+- [ ] Validation bout-en-bout avec vrai compte client, vraie boutique publiée, produits non-démo, stock et zone de livraison.
+- [ ] Validation OAuth Google / Magic Link sur domaine Pages et domaines de production.
+- [ ] Collecte COD et rapprochement livreur persistés de manière transactionnelle.
+- [ ] Intégration DHL/UPS ou transporteur local : nécessite contrat/API et identifiants transporteur ; aucun suivi transporteur externe n'est implémenté.
+- [ ] Contrôle des remboursements/retours après expédition et notification client (e-mail/SMS/WhatsApp) avant lancement commercial.
+
+### État distant mesuré
+- `pos_list_public_storefronts()` retourne `[]`.
+- Deux organisations actives existent, mais `public_storefront_enabled=false` pour les deux.
+- Chacune a un magasin actif et une zone active, mais aucune n'a de produit éligible (public, actif, non-démo, non-supprimé).
+- Aucune activation de boutique et aucune donnée fictive n'ont été ajoutées. Le storefront est donc techniquement accessible mais le répertoire commercial est vide.
