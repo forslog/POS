@@ -115,6 +115,13 @@ begin
     raise exception 'FAIL A organizations: own %, foreign %', v_own, v_other;
   end if;
 
+  select count(*) into v_own from public.stores where organization_id = v_org_a;
+  if v_own = 0 then raise exception 'FAIL A: own store is not visible'; end if;
+  select count(*) into v_own from public.organization_members where organization_id = v_org_a;
+  if v_own = 0 then raise exception 'FAIL A: own membership is not visible'; end if;
+  select count(*) into v_own from public.products where organization_id = v_org_a;
+  if v_own = 0 then raise exception 'FAIL A: own products are not visible'; end if;
+
   foreach v_table in array v_tables loop
     if to_regclass(format('public.%I', v_table)) is not null
        and exists (
@@ -158,6 +165,13 @@ begin
   if v_own <> 1 or v_other <> 0 then
     raise exception 'FAIL B organizations: own %, foreign %', v_own, v_other;
   end if;
+
+  select count(*) into v_own from public.stores where organization_id = v_org_b;
+  if v_own = 0 then raise exception 'FAIL B: own store is not visible'; end if;
+  select count(*) into v_own from public.organization_members where organization_id = v_org_b;
+  if v_own = 0 then raise exception 'FAIL B: own membership is not visible'; end if;
+  select count(*) into v_own from public.products where organization_id = v_org_b;
+  if v_own = 0 then raise exception 'FAIL B: own products are not visible'; end if;
 
   foreach v_table in array v_tables loop
     if to_regclass(format('public.%I', v_table)) is not null
