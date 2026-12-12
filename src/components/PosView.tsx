@@ -157,6 +157,13 @@ export function PosView({
     onModeChange?.(showHistory ? 'tickets' : 'grid');
   }, [showHistory, onModeChange]);
 
+  // Keep the keyboard-wedge scanner target ready between scans.
+  useEffect(() => {
+    if (!scannerOpen && !showHistory && session?.status === 'open') {
+      searchRef.current?.focus({ preventScroll: true });
+    }
+  }, [cart, scannerOpen, showHistory, session?.status]);
+
   useEffect(() => {
     if (!actionRequest) return;
     if (actionRequest.type === 'grid') {
@@ -634,9 +641,15 @@ export function PosView({
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-sm pt-1">
-                <span className="font-medium">Total à encaisser</span>
-                <span className="font-mono-tabular text-xl font-bold">{formatMoneyDzd(totalMinor)}</span>
+              <div className="rounded-2xl border border-[#2F684E]/25 bg-[#2F684E]/5 dark:bg-[#2F684E]/15 px-4 py-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-[#5F6C64] dark:text-[#B8C6BD]">Montant à payer</div>
+                <div className="mt-1 font-mono-tabular text-4xl lg:text-5xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums">
+                  {formatMoneyDzd(totalMinor)}
+                </div>
+                <div className="mt-2 flex items-center justify-between text-xs text-[#5F6C64] dark:text-[#B8C6BD]">
+                  <span>{cart.reduce((sum, item) => sum + item.quantity, 0)} article(s)</span>
+                  <span>Sous-total {formatMoneyDzd(subtotalMinor)}</span>
+                </div>
               </div>
 
               <button
