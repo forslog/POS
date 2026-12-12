@@ -5,7 +5,7 @@ import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
+import { adjustStockTransaction, closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
@@ -865,22 +865,22 @@ export default function App() {
     setCustomerAddresses((prev) => removeCustomerAddress(prev, addressId));
   }
 
-  function handleAddStockMovement(productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') {
-    if (!activeStaffMember) return;
-    const mov: StockMovement = {
-      id: `mov-${Date.now()}`,
-      organizationId: organizationId,
+  async function handleAddStockMovement(productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') {
+    if (!activeStaffMember) throw new Error('Compte employé requis pour ajuster le stock.');
+    const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const movement = await adjustStockTransaction({
+      organizationId,
+      storeId: activeStore.id,
       warehouseId: activeStore.warehouseId,
       productId,
-      delta,
+      quantityDelta: delta,
       reason,
-      referenceType: 'manual',
-      referenceId: `man-${Date.now()}`,
       actorUid: activeStaffMember.authUserId,
-      idempotencyKey: `stk-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setStockMovements((prev) => [...prev, mov]);
+      idempotencyKey: `stock-${randomPart}`,
+    });
+    setStockMovements((prev) => [...prev, movement]);
   }
 
   const navSpaces: { id: AppSpace; label: string }[] = [
