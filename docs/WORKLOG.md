@@ -34,7 +34,7 @@
 - [x] Séparation des données locales et Web documentée ; synchronisation locale → Supabase définie comme chantier distinct, non activée.
 - [ ] Provisionner PostgreSQL sur le poste hôte Windows (installation/version supportée, service Windows, port loopback/LAN fermé aux clients).
 - [ ] Implémenter le superviseur Rust : health check, init, migrations, sauvegarde/restauration, rotation et upgrade PostgreSQL.
-- [x] Ajouter un premier modèle Rust pur d'évaluation des annonces de serveurs LAN : serveur unique, absence d'autorité vérifiée, autorités multiples dans un cluster et clusters distincts pour la même organisation. Tests unitaires ajoutés ; validation CI en cours sur `147e3e8`.
+- [x] Ajouter un premier modèle Rust pur d'évaluation des annonces de serveurs LAN : serveur unique, absence d'autorité vérifiée, autorités multiples dans un cluster et clusters distincts pour la même organisation. Tests unitaires ajoutés ; CI complète réussie sur `439ff78889340d42005ceb3e8785511c587ab4de` (Web/Rust, Android APK, Windows natif et Pages).
 - [ ] Brancher ce modèle sur une identité persistante, la découverte mDNS/DNS-SD et l'alerte UI. Le modèle actuel n'effectue aucune découverte et n'autorise aucune écriture LAN.
 - [ ] Implémenter l'API Rust LAN : sessions/appareils, RBAC, TLS, validation, transactions SQL, audit et tests de concurrence.
 - [ ] Définir le modèle d'identité local et son fonctionnement en cas de perte Internet sans contourner les autorisations.
@@ -89,7 +89,7 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 ## Non validé / bloquant avant production
 
 - [x] CI complète sur `b0ef8cb` : Web/typecheck/tests, Windows NSIS et Android debug APK terminés avec succès. Aucun test d'installation sur appareil/VM n'est couvert par cette compilation.
-- [ ] CI du modèle Rust LAN sur `147e3e8` : workflow déclenché, résultat en attente au dernier relevé.
+- [x] CI du modèle Rust LAN : workflow `48987823733` terminé avec `success` sur `439ff78889340d42005ceb3e8785511c587ab4de` ; build Web/Rust, APK Android et build Windows natif validés en CI. Tests d'installation sur appareils/VM toujours distincts.
 - [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
 - [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
 - [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
@@ -123,9 +123,9 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Prochaine séquence
 
-1. Valider la CI du modèle Rust LAN sur `147e3e8` et corriger toute régression.
-2. Persister l'identité serveur/cluster, puis implémenter la découverte LAN et les annonces signées/authentifiées.
-3. Ajouter l'autorité exclusive (lease/epoch/fencing) avant d'exposer une API LAN en écriture.
+1. CI du modèle Rust LAN validée sur `439ff78889340d42005ceb3e8785511c587ab4de` ; le modèle reste une évaluation pure, sans découverte ni autorisation d'écriture.
+2. Définir et persister l'identité serveur/cluster avec une stratégie de migration et de protection des secrets ; l'identité d'organisation doit provenir d'un enrôlement autorisé, jamais d'une valeur inventée.
+3. Implémenter la découverte LAN et les annonces authentifiées, puis l'autorité exclusive (lease/epoch/fencing) avant toute API LAN en écriture.
 4. Construire l'alerte UI et le workflow administrateur de résolution/transfert, avec sauvegarde et journal d'audit.
 5. Tester les scénarios double serveur, split-brain, panne réseau, redémarrage et transfert avant toute activation multiposte.
 6. Poursuivre séparément les chantiers OAuth, baseline migrations, RPC métier et réplication durable.
