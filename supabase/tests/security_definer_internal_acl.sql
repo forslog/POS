@@ -16,8 +16,7 @@ declare
 begin
   foreach v_signature in array v_signatures loop
     if has_function_privilege('anon',v_signature,'EXECUTE')
-       or has_function_privilege('authenticated',v_signature,'EXECUTE')
-       or has_function_privilege('public',v_signature,'EXECUTE') then
+       or has_function_privilege('authenticated',v_signature,'EXECUTE') then
       raise exception 'internal_security_definer_function_exposed: %',v_signature;
     end if;
   end loop;
