@@ -1,13 +1,36 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
 
-interface Membership {
+export interface Membership {
+  id: string;
   organizationId: string;
+  firebaseUid: string;
+  displayName: string;
+  email: string;
   role: 'owner' | 'admin' | 'manager' | 'cashier' | 'courier';
+  maxDiscountBps: number;
+  maxRefundMinor: number;
+  isActive: boolean;
+  storeIds: string[];
+}
+
+export interface OrganizationContextValue {
+  user: User;
+  organizationId: string;
+  membership: Membership;
+  memberships: Membership[];
+}
+
+const OrganizationContext = createContext<OrganizationContextValue | null>(null);
+
+export function useOrganizationContext(): OrganizationContextValue {
+  const context = useContext(OrganizationContext);
+  if (!context) throw new Error('OrganizationContext is available only inside an authenticated workspace.');
+  return context;
 }
 
 type AuthState =
@@ -22,7 +45,7 @@ type AuthState =
 async function requestSession(user: User): Promise<Membership[]> {
   const { data, error } = await supabase
     .from('organization_members')
-    .select('organization_id, role')
+    .select('id, organization_id, firebase_uid, display_name, email, role, max_discount_bps, max_refund_minor, is_active')
     .eq('firebase_uid', user.id)
     .eq('is_active', true)
     .eq('status', 'active');
@@ -32,8 +55,16 @@ async function requestSession(user: User): Promise<Membership[]> {
   }
 
   return (data || []).map((membership) => ({
+    id: membership.id,
     organizationId: membership.organization_id,
+    firebaseUid: membership.firebase_uid,
+    displayName: membership.display_name || '',
+    email: membership.email || '',
     role: membership.role as Membership['role'],
+    maxDiscountBps: membership.max_discount_bps,
+    maxRefundMinor: membership.max_refund_minor,
+    isActive: membership.is_active,
+    storeIds: [],
   }));
 }
 
@@ -162,7 +193,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (state.status === 'ready') {
-    return <Panel>
+    const membership = state.memberships[0];
+    const context: OrganizationContextValue = {
+      user: state.user,
+      organizationId: membership.organizationId,
+      membership,
+      memberships: state.memberships,
+    };
+    return <OrganizationContext.Provider value={context}><Panel>
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
@@ -173,7 +211,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         Ils ne seront pas exposés comme un environnement de production avant leur raccordement aux repositories réels.
       </p>
       <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
-    </Panel>;
+    </Panel></OrganizationContext.Provider>;
   }
 
   if (state.status === 'loading' || state.status === 'checking_session') {
