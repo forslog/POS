@@ -3974,6 +3974,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      pos_list_public_storefronts: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      pos_get_public_storefront: {
+        Args: { p_slug: string }
+        Returns: Json
+      }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
