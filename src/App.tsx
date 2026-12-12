@@ -88,8 +88,32 @@ export default function App() {
   const [space, setSpace] = useState<AppSpace>(getDefaultSpaceForRole(membership.role));
   const [storeId, setStoreId] = useState<string>('');
   const [stores, setStores] = useState<Store[]>([]);
-  const [lang, setLang] = useState<LanguageCode>('fr');
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [lang, setLang] = useState<LanguageCode>(() => {
+    try {
+      const saved = localStorage.getItem('pos.device-preferences.v1');
+      if (saved) {
+        const preferences = JSON.parse(saved) as { language?: unknown };
+        if (preferences.language === 'fr' || preferences.language === 'ar' || preferences.language === 'en') {
+          return preferences.language;
+        }
+      }
+    } catch {
+      // Corrupt or unavailable local storage must not prevent application startup.
+    }
+    return 'fr';
+  });
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('pos.device-preferences.v1');
+      if (saved) {
+        const preferences = JSON.parse(saved) as { darkMode?: unknown };
+        if (typeof preferences.darkMode === 'boolean') return preferences.darkMode;
+      }
+    } catch {
+      // Corrupt or unavailable local storage must not prevent application startup.
+    }
+    return false;
+  });
   const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator === 'undefined' ? true : navigator.onLine);
   const [trackingToken, setTrackingToken] = useState<string>('');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
@@ -341,6 +365,17 @@ export default function App() {
       void supabase.removeChannel(channel);
     };
   }, [organizationId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('pos.device-preferences.v1', JSON.stringify({
+        language: lang,
+        darkMode,
+      }));
+    } catch (cause) {
+      console.warn('Impossible de sauvegarder les préférences locales du poste :', cause);
+    }
+  }, [lang, darkMode]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
