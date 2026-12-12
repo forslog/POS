@@ -142,8 +142,12 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   async function signOut() {
     setBusy(true);
     const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) setError(signOutError.message);
-    setBusy(false);
+    if (signOutError) {
+      setError(signOutError.message);
+      setBusy(false);
+      return;
+    }
+    onBack();
   }
 
   return (
