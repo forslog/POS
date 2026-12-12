@@ -63,13 +63,21 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 - Comptages globaux vérifiés : 2 organisations actives, 2 memberships actifs, 2 magasins actifs, 6 produits actifs, 2 caisses actives et 2 dépôts actifs. Ces agrégats ne prouvent pas que chaque utilisateur connecté voit chaque organisation : les lectures applicatives restent soumises à RLS.
 - La colonne historique `organization_members.firebase_uid text` reste le stockage de l'UUID Supabase Auth ; le code métier l'expose comme `authUserId`. Aucun renommage SQL sans migration contrôlée.
 
+### Constats techniques confirmés pendant la reprise
+
+- Le runtime Rust actuel démarre PostgreSQL 18, mais configure `listen_addresses=127.0.0.1`, lie l'API Axum à `127.0.0.1:8765` et n'expose que `GET /health`. Il n'existe donc pas encore d'API LAN pour les clients Android/Windows ; le multipostes n'est pas opérationnel.
+- Le schéma local métier et son mécanisme de migrations ne sont pas encore installés par ce runtime ; son propre message d'état l'indique explicitement.
+- L'audit SQL a confirmé 198 policies publiques : 63 SELECT, 53 INSERT, 44 UPDATE, 37 DELETE et 1 ALL. Une policy `permissions_read_authenticated` utilise `USING (true)` ; sa portée au catalogue de permissions doit être confirmée, mais elle n'est pas anonyme.
+- Les 10 fonctions publiques `SECURITY DEFINER` sont : `bootstrap_organization`, `pos_adjust_stock`, `pos_close_register_session`, `pos_create_product`, `pos_finalize_sale`, `pos_finalize_sale_v1_internal`, `pos_open_register_session`, `pos_update_product`, `rls_auto_enable`, `seed_demo_catalog`. Les privilèges `EXECUTE` à `anon` sont absents dans l'état inspecté. Six fonctions métier sont exécutables par `authenticated`; les fonctions internes et bootstrap/seed ne le sont pas.
+- La recherche d'historique GitHub pour les sept chemins de migration attendus retourne zéro commit. La liste Supabase donne les versions/noms, pas les contenus SQL. Les fichiers sources ne peuvent donc pas être restaurés depuis le dépôt/historique Git consulté ; ne pas les reconstituer à partir du schéma courant en les présentant comme les originaux.
+- Correctif poussé : les constructeurs de ventes POS, commandes Web et encaissements COD ne doivent plus convertir `isOnline=true` en `acked`/`synced`. Les événements restent `pending` et les documents `pending_server`/`pending_cloud` jusqu'à une confirmation transactionnelle réelle. Tests ajoutés pour les chemins en ligne et les replays ; exécution CI à vérifier.
 ### Alertes Supabase constatées
 
 - 3 alertes de performance RLS (`auth_rls_initplan`) concernant `organization_members` et `web_orders`.
-- 6 fonctions transactionnelles `SECURITY DEFINER` accessibles au rôle `authenticated`. Elles contrôlent actuellement l'identité, le membership et les rôles dans leur corps ; une revue de sécurité dédiée reste requise avant de modifier leurs privilèges.
+- 10 fonctions `SECURITY DEFINER` dans le schéma public (dont 6 RPC métier accessibles à `authenticated`, une fonction interne de finalisation vente, bootstrap, seed et `rls_auto_enable`). Aucun droit `EXECUTE` à `anon` n'a été observé. Les `search_path`, droits effectifs et corps SQL doivent être vérifiés fonction par fonction avant certification.
 - 1 cas de policies permissives multiples sur `devices`.
 - Protection des mots de passe compromis désactivée dans Supabase Auth.
-- 4 tables techniques avec RLS sans policy : `cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`. Vérifier que l'accès attendu est exclusivement serveur avant toute ouverture.
+- 4 tables techniques avec RLS sans policy : `cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`. Le refus par défaut est cohérent pour un accès serveur uniquement ; confirmer les grants et les chemins backend. `sync_conflicts` et `devices` ont des policies séparées à auditer.
 - 133 index signalés inutilisés par le linter : ne pas les supprimer sans mesures de charge et analyse des requêtes.
 
 ## Non validé / bloquant avant production
