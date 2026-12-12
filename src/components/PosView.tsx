@@ -167,11 +167,22 @@ export function PosView({
     onModeChange?.(showHistory ? 'tickets' : 'grid');
   }, [showHistory, onModeChange]);
 
-  // Keep the keyboard-wedge scanner target ready between scans.
+  // Keep the visible HID scanner/search field focused whenever the cashier is not editing another form field.
   useEffect(() => {
-    if (!scannerOpen && !showHistory && session?.status === 'open') {
-      searchRef.current?.focus({ preventScroll: true });
-    }
+    if (scannerOpen || showHistory || session?.status !== 'open') return;
+    const focusScanner = () => {
+      const active = document.activeElement;
+      const editingField = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement;
+      if (!editingField || active === searchRef.current) searchRef.current?.focus({ preventScroll: true });
+    };
+    focusScanner();
+    window.addEventListener('focus', focusScanner);
+    const onVisibility = () => { if (document.visibilityState === 'visible') focusScanner(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', focusScanner);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [cart, scannerOpen, showHistory, session?.status]);
 
   useEffect(() => {
@@ -471,10 +482,14 @@ export function PosView({
                     ref={searchRef}
                     id="pos-search"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => setQuery(e.target.value.toLocaleUpperCase())}
                     onKeyDown={handleSearchKeyDown}
-                    placeholder="Scanner code-barres ou rechercher (raccourci / )…"
-                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputMode="search"
+                    placeholder="SCANNER CODE-BARRES / QR OU RECHERCHER…"
+                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
                   />
                 </div>
                 <button
