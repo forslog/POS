@@ -348,6 +348,7 @@ export type Database = {
           parent_id?: string | null
           slug?: string
           sort_order?: number
+          tax_bps?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -1353,6 +1354,7 @@ export type Database = {
           created_at?: string
           currency?: string
           default_currency?: string
+          default_tax_bps?: number
           deleted_at?: string | null
           id?: string
           name?: string
@@ -1803,6 +1805,7 @@ export type Database = {
           product_type?: string
           sku?: string
           tax_bps?: number
+          tax_bps_override?: number | null
           track_stock?: boolean
           unit?: string
           unit_price_minor?: number
