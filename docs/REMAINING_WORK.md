@@ -23,10 +23,9 @@
 
 ## 1. État de la branche et preuves connues
 
-- Dernier commit connu au 12/12/2026 : `1ff98198ed6645cd07e9ca9780b971d513a46e96` — audit ACL SECURITY DEFINER, tri RLS et registre onboarding.
-- GitHub Pages du commit ci-dessus : succès, workflow `49006555080`.
-- CI `49006555041` sur le même SHA : encore `in_progress` au dernier contrôle. Recontrôler avant de conclure.
-- CI précédente `dfcb4098f8435d666ce0d54acfed7f29209aa086` : succès ; Pages également succès.
+- HEAD vérifié sur `main` le 13/12/2026 : `877c3b9b8e62ef877544c9d38222fa88cac875d1` — migration de durcissement organisations, test SQL tenant isolation et registres actualisés.
+- CI `49038677756` sur ce HEAD : `queued` au dernier contrôle ; Pages `49038677632` : `pending`. Ne pas considérer la CI comme verte avant conclusion finale.
+- CI/Pages vertes sur des commits précédents ne valident pas ce HEAD.
 - La CI verte valide les tâches exécutées par le pipeline, pas les installations réelles, OAuth Google, scanner HID physique, caméra sur appareils ou recette métier.
 - Commit VAT : `fbe5f226c9d596ebd917542cc4cd76d018e98bb8`; migration distante appliquée et tests transactionnels rollback vérifiés.
 - Commit UI caisse / aperçu TVA / total : `554dad71a7261e096a7bffb09da1e6f3ee9879e`.
