@@ -1332,7 +1332,7 @@ export default function App() {
           userEmail={authUser.email || authUser.id}
           memberships={memberships}
           onClose={() => setAccountOpen(false)}
-          onSignOut={() => { void supabase.auth.signOut(); }}
+          onSignOut={() => { void supabase.auth.signOut().then(({ error }) => { if (!error) window.location.hash = '#/'; }); }}
           onRefresh={() => window.location.reload()}
         />
       ) : null}
