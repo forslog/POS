@@ -55,6 +55,7 @@ import type {
 } from '../domain/types';
 import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
 import { TaxSettingsPanel } from './TaxSettingsPanel';
+import { StockCountPanel } from './StockCountPanel';
 
 export type BackofficeTab =
   | 'dashboard'
@@ -67,7 +68,8 @@ export type BackofficeTab =
   | 'sync'
   | 'store_config'
   | 'integrations'
-  | 'tax';
+  | 'tax'
+  | 'inventory';
 
 export interface ProductFormPayload {
   sku: string;
@@ -314,6 +316,7 @@ export function BackofficeView({
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
     { id: 'catalog', label: 'Catalogue & Stock', icon: Boxes, allowed: hasPermission(actor, 'products.manage') },
     { id: 'tax', label: 'TVA & Fiscalité', icon: Percent, allowed: actor.role === 'owner' || actor.role === 'admin' },
+    { id: 'inventory', label: 'Inventaire physique', icon: ClipboardList, allowed: actor.role === 'owner' || actor.role === 'admin' || actor.role === 'manager' },
     {
       id: 'suppliers',
       label: 'Fournisseurs & Achats',
@@ -1918,6 +1921,7 @@ export function BackofficeView({
 
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
           {tab === 'tax' && <TaxSettingsPanel organizationId={activeStore.organizationId} role={actor.role} />}
+          {tab === 'inventory' && <StockCountPanel organizationId={activeStore.organizationId} role={actor.role} />}
         </main>
       </div>
 
