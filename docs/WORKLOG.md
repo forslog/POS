@@ -15,14 +15,14 @@
 - [x] Windows : OAuth Google PKCE via navigateur système et échange de code Supabase dans le callback natif.
 - [x] Android : Capacitor 8 et `@capgo/capacitor-social-login` v8 ajoutés ; Google Sign-In natif, nonce SHA-256 et échange Supabase `signInWithIdToken`.
 - [x] Script de préparation Android pour appliquer l'intégration native du plugin dans MainActivity.
-- [x] CI étendue aux builds natifs Windows Tauri et Android APK ; le build Web/typecheck/tests et Pages sont validés sur `ec14075`, les builds natifs restent en cours.
+- [x] CI complète validée sur `b0ef8cb` : typecheck/tests/build Web, installateur Windows NSIS et APK Android debug réussis. Cela ne remplace pas les tests d'installation réelle.
 - [x] Suppression des données métier d'exemple du bundle frontend et des lectures/écritures localStorage de l'App.
 - [x] Checkout storefront fail-closed : le handler local qui fabriquait une commande en mémoire est neutralisé ; aucune commande n'est confirmée tant que la RPC transactionnelle Supabase n'existe pas.
 - [x] Suppression des valeurs d'adresse fictives du formulaire storefront ; la commune provient du magasin actif et l'adresse détaillée reste vide.
 - [x] Les fixtures de tests sont isolées dans `tests/fixtures/domain.ts`, non importées par l'application.
 - [x] App : lectures initiales limitées et scopées à l'organisation pour magasins, produits, fournisseurs, membres, zones et mouvements de stock ; abonnement Realtime sur magasins, produits et fournisseurs.
 - [x] Données d'exemple optionnelles : RPC SQL et Edge Function `seed-demo-data` déployés ; bouton Owner/Admin ; aucune vente, commande, client ou transaction fictive n'est créée.
-- [x] Migrations distantes : 15 au total. Le dépôt ne versionne actuellement que 7 fichiers de migration ; les 8 migrations historiques initiales ne sont pas encore reconstituées localement. Les migrations transactionnelles récentes sont présentes dans la base distante.
+- [x] Migrations distantes : 15 au total. Le dépôt versionne 8 fichiers ; les 7 migrations historiques initiales ne sont pas encore reconstituées localement. Les migrations transactionnelles récentes sont présentes dans la base distante.
 - [x] Documentation README, décisions, cahier des charges, pipeline et Supabase mise à jour pour refléter la stack active.
 
 ## Décision architecture PostgreSQL local (12/12/2026)
@@ -34,6 +34,8 @@
 - [x] Séparation des données locales et Web documentée ; synchronisation locale → Supabase définie comme chantier distinct, non activée.
 - [ ] Provisionner PostgreSQL sur le poste hôte Windows (installation/version supportée, service Windows, port loopback/LAN fermé aux clients).
 - [ ] Implémenter le superviseur Rust : health check, init, migrations, sauvegarde/restauration, rotation et upgrade PostgreSQL.
+- [x] Ajouter un premier modèle Rust pur d'évaluation des annonces de serveurs LAN : serveur unique, absence d'autorité vérifiée, autorités multiples dans un cluster et clusters distincts pour la même organisation. Tests unitaires ajoutés ; validation CI en cours sur `147e3e8`.
+- [ ] Brancher ce modèle sur une identité persistante, la découverte mDNS/DNS-SD et l'alerte UI. Le modèle actuel n'effectue aucune découverte et n'autorise aucune écriture LAN.
 - [ ] Implémenter l'API Rust LAN : sessions/appareils, RBAC, TLS, validation, transactions SQL, audit et tests de concurrence.
 - [ ] Définir le modèle d'identité local et son fonctionnement en cas de perte Internet sans contourner les autorisations.
 - [ ] Implémenter repositories métier PostgreSQL locaux et repositories Web Supabase distincts.
@@ -86,7 +88,8 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Non validé / bloquant avant production
 
-- [ ] CI sur `d1ec9f1` : Android APK construit et artefact `android-debug-apk` conservé (SHA-256 `85d07a8b1ff42439b0f7b25ce4b4120699674739de2e5a7ec9694961e187be47`); Windows NSIS est encore en compilation au dernier relevé. La validation doit être répétée sur le dernier commit après les correctifs Outbox.
+- [x] CI complète sur `b0ef8cb` : Web/typecheck/tests, Windows NSIS et Android debug APK terminés avec succès. Aucun test d'installation sur appareil/VM n'est couvert par cette compilation.
+- [ ] CI du modèle Rust LAN sur `147e3e8` : workflow déclenché, résultat en attente au dernier relevé.
 - [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
 - [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
 - [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
@@ -120,11 +123,11 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 
 ## Prochaine séquence
 
-1. Vérifier la CI du dernier commit `27d2c26`, conserver les binaires Android/Windows et effectuer une Release seulement après contrôle des fichiers.
-2. Corriger les erreurs de compilation natives jusqu'à obtenir un installateur Tauri et un APK debug reproductibles.
-3. Configurer et tester Google OAuth réel sur les trois plateformes (Web, Windows, Android).
-4. Reconstituer la baseline des migrations distantes et tester les policies RLS.
-5. Implémenter les repositories CRUD et RPC transactionnelles, puis seulement déverrouiller les écrans métier.
-6. Implémenter d'abord les transactions locales PostgreSQL + API LAN Rust, puis l'outbox durable locale → Supabase, les curseurs/ACK idempotents et Realtime ; tester les scénarios Internet/LAN/hôte dégradés et les conflits avant ouverture des modules.
-7. Publier une première Release versionnée avec Web, EXE Windows et APK Android.
+1. Valider la CI du modèle Rust LAN sur `147e3e8` et corriger toute régression.
+2. Persister l'identité serveur/cluster, puis implémenter la découverte LAN et les annonces signées/authentifiées.
+3. Ajouter l'autorité exclusive (lease/epoch/fencing) avant d'exposer une API LAN en écriture.
+4. Construire l'alerte UI et le workflow administrateur de résolution/transfert, avec sauvegarde et journal d'audit.
+5. Tester les scénarios double serveur, split-brain, panne réseau, redémarrage et transfert avant toute activation multiposte.
+6. Poursuivre séparément les chantiers OAuth, baseline migrations, RPC métier et réplication durable.
+7. Publier une Release uniquement après validation native et tests d'installation.
 
