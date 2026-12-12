@@ -1,6 +1,6 @@
 # POS — React, Supabase, Rust/Tauri et Android
 
-Application de point de vente, gestion commerciale et e-commerce multi-organisation. Le frontend est React + Vite. Supabase PostgreSQL/Auth/Storage/Realtime constitue le backend cloud. Windows utilise Tauri 2 avec un hôte natif Rust. Android utilise Capacitor 8 avec Google Sign-In natif.
+Application de point de vente, gestion commerciale et e-commerce multi-organisation. Le frontend est React + Vite. Supabase PostgreSQL/Auth/Storage/Realtime constitue obligatoirement le backend du site Web/PWA/e-commerce. Le POS local utilise un serveur PostgreSQL LAN, piloté par un service Rust sur le poste hôte Windows. Windows utilise Tauri 2 ; Android utilise Capacitor 8 avec Google Sign-In natif.
 
 > **État de livraison :** les cibles Tauri/Android et les flux OAuth sont intégrés au dépôt et aux workflows. Ils doivent encore passer les builds natifs et les tests sur appareils réels avant d'être déclarés certifiés production. Les écrans métier ne doivent pas être ouverts tant que les repositories Supabase et les opérations transactionnelles ne sont pas terminés.
 
@@ -11,7 +11,7 @@ Application de point de vente, gestion commerciale et e-commerce multi-organisat
 - Windows : Tauri 2, Rust stable, WebView2, installateur NSIS x64.
 - Android : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager.
 - Web : PWA et GitHub Pages.
-- Pas de SQLite imposé. La persistance métier centrale est PostgreSQL ; une base locale ne sera ajoutée que si le mode hors ligne transactionnel est spécifié et validé.
+- SQLite est exclu. PostgreSQL local est la base durable du POS local monoposte/multiposte ; Supabase PostgreSQL est la base exclusive du site Web, même si le POS local est activé.
 
 ## Configuration
 
@@ -27,6 +27,16 @@ VITE_AUTH_REDIRECT_URL=https://<owner>.github.io/<repository>/
 VITE_SUPABASE_PUBLISHABLE_KEY est une clé publique. Le nom serveur SUPABASE_PUBLISHABLE_KEY peut contenir exactement la même valeur pour les Edge Functions. Il ne s'agit pas de deux clés différentes. SUPABASE_SERVICE_ROLE_KEY reste exclusivement côté serveur / Edge Functions.
 
 Ne jamais placer de clé service_role, sb_secret, secret Google OAuth ou secret de signature dans une variable VITE_*.
+
+## Architecture POS local / Web
+
+- **Web/PWA/e-commerce** : toujours Supabase. Le site ne se connecte jamais au PostgreSQL du LAN.
+- **POS local** : PostgreSQL réel installé sur un poste hôte Windows, avec service API LAN écrit en Rust.
+- **Postes clients** : Windows et Android accèdent au serveur local par l'API Rust authentifiée ; aucun accès direct au port PostgreSQL depuis les clients.
+- **Monoposte** : même PostgreSQL local et même API Rust, en loopback.
+- **Multiposte** : le poste hôte autorise les clients LAN ; le moteur et le schéma restent identiques.
+- **Synchronisation locale → Supabase** : chantier distinct, idempotent et transactionnel. Elle ne bascule jamais le site Web sur la base locale.
+- **SQLite** : interdit dans ce projet.
 
 ## Développement Web
 
@@ -85,7 +95,7 @@ Variables GitHub Actions :
 
 ## Données et sécurité
 
-- Les données métier ne doivent pas être codées en dur dans le bundle.
+- Les données métier ne doivent pas être codées en dur dans le bundle. Les données du POS local sont persistées dans PostgreSQL local ; les données du site Web sont persistées dans Supabase.
 - Les données de démonstration, si activées, doivent être créées dans PostgreSQL dans une organisation isolée et accessibles via RLS ; elles ne doivent jamais être injectées dans les données réelles.
 - Les écritures de vente, stock, retour et paiement doivent être transactionnelles côté PostgreSQL.
 - Un événement ne peut être acquitté comme synchronisé qu'après commit durable.
