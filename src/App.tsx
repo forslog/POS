@@ -5,14 +5,12 @@ import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { closeRegisterSession, finalizeSaleTransaction, openRegisterSession } from './lib/posTransactions';
+import { closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
 import {
-  createProductRecord,
   receivePurchaseOrder,
-  updateProductRecord,
   type WorkspaceBackupPayload,
 } from './domain/reports';
 import {
@@ -542,37 +540,36 @@ export default function App() {
     return sale;
   }
 
-  function handleCreateProduct(payload: ProductFormPayload) {
-    if (!activeStaffMember) return;
-    const res = createProductRecord({
-      id: `prod-${Date.now()}`,
-      organizationId: organizationId,
+  async function handleCreateProduct(payload: ProductFormPayload) {
+    if (!activeStaffMember) throw new Error('Compte employé requis pour créer un produit.');
+    const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const result = await createProductTransaction({
+      organizationId,
+      storeId: activeStore.id,
       warehouseId: activeStore.warehouseId,
-      ...payload,
-      existingProducts: products,
-      actor: activeStaffMember,
-      nowIso: new Date().toISOString(),
+      actorUid: activeStaffMember.authUserId,
+      payload,
+      idempotencyKey: `product-${randomPart}`,
     });
-    setProducts((prev) => [res.product, ...prev]);
-    if (res.initialMovement) {
-      setStockMovements((prev) => [...prev, res.initialMovement!]);
+    setProducts((prev) => [result.product, ...prev.filter((item) => item.id !== result.product.id)]);
+    if (result.initialMovement) {
+      setStockMovements((prev) => [...prev, result.initialMovement!]);
     }
-    setAuditLogs((prev) => [res.auditLog, ...prev]);
   }
 
-  function handleUpdateProduct(productId: string, payload: ProductFormPayload) {
-    if (!activeStaffMember) return;
+  async function handleUpdateProduct(productId: string, payload: ProductFormPayload) {
     const existing = products.find((p) => p.id === productId);
-    if (!existing) return;
-    const res = updateProductRecord({
-      existing,
-      patch: payload,
-      allProducts: products,
-      actor: activeStaffMember,
-      nowIso: new Date().toISOString(),
+    if (!existing) throw new Error('Produit introuvable dans le catalogue chargé.');
+    const updated = await updateProductTransaction({
+      organizationId,
+      storeId: activeStore.id,
+      warehouseId: activeStore.warehouseId,
+      product: existing,
+      payload,
     });
-    setProducts((prev) => prev.map((p) => (p.id === productId ? res.product : p)));
-    setAuditLogs((prev) => [res.auditLog, ...prev]);
+    setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
   }
 
   function handleCreateSupplier(payload: {
