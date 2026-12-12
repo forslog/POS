@@ -25,10 +25,18 @@ pub struct ServerAdvertisement {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum LanServerAssessment {
     NoServer,
-    SingleAuthority { server: ServerAdvertisement },
-    NoVerifiedAuthority { candidates: Vec<ServerAdvertisement> },
-    MultipleAuthorities { candidates: Vec<ServerAdvertisement> },
-    MultipleClusters { candidates: Vec<ServerAdvertisement> },
+    SingleAuthority {
+        server: ServerAdvertisement,
+    },
+    NoVerifiedAuthority {
+        candidates: Vec<ServerAdvertisement>,
+    },
+    MultipleAuthorities {
+        candidates: Vec<ServerAdvertisement>,
+    },
+    MultipleClusters {
+        candidates: Vec<ServerAdvertisement>,
+    },
 }
 
 /// Assess only servers belonging to the same organization as the local installation.
@@ -103,7 +111,12 @@ mod tests {
     fn ignores_servers_from_other_organizations() {
         let result = assess_lan_servers(
             "org-a",
-            [server("b", "cluster-b", "org-b", AdvertisedAuthority::Active)],
+            [server(
+                "b",
+                "cluster-b",
+                "org-b",
+                AdvertisedAuthority::Active,
+            )],
         );
         assert_eq!(result, LanServerAssessment::NoServer);
     }
@@ -112,7 +125,10 @@ mod tests {
     fn reports_one_active_authority_without_claiming_it_is_fenced() {
         let expected = server("a", "cluster-a", "org-a", AdvertisedAuthority::Active);
         let result = assess_lan_servers("org-a", [expected.clone()]);
-        assert_eq!(result, LanServerAssessment::SingleAuthority { server: expected });
+        assert_eq!(
+            result,
+            LanServerAssessment::SingleAuthority { server: expected }
+        );
     }
 
     #[test]
@@ -124,7 +140,9 @@ mod tests {
                 server("b", "cluster-a", "org-a", AdvertisedAuthority::Active),
             ],
         );
-        assert!(matches!(result, LanServerAssessment::MultipleAuthorities { candidates } if candidates.len() == 2));
+        assert!(
+            matches!(result, LanServerAssessment::MultipleAuthorities { candidates } if candidates.len() == 2)
+        );
     }
 
     #[test]
@@ -136,7 +154,9 @@ mod tests {
                 server("b", "cluster-a", "org-a", AdvertisedAuthority::Unknown),
             ],
         );
-        assert!(matches!(result, LanServerAssessment::NoVerifiedAuthority { candidates } if candidates.len() == 2));
+        assert!(
+            matches!(result, LanServerAssessment::NoVerifiedAuthority { candidates } if candidates.len() == 2)
+        );
     }
 
     #[test]
@@ -148,6 +168,8 @@ mod tests {
                 server("b", "cluster-b", "org-a", AdvertisedAuthority::Active),
             ],
         );
-        assert!(matches!(result, LanServerAssessment::MultipleClusters { candidates } if candidates.len() == 2));
+        assert!(
+            matches!(result, LanServerAssessment::MultipleClusters { candidates } if candidates.len() == 2)
+        );
     }
 }
