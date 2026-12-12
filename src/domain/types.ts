@@ -48,7 +48,7 @@ export interface Store {
 export interface OrganizationMember {
   id: string;
   organizationId: string;
-  firebaseUid: string;
+  authUserId: string;
   displayName: string;
   email: string;
   role: StaffRole;
@@ -60,7 +60,7 @@ export interface OrganizationMember {
 
 export interface CustomerProfile {
   id: string;
-  firebaseUid: string;
+  authUserId: string;
   displayName: string;
   phone: string;
   email: string;
