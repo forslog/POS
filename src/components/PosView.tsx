@@ -132,6 +132,15 @@ export function PosView({
 
   const discountMinor = Math.max(0, Math.round((Number(discountDzd) || 0) * 100));
   const totalMinor = Math.max(0, subtotalMinor - discountMinor);
+  // Match the server's current inclusive-tax formula (product-level tax_bps).
+  const taxMinorPreview = useMemo(
+    () => cart.reduce((sum, item) => {
+      const gross = Math.round(item.product.unitPriceMinor * item.quantity);
+      const rate = Math.max(0, Math.min(10000, item.product.taxBps));
+      return sum + Math.round((gross * rate) / (10000 + rate));
+    }, 0),
+    [cart],
+  );
 
   const storeSales = useMemo(
     () => sales.filter((s) => s.storeId === activeStore.id),
@@ -646,12 +655,16 @@ export function PosView({
 
               <div className="rounded-2xl border border-[#2F684E]/25 bg-[#2F684E]/5 dark:bg-[#2F684E]/15 px-4 py-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-[#5F6C64] dark:text-[#B8C6BD]">Montant à payer</div>
-                <div className="mt-1 font-mono-tabular text-4xl lg:text-5xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums">
+                <div className="mt-1 font-mono-tabular text-4xl lg:text-6xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums">
                   {formatMoneyDzd(totalMinor)}
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-[#5F6C64] dark:text-[#B8C6BD]">
                   <span>{cart.reduce((sum, item) => sum + item.quantity, 0)} article(s)</span>
                   <span>Sous-total {formatMoneyDzd(subtotalMinor)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-[#5F6C64] dark:text-[#B8C6BD]">
+                  <span>TVA incluse · taux article actuel</span>
+                  <span className="font-mono-tabular">{formatMoneyDzd(taxMinorPreview)}</span>
                 </div>
               </div>
 
