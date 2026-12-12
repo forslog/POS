@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
 import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG } from '../domain/seed';
+import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { Translations } from '../domain/i18n';
 import type { CustomerProfile, DeliveryZone, Product, ShopBrandConfig, StockMovement, Store, WebOrder } from '../domain/types';
 import { ProductVisual } from './ProductVisual';
