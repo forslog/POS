@@ -14,7 +14,11 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function signInWithGoogleNative(): Promise<void> {
+async function getSocialLogin() {
+  return import('@capgo/capacitor-social-login');
+}
+
+export async function initializeGoogleNative(): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
     throw new Error('Google Sign-In natif est disponible uniquement sur Android.');
   }
@@ -24,7 +28,7 @@ export async function signInWithGoogleNative(): Promise<void> {
     throw new Error('VITE_GOOGLE_WEB_CLIENT_ID est absent de la configuration Android.');
   }
 
-  const { SocialLogin } = await import('@capgo/capacitor-social-login');
+  const { SocialLogin } = await getSocialLogin();
   initialization ??= SocialLogin.initialize({
     google: { webClientId, mode: 'online' },
   }).catch((error: unknown) => {
@@ -32,22 +36,26 @@ export async function signInWithGoogleNative(): Promise<void> {
     throw error;
   });
   await initialization;
+}
 
+export async function signInWithGoogleNative(): Promise<void> {
+  await initializeGoogleNative();
+  const { SocialLogin } = await getSocialLogin();
   const rawNonce = randomNonce();
   const nonceDigest = await sha256Hex(rawNonce);
   const login = await SocialLogin.login({
     provider: 'google',
     options: { scopes: ['email', 'profile'], nonce: nonceDigest },
   });
+
   const googleResult = login.result;
   if (!googleResult || googleResult.responseType !== 'online' || !googleResult.idToken) {
     throw new Error('Google n’a pas retourné de jeton ID exploitable.');
   }
-  const idToken = googleResult.idToken;
 
   const { error } = await supabase.auth.signInWithIdToken({
     provider: 'google',
-    token: idToken,
+    token: googleResult.idToken,
     nonce: rawNonce,
   });
   if (error) throw error;
