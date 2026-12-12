@@ -159,26 +159,33 @@ async fn provision_application_role(admin_pool: &PgPool, application_password: &
             .fetch_one(admin_pool)
             .await?;
 
+    let password = application_password.replace('\'', "''");
     if exists {
-        let password = application_password.replace('\'', "''");
-        let statement = format!("ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}'");
+        let statement = format!(
+            "ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        );
         sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
             .execute(admin_pool)
             .await?;
     } else {
-        let password = application_password.replace('\'', "''");
-        let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
+        let statement = format!(
+            "CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        );
         sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
             .execute(admin_pool)
             .await?;
     }
 
-    // Database and role identifiers are compile-time constants audited above.
+    // The application role is deliberately non-privileged. Business migrations
+    // must grant table/sequence permissions explicitly; the health API only needs
+    // a database connection and does not require CREATE or blanket table grants.
     let grants = [
-        format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"),
-        format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"),
-        format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"),
-        format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"),
+        format!("REVOKE ALL PRIVILEGES ON DATABASE {DATABASE_NAME} FROM {DATABASE_APP}"),
+        format!("GRANT CONNECT ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"),
+        format!("REVOKE ALL ON SCHEMA public FROM {DATABASE_APP}"),
+        format!("GRANT USAGE ON SCHEMA public TO {DATABASE_APP}"),
+        format!("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_APP}"),
+        format!("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_APP}"),
     ];
     for statement in grants {
         sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
