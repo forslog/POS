@@ -35,7 +35,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           npm run build
-          VITE_BASE_PATH=/maison-selsebil/ npm run build
+          VITE_BASE_PATH=/POS/ npm run build
 
   build-windows-tauri:
     name: Build Windows native Rust
