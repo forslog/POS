@@ -28,7 +28,7 @@ import {
   type WorkspaceBackupPayload,
 } from '../domain/reports';
 import { computeStockBalance, formatMoneyDzd, hasPermission } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG, DEMO_MEMBERS, DEMO_QUOTAS } from '../domain/seed';
+import { DEFAULT_ORGANIZATION_QUOTAS, DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import { ShopSettingsPanel } from './ShopSettingsPanel';
 import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
@@ -223,7 +223,7 @@ export function BackofficeView({
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   }
-  const activeMembersList = members ?? DEMO_MEMBERS;
+  const activeMembersList = members ?? [];
   const activeStoresList = stores ?? [activeStore];
 
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
@@ -1880,9 +1880,9 @@ export function BackofficeView({
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {[
-                  { label: 'Magasins', used: activeStoresList.length, max: DEMO_QUOTAS.maxStores },
-                  { label: 'Membres actifs', used: activeMembersList.filter((m) => m.isActive).length, max: DEMO_QUOTAS.maxMembers },
-                  { label: 'Produits', used: products.length, max: DEMO_QUOTAS.maxProducts },
+                  { label: 'Magasins', used: activeStoresList.length, max: DEFAULT_ORGANIZATION_QUOTAS.maxStores },
+                  { label: 'Membres actifs', used: activeMembersList.filter((m) => m.isActive).length, max: DEFAULT_ORGANIZATION_QUOTAS.maxMembers },
+                  { label: 'Produits', used: products.length, max: DEFAULT_ORGANIZATION_QUOTAS.maxProducts },
                 ].map((q) => (
                   <div key={q.label} className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4">
                     <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">{q.label}</div>
