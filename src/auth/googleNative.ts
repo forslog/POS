@@ -1,0 +1,53 @@
+import { Capacitor } from '@capacitor/core';
+import { supabase } from './supabase';
+
+let initialization: Promise<void> | undefined;
+
+function randomNonce(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function signInWithGoogleNative(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') {
+    throw new Error('Google Sign-In natif est disponible uniquement sur Android.');
+  }
+
+  const webClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
+  if (!webClientId) {
+    throw new Error('VITE_GOOGLE_WEB_CLIENT_ID est absent de la configuration Android.');
+  }
+
+  const { SocialLogin } = await import('@capgo/capacitor-social-login');
+  initialization ??= SocialLogin.initialize({
+    google: { webClientId, mode: 'online' },
+  }).catch((error: unknown) => {
+    initialization = undefined;
+    throw error;
+  });
+  await initialization;
+
+  const rawNonce = randomNonce();
+  const nonceDigest = await sha256Hex(rawNonce);
+  const login = await SocialLogin.login({
+    provider: 'google',
+    options: { scopes: ['email', 'profile'], nonce: nonceDigest },
+  });
+  const idToken = login.result?.idToken;
+  if (!idToken || login.result?.responseType !== 'online') {
+    throw new Error('Google n’a pas retourné de jeton ID exploitable.');
+  }
+
+  const { error } = await supabase.auth.signInWithIdToken({
+    provider: 'google',
+    token: idToken,
+    nonce: rawNonce,
+  });
+  if (error) throw error;
+}
