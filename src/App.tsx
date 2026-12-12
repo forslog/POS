@@ -5,6 +5,7 @@ import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { AccountPanel } from './components/AccountPanel';
 import { adjustStockTransaction, closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
@@ -121,6 +122,7 @@ export default function App() {
   const [posMode, setPosMode] = useState<'grid' | 'tickets'>('grid');
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   useEffect(() => {
     const updateNetworkState = () => setIsOnline(navigator.onLine);
@@ -897,7 +899,11 @@ export default function App() {
           </nav>
 
           {/* Zone 3: 1 primary CTA matching dedicated role */}
-          <div className="shrink-0 min-w-0">
+          <div className="shrink-0 min-w-0 flex items-center gap-2">
+            <button type="button" onClick={() => setAccountOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-3 py-2 text-xs font-semibold">
+              <span className="hidden sm:inline">Mon compte</span><span className="sm:hidden">Compte</span>
+            </button>
             {showCartAction ? (
               <button
                 type="button"
@@ -1200,6 +1206,16 @@ export default function App() {
           }
         }}
       />
+
+      {accountOpen ? (
+        <AccountPanel
+          userEmail={authUser.email || authUser.id}
+          memberships={membership ? [membership] : []}
+          onClose={() => setAccountOpen(false)}
+          onSignOut={() => { void supabase.auth.signOut(); }}
+          onRefresh={() => window.location.reload()}
+        />
+      ) : null}
 
       {/* Quiet Footer */}
       <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] pt-6 pb-24 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">
