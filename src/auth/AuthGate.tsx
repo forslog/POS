@@ -108,6 +108,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
+  const [initialAdminEmail, setInitialAdminEmail] = useState('');
+  const [adminAssignmentBusy, setAdminAssignmentBusy] = useState('');
+  const [adminAssignmentMessage, setAdminAssignmentMessage] = useState('');
   const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string }>>([]);
   const [platformLoading, setPlatformLoading] = useState(false);
   const [platformError, setPlatformError] = useState('');
@@ -336,6 +339,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleAssignInitialAdmin(organizationId: string) {
+    setAdminAssignmentBusy(organizationId);
+    setAdminAssignmentMessage('');
+    setError('');
+    const { error: assignmentError } = await supabase.rpc('pos_assign_organization_admin', {
+      p_organization_id: organizationId,
+      p_admin_email: initialAdminEmail,
+    });
+    if (assignmentError) {
+      setError(assignmentError.message);
+    } else {
+      setAdminAssignmentMessage('Administrateur initial attribué. Une notification lui a été envoyée.');
+      setInitialAdminEmail('');
+    }
+    setAdminAssignmentBusy('');
+  }
+
   async function handleSignOut() {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
@@ -352,14 +372,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
         {platformError ? <p role="alert" className="mt-2 text-sm text-red-600">{platformError}</p> : null}
+        <div className="mt-3">
+          <label htmlFor="initial-admin-email" className="text-xs font-medium">Compte existant confirmé à désigner Admin initial</label>
+          <input id="initial-admin-email" type="email" value={initialAdminEmail}
+            onChange={(event) => setInitialAdminEmail(event.target.value)}
+            className="mt-1 w-full rounded-lg border p-2.5 bg-transparent text-sm"
+            placeholder="admin@exemple.com" />
+          <p className="mt-1 text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">
+            Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Aucun Owner organisationnel n’est créé.
+          </p>
+        </div>
         <ul className="mt-3 space-y-2 max-h-64 overflow-auto">
           {platformOrganizations.map((organization) => (
             <li key={organization.id} className="rounded-lg bg-black/5 dark:bg-white/5 p-3">
               <div className="font-medium text-sm">{organization.name}</div>
               <div className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{organization.slug} · {organization.status}</div>
+              <button type="button" onClick={() => void handleAssignInitialAdmin(organization.id)}
+                disabled={!initialAdminEmail.trim() || adminAssignmentBusy === organization.id}
+                className="mt-2 rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50">
+                {adminAssignmentBusy === organization.id ? 'Attribution…' : 'Attribuer Admin initial'}
+              </button>
             </li>
           ))}
         </ul>
+        {adminAssignmentMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{adminAssignmentMessage}</p> : null}
       </div>
       <div className="mt-4 rounded-xl border p-4">
         <div className="font-medium text-sm">Créer une organisation</div>
