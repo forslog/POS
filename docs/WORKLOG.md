@@ -234,3 +234,10 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Exécution de `supabase/tests/stock_count_workflow.sql` sur Supabase sans exception. Le test rollback a trouvé un dépôt actif, produits trackés et utilisateur confirmé non membre ; il vérifie démarrage, blocage des mouvements concurrents, saisie de toutes les lignes, finalisation, idempotence, rapprochement ledger/balance et annulation. Après rollback : 0 comptage, 0 ligne et 7 mouvements existants, donc aucune donnée métier conservée.
 - `supabase/tests/stock_ledger_privileges.sql` renforcé : vérifie l'absence de tout privilège d'écriture/trigger/référence pour anon/authenticated sur les quatre tables de stock, absence de SELECT anon, SELECT authenticated et EXECUTE des RPC. Test exécuté sur Supabase sans exception.
 - Dernier commit de test : `4fb3550ae8ad72b2b62770d31b6d965a7b9b4d80`. CI/Pages à confirmer.
+
+
+## 2026-12-12 — Extension des tests du workflow inventaire
+
+- Le test rollback couvre désormais le replay idempotent du démarrage, l'unicité du comptage actif par dépôt, le refus de finaliser tant que des lignes restent non comptées, le refus de modifier une ligne après finalisation et l'idempotence de l'annulation.
+- Exécution SQL sur Supabase sans exception ; après rollback : 0 comptage, 0 ligne, 7 mouvements et aucun membership de test résiduel.
+- Commit : `17699c92f32b27fbb2b174baba895beae9ed1e13`. CI/Pages à confirmer.
