@@ -55,7 +55,10 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 - **Web/PWA** : React + Vite utilise Supabase Auth PKCE/OAuth et la clé publishable/anon côté client. La clé `service_role` ne doit jamais être exposée dans le bundle, le navigateur ou l'application cliente.
 - **Android** : APK Capacitor 8 avec `@capgo/capacitor-social-login` v8 ; Google Credential Manager natif retourne un ID token échangé avec Supabase via `signInWithIdToken()` et nonce SHA-256. Le package Flutter `google_sign_in` n'est pas directement compatible avec ce dépôt React.
 - **Windows** : application native Tauri 2 + Rust, React/Vite embarqué, OAuth Google PKCE via navigateur système et callback `pos://auth/callback`. Le wrapper Electron a été supprimé.
-- **Données cloud** : PostgreSQL, RLS, Storage et Realtime Supabase. Chaque table métier tenant doit appliquer une isolation `organization_id` vérifiée par `auth.uid()` ou par une fonction SQL sécurisée. Les rôles et memberships sont lus depuis la base, jamais depuis un rôle fourni par le navigateur.
+- **Données Web** : le site Web/PWA/e-commerce utilise exclusivement Supabase PostgreSQL, Auth, RLS, Storage et Realtime, même lorsque le POS local est activé. Le site ne bascule jamais sur une IP LAN ni sur PostgreSQL local.
+- **POS local** : le mode POS local utilise un véritable serveur PostgreSQL sur le réseau local. Un poste hôte Windows exécute PostgreSQL et le service API Rust ; les postes Windows/Android clients utilisent exclusivement l'API LAN authentifiée. Aucun client ne reçoit les identifiants PostgreSQL et le port SQL n'est pas exposé aux postes.
+- **Séparation et réplication** : les données POS locales résident dans PostgreSQL local. Les données du site Web résident dans Supabase. Une synchronisation locale → Supabase est une réplication séparée, idempotente, transactionnelle et auditée ; elle ne remplace jamais le backend Web.
+- **Sécurité LAN** : authentification des appareils, autorisation par organisation/rôle, validation stricte des entrées, TLS sur réseau non fiable, limitation de débit, sauvegardes automatiques et audit des opérations.
 - **Identité historique** : le schéma distant conserve `organization_members.firebase_uid text`, qui contient l'UUID `auth.users.id` converti en texte pour les comptes Supabase. Les policies existantes utilisent le claim JWT `sub`. Ne pas ajouter une deuxième colonne d'identité sans plan de migration contrôlé.
 - **Bootstrap Owner** : l'Edge Function `bootstrap-organization` (JWT obligatoire) vérifie l'utilisateur via Supabase Auth puis appelle le RPC existant `bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec la clé service-role côté serveur. Le RPC crée organisation, membership, rôles, permissions et abonnement dans une transaction.
 - **Schéma distant** : audit du 12/12/2026 : 62 tables publiques, 198 policies RLS, 5 buckets Storage et 8 migrations distantes. Le fichier `0001_initial_schema.sql` du dépôt est obsolète et ne correspond pas à cette base ; ne pas l'appliquer.
@@ -82,11 +85,22 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 ## 6. Protocole Offline-First, PWA & Outbox Durable
 
 - **PWA** : application Web installable via Workbox ; cache des ressources statiques uniquement tant que les repositories et les règles de synchronisation métier ne sont pas validés. Ne jamais mettre en cache des réponses privées sans stratégie tenant/session explicite.
-- **Persistance locale** : aucune base SQLite n'est imposée. PostgreSQL Supabase est la source de vérité. Un stockage local durable (SQLite/IndexedDB) ne sera introduit que si le mode offline-first et l'Outbox atomique sont conçus et validés sur chaque plateforme.
-- **Outbox** : chaque opération métier doit être persistée localement dans la même transaction que la modification métier, avec `event_id`, `idempotency_key`, `payload_hash`, version de schéma et statut. Le serveur n'acquitte qu'après commit durable dans PostgreSQL.
+- **Persistance POS local** : PostgreSQL local est le stockage métier durable du mode POS local, y compris en multiposte. SQLite est strictement exclu du projet. Aucun IndexedDB/localStorage ne peut devenir une base métier de remplacement.
+- **Persistance Web** : Supabase PostgreSQL est le stockage métier exclusif du site Web/PWA/e-commerce, quel que soit le mode du POS local.
+- **Outbox / réplication** : si la réplication POS local → Supabase est activée, chaque événement est écrit dans PostgreSQL local dans la même transaction que l'opération métier, avec `event_id`, `idempotency_key`, `payload_hash`, version de schéma et statut. Le service Rust n'acquitte qu'après commit durable. Le consommateur distant applique l'événement de façon idempotente dans Supabase.
 - **Rejeu** : livraison au moins une fois, traitement idempotent côté serveur, détection des collisions de clé avec hash différent, reprise exponentielle, dead-letter et journal d'audit. Aucun ACK local ou cloud ne doit être simulé.
 - **Conflits** : règles métier explicites par agrégat ; pas de last-write-wins générique pour les ventes, paiements, mouvements de stock ou encaissements COD.
 - **État actuel** : le endpoint historique `/api/sync/push` a été neutralisé en HTTP 503, car il pouvait acquitter des événements sans persistance transactionnelle complète. La synchronisation réelle reste à implémenter.
+
+## 6A. PostgreSQL local et architecture multiposte
+
+- **Poste hôte** : un PC Windows désigné héberge PostgreSQL local, le service Rust (API LAN) et l'interface POS Tauri. Le service Rust gère le démarrage/arrêt, la santé, les migrations versionnées, la sauvegarde/restauration et la supervision PostgreSQL.
+- **Postes clients** : les postes Windows et terminaux Android découvrent/configurent l'adresse du serveur hôte puis communiquent avec l'API Rust. Ils n'accèdent jamais directement au port PostgreSQL et ne stockent aucun mot de passe SQL.
+- **Transactions** : vente, lignes, paiements, mouvements de stock et clôture de caisse sont validés dans une transaction SQL unique côté PostgreSQL local. Contraintes, index, clés étrangères, verrous et fonctions SQL protègent l'intégrité concurrente.
+- **Accès réseau** : API LAN authentifiée par appareil/session, autorisation côté serveur, TLS recommandé, rotation des secrets, limitation de débit et journalisation. Ne jamais exposer PostgreSQL directement au Wi-Fi/LAN utilisateur.
+- **Mode autonome** : un poste seul utilise exactement la même architecture PostgreSQL + service Rust en loopback ; le passage en multiposte consiste à autoriser les clients sur le LAN, sans changer de moteur ou de schéma.
+- **Mode Web** : aucune de ces connexions locales n'est utilisée par le site Web. Le Web reste connecté à Supabase, même si le POS local fonctionne simultanément sur le même établissement.
+- **Synchronisation** : toute réplication entre PostgreSQL local et Supabase est un chantier séparé. Elle doit définir la propriété de chaque donnée, les conflits, les suppressions, les identifiants globaux, l'idempotence et la reprise avant activation. Pas de synchronisation bidirectionnelle implicite.
 
 ## 7. Pipeline CI/CD, GitHub Pages (Actions) & GitHub Releases
 
