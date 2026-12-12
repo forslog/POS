@@ -582,6 +582,7 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [x] 4 tables sans organization_id classées : racine organizations, permissions/schema_versions globales, keepalive système.
 - [x] 5 tables RLS sans policy classées server-only ; accès direct à pos_cart_drafts révoqué.
 - [x] Aucun SECURITY DEFINER public sans configuration search_path ; CREATE public/private refusé à anon/authenticated.
+- [x] Test RLS A/B avec deux UUID Owner distincts : magasins, stock_movements, organization_members, web_orders, web_order_lines et tracking events isolés ; toutes les données synthétiques rollbackées.
 - [x] Tables web_orders/web_order_lines/web_order_tracking_events : SELECT authentifié seulement, écritures directes révoquées ; mutations RPC seulement.
 - [x] Stores, delivery_zones, customers et customer_addresses non lisibles par anon ; storefront via RPC explicitement filtrées.
 - [ ] keepalive_pings conserve une policy ALL anon/authenticated (USING/WITH CHECK true) ; identifier le caller avant remplacement sécurisé.
