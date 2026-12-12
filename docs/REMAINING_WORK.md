@@ -591,3 +591,14 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [ ] Réconcilier les 51 migrations distantes avec les 41 fichiers locaux, récupérer les sources historiques manquantes et établir la correspondance des versions avant toute utilisation de Supabase CLI en écriture.
 
 Voir `docs/SECURITY_TENANT_MATRIX.md` pour le détail des contrôles et limites.
+
+
+### P1 — Protection des paniers brouillons à la clôture caisse (12/12/2026)
+
+**État : CORRECTIF BACKEND APPLIQUÉ — test SQL rollback réussi.**
+- [x] La clôture de session refuse désormais register_session_has_unfinished_carts si des paniers open ou parked existent encore dans la session.
+- [x] La clôture verrouille déjà la ligne de session ; l'enregistrement d'un draft verrouille cette même ligne. La vérification et l'écriture ne peuvent donc pas se croiser silencieusement.
+- [x] pos_transition_cart_draft refuse de réouvrir un draft si sa session de caisse est déjà fermée.
+- [x] Test supabase/tests/register_unfinished_cart_guard.sql exécuté sur deux drafts synthétiques (open + parked) : clôture refusée, annulation des deux drafts, clôture autorisée ensuite. Transaction rollbackée.
+- [ ] UI : expliquer au caissier quels paniers restent à traiter avant la clôture et fournir un accès direct à la liste des paniers.
+- [ ] Intégrer les RPC drafts existantes dans PosView et terminer la caisse multi-paniers selon la spécification ci-dessus.
