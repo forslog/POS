@@ -137,7 +137,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install, build and sync Capacitor Android
         env:
           VITE_BASE_PATH: ./
