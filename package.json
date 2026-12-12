@@ -46,5 +46,6 @@
     "vite-plugin-pwa": "^2.0.0",
     "@capacitor/cli": "^8.0.0",
     "@tauri-apps/cli": "^2.9.0"
-  }
+  },
+  "packageManager": "npm@10.9.9"
 }
