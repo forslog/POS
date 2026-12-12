@@ -10,6 +10,7 @@ declare
   v_replay jsonb;
   v_request_id uuid;
   v_blocked boolean;
+  v_notification_id uuid;
 begin
   select o.id into v_org
   from public.organizations o
@@ -56,6 +57,16 @@ begin
     raise exception 'duplicate_request_not_idempotent';
   end if;
 
+  if not exists(
+    select 1 from jsonb_array_elements(public.pos_list_my_membership_requests()) r
+    where r->>'id'=v_request_id::text and r->>'status'='pending'
+  ) then raise exception 'requester_request_list_missing'; end if;
+
+  if exists(
+    select 1 from jsonb_array_elements(public.pos_list_membership_requests('pending')) r
+    where r->>'id'=v_request_id::text
+  ) then raise exception 'request_visible_to_non_admin'; end if;
+
   if not exists(select 1 from public.admin_notifications n
     where n.organization_id=v_org and n.recipient_uid=v_admin.id::text
       and n.notification_type='membership_request' and n.entity_id=v_request_id) then
@@ -71,6 +82,26 @@ begin
 
   perform set_config('request.jwt.claims',
     json_build_object('sub',v_admin.id::text,'email',v_admin.email,'role','authenticated')::text,true);
+
+  if not exists(
+    select 1 from jsonb_array_elements(public.pos_list_membership_requests('pending')) r
+    where r->>'id'=v_request_id::text
+  ) then raise exception 'admin_request_list_missing'; end if;
+
+  if not exists(
+    select 1 from jsonb_array_elements(public.pos_list_admin_notifications(50)) n
+    where n->>'entity_id'=v_request_id::text and n->>'notification_type'='membership_request'
+  ) then raise exception 'admin_notification_list_missing'; end if;
+
+  select id into v_notification_id from public.admin_notifications
+  where organization_id=v_org and recipient_uid=v_admin.id::text
+    and notification_type='membership_request' and entity_id=v_request_id;
+  if not public.pos_mark_notification_read(v_notification_id) then
+    raise exception 'admin_notification_mark_read_failed';
+  end if;
+  if not exists(select 1 from public.admin_notifications where id=v_notification_id and read_at is not null) then
+    raise exception 'admin_notification_read_state_missing';
+  end if;
 
   v_blocked := false;
   begin
