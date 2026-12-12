@@ -230,7 +230,7 @@ begin
   ) values (v_org,v_key,v_hash,'stock_movement',v_movement_id,v_result);
   return v_result || jsonb_build_object('replayed',false);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.pos_finalize_sale_v1_internal(p_request jsonb)
@@ -542,7 +542,7 @@ begin
     'finalized_at', now()
   );
 end;
-$function$
+$function$;
 
 
 create or replace function public.pos_start_stock_count(p_request jsonb)
