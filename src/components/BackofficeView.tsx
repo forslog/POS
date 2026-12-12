@@ -48,7 +48,6 @@ import type {
   ReturnStatus,
   Sale,
   ShopBrandConfig,
-  StaffRole,
   StockMovement,
   Store,
   Supplier,
@@ -140,16 +139,6 @@ interface BackofficeViewProps {
     freeThresholdMinor: number | null;
     minOrderMinor: number;
     estimatedDelayLabel: string;
-    isActive: boolean;
-  }) => void;
-  onUpsertMember?: (payload: {
-    memberId?: string;
-    displayName: string;
-    email: string;
-    role: StaffRole;
-    storeIds: string[];
-    maxDiscountBps: number;
-    maxRefundMinor: number;
     isActive: boolean;
   }) => void;
   onInitiatePosReturn?: (payload: {
@@ -245,16 +234,6 @@ export function BackofficeView({
   const [zoneMinDzd, setZoneMinDzd] = useState('1000');
   const [zoneDelay, setZoneDelay] = useState('24–48 h');
   const [zoneActive, setZoneActive] = useState(true);
-
-  // Team Member editor state
-  const [memberFormOpen, setMemberFormOpen] = useState(false);
-  const [editingMemberId, setEditingMemberId] = useState<string | undefined>(undefined);
-  const [memName, setMemName] = useState('');
-  const [memEmail, setMemEmail] = useState('');
-  const [memRole, setMemRole] = useState<StaffRole>('cashier');
-  const [memDiscountPct, setMemDiscountPct] = useState('5');
-  const [memRefundDzd, setMemRefundDzd] = useState('2000');
-  const [memActive, setMemActive] = useState(true);
 
   // Quick POS return creator state
   const [posRetOpen, setPosRetOpen] = useState(false);
@@ -1669,136 +1648,7 @@ export function BackofficeView({
                       Contrôle RBAC strict par rôle, plafonds de remise/remboursement et affectation magasin.
                     </p>
                   </div>
-                  {hasPermission(actor, 'users.manage') && onUpsertMember && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingMemberId(undefined);
-                        setMemName('');
-                        setMemEmail('');
-                        setMemRole('cashier');
-                        setMemDiscountPct('5');
-                        setMemRefundDzd('2000');
-                        setMemActive(true);
-                        setMemberFormOpen(!memberFormOpen);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-3.5 py-2 text-xs font-semibold text-white"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{memberFormOpen ? 'Fermer' : 'Ajouter un membre'}</span>
-                    </button>
-                  )}
                 </div>
-
-                {memberFormOpen && onUpsertMember && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      try {
-                        onUpsertMember({
-                          memberId: editingMemberId,
-                          displayName: memName,
-                          email: memEmail,
-                          role: memRole,
-                          storeIds: [activeStore.id],
-                          maxDiscountBps: Math.round((Number(memDiscountPct) || 0) * 100),
-                          maxRefundMinor: Math.round((Number(memRefundDzd) || 0) * 100),
-                          isActive: memActive,
-                        });
-                        setMemberFormOpen(false);
-                        setEditingMemberId(undefined);
-                        setFeedback(`Membre "${memName}" enregistré.`);
-                      } catch (err) {
-                        setFeedback(err instanceof Error ? err.message : 'Erreur gestion équipe.');
-                      }
-                    }}
-                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
-                  >
-                    <div>
-                      <label htmlFor="mem-name" className="block font-medium mb-1">
-                        Nom complet *
-                      </label>
-                      <input
-                        id="mem-name"
-                        required
-                        value={memName}
-                        onChange={(e) => setMemName(e.target.value)}
-                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="mem-email" className="block font-medium mb-1">
-                        Email *
-                      </label>
-                      <input
-                        id="mem-email"
-                        type="email"
-                        required
-                        value={memEmail}
-                        onChange={(e) => setMemEmail(e.target.value)}
-                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="mem-role" className="block font-medium mb-1">
-                        Rôle
-                      </label>
-                      <select
-                        id="mem-role"
-                        value={memRole}
-                        onChange={(e) => setMemRole(e.target.value as StaffRole)}
-                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      >
-                        {actor.role === 'owner' && <option value="owner">Owner</option>}
-                        <option value="admin">Admin</option>
-                        <option value="manager">Gérant (Manager)</option>
-                        <option value="cashier">Vendeur (Cashier)</option>
-                        <option value="courier">Livreur (Courier)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="mem-disc" className="block font-medium mb-1">
-                        Remise max (%)
-                      </label>
-                      <input
-                        id="mem-disc"
-                        type="number"
-                        min={0}
-                        max={50}
-                        value={memDiscountPct}
-                        onChange={(e) => setMemDiscountPct(e.target.value)}
-                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="mem-ref" className="block font-medium mb-1">
-                        Remb. max (DZD)
-                      </label>
-                      <input
-                        id="mem-ref"
-                        type="number"
-                        min={0}
-                        value={memRefundDzd}
-                        onChange={(e) => setMemRefundDzd(e.target.value)}
-                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={memActive}
-                          onChange={(e) => setMemActive(e.target.checked)}
-                          className="accent-[#2F684E]"
-                        />
-                        Actif
-                      </label>
-                      <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-1.5 font-semibold text-white">
-                        {editingMemberId ? 'Sauver' : 'Ajouter'}
-                      </button>
-                    </div>
-                  </form>
-                )}
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
@@ -1828,25 +1678,6 @@ export function BackofficeView({
                           <td className="py-3 pr-4 text-right font-mono-tabular">{(m.maxDiscountBps / 100).toFixed(0)}%</td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(m.maxRefundMinor)}</td>
                           <td className="py-3 text-right">
-                            {hasPermission(actor, 'users.manage') && onUpsertMember && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingMemberId(m.id);
-                                  setMemName(m.displayName);
-                                  setMemEmail(m.email);
-                                  setMemRole(m.role);
-                                  setMemDiscountPct(String(m.maxDiscountBps / 100));
-                                  setMemRefundDzd(String(m.maxRefundMinor / 100));
-                                  setMemActive(m.isActive);
-                                  setMemberFormOpen(true);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
-                              >
-                                <Pencil className="h-3 w-3" />
-                                Modifier
-                              </button>
-                            )}
                           </td>
                         </tr>
                       ))}
