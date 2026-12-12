@@ -132,3 +132,34 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12
 6. Poursuivre séparément les chantiers OAuth, baseline migrations, RPC métier et réplication durable.
 7. Publier une Release uniquement après validation native et tests d'installation.
 
+## Nouveau chantier UX et exploitation magasin — 12/12/2026
+
+### Caisse POS et navigation
+- [x] Le champ de recherche/scan reprend automatiquement le focus après l'ajout d'un article, afin de recevoir les lecteurs USB/Bluetooth en mode clavier.
+- [x] Le montant à payer est désormais présenté dans un bloc à fort contraste avec typographie agrandie (desktop/tablette).
+- [ ] Refaire la caisse en deux panneaux desktop/tablette : catalogue et lignes de ticket détaillées, ticket persistant à côté du catalogue ; conserver une mise en page mobile adaptée.
+- [ ] Gérer les codes QR contenant un identifiant produit (SKU, code-barres, UUID ou payload documenté), sans ajouter un code inconnu ou ambigu.
+- [ ] Le scanner caméra doit arrêter proprement le flux après fermeture et éviter les redétections répétées ; vérifier la compatibilité BarcodeDetector selon navigateur.
+- [ ] Remplacer la navigation basse sur tablette/desktop par un drawer latéral ; garder une navigation mobile compacte.
+- [ ] Ajouter une page « À propos » avec attribution « Ramzi — FORSLOG LTD » et informations de contact/éditeur uniquement si validées.
+
+### Fiscalité et TVA configurable
+- [ ] Clarification du modèle : la TVA doit être configurable globalement, par catégorie et par article, avec priorité article > catégorie > globale.
+- [ ] Ajouter des valeurs explicites (taux, mode d'application, dates d'effet si nécessaires) et une validation des taux ; ne pas remplacer arbitrairement les taux existants.
+- [ ] Résoudre le taux applicable au moment de la vente et figer taux, base taxable et montant TVA dans chaque ligne/ticket afin qu'une modification ultérieure de configuration ne réécrive jamais l'historique.
+- [ ] Implémenter la résolution et le calcul dans le domaine puis dans la RPC transactionnelle de vente ; tester arrondis, remises, articles multi-taux et cas d'exonération.
+- [ ] Vérifier les règles fiscales applicables avant d'activer un taux par défaut ou une règle réglementaire.
+
+### Inventaire, clôture et alertes
+- [ ] Construire un inventaire physique par dépôt : session de comptage, gel logique du périmètre/instantané, saisie ou import, comparaison théorique/réel, écarts, justification, validation par rôle autorisé et mouvements d'ajustement transactionnels.
+- [ ] Prévoir la clôture annuelle : date de coupure, inventaire validé, valorisation selon méthode définie, rapprochement des mouvements, export/rapport, sauvegarde et verrouillage de période ; aucun effacement ni remise à zéro du ledger.
+- [ ] Ajouter seuil d'alerte configurable par article (et éventuellement seuil par dépôt), états rupture/stock bas et notifications persistantes dans l'administration.
+- [ ] Configurer les notifications WhatsApp côté administration. Première étape possible : lien wa.me avec texte prérempli déclenché par un utilisateur ; l'envoi automatique nécessite WhatsApp Business Platform/Cloud API, secrets serveur et validation du numéro/modèle, jamais de secret dans le frontend.
+- [ ] Ajouter déduplication, journal d'envoi, retry et acquittement si l'envoi automatique officiel est activé.
+
+### Critères de validation bloquants
+- Aucune TVA, clôture d'inventaire, notification ou modification de stock ne doit être validée uniquement dans l'état React.
+- Toutes les écritures métier doivent être persistées transactionnellement, scopées organisation/dépôt, autorisées par RLS/RBAC et journalisées.
+- Les ventes historiques gardent leurs taux et montants fiscaux d'origine ; les clôtures d'année sont immuables et auditables.
+- Tests obligatoires : scanner clavier avec suffixe Enter/Tab, focus après ajout, code QR reconnu/inconnu, multi-taux et arrondis, inventaire avec écarts, double validation, interruption réseau, permissions et clôture annuelle sans perte de ledger.
+
