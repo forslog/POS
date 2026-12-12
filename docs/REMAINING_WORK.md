@@ -1,6 +1,6 @@
 # POS — Registre central des travaux restants
 
-> Dernière révision : 12 décembre 2026 (audit inventaire / privilèges).
+> Dernière révision : 12 décembre 2026 (spécification UX caisse multi-paniers).
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : `main` uniquement.
 > Ce fichier est le document de reprise prioritaire pour toute IA ou développeur qui continue le projet. Le `docs/WORKLOG.md` conserve l'historique ; ce registre décrit l'état courant, les tâches ouvertes et les critères de clôture.
@@ -454,3 +454,36 @@ Une tâche est `DONE` seulement si toutes les conditions applicables sont satisf
 - Recherche du code frontend : aucune occurrence de l'adresse système Owner dans les sources recherchées. Le compte réel n'existe toujours pas dans `auth.users`, donc recette positive Owner bloquée.
 - CI HEAD `e82e742` : Web/typecheck/tests domaine/build réussis ; Windows et Android en cours. Pages du même SHA déployées avec succès.
 - Serial Supabase non implémenté : la décision antérieure confirme stockage serveur, mais pas le périmètre global/organisation ni le rôle exact (licence vs demande d'accès vs enrôlement appareil). Aucune hypothèse codée.
+
+
+### P1 — Caisse multi-paniers et disposition de référence (12/12/2026)
+
+**État : SPECIFIED — développement non commencé.** Les deux captures fournies le 12/12/2026 sont les références UX. Ne pas déclarer ce chantier livré avant implémentation et tests.
+
+#### Disposition attendue
+- [ ] Desktop/tablette paysage : colonne gauche dédiée à la liste des paniers et tickets, zone centrale catalogue/recherche/scan, colonne droite ticket actif et encaissement. Le total à payer doit rester très visible et le bouton payer immédiatement identifiable.
+- [ ] Liste gauche avec sections/filtre « En cours », « Suspendus » et « Payés ». Chaque entrée affiche identifiant court, client, nombre d'articles, total et statut. Le panier sélectionné est clairement surligné.
+- [ ] Sélectionner un panier ouvert/suspendu restaure intégralement son état et permet de poursuivre le client sans toucher aux autres paniers.
+- [ ] Action « Nouveau panier » crée un ticket distinct ; changement de panier ne mélange pas articles, quantités, client, remise, moyen de paiement ou montant reçu.
+- [ ] « Suspendre » conserve le ticket sans créer de vente ni mouvement de stock ; « Reprendre » le restaure ; « Abandonner » exige confirmation et audit si panier non vide.
+- [ ] Après encaissement confirmé par le serveur, le panier quitte les paniers actifs et le ticket apparaît dans « Payés » à partir de la vente persistée. Ne jamais afficher un panier comme payé sur la seule base d'un état client.
+- [ ] Les tickets payés sont immuables ; ouvrir un ticket payé affiche le reçu et les actions autorisées, jamais un panier modifiable.
+- [ ] Conserver le focus du scanner HID après ajout d'article, changement de panier, suspension/reprise et suppression d'article, sans empêcher la saisie dans les champs client/remise.
+- [ ] Responsive : desktop/tablette paysage en 3 zones ; tablette portrait/mobile avec liste des paniers via drawer/onglet dédié et ticket accessible sans perdre le catalogue. Éviter trois colonnes illisibles.
+
+#### Persistance et intégrité (obligatoire)
+- [ ] Concevoir des tickets brouillons persistés côté Supabase/PostgreSQL, scopés organisation + magasin + caisse/register + appareil/utilisateur selon le modèle existant. Ne pas utiliser localStorage/React comme source de vérité ; cache local éventuel uniquement après définition du protocole de sync.
+- [ ] Statuts serveur explicites (au minimum open/parked/paid/cancelled), version optimiste, updated_at, created_by, device/register scope, audit et idempotency key. Les ventes payées restent dans le ledger des ventes et ne sont pas dupliquées comme drafts.
+- [ ] RPC transactionnelles pour créer, modifier, suspendre, reprendre, abandonner et convertir un draft en vente ; validation serveur des articles/prix/remises/permissions/stock et verrouillage concurrent.
+- [ ] Encaissement atomique et idempotent : une seule vente par draft, aucune perte de draft sur timeout/rejeu, aucun faux état « payé » avant confirmation. Préserver les ventes existantes.
+- [ ] Définir le comportement si deux postes ouvrent le même draft : verrou/lease ou version conflict explicite, jamais écrasement silencieux.
+
+#### Tests et critères de sortie
+- [ ] Tests domaine : création multi-paniers, switch sans fuite d'état, remise/client/mode paiement isolés, suspension/reprise, annulation, ticket vide.
+- [ ] Tests SQL/RLS : isolation inter-organisations, magasin/caisse/appareil, droits cashier/manager/admin, idempotence et concurrence.
+- [ ] Tests intégration : encaissement réussi, timeout après commit, retry, double clic, perte réseau, redémarrage/reconnexion, stock insuffisant, suppression d'un draft.
+- [ ] Tests UI desktop/tablette/mobile, clavier, scanner HID physique et caméra Android ; vérifier focus et navigation clavier.
+- [ ] Vérifier accessibilité, virtualisation/lazy rendering si les listes grossissent, absence de re-render global coûteux lors d'un changement de panier.
+- [ ] CI complète verte et preuve de recette. Mettre à jour registre et WORKLOG avec commits, migrations et résultats reproductibles.
+
+Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma register/sales et permissions avant de concevoir les drafts ; ne pas supposer que le panier React actuel est persistant.
