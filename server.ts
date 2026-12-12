@@ -153,98 +153,9 @@ async function startServer() {
     });
   });
 
-  app.put('/api/integrations/config', (req, res) => {
-    // Fail closed until server-side Supabase JWT verification and database-backed
-    // Owner/Admin authorization are implemented. Never trust actorRole from JSON.
+  app.put('/api/integrations/config', (_req, res) => {
     res.status(503).json({
       error: 'Configuration distante désactivée : autorisation serveur Owner/Admin non implémentée.',
-    });
-    return;
-    const body = req.body as Partial<CloudIntegrationConfig> & { actorEmail?: string; actorRole?: string };
-    if (body?.actorRole && !['owner', 'admin'].includes(body.actorRole)) {
-      res.status(403).json({ error: 'Accès refusé : seuls Owner ou Admin peuvent modifier ces réglages.' });
-      return;
-    }
-    if (!body || !body.firebase || !body.supabase) {
-      res.status(400).json({ error: 'Configuration Firebase et Supabase requise.' });
-      return;
-    }
-
-    const fb = body.firebase;
-    const sb = body.supabase;
-
-    if (fb.enabled) {
-      const pid = String(fb.projectId || '').trim();
-      if (!pid || !/^[a-zA-Z0-9-]{3,64}$/.test(pid)) {
-        res.status(400).json({ error: 'Le Firebase Project ID est invalide (caractères alphanumériques et tirets uniquement).' });
-        return;
-      }
-      const domain = String(fb.authDomain || `${pid}.firebaseapp.com`).trim();
-      if (isPrivateOrLoopbackHost(domain) || !/^[a-zA-Z0-9.-]+$/.test(domain)) {
-        res.status(400).json({ error: 'Domaine Firebase Auth invalide.' });
-        return;
-      }
-    }
-
-    let safeSupabaseOrigin = '';
-    if (sb.enabled) {
-      if (!String(sb.projectUrl || '').trim()) {
-        res.status(400).json({ error: 'L’URL du projet Supabase est requise lorsque Supabase est activé.' });
-        return;
-      }
-      const urlCheck = validateSafeHttpsUrl(String(sb.projectUrl));
-      if (!urlCheck.ok) {
-        res.status(400).json({ error: urlCheck.error });
-        return;
-      }
-      safeSupabaseOrigin = urlCheck.url;
-    } else if (String(sb.projectUrl || '').trim()) {
-      const urlCheck = validateSafeHttpsUrl(String(sb.projectUrl));
-      if (!urlCheck.ok) {
-        res.status(400).json({ error: urlCheck.error });
-        return;
-      }
-      safeSupabaseOrigin = urlCheck.url;
-    }
-
-    const cleanProjectId = String(fb.projectId || '').trim();
-    const sanitized: CloudIntegrationConfig = {
-      firebase: {
-        enabled: Boolean(fb.enabled),
-        projectId: cleanProjectId,
-        authDomain:
-          String(fb.authDomain || '').trim() ||
-          (cleanProjectId ? `${cleanProjectId}.firebaseapp.com` : ''),
-        appId: String(fb.appId || '').trim(),
-        providers: {
-          emailPassword: Boolean(fb.providers?.emailPassword),
-          phoneOtp: Boolean(fb.providers?.phoneOtp),
-          google: Boolean(fb.providers?.google),
-        },
-        customRoleClaim: 'authenticated',
-        uidStorageType: 'text',
-      },
-      supabase: {
-        enabled: Boolean(sb.enabled),
-        projectUrl: safeSupabaseOrigin,
-        projectRef: String(sb.projectRef || '').trim(),
-        region: String(sb.region || '').trim() || 'eu-west-3',
-        dbSchema: String(sb.dbSchema || '').trim() || 'public',
-        publicBucket: String(sb.publicBucket || '').trim() || 'catalog-media',
-        privateBucket: String(sb.privateBucket || '').trim() || 'delivery-proofs',
-        realtimeEnabled: Boolean(sb.realtimeEnabled),
-        thirdPartyFirebaseAuthEnabled: Boolean(sb.thirdPartyFirebaseAuthEnabled),
-        outboxBatchSize: Math.max(1, Math.min(200, Number(sb.outboxBatchSize) || 25)),
-        syncIntervalSeconds: Math.max(5, Math.min(300, Number(sb.syncIntervalSeconds) || 15)),
-      },
-      updatedAt: new Date().toISOString(),
-      updatedBy: String(body.actorEmail || 'owner-admin').slice(0, 120),
-    };
-
-    writeConfig(sanitized);
-    res.json({
-      config: sanitized,
-      readiness: getReadiness(),
     });
   });
 
