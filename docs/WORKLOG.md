@@ -529,3 +529,19 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 
 - `public.keepalive_cap()` : search_path fixé à vide, objets entièrement qualifiés, EXECUTE retiré de PUBLIC/anon/authenticated.
 - Vérification SQL : trigger toujours attaché à sa table ; les rôles anon/authenticated ne peuvent pas exécuter directement la fonction.
+
+
+## 2026-12-12 — Espace personnel et demandes de changement de rôle
+
+- Ajout du workflow SQL dédié `membership_role_change_requests` : demande par un membre actif, rôle Owner non attribuable, contrôle de rôle actuel à l'approbation, interdiction de l'auto-approbation, audit et notifications.
+- UI « Mon compte » : memberships, rôle actuel, demande avec motif, historique, actualisation et déconnexion.
+- UI équipe : validation/refus des changements de rôle par Owner/Admin.
+- Vérifications SQL : fonctions SECURITY DEFINER, search_path vide, ACL anon refusée/authenticated accordée, RLS SELECT limitée demandeur/Admin/Owner ; aucune demande de test ni donnée métier créée.
+- Limite de recette : seulement deux memberships Owner actifs dans la base, aucun membre staff non-Owner pour exécuter un scénario positif complet.
+
+## 2026-12-12 — Audit du parcours e-commerce public
+
+- La policy anon existe uniquement pour lire les produits publics actifs d'organisations actives. Les magasins et zones de livraison restent protégés des visiteurs.
+- Le handler frontend de commande en ligne échoue volontairement en fail-closed et aucune RPC transactionnelle de création de commande n'est déployée.
+- Le suivi actuel est un composant UI basé sur les données passées en props ; aucune timeline d'événements transporteur persistée n'a été identifiée dans le schéma audité.
+- Le chantier e-commerce public est donc bloqué sur le backend d'exposition multi-boutique, création transactionnelle, compte client et événements de suivi. Aucun faux checkout ni tracking simulé ne doit être activé.
