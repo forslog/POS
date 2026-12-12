@@ -122,8 +122,8 @@ export function CourierView({
 
   // Dedicated strictly to courier's assigned deliveries
   const myDeliveries = useMemo(() => {
-    return orders.filter((o) => o.assignedCourierUid === actor.firebaseUid);
-  }, [orders, actor.firebaseUid]);
+    return orders.filter((o) => o.assignedCourierUid === actor.authUserId);
+  }, [orders, actor.authUserId]);
 
   const activeDeliveries = useMemo(
     () =>
@@ -152,8 +152,8 @@ export function CourierView({
     tab === 'delivered' ? deliveredOrders : tab === 'failed' ? failedOrders : activeDeliveries;
 
   const myCollections = useMemo(
-    () => collections.filter((c) => c.courierUid === actor.firebaseUid),
-    [collections, actor.firebaseUid],
+    () => collections.filter((c) => c.courierUid === actor.authUserId),
+    [collections, actor.authUserId],
   );
 
   const unReconciledTotal = useMemo(
