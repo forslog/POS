@@ -14,7 +14,7 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 1. **Boutique publique (E-Commerce)** : catalogue, recherche instantanée, filtres par catégorie, fiches produits, panier persistant, retrait magasin (`click_and_collect`) et livraison à domicile avec **paiement en espèces à la livraison (COD)**.
 2. **Espace Client & Suivi de Commande** : suivi public protégé par jeton aléatoire non devinable (`tracking_token`), historique des commandes, adresses de livraison et demandes de retour.
 3. **Caisse POS Web / Desktop** : ouverture et clôture de session de caisse avec comptage et justification d’écart, scan code-barres, raccourcis clavier (`/` recherche, `F2` encaissement), remises plafonnées par rôle, tickets de caisse et **immutabilité absolue des ventes finalisées**.
-4. **Back-Office de Gestion** : tableau de bord, catalogue & journal de stock append-only, traitement des commandes web, zones tarifaires par wilaya, rapprochement caisse livreur, pipeline des retours, matrice RBAC/quotas, console Outbox/Sync et **Panneau d’Administration Firebase Auth & Supabase**.
+4. **Back-Office de Gestion** : tableau de bord, catalogue & journal de stock append-only, traitement des commandes web, zones tarifaires par wilaya, rapprochement caisse livreur, pipeline des retours, matrice RBAC/quotas, console Outbox/Sync et **Panneau d’Administration Supabase**.
 5. **Application Livreur** : tournée strictement limitée aux livraisons affectées, progression ordonnée des étapes, preuve de remise avec code OTP, encaissement COD idempotent et fonctionnement hors ligne via Outbox.
 
 ---
@@ -53,14 +53,14 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 
 - **Identité** : Supabase Auth est le fournisseur d'identité de référence, avec Google comme fournisseur OAuth. Firebase Authentication n'est pas requis pour le fonctionnement métier et ne doit pas être présenté comme une dépendance active.
 - **Web/PWA** : React + Vite utilise Supabase Auth PKCE/OAuth et la clé publishable/anon côté client. La clé `service_role` ne doit jamais être exposée dans le bundle, le navigateur ou l'application cliente.
-- **Android** : APK construit depuis le client React ; l'intégration Google native et le callback profond doivent être testés sur appareil. Le package Flutter `google_sign_in` n'est pas directement compatible avec ce dépôt React.
-- **Windows** : client desktop cible basé sur Rust, avec authentification Google via navigateur système et callback sécurisé, puis session Supabase. Le wrapper Electron actuellement présent n'est pas conforme à la cible finale.
+- **Android** : APK Capacitor 8 avec `@capgo/capacitor-social-login` v8 ; Google Credential Manager natif retourne un ID token échangé avec Supabase via `signInWithIdToken()` et nonce SHA-256. Le package Flutter `google_sign_in` n'est pas directement compatible avec ce dépôt React.
+- **Windows** : application native Tauri 2 + Rust, React/Vite embarqué, OAuth Google PKCE via navigateur système et callback `pos://auth/callback`. Le wrapper Electron a été supprimé.
 - **Données cloud** : PostgreSQL, RLS, Storage et Realtime Supabase. Chaque table métier tenant doit appliquer une isolation `organization_id` vérifiée par `auth.uid()` ou par une fonction SQL sécurisée. Les rôles et memberships sont lus depuis la base, jamais depuis un rôle fourni par le navigateur.
 - **Identité historique** : le schéma distant conserve `organization_members.firebase_uid text`, qui contient l'UUID `auth.users.id` converti en texte pour les comptes Supabase. Les policies existantes utilisent le claim JWT `sub`. Ne pas ajouter une deuxième colonne d'identité sans plan de migration contrôlé.
 - **Bootstrap Owner** : l'Edge Function `bootstrap-organization` (JWT obligatoire) vérifie l'utilisateur via Supabase Auth puis appelle le RPC existant `bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec la clé service-role côté serveur. Le RPC crée organisation, membership, rôles, permissions et abonnement dans une transaction.
 - **Schéma distant** : audit du 12/12/2026 : 62 tables publiques, 198 policies RLS, 5 buckets Storage et 7 migrations distantes. Le fichier `0001_initial_schema.sql` du dépôt est obsolète et ne correspond pas à cette base ; ne pas l'appliquer.
-- **Backend** : les routes Express ne sont pas hébergées par GitHub Pages. Toute route serveur exposée doit vérifier le JWT Supabase, le membership et le rôle depuis PostgreSQL. L'API d'administration actuelle n'est pas encore certifiée sécurisée et ne doit pas être publiée telle quelle.
-- **Secrets** : les secrets de service sont exclusivement stockés dans l'environnement serveur ou dans les secrets CI adaptés. Les valeurs `VITE_*` sont publiques et ne doivent contenir que l'URL et la clé publishable/anon.
+- **Backend** : GitHub Pages héberge uniquement le frontend statique. Les opérations privilégiées sont réalisées par des Edge Functions Supabase qui vérifient le JWT et les memberships ; aucun serveur Express local n'est utilisé dans les builds.
+- **Secrets** : les secrets de service sont exclusivement stockés dans l'environnement serveur ou dans les secrets CI adaptés. Les valeurs `VITE_*` sont publiques et ne doivent contenir que l'URL, la clé publishable et les identifiants OAuth publics. `VITE_SUPABASE_PUBLISHABLE_KEY` et `SUPABASE_PUBLISHABLE_KEY` peuvent contenir la même clé publique ; `SUPABASE_SERVICE_ROLE_KEY` reste côté serveur.
 
 ## 5. Matrice des Rôles & Interfaces Dédiées (RBAC)
 
@@ -73,7 +73,7 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 | Caisse POS, Scanner & Ticket Z 80 mm | Oui | Non | Oui | Oui (plafonné) | Non | Non | Non |
 | Back-Office Gestion & Fournisseurs | Oui | Oui | Magasin | Non | Non | Non | Non |
 | Rapports financiers, CSV & Backup JSON | Oui | Oui | Oui | Non | Non | Non | Non |
-| Panel Firebase & Supabase | Oui | Oui | Non | Non | Non | Non | Non |
+| Panel Supabase & intégrations | Oui | Oui | Non | Non | Non | Non | Non |
 | Espace Livreur (colis affectés + signature) | Non | Non | Non | Non | Oui | Non | Non |
 | Modifier/Supprimer vente finalisée | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** | **Interdit** |
 
@@ -82,7 +82,7 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 ## 6. Protocole Offline-First, PWA & Outbox Durable
 
 - **PWA** : application Web installable via Workbox ; cache des ressources statiques uniquement tant que les repositories et les règles de synchronisation métier ne sont pas validés. Ne jamais mettre en cache des réponses privées sans stratégie tenant/session explicite.
-- **Persistance locale cible** : SQLite transactionnel via le noyau Rust sur Windows ; stockage local Android à définir et valider. Le navigateur PWA utilise IndexedDB uniquement si la stratégie offline et la gestion des conflits sont implémentées et testées.
+- **Persistance locale** : aucune base SQLite n'est imposée. PostgreSQL Supabase est la source de vérité. Un stockage local durable (SQLite/IndexedDB) ne sera introduit que si le mode offline-first et l'Outbox atomique sont conçus et validés sur chaque plateforme.
 - **Outbox** : chaque opération métier doit être persistée localement dans la même transaction que la modification métier, avec `event_id`, `idempotency_key`, `payload_hash`, version de schéma et statut. Le serveur n'acquitte qu'après commit durable dans PostgreSQL.
 - **Rejeu** : livraison au moins une fois, traitement idempotent côté serveur, détection des collisions de clé avec hash différent, reprise exponentielle, dead-letter et journal d'audit. Aucun ACK local ou cloud ne doit être simulé.
 - **Conflits** : règles métier explicites par agrégat ; pas de last-write-wins générique pour les ventes, paiements, mouvements de stock ou encaissements COD.
@@ -93,7 +93,7 @@ Chaque interface est dédiée à son rôle spécifique afin d’éviter toute fu
 - **CI** : déclenchement sur push `main` et pull requests ; typecheck, tests et builds Web. Les validations actuellement réussies ne couvrent pas encore les migrations SQL, les tests RLS, le noyau Rust ou les builds natifs.
 - **GitHub Pages** : déploiement Web statique sur Actions. GitHub Pages ne fournit ni runtime Node/Express, ni API serveur, ni stockage persistant local.
 - **Release cible** : Web/PWA, APK Android et application Windows native Rust, tous versionnés et publiés dans une GitHub Release avec notes et SHA-256.
-- **État actuel du workflow** : le workflow de release existe mais produit encore un wrapper Electron pour Windows et un wrapper Capacitor pour Android. Il ne satisfait donc pas encore la cible Rust native ; aucune GitHub Release n'était publiée lors de l'audit du 12 décembre 2026.
+- **État actuel du workflow** : le pipeline a été remplacé par Tauri/Rust pour Windows et Capacitor 8 + Google Sign-In natif pour Android. Les jobs CI natifs sont ajoutés ; leur première exécution doit confirmer la compilation et la génération des binaires. Aucune GitHub Release de cette nouvelle chaîne n'est encore publiée.
 - **Condition de livraison** : ne pas annoncer une version production tant que les artefacts ne correspondent pas aux plateformes demandées, que les tests natifs ne passent pas et que les fichiers binaires ne sont pas attachés à une GitHub Release.
 
 ## 8. Critères d'Acceptation & état de validation
@@ -104,7 +104,7 @@ Les critères ci-dessous sont des exigences de recette, pas une déclaration de 
 2. **Identité et sécurité** : connexion Google sur Web/PWA, Android et Windows ; bootstrap Owner atomique ; tests RLS positifs et négatifs sur chaque table tenant ; aucun accès inter-organisation. Edge Function déployée avec JWT obligatoire ; tests d'authentification réels et audit complet des policies RLS restent à effectuer.
 3. **Données réelles** : aucune donnée `DEMO_*` ne doit être utilisée comme donnée de production. Les écrans doivent charger et persister via des repositories réels ; cette intégration n'est pas terminée.
 4. **Synchronisation** : test multi-postes avec coupure réseau, rejeu, double envoi, collision d'idempotence, conflit métier, redémarrage et absence de perte. Non validé ; endpoint de push désactivé par sécurité.
-5. **Plateformes** : build Web/PWA, APK Android installable et Windows natif Rust/SQLite. Le build Web/Pages est validé ; Android et Windows ne sont pas encore conformes à la cible.
+5. **Plateformes** : build Web/PWA, APK Android Capacitor avec Google natif, installateur Windows Tauri/Rust. Le build Web/Pages est validé ; les builds natifs sont en cours de validation CI.
 6. **CI/CD** : typecheck, tests, migrations SQL/RLS, tests Rust, build multi-plateforme, publication d'une GitHub Release avec binaires et checksums. CI Web réussie ; chaîne de release non validée de bout en bout.
 7. **Recette UI** : parcours boutique, commande COD, suivi, POS, scanner, ticket, clôture Z, back-office, catalogue, stock, retours, livreur et rôles testés sur Desktop, tablette et mobile. Recette manuelle multi-écrans non effectuée.
 
