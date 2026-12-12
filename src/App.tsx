@@ -48,6 +48,7 @@ import type {
   ReturnStatus,
   Sale,
   ShopBrandConfig,
+  StaffRole,
   StockMovement,
   Store,
   Supplier,
