@@ -197,7 +197,6 @@ export function BackofficeView({
   onAssignCourier,
   onReconcileCourier,
   onUpsertZone,
-  onUpsertMember,
   onInitiatePosReturn,
   onProcessReturn,
   activeTab,
