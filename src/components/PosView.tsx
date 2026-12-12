@@ -373,7 +373,35 @@ export function PosView({
       lastSavedDraftSignatureRef.current = saveSignature;
       return { id: saved.id, version: saved.version };
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Sauvegarde du ticket impossible.');
+      const message = error instanceof Error ? error.message : 'Sauvegarde du ticket impossible.';
+      if (message.includes('cart_draft_idempotency_key_collision') && !activeDraftId && pendingDraftKeyRef.current) {
+        try {
+          const { data, error: listError } = await supabase.rpc('pos_list_cart_drafts', {
+            p_organization_id: session.organizationId,
+            p_store_id: session.storeId,
+            p_register_id: session.registerId,
+            p_register_session_id: session.id,
+          });
+          if (listError) throw new Error(listError.message);
+          const existing = (Array.isArray(data) ? data as unknown as PosCartDraft[] : [])
+            .find((draft) => draft.idempotency_key === pendingDraftKeyRef.current);
+          if (existing) {
+            setActiveDraftId(existing.id);
+            setActiveDraftVersion(existing.version);
+            setCartDrafts((previous) => [existing, ...previous.filter((draft) => draft.id !== existing.id)]);
+            pendingDraftKeyRef.current = null;
+            // Preserve the unsaved local edit. The cashier can explicitly save or retry checkout
+            // against the recovered version; never overwrite another device's update silently.
+            lastSavedDraftSignatureRef.current = saveSignature;
+            setErrorMsg('Le brouillon existe déjà sur le serveur. Votre modification locale est conservée ; vérifiez le ticket puis sauvegardez ou relancez l’encaissement.');
+            return null;
+          }
+        } catch (recoveryError) {
+          setErrorMsg(recoveryError instanceof Error ? recoveryError.message : message);
+          return null;
+        }
+      }
+      setErrorMsg(message);
       return null;
     } finally {
       setDraftBusy(false);
