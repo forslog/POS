@@ -725,3 +725,27 @@ Tests SQL versionnés : `supabase/tests/cart_draft_idempotency.sql` et `supabase
 - Architecture PostgreSQL local / API Rust LAN / réplication multiposte : ne pas annoncer cette capacité comme livrée tant que l'autorité, le fencing, la reprise et les tests de panne ne sont pas réalisés.
 
 Le multi-panier est maintenant intégré au niveau UI/backend, mais reste **partiellement validé** tant que la sauvegarde automatique, les recettes multi-postes et la CI du HEAD ne sont pas terminées.
+
+
+## Reprise vérifiée — 13/12/2026 : checkout public et jeton de suivi
+
+HEAD de cette mise à jour : `cbf4e667fa605057c5dd7d9d286262f83c9412ee` sur `main`.
+
+### Réalisé
+- [x] Migration Supabase distante `20261212235209_web_order_private_tracking_token` appliquée. La RPC `pos_create_web_order(jsonb)` exige un jeton de suivi suffisamment long, persiste uniquement son SHA-256 dans `web_orders.tracking_token_hash`, renvoie le jeton à la confirmation et vérifie le même jeton lors du replay idempotent. Le jeton brut n'est pas ajouté au résultat conservé dans `mutation_receipts`.
+- [x] Fichier de migration aligné ajouté dans `supabase/migrations/20261212235209_web_order_private_tracking_token.sql`.
+- [x] Test rollback-only ajouté : `supabase/tests/web_order_private_tracking_token.sql` (nécessite un vrai storefront, un compte Auth et un produit public éligible).
+- [x] Page publique `PublicStorefrontPage` mise à jour pour transmettre un jeton aléatoire cryptographiquement généré, conserver la même clé et le même jeton lors des retries réseau, et afficher le jeton privé à la confirmation.
+- [x] Checkout interne `StorefrontView` rendu asynchrone et relié à la RPC transactionnelle ; le retrait magasin a été retiré de ce flux tant que la RPC ne le prend pas en charge.
+- [x] Le premier run CI a détecté un setter de mode de livraison manquant ; correction commise sur `main`. Le run du HEAD courant doit encore être relu.
+
+### Blocages confirmés par les données Supabase
+- [ ] Aucun storefront public actif : les deux organisations actives ont `public_storefront_enabled=false`.
+- [ ] Aucun produit actif éligible dans ces organisations ; la fonction de catalogue public retourne donc une liste vide. Aucun produit ou établissement fictif ne sera créé et aucune boutique ne sera activée sans validation commerciale.
+- [ ] Le test réel de checkout ne peut pas être exécuté sans boutique publique, produit réel éligible et compte client de test. Le test SQL est versionné mais non exécuté.
+- [ ] Le jeton privé est retourné à la confirmation et son hash est stocké ; la consultation des commandes après reconnexion continue de passer par `pos_list_my_web_orders()` (compte client authentifié). Une recherche publique par jeton seul n'est pas encore exposée.
+
+### Baseline des migrations et pipeline
+- Supabase distant : 61 versions ; dépôt : 51 fichiers SQL de migration.
+- Les dix migrations historiques déjà identifiées restent sans source SQL locale. Plusieurs migrations plus récentes ont aussi des noms distants qui incorporent leur ancien timestamp dans le champ `name`, ce qui empêche une comparaison fiable par nom seul. Aucun historique n'a été réparé ou réécrit.
+- CI du commit précédent `4344c7a` a échoué au typecheck : setter `setFulfillmentMode` absent. Correction commise sur le HEAD `cbf4e66`. CI et Pages du nouveau HEAD étaient encore en attente au dernier contrôle ; ne pas déclarer le pipeline vert avant leur conclusion.
