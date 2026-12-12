@@ -298,10 +298,10 @@ export function BackofficeView({
     () => activeMembersList.filter((m) => m.role === 'courier' && m.isActive),
     [activeMembersList],
   );
-  const [selectedCourierUid, setSelectedCourierUid] = useState(couriers[0]?.firebaseUid || '');
-  const resolvedCourierUid = couriers.some((c) => c.firebaseUid === selectedCourierUid)
+  const [selectedCourierUid, setSelectedCourierUid] = useState(couriers[0]?.authUserId || '');
+  const resolvedCourierUid = couriers.some((c) => c.authUserId === selectedCourierUid)
     ? selectedCourierUid
-    : couriers[0]?.firebaseUid || '';
+    : couriers[0]?.authUserId || '';
 
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const pendingCodMinor = useMemo(
@@ -340,7 +340,7 @@ export function BackofficeView({
     },
     {
       id: 'integrations',
-      label: 'Firebase & Supabase',
+      label: 'Supabase',
       icon: Cloud,
       allowed: hasPermission(actor, 'integrations.manage'),
     },
@@ -1076,7 +1076,7 @@ export function BackofficeView({
                             >
                               <option value="">Affecter livreur…</option>
                               {couriers.map((c) => (
-                                <option key={c.firebaseUid} value={c.firebaseUid}>
+                                <option key={c.authUserId} value={c.authUserId}>
                                   {c.displayName}
                                 </option>
                               ))}
@@ -1101,7 +1101,7 @@ export function BackofficeView({
                         className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1 text-xs"
                       >
                         {couriers.map((c) => (
-                          <option key={c.firebaseUid} value={c.firebaseUid}>
+                          <option key={c.authUserId} value={c.authUserId}>
                             {c.displayName}
                           </option>
                         ))}
@@ -1830,7 +1830,7 @@ export function BackofficeView({
                         <th className="py-2 pr-4">Membre</th>
                         <th className="py-2 pr-4">Rôle</th>
                         <th className="py-2 pr-4">Statut</th>
-                        <th className="py-2 pr-4">Firebase UID (text)</th>
+                        <th className="py-2 pr-4">Identifiant Auth Supabase</th>
                         <th className="py-2 pr-4 text-right">Plafond remise</th>
                         <th className="py-2 pr-4 text-right">Plafond remboursement</th>
                         <th className="py-2 text-right">Action</th>
@@ -1847,7 +1847,7 @@ export function BackofficeView({
                           <td className="py-3 pr-4 text-xs font-semibold">
                             {m.isActive ? 'Actif' : 'Suspendu'}
                           </td>
-                          <td className="py-3 pr-4 font-mono-tabular text-xs">{m.firebaseUid}</td>
+                          <td className="py-3 pr-4 font-mono-tabular text-xs">{m.authUserId}</td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{(m.maxDiscountBps / 100).toFixed(0)}%</td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(m.maxRefundMinor)}</td>
                           <td className="py-3 text-right">
