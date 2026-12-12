@@ -4,9 +4,6 @@ import { supabase } from './auth/supabase';
 interface PublicStore {
   id: string;
   name: string;
-  code: string;
-  phone?: string | null;
-  email?: string | null;
 }
 interface PublicListing {
   organization_id: string;
@@ -20,7 +17,6 @@ interface PublicProduct {
   sku: string;
   name: string;
   description: string | null;
-  barcode: string | null;
   category: string | null;
   unit: string;
   unit_price_minor: number;
