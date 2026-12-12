@@ -3978,6 +3978,34 @@ export type Database = {
         Args: { p_organization_name: string }
         Returns: Json
       }
+      pos_list_joinable_organizations: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; name: string; slug: string }[]
+      }
+      pos_request_membership: {
+        Args: { p_organization_id: string; p_display_name?: string | null }
+        Returns: Json
+      }
+      pos_review_membership_request: {
+        Args: { p_request_id: string; p_decision: string; p_role?: string | null }
+        Returns: Json
+      }
+      pos_mark_notification_read: {
+        Args: { p_notification_id: string }
+        Returns: boolean
+      }
+      pos_list_my_membership_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      pos_list_membership_requests: {
+        Args: { p_status?: string | null }
+        Returns: Json
+      }
+      pos_list_admin_notifications: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
       pos_set_tax_configuration: {
         Args: { p_request: Json }
         Returns: Json
