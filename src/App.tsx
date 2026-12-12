@@ -86,8 +86,8 @@ const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
 
 export default function App() {
   const { organizationId, user: authUser, membership } = useOrganizationContext();
-  const [roleKey, setRoleKey] = useState<ActorRole>(membership.role);
-  const [space, setSpace] = useState<AppSpace>('storefront');
+  const roleKey: ActorRole = membership.role;
+  const [space, setSpace] = useState<AppSpace>(getDefaultSpaceForRole(membership.role));
   const [storeId, setStoreId] = useState<string>('');
   const [stores, setStores] = useState<Store[]>([]);
   const [lang, setLang] = useState<LanguageCode>('fr');
@@ -384,17 +384,6 @@ export default function App() {
       failed: mine.filter((o) => o.deliveryStatus === 'delivery_failed' || o.attempts.some((a) => a.outcome === 'failed')).length,
     };
   }, [orders, activeStaffMember]);
-
-  function handleRoleChange(nextRole: ActorRole) {
-    setRoleKey(nextRole);
-    setSpace(getDefaultSpaceForRole(nextRole));
-    setIsCartOpen(false);
-    setBackofficeTab('dashboard');
-    setCourierTab('active');
-    setPosMode('grid');
-    setPosActionRequest(null);
-  }
-
 
   function handleToggleOnline(nextOnline: boolean) {
     setIsOnline(nextOnline);
@@ -883,15 +872,13 @@ export default function App() {
     setStockMovements((prev) => [...prev, movement]);
   }
 
+  // Only expose modules whose write paths are transactionally persisted in Supabase.
   const navSpaces: { id: AppSpace; label: string }[] = [
-    ...(canAccessSpace(roleKey, 'storefront') ? [{ id: 'storefront' as const, label: t.navStore }] : []),
-    ...(canAccessSpace(roleKey, 'client') ? [{ id: 'client' as const, label: t.navTrack }] : []),
     ...(canAccessSpace(roleKey, 'backoffice') ? [{ id: 'backoffice' as const, label: t.navBackoffice }] : []),
     ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
-    ...(canAccessSpace(roleKey, 'courier') ? [{ id: 'courier' as const, label: t.navCourier }] : []),
   ];
 
-  const showCartAction = canAccessSpace(roleKey, 'storefront');
+  const showCartAction = false;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F9F7F2] text-[#1D2420] dark:bg-[#111513] dark:text-[#EEF1EE]">
@@ -987,25 +974,8 @@ export default function App() {
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-medium text-[#5F6C64] dark:text-[#94A199]">
-              Rôle dédié (DZD)
+              Compte : {ROLE_SPACE_TITLE[roleKey]} · droits Supabase réels
             </span>
-            <label htmlFor="role-switcher" className="sr-only">
-              Rôle actif
-            </label>
-            <select
-              id="role-switcher"
-              value={roleKey}
-              onChange={(e) => handleRoleChange(e.target.value as ActorRole)}
-              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
-            >
-              <option value="customer">Client · Meriem Zerrouki</option>
-              <option value="guest">Visiteur · Boutique publique</option>
-              <option value="cashier">Vendeur POS · Lina Haddad</option>
-              <option value="courier">Livreur · Karim Belkacem</option>
-              <option value="manager">Gérant · Sofiane Boudiaf</option>
-              <option value="admin">Admin · Nadia Mansouri</option>
-              <option value="owner">Owner · Yacine Benali</option>
-            </select>
 
             <label htmlFor="store-switcher" className="sr-only">
               Magasin actif
@@ -1196,7 +1166,7 @@ export default function App() {
             onFlushOutbox={() => undefined}
             onImportBackup={handleImportBackup}
             activeTab={backofficeTab}
-            onTabChange={setBackofficeTab}
+            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'reports'].includes(tab) ? tab : 'dashboard')}
             shopConfig={shopConfig}
             onSaveShopConfig={(next) => setShopConfig(next)}
             onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
@@ -1257,7 +1227,7 @@ export default function App() {
         onSelectBackofficeTab={(tab) => {
           if (canAccessSpace(roleKey, 'backoffice')) {
             setSpace('backoffice');
-            setBackofficeTab(tab);
+            setBackofficeTab(['dashboard', 'catalog', 'reports'].includes(tab) ? tab : 'dashboard');
           }
         }}
       />
