@@ -670,3 +670,58 @@ HEAD vérifié : `af9fd898d55ae66adfc10bc404875c3bb7ef1c29` sur `main`. CI `4903
 - Le registre conserve également des tâches ouvertes pour Owner système, scanner/focus, TVA, inventaire, onboarding, PostgreSQL local/API Rust, multipostes LAN/réplication, OAuth/installateurs, sécurité/RLS/migrations, notifications, releases et performance.
 
 Ne pas cocher ces tâches comme terminées avant preuve par code, tests et CI. La recette Owner réel et les essais matériels/comptes restent des dépendances externes ; poursuivre tous les tests automatisables.
+
+
+## Reprise vérifiée — 13/12/2026 : multi-panier persistant et conversion atomique
+
+HEAD de cette mise à jour : `9e34cac07de19d326998036cf46523b60398b45b` (branche `main`).
+
+### Réalisé et vérifié sur Supabase distant
+- [x] Création des brouillons avec une clé d'idempotence générée côté client, unique par organisation.
+- [x] Hash immuable du payload de création : un rejeu identique retrouve le même draft même après que celui-ci a été modifié ; réutiliser la clé avec un payload différent est rejeté.
+- [x] Contrôle de version optimiste sur les mises à jour, verrou de session de caisse et validation des produits actifs/scopés.
+- [x] Finalisation d'une vente depuis un draft et transition du draft à `completed` dans la même transaction PostgreSQL ; toute erreur de scope, version ou contenu annule également la vente.
+- [x] Le replay d'une vente finalisée retourne la même vente et le même draft complété ; le replay est lié au créateur et au magasin/caisse/session d'origine.
+- [x] Tests rollback exécutés sur le projet distant : double création, collision de clé, édition puis replay de la création, conversion draft→vente, garde empêchant de rééditer un draft complété et replay de vente. Toutes les transactions de test ont été rollbackées.
+- [x] UI `PosView` : liste des brouillons de la session, suspension/sauvegarde, création d'un nouveau ticket, reprise d'un ticket, abandon, sauvegarde avant encaissement et transmission du couple draft ID/version à la transaction de vente.
+- [x] Types Supabase mis à jour pour les RPC de drafts.
+
+Migrations appliquées au projet distant et fichiers source présents sur `main` :
+- `20261212232448_pos_cart_draft_client_idempotency`
+- `20261212232522_pos_cart_draft_create_payload_hash`
+- `20261212232805_pos_atomic_cart_draft_sale_completion`
+- `20261212233406_pos_atomic_cart_draft_owner_replay_guard`
+
+Tests SQL versionnés : `supabase/tests/cart_draft_idempotency.sql` et `supabase/tests/cart_draft_sale_atomicity.sql`.
+
+### Limites restantes du multi-panier
+- [ ] Recette navigateur réelle avec deux caissiers/postes sur la même session : conflit de version, reprise simultanée, suspension et clôture concurrente.
+- [ ] Ajouter une sauvegarde automatique à chaque modification du panier, avec file d'écritures sérialisée et récupération après perte réseau. À ce stade, la persistance est déclenchée par suspension/changement de ticket et avant encaissement ; une modification non encore sauvegardée peut être perdue si l'application s'arrête brutalement.
+- [ ] Recette visuelle desktop/tablette/mobile et scanner HID avec plusieurs tickets.
+- [ ] CI du HEAD ci-dessus : run CI `49040868665` et Pages `49040868689` encore en cours au dernier contrôle. Ne pas déclarer vert avant conclusion finale.
+
+### Réconciliation migrations
+- 59 versions distantes et 49 fichiers SQL locaux ; écart exact : 10.
+- Les dix versions dont les sources restent absentes sont :
+  - `20261211212100 pos_core_schema_and_storage`
+  - `20261211212229 pos_integrity_bootstrap_and_privileges`
+  - `20261211212325 pos_compat_returns_expenses_and_bootstrap`
+  - `20261211212348 lock_down_admin_rpc_and_helpers`
+  - `20261211212449 pos_store_scoped_rls_storefront_and_realtime`
+  - `20261211212614 pos_public_catalog_and_scoped_access`
+  - `20261211212831 pos_updated_at_and_ledger_immutability`
+  - `20261212190030 pending_membership_requests_and_admin_notifications`
+  - `20261212190052 membership_requests_allow_multi_org_and_validate_decision`
+  - `20261212191404 20261212230000_pos_multi_cart_drafts`
+- Les fichiers historiques ne sont pas reconstruits à partir du seul état du schéma : ce serait inventer une histoire de migration non fiable. Aucun `db reset`, `db push`, `migration repair` ou écrasement de données n'a été exécuté.
+
+### Blocages externes qui ne peuvent pas être certifiés automatiquement
+- Premier login/confirmation du compte Owner système réel puis recette d'accès transversal.
+- Recette avec deux comptes non-Owner distincts et deux sessions navigateur réelles.
+- Publication e-commerce : aucun storefront n'est actuellement activé et aucun produit réel public éligible n'a été constaté au dernier audit. Ne pas publier une boutique vide ni créer de données fictives.
+- OAuth Google réel sur les domaines de production et appareils Android/Windows.
+- Scanner physique USB/Bluetooth, caméra sur appareils et validation visuelle tactile.
+- Intégration transporteur DHL/UPS ou transporteur algérien : contrat, API et identifiants du transporteur requis.
+- Architecture PostgreSQL local / API Rust LAN / réplication multiposte : ne pas annoncer cette capacité comme livrée tant que l'autorité, le fencing, la reprise et les tests de panne ne sont pas réalisés.
+
+Le multi-panier est maintenant intégré au niveau UI/backend, mais reste **partiellement validé** tant que la sauvegarde automatique, les recettes multi-postes et la CI du HEAD ne sont pas terminées.
