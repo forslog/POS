@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Lock,
   Pencil,
+  Percent,
   Plus,
   Printer,
   RefreshCw,
@@ -53,6 +54,7 @@ import type {
   WebOrder,
 } from '../domain/types';
 import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
+import { TaxSettingsPanel } from './TaxSettingsPanel';
 
 export type BackofficeTab =
   | 'dashboard'
@@ -64,7 +66,8 @@ export type BackofficeTab =
   | 'team'
   | 'sync'
   | 'store_config'
-  | 'integrations';
+  | 'integrations'
+  | 'tax';
 
 export interface ProductFormPayload {
   sku: string;
@@ -310,6 +313,7 @@ export function BackofficeView({
   const navItems: { id: BackofficeTab; label: string; icon: typeof LayoutDashboard; allowed: boolean }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
     { id: 'catalog', label: 'Catalogue & Stock', icon: Boxes, allowed: hasPermission(actor, 'products.manage') },
+    { id: 'tax', label: 'TVA & Fiscalité', icon: Percent, allowed: actor.role === 'owner' || actor.role === 'admin' },
     {
       id: 'suppliers',
       label: 'Fournisseurs & Achats',
@@ -1913,6 +1917,7 @@ export function BackofficeView({
           )}
 
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
+          {tab === 'tax' && <TaxSettingsPanel organizationId={activeStore.organizationId} role={actor.role} />}
         </main>
       </div>
 
