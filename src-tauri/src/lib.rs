@@ -6,8 +6,8 @@ use tauri::{Manager, RunEvent, State};
 #[tauri::command]
 async fn get_local_runtime_status(
     state: State<'_, LocalRuntimeControl>,
-) -> LocalRuntimeStatus {
-    state.status().await
+) -> Result<LocalRuntimeStatus, String> {
+    Ok(state.status().await)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
