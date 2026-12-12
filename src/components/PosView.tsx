@@ -132,15 +132,25 @@ export function PosView({
 
   const discountMinor = Math.max(0, Math.round((Number(discountDzd) || 0) * 100));
   const totalMinor = Math.max(0, subtotalMinor - discountMinor);
-  // Match the server's current inclusive-tax formula (product-level tax_bps).
-  const taxMinorPreview = useMemo(
-    () => cart.reduce((sum, item) => {
-      const gross = Math.round(item.product.unitPriceMinor * item.quantity);
-      const rate = Math.max(0, Math.min(10000, item.product.taxBps));
-      return sum + Math.round((gross * rate) / (10000 + rate));
-    }, 0),
-    [cart],
-  );
+  // Match the server exactly: allocate the discount by gross line value in product-id order,
+  // then extract inclusive VAT from each discounted line using its snapshotted current rate.
+  const taxMinorPreview = useMemo(() => {
+    const lines = cart.map((item) => ({
+      product: item.product,
+      gross: Math.round(item.product.unitPriceMinor * item.quantity),
+    })).sort((a, b) => a.product.id.localeCompare(b.product.id));
+    const grossSubtotal = lines.reduce((sum, line) => sum + line.gross, 0);
+    if (grossSubtotal <= 0) return 0;
+    const allocatedDiscount = Math.min(discountMinor, grossSubtotal);
+    const baseDiscounts = lines.map((line) => Math.floor(allocatedDiscount * line.gross / grossSubtotal));
+    const remainder = allocatedDiscount - baseDiscounts.reduce((sum, value) => sum + value, 0);
+    return lines.reduce((sum, line, index) => {
+      const lineDiscount = baseDiscounts[index] + (index < remainder ? 1 : 0);
+      const net = Math.max(0, line.gross - lineDiscount);
+      const rate = Math.max(0, Math.min(10000, line.product.taxBps));
+      return sum + Math.round((net * rate) / (10000 + rate));
+    }, 0);
+  }, [cart, discountMinor]);
 
   const storeSales = useMemo(
     () => sales.filter((s) => s.storeId === activeStore.id),
