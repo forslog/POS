@@ -1,19 +1,27 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 use axum::{extract::State, routing::get, Json, Router};
 use postgresql_embedded::{PostgreSQL, SettingsBuilder, VersionReq};
 use serde::Serialize;
 use sqlx::{postgres::PgConnectOptions, postgres::PgPoolOptions, PgPool};
-use tokio::{net::TcpListener, sync::{watch, RwLock}};
+use tokio::{
+    net::TcpListener,
+    sync::{watch, RwLock},
+};
 use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
 
-const POSTGRES_VERSION: &str = "=18.1.0";
+const POSTGRES_VERSION: &str = "=18";
 const POSTGRES_PORT: u16 = 5433;
 const LOCAL_API_PORT: u16 = 8765;
 const DATABASE_NAME: &str = "pos_local";
-const DATABASE_USER: &str = "pos_local";
+const DATABASE_ADMIN: &str = "pos_admin";
+const DATABASE_APP: &str = "pos_app";
 
 #[derive(Clone, Serialize)]
 pub struct LocalRuntimeStatus {
@@ -103,25 +111,75 @@ async fn health(State(state): State<ApiState>) -> Json<HealthResponse> {
     })
 }
 
-fn load_or_create_database_password(secret_dir: &PathBuf) -> Result<String> {
+fn load_or_create_secret(secret_dir: &Path, file_name: &str) -> Result<String> {
     std::fs::create_dir_all(secret_dir)
         .with_context(|| format!("Création du répertoire secret impossible : {}", secret_dir.display()))?;
-    let password_path = secret_dir.join("postgresql-password");
+    let secret_path = secret_dir.join(file_name);
 
-    if password_path.exists() {
-        let password = std::fs::read_to_string(&password_path)
-            .context("Lecture du secret PostgreSQL local impossible")?;
-        let password = password.trim().to_string();
-        if password.len() >= 32 {
-            return Ok(password);
+    if secret_path.exists() {
+        let secret = std::fs::read_to_string(&secret_path)
+            .with_context(|| format!("Lecture du secret {} impossible", file_name))?;
+        let secret = secret.trim().to_string();
+        if secret.len() >= 32 {
+            return Ok(secret);
         }
-        anyhow::bail!("Le secret PostgreSQL local est invalide. Une réparation contrôlée est nécessaire.");
+        anyhow::bail!("Le secret local {} est invalide. Une réparation contrôlée est nécessaire.", file_name);
     }
 
-    let password = Uuid::new_v4().simple().to_string() + &Uuid::new_v4().simple().to_string();
-    std::fs::write(&password_path, &password)
-        .context("Écriture du secret PostgreSQL local impossible")?;
-    Ok(password)
+    let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let temporary_path = secret_path.with_extension("tmp");
+    std::fs::write(&temporary_path, &secret)
+        .with_context(|| format!("Écriture du secret {} impossible", file_name))?;
+    std::fs::rename(&temporary_path, &secret_path)
+        .with_context(|| format!("Finalisation du secret {} impossible", file_name))?;
+    Ok(secret)
+}
+
+fn connection_options(username: &str, password: &str, database: &str) -> PgConnectOptions {
+    PgConnectOptions::new()
+        .host("127.0.0.1")
+        .port(POSTGRES_PORT)
+        .username(username)
+        .password(password)
+        .database(database)
+}
+
+async fn provision_application_role(
+    admin_pool: &PgPool,
+    application_password: &str,
+) -> Result<()> {
+    // The password is generated as hexadecimal UUID data, so it cannot inject SQL.
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
+    )
+    .bind(DATABASE_APP)
+    .fetch_one(admin_pool)
+    .await?;
+
+    if exists {
+        let password = application_password.replace('\'', "''");
+        let statement = format!("ALTER ROLE {DATABASE_APP} WITH LOGIN PASSWORD '{password}'");
+        sqlx::query(&statement).execute(admin_pool).await?;
+    } else {
+        let password = application_password.replace('\'', "''");
+        let statement = format!("CREATE ROLE {DATABASE_APP} LOGIN PASSWORD '{password}'");
+        sqlx::query(&statement).execute(admin_pool).await?;
+    }
+
+    sqlx::query(&format!("GRANT CONNECT, TEMPORARY ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"))
+        .execute(admin_pool)
+        .await?;
+    sqlx::query(&format!("GRANT USAGE, CREATE ON SCHEMA public TO {DATABASE_APP}"))
+        .execute(admin_pool)
+        .await?;
+    sqlx::query(&format!("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {DATABASE_APP}"))
+        .execute(admin_pool)
+        .await?;
+    sqlx::query(&format!("GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {DATABASE_APP}"))
+        .execute(admin_pool)
+        .await?;
+
+    Ok(())
 }
 
 pub async fn run_local_runtime(
@@ -134,10 +192,12 @@ pub async fn run_local_runtime(
         .with_context(|| format!("Création du répertoire POS local impossible : {}", data_root.display()))?;
 
     control
-        .update("installing", "Téléchargement et initialisation de PostgreSQL 18.1…", None)
+        .update("installing", "Installation et initialisation de PostgreSQL 18…", None)
         .await;
 
-    let password = load_or_create_database_password(&data_root.join("secrets"))?;
+    let secrets_dir = data_root.join("secrets");
+    let admin_password = load_or_create_secret(&secrets_dir, "postgresql-admin-password")?;
+    let app_password = load_or_create_secret(&secrets_dir, "postgresql-app-password")?;
     let install_dir = data_root.join("postgresql-runtime");
     let database_dir = data_root.join("postgresql-data");
 
@@ -147,8 +207,8 @@ pub async fn run_local_runtime(
         .data_dir(database_dir)
         .host("127.0.0.1")
         .port(POSTGRES_PORT)
-        .username(DATABASE_USER)
-        .password(password.clone())
+        .username(DATABASE_ADMIN)
+        .password(admin_password.clone())
         .temporary(false)
         .timeout(Some(Duration::from_secs(180)))
         .config("listen_addresses", "127.0.0.1")
@@ -172,18 +232,20 @@ pub async fn run_local_runtime(
         postgres.create_database(DATABASE_NAME).await?;
     }
 
-    let connect_options = PgConnectOptions::new()
-        .host("127.0.0.1")
-        .port(POSTGRES_PORT)
-        .username(DATABASE_USER)
-        .password(&password)
-        .database(DATABASE_NAME);
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(connection_options(DATABASE_ADMIN, &admin_password, DATABASE_NAME))
+        .await
+        .context("Connexion d'administration PostgreSQL impossible")?;
+
+    provision_application_role(&admin_pool, &app_password).await?;
+    admin_pool.close().await;
 
     let pool = PgPoolOptions::new()
         .max_connections(20)
-        .connect_with(connect_options)
+        .connect_with(connection_options(DATABASE_APP, &app_password, DATABASE_NAME))
         .await
-        .context("Connexion au PostgreSQL local impossible")?;
+        .context("Connexion applicative PostgreSQL impossible")?;
 
     let postgresql_version = sqlx::query_scalar::<_, String>("SHOW server_version")
         .fetch_one(&pool)
@@ -191,7 +253,11 @@ pub async fn run_local_runtime(
         .context("Lecture de la version PostgreSQL impossible")?;
 
     control
-        .update("ready", "PostgreSQL local est prêt. API locale active en boucle locale.", Some(postgresql_version.clone()))
+        .update(
+            "engine_ready",
+            "PostgreSQL local est prêt. Le schéma métier et les routes LAN restent à installer.",
+            Some(postgresql_version.clone()),
+        )
         .await;
 
     let api_state = ApiState {
@@ -221,7 +287,7 @@ pub async fn run_local_runtime(
     pool.close().await;
     postgres.stop().await.context("Arrêt PostgreSQL impossible")?;
     control
-        .update("stopped", "PostgreSQL local est arrêté.", Some("18.1".to_string()))
+        .update("stopped", "PostgreSQL local est arrêté.", Some("18".to_string()))
         .await;
 
     Ok(())
