@@ -35,7 +35,7 @@ function money(amountMinor: number, currency: string) {
   return new Intl.NumberFormat('fr-DZ', { style: 'currency', currency: currency || 'DZD', maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
 
-export function PublicStorefrontPage({ slug, onOpenStaff }: { slug: string | null; onOpenStaff: () => void }) {
+export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: { slug: string | null; onOpenStaff: () => void; onOpenAccount: () => void }) {
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [storefront, setStorefront] = useState<StorefrontPayload | null>(null);
   const [search, setSearch] = useState('');
@@ -83,7 +83,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff }: { slug: string | nul
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="text-lg font-bold tracking-tight text-[#1D3477]">Boutiques</a>
-          <button type="button" onClick={onOpenStaff} className="rounded-xl bg-[#1D3477] px-4 py-2.5 text-sm font-semibold text-white">Espace établissement</button>
+          <div className="flex items-center gap-2"><button type="button" onClick={onOpenAccount} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-[#1D3477]">Mon compte</button><button type="button" onClick={onOpenStaff} className="rounded-xl bg-[#1D3477] px-4 py-2.5 text-sm font-semibold text-white">Espace établissement</button></div>
         </div>
       </header>
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
