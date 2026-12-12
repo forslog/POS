@@ -724,3 +724,11 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - CI du commit intermédiaire `4344c7a` a identifié un défaut TypeScript sur `setFulfillmentMode`; corrigé sur `cbf4e66`. Le pipeline du nouveau HEAD reste à confirmer.
 - Audit de publication : deux organisations actives, deux magasins actifs, zéro produit actif éligible, zéro storefront public activé. Aucun checkout réel ne peut être validé sans configuration commerciale réelle. Le test de bout en bout n'a pas été exécuté ; il n'a pas été remplacé par des données fictives.
 - Migration baseline : 61 versions distantes et 51 fichiers locaux ; dix sources historiques absentes déjà identifiées et différences de nommage additionnelles. Aucune migration repair/reset/db push exécutée.
+
+
+## Contrôle final de cette reprise — 13/12/2026
+
+- Le HEAD avant cette note est `4e1862c16a7798e2be7ed69317a28e5e89f5e0c2`; la CI lancée sur `cbf4e66` a été annulée par les commits de documentation successifs. Un nouveau run doit être attendu après ce commit.
+- Audit Supabase après migration : `authenticated` peut exécuter `pos_create_web_order(jsonb)`, `anon` ne le peut pas ; la colonne `tracking_token_hash` existe ; la fonction utilise cette empreinte et renvoie le jeton à l'appelant.
+- Le test checkout rollback-only n'a pas pu être exécuté : le projet distant ne contient aucune organisation publiquement activée ni aucun produit actif éligible. Cette limite est un résultat d'audit, pas un test réussi.
+- Pages build du run `49042829854` a réussi, mais son déploiement était encore en cours au dernier contrôle ; ce run ne correspond pas au HEAD final.
