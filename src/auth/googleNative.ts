@@ -41,22 +41,32 @@ export async function initializeGoogleNative(): Promise<void> {
 export async function signInWithGoogleNative(): Promise<void> {
   await initializeGoogleNative();
   const { SocialLogin } = await getSocialLogin();
-  const rawNonce = randomNonce();
-  const nonceDigest = await sha256Hex(rawNonce);
-  const login = await SocialLogin.login({
-    provider: 'google',
-    options: { scopes: ['email', 'profile'], nonce: nonceDigest },
-  });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const rawNonce = randomNonce();
+    const nonceDigest = await sha256Hex(rawNonce);
+    const login = await SocialLogin.login({
+      provider: 'google',
+      options: { scopes: ['email', 'profile'], nonce: nonceDigest },
+    });
 
-  const googleResult = login.result;
-  if (!googleResult || googleResult.responseType !== 'online' || !googleResult.idToken) {
-    throw new Error('Google n’a pas retourné de jeton ID exploitable.');
+    const googleResult = login.result;
+    if (!googleResult || googleResult.responseType !== 'online' || !googleResult.idToken) {
+      throw new Error('Google n’a pas retourné de jeton ID exploitable.');
+    }
+
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: googleResult.idToken,
+      nonce: rawNonce,
+    });
+    if (!error) return;
+
+    if (attempt === 0 && error.message.toLowerCase().includes('nonce')) {
+      await SocialLogin.logout({ provider: 'google' }).catch(() => undefined);
+      continue;
+    }
+    throw error;
   }
+  throw new Error('Google Sign-In a échoué après une nouvelle tentative.');
 
-  const { error } = await supabase.auth.signInWithIdToken({
-    provider: 'google',
-    token: googleResult.idToken,
-    nonce: rawNonce,
-  });
-  if (error) throw error;
 }
