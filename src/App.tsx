@@ -5,6 +5,7 @@ import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { closeRegisterSession, finalizeSaleTransaction, openRegisterSession } from './lib/posTransactions';
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
@@ -135,6 +136,8 @@ export default function App() {
         membersResult,
         zonesResult,
         movementsResult,
+        sessionsResult,
+        salesResult,
       ] = await Promise.all([
         supabase.from('stores').select('id, organization_id, name, phone, address').eq('organization_id', organizationId).eq('status', 'active').is('deleted_at', null).order('name').range(0, 99),
         supabase.from('warehouses').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
@@ -144,11 +147,14 @@ export default function App() {
         supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
         supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
+        supabase.from('register_sessions').select('*').eq('organization_id', organizationId).order('opened_at', { ascending: false }).range(0, 199),
+        supabase.from('sales').select('*, sale_lines(*)').eq('organization_id', organizationId).eq('status', 'completed').order('created_at', { ascending: false }).range(0, 199),
       ]);
 
       const failed = [
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
         suppliersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
+        sessionsResult.error, salesResult.error,
       ].find(Boolean);
       if (failed) {
         console.error('Supabase workspace read failed:', failed.message);
@@ -248,12 +254,75 @@ export default function App() {
         productId: row.product_id,
         delta: row.quantity_delta,
         reason: row.movement_type as StockMovement['reason'],
-        referenceType: 'manual',
+        referenceType: row.source_type === 'pos_sale' ? 'pos_sale' : row.source_type === 'web_order' ? 'web_order' : row.source_type === 'return' ? 'return' : 'manual',
         referenceId: row.source_id || '',
         actorUid: row.actor_uid,
         idempotencyKey: row.idempotency_key,
         createdAt: row.occurred_at,
       })));
+
+      const memberRows = membersResult.data || [];
+      setSessions((sessionsResult.data || []).map((row) => ({
+        id: row.id,
+        organizationId: row.organization_id,
+        storeId: row.store_id,
+        registerId: row.register_id,
+        openedByUid: row.opened_by,
+        openedByName: memberRows.find((member) => member.firebase_uid === row.opened_by)?.display_name || '',
+        openingCashMinor: row.opening_cash_minor,
+        closingCashMinor: row.closing_cash_minor ?? undefined,
+        expectedCashMinor: row.expected_cash_minor ?? undefined,
+        varianceMinor: row.closing_cash_minor != null && row.expected_cash_minor != null ? row.closing_cash_minor - row.expected_cash_minor : undefined,
+        status: row.status as RegisterSession['status'],
+        openedAt: row.opened_at,
+        closedAt: row.closed_at ?? undefined,
+      })));
+
+      const saleRows = (salesResult.data || []) as unknown as Array<Record<string, unknown>>;
+      setSales(saleRows.map((row) => {
+        const snapshot = row.customer_snapshot && typeof row.customer_snapshot === 'object'
+          ? row.customer_snapshot as Record<string, unknown>
+          : {};
+        const lineRows = Array.isArray(row.sale_lines) ? row.sale_lines as Array<Record<string, unknown>> : [];
+        const cashierUid = String(row.created_by || '');
+        const cashierName = memberRows.find((member) => member.firebase_uid === cashierUid)?.display_name || '';
+        const paymentMethod = snapshot.payment_method === 'card' || snapshot.payment_method === 'mixed' ? snapshot.payment_method : 'cash';
+        return {
+          id: String(row.id),
+          receiptNumber: String(row.sale_number),
+          organizationId: String(row.organization_id),
+          storeId: String(row.store_id),
+          registerId: String(row.register_id || ''),
+          sessionId: String(row.register_session_id || ''),
+          cashierUid,
+          cashierName,
+          customerId: typeof row.customer_id === 'string' ? row.customer_id : undefined,
+          customerName: typeof snapshot.name === 'string' ? snapshot.name : undefined,
+          currency: 'DZD' as const,
+          paymentMethod,
+          amountTenderedMinor: Number(snapshot.amount_tendered_minor ?? row.total_minor),
+          changeDueMinor: Number(snapshot.change_due_minor ?? 0),
+          subtotalMinor: Number(row.subtotal_minor),
+          discountMinor: Number(row.discount_minor),
+          taxMinor: Number(row.tax_minor),
+          totalMinor: Number(row.total_minor),
+          status: 'completed' as const,
+          immutable: true as const,
+          idempotencyKey: String(row.idempotency_key),
+          payloadHash: typeof row.notes === 'string' ? row.notes.replace(/^pos-payload:/, '') : '',
+          lines: lineRows.map((line) => ({
+            id: String(line.id),
+            productId: String(line.product_id || ''),
+            snapshotName: String(line.name_snapshot),
+            snapshotSku: String(line.sku_snapshot || ''),
+            unitPriceMinor: Number(line.unit_price_minor),
+            quantity: Number(line.quantity),
+            lineTotalMinor: Number(line.line_total_minor),
+          })) as Sale['lines'],
+          finalizedAt: String(row.finalized_at || row.created_at),
+          syncState: 'synced' as const,
+        };
+      }));
     }
 
     void loadWorkspace();
@@ -387,43 +456,28 @@ export default function App() {
     return res.order;
   }
 
-  function handleOpenSession(openingCashMinor: number) {
-    if (!activeStaffMember) return;
-    const newSession: RegisterSession = {
-      id: `sess-${Date.now()}`,
-      organizationId: organizationId,
+  async function handleOpenSession(openingCashMinor: number) {
+    if (!activeStaffMember || !activeStore.id || !activeStore.registerId) {
+      throw new Error('Magasin, caisse et membre actif requis pour ouvrir une session.');
+    }
+    const newSession = await openRegisterSession({
+      organizationId,
       storeId: activeStore.id,
       registerId: activeStore.registerId,
-      openedByUid: activeStaffMember.authUserId,
-      openedByName: activeStaffMember.displayName,
       openingCashMinor,
-      status: 'open',
-      openedAt: new Date().toISOString(),
-    };
-    setSessions((prev) => [newSession, ...prev]);
+      actorName: activeStaffMember.displayName,
+    });
+    setSessions((prev) => [newSession, ...prev.filter((session) => session.id !== newSession.id)]);
   }
 
-  function handleCloseSession(closingCashMinor: number, varianceNote?: string) {
-    if (!activeSession) return;
-    const zReport = computeSessionZReport(
-      { ...activeSession, closingCashMinor },
-      sales,
-    );
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === activeSession.id
-          ? {
-              ...s,
-              status: 'closed',
-              closingCashMinor,
-              expectedCashMinor: zReport.expectedCashMinor,
-              varianceMinor: zReport.varianceMinor,
-              varianceNote,
-              closedAt: new Date().toISOString(),
-            }
-          : s,
-      ),
-    );
+  async function handleCloseSession(closingCashMinor: number, _varianceNote?: string) {
+    if (!activeSession) throw new Error('Aucune session de caisse ouverte.');
+    const closedSession = await closeRegisterSession({
+      organizationId,
+      session: activeSession,
+      closingCashMinor,
+    });
+    setSessions((prev) => prev.map((session) => session.id === closedSession.id ? closedSession : session));
   }
 
   function handleImportBackup(backup: WorkspaceBackupPayload) {
@@ -445,46 +499,49 @@ export default function App() {
     if (backup.shopConfig) setShopConfig({ ...DEFAULT_SHOP_CONFIG, ...backup.shopConfig });
   }
 
-  function handleFinalizePosSale(payload: {
+  async function handleFinalizePosSale(payload: {
     items: { product: Product; quantity: number }[];
     discountMinor: number;
     paymentMethod: 'cash' | 'card' | 'mixed';
     amountTenderedMinor: number;
     customerName?: string;
     idempotencyKey: string;
-  }): Sale {
-    if (!activeStaffMember) {
-      throw new Error('Compte employé requis pour encaisser.');
-    }
-    const receiptNumber = `TK-2026-${String(1002 + sales.length).padStart(4, '0')}`;
-    const res = finalizePosSale({
-      saleId: `sale-${Date.now()}`,
-      receiptNumber,
-      organizationId: organizationId,
+  }): Promise<Sale> {
+    if (!isOnline) throw new Error('La vente exige une connexion Supabase active. La vente hors ligne sera activée après implémentation de l’Outbox transactionnelle locale.');
+    if (!activeStaffMember || !activeSession) throw new Error('Compte employé et session de caisse ouverte requis.');
+    const sale = await finalizeSaleTransaction({
+      organizationId,
       storeId: activeStore.id,
       warehouseId: activeStore.warehouseId,
       registerId: activeStore.registerId,
       session: activeSession,
-      actor: activeStaffMember,
-      customerName: payload.customerName,
+      cashierUid: activeStaffMember.authUserId,
+      cashierName: activeStaffMember.displayName,
+      items: payload.items,
+      discountMinor: payload.discountMinor,
       paymentMethod: payload.paymentMethod,
       amountTenderedMinor: payload.amountTenderedMinor,
-      discountMinor: payload.discountMinor,
-      items: payload.items,
-      existingSales: sales,
-      stockMovements,
-      isOnline,
-      deviceId: `pos-${activeStore.registerId}`,
+      customerName: payload.customerName,
       idempotencyKey: payload.idempotencyKey,
-      nowIso: new Date().toISOString(),
     });
-    if (!res.replayed) {
-      setSales((prev) => [res.sale, ...prev]);
-      setStockMovements((prev) => [...prev, ...res.movements]);
-      setOutbox((prev) => [res.outboxEvent, ...prev]);
-      setAuditLogs((prev) => [res.auditLog, ...prev]);
-    }
-    return res.sale;
+    setSales((prev) => [sale, ...prev.filter((item) => item.id !== sale.id)]);
+    setStockMovements((prev) => [
+      ...prev,
+      ...sale.lines.map((line, index) => ({
+        id: `sale-${sale.id}-movement-${index}`,
+        organizationId,
+        warehouseId: activeStore.warehouseId,
+        productId: line.productId,
+        delta: -line.quantity,
+        reason: 'pos_sale' as const,
+        referenceType: 'pos_sale' as const,
+        referenceId: sale.id,
+        actorUid: activeStaffMember.authUserId,
+        idempotencyKey: `${sale.idempotencyKey}:stock:${line.productId}`,
+        createdAt: sale.finalizedAt,
+      })),
+    ]);
+    return sale;
   }
 
   function handleCreateProduct(payload: ProductFormPayload) {
