@@ -53,15 +53,44 @@ begin
     organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
   ) values(v_org,v_actor.id::text,v_actor.email,'Stock count test member','admin','active',true,10000,0);
 
+  v_idempotency_key := 'stock-count-test-'||substr(gen_random_uuid()::text,1,16);
   v_start := public.pos_start_stock_count(jsonb_build_object(
     'organization_id',v_org,'warehouse_id',v_warehouse,
-    'idempotency_key','stock-count-test-'||substr(gen_random_uuid()::text,1,16),
+    'idempotency_key',v_idempotency_key,
     'notes','Rollback-only inventory count integration test'
   ));
   v_count_id := (v_start->>'stock_count_id')::uuid;
   if v_start->>'status'<>'in_progress' or (v_start->>'line_count')::int<1 then
     raise exception 'stock_count_start_failed';
   end if;
+
+  v_replayed := public.pos_start_stock_count(jsonb_build_object(
+    'organization_id',v_org,'warehouse_id',v_warehouse,
+    'idempotency_key',v_idempotency_key,
+    'notes','Rollback-only inventory count integration test'
+  ));
+  if (v_replayed->>'stock_count_id')::uuid<>v_count_id or not coalesce((v_replayed->>'replayed')::boolean,false) then
+    raise exception 'stock_count_start_not_idempotent';
+  end if;
+
+  v_blocked := false;
+  begin
+    perform public.pos_start_stock_count(jsonb_build_object(
+      'organization_id',v_org,'warehouse_id',v_warehouse,
+      'idempotency_key','stock-count-parallel-'||substr(gen_random_uuid()::text,1,16)
+    ));
+  exception when sqlstate '55006' then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'second_active_stock_count_not_blocked'; end if;
+
+  v_blocked := false;
+  begin
+    perform public.pos_finalize_stock_count(jsonb_build_object(
+      'organization_id',v_org,'stock_count_id',v_count_id
+    ));
+  exception when sqlstate '23514' then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'uncounted_stock_count_finalized'; end if;
 
   select product_id into v_first_product
   from public.stock_count_lines
@@ -106,6 +135,17 @@ begin
     raise exception 'stock_count_finalize_not_idempotent';
   end if;
 
+  v_blocked := false;
+  begin
+    perform public.pos_record_stock_count_line(jsonb_build_object(
+      'organization_id',v_org,'stock_count_id',v_count_id,
+      'line_id',(select id from public.stock_count_lines where organization_id=v_org and stock_count_id=v_count_id limit 1),
+      'counted_quantity',0
+    ));
+  exception when sqlstate '55000' then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'completed_stock_count_line_mutated'; end if;
+
   if exists(
     select 1 from public.stock_count_lines l
     where l.organization_id=v_org and l.stock_count_id=v_count_id
@@ -134,6 +174,10 @@ begin
     'organization_id',v_org,'stock_count_id',v_second_count_id,'reason','rollback test'
   ));
   if v_cancel->>'status'<>'cancelled' then raise exception 'stock_count_cancel_failed'; end if;
+  v_cancel := public.pos_cancel_stock_count(jsonb_build_object(
+    'organization_id',v_org,'stock_count_id',v_second_count_id,'reason','rollback test'
+  ));
+  if not coalesce((v_cancel->>'replayed')::boolean,false) then raise exception 'stock_count_cancel_not_idempotent'; end if;
 end
 $$;
 
