@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   BarChart3,
   Boxes,
+  ClipboardList,
   Cloud,
   Download,
   FilePlus2,
