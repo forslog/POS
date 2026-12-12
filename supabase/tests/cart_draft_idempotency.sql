@@ -23,6 +23,8 @@ declare
   v_request jsonb;
   v_update jsonb;
   v_collision jsonb;
+  v_conflict jsonb;
+  v_conflict_seen boolean := false;
   v_first jsonb;
   v_second jsonb;
   v_edited jsonb;
@@ -65,6 +67,17 @@ begin
   if v_replay->>'id' is distinct from v_edited->>'id'
      or (v_replay->>'version')::integer <> 2 then
     raise exception 'Update replay created a second version or draft';
+  end if;
+
+  -- A stale write with different content must not overwrite a concurrent update.
+  v_conflict := jsonb_set(v_update,'{items,0,quantity}','2'::jsonb);
+  begin
+    perform public.pos_save_cart_draft(v_conflict);
+  exception when serialization_failure then
+    v_conflict_seen := true;
+  end;
+  if not v_conflict_seen then
+    raise exception 'Conflicting stale update was not rejected';
   end if;
 
   -- A replay after an edit returns the same current draft.
