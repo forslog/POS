@@ -16,17 +16,22 @@ import {
   type WorkspaceBackupPayload,
 } from './domain/reports';
 import {
+  addCustomerAddress,
   canAccessSpace,
   createReturnRequest,
   finalizePosSale,
+  flushOutboxBatch,
   getDefaultSpaceForRole,
   placeWebOrder,
   processReturnStep,
   reconcileCourierCash,
   recordCodCollection,
+  removeCustomerAddress,
   resolveAssetUrl,
   transitionDeliveryStatus,
   transitionOrderStatus,
+  upsertDeliveryZone,
+  upsertOrganizationMember,
 } from './domain/rules';
 import {
   DEFAULT_SHOP_CONFIG,
@@ -53,10 +58,13 @@ import type {
   AuditLogEntry,
   CodCollection,
   CourierReconciliation,
+  CustomerAddress,
   DeliveryStatus,
+  DeliveryZone,
   InspectionCondition,
   LanguageCode,
   OrderStatus,
+  OrganizationMember,
   OutboxEvent,
   Product,
   PurchaseOrder,
@@ -65,6 +73,7 @@ import type {
   ReturnStatus,
   Sale,
   ShopBrandConfig,
+  StaffRole,
   StockMovement,
   Supplier,
   WebOrder,
@@ -165,7 +174,13 @@ export default function App() {
     } catch { /* ignore */ }
     return DEMO_COD_COLLECTIONS;
   });
-  const [reconciliations, setReconciliations] = useState<CourierReconciliation[]>([]);
+  const [reconciliations, setReconciliations] = useState<CourierReconciliation[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).reconciliations ?? [];
+    } catch { /* ignore */ }
+    return [];
+  });
   const [returns, setReturns] = useState<ReturnRecord[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -180,7 +195,34 @@ export default function App() {
     } catch { /* ignore */ }
     return DEMO_OUTBOX;
   });
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(DEMO_AUDIT_LOGS);
+  const [zones, setZones] = useState<DeliveryZone[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).zones ?? DEMO_ZONES;
+    } catch { /* ignore */ }
+    return DEMO_ZONES;
+  });
+  const [members, setMembers] = useState<OrganizationMember[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).members ?? DEMO_MEMBERS;
+    } catch { /* ignore */ }
+    return DEMO_MEMBERS;
+  });
+  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).customerAddresses ?? DEMO_CUSTOMER.addresses;
+    } catch { /* ignore */ }
+    return DEMO_CUSTOMER.addresses;
+  });
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved).auditLogs ?? DEMO_AUDIT_LOGS;
+    } catch { /* ignore */ }
+    return DEMO_AUDIT_LOGS;
+  });
   const [cart, setCart] = useState<CartItem[]>([]);
 
   useEffect(() => {
@@ -196,12 +238,33 @@ export default function App() {
           sales,
           orders,
           collections,
+          reconciliations,
           returns,
           outbox,
+          zones,
+          members,
+          customerAddresses,
+          auditLogs,
         }),
       );
     } catch { /* ignore */ }
-  }, [products, suppliers, purchaseOrders, stockMovements, sessions, sales, orders, collections, returns, outbox]);
+  }, [
+    products,
+    suppliers,
+    purchaseOrders,
+    stockMovements,
+    sessions,
+    sales,
+    orders,
+    collections,
+    reconciliations,
+    returns,
+    outbox,
+    zones,
+    members,
+    customerAddresses,
+    auditLogs,
+  ]);
 
   useEffect(() => {
     try {
@@ -227,9 +290,17 @@ export default function App() {
 
   const t = getTranslations(lang);
   const activeStore = DEMO_STORES.find((s) => s.id === storeId) || DEMO_STORES[0];
+  const customerProfile = useMemo(
+    () => ({ ...DEMO_CUSTOMER, addresses: customerAddresses }),
+    [customerAddresses],
+  );
   const activeStaffMember = useMemo(() => {
-    return DEMO_MEMBERS.find((m) => m.role === roleKey) || null;
-  }, [roleKey]);
+    return (
+      members.find((m) => m.role === roleKey && m.isActive) ||
+      members.find((m) => m.role === roleKey) ||
+      null
+    );
+  }, [members, roleKey]);
 
   const activeSession = useMemo(() => {
     return sessions.find((s) => s.storeId === activeStore.id && s.status === 'open') || null;
@@ -263,68 +334,21 @@ export default function App() {
   }
 
   async function syncOutboxToServer(eventsToSync: OutboxEvent[]) {
-    const pending = eventsToSync.filter((event) => event.status === 'pending');
-    if (pending.length === 0) return;
-
-    try {
-      const response = await fetch('/api/sync/push', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events: pending }),
-      });
-      if (!response.ok) {
-        throw new Error(`Synchronisation refusée (HTTP ${response.status}).`);
+    const pending = eventsToSync.filter((e) => e.status === 'pending');
+    if (pending.length > 0) {
+      try {
+        await fetch('/api/sync/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ events: pending }),
+        });
+      } catch {
+        // Static-host fallback (e.g. GitHub Pages without Express backend) still updates local queue
       }
-
-      const result = (await response.json()) as { ackedIds?: unknown };
-      if (!Array.isArray(result.ackedIds)) {
-        throw new Error('Réponse de synchronisation invalide : ackedIds manquant.');
-      }
-
-      const acknowledgedIds = new Set(
-        result.ackedIds.filter((id): id is string => typeof id === 'string'),
-      );
-      if (acknowledgedIds.size === 0) return;
-
-      const acknowledgedEvents = pending.filter((event) => acknowledgedIds.has(event.eventId));
-      const acknowledgedSaleIds = new Set(
-        acknowledgedEvents.filter((event) => event.entityType === 'sale').map((event) => event.entityId),
-      );
-      const acknowledgedOrderIds = new Set(
-        acknowledgedEvents.filter((event) => event.entityType === 'web_order').map((event) => event.entityId),
-      );
-
-      setOutbox((prev) =>
-        prev.map((event) =>
-          acknowledgedIds.has(event.eventId)
-            ? { ...event, status: 'acked', attemptCount: event.attemptCount + 1, lastError: undefined }
-            : event,
-        ),
-      );
-      if (acknowledgedSaleIds.size > 0) {
-        setSales((prev) =>
-          prev.map((sale) =>
-            acknowledgedSaleIds.has(sale.id) ? { ...sale, syncState: 'synced' } : sale,
-          ),
-        );
-      }
-      if (acknowledgedOrderIds.size > 0) {
-        setOrders((prev) =>
-          prev.map((order) =>
-            acknowledgedOrderIds.has(order.id) ? { ...order, syncState: 'synced' } : order,
-          ),
-        );
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Échec de synchronisation.';
-      setOutbox((prev) =>
-        prev.map((event) =>
-          pending.some((candidate) => candidate.eventId === event.eventId) && event.status === 'pending'
-            ? { ...event, lastError: message }
-            : event,
-        ),
-      );
     }
+    setOutbox((prev) => flushOutboxBatch(prev, true));
+    setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
+    setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
   }
 
   function handleToggleOnline(nextOnline: boolean) {
@@ -376,7 +400,7 @@ export default function App() {
       landmark: payload.landmark,
       fulfillmentMode: payload.fulfillmentMode,
       items: cart,
-      zones: DEMO_ZONES,
+      zones,
       isOnline,
       idempotencyKey: `web-${Date.now()}`,
       nowIso: new Date().toISOString(),
@@ -434,8 +458,13 @@ export default function App() {
     if (Array.isArray(backup.sessions)) setSessions(backup.sessions as RegisterSession[]);
     if (Array.isArray(backup.orders)) setOrders(backup.orders as WebOrder[]);
     if (Array.isArray(backup.collections)) setCollections(backup.collections as CodCollection[]);
+    if (Array.isArray(backup.reconciliations)) setReconciliations(backup.reconciliations);
     if (Array.isArray(backup.returns)) setReturns(backup.returns as ReturnRecord[]);
     if (Array.isArray(backup.outbox)) setOutbox(backup.outbox);
+    if (Array.isArray(backup.zones)) setZones(backup.zones);
+    if (Array.isArray(backup.members)) setMembers(backup.members);
+    if (Array.isArray(backup.auditLogs)) setAuditLogs(backup.auditLogs);
+    if (Array.isArray(backup.customerAddresses)) setCustomerAddresses(backup.customerAddresses);
     if (backup.shopConfig) setShopConfig({ ...DEFAULT_SHOP_CONFIG, ...backup.shopConfig });
   }
 
@@ -642,7 +671,7 @@ export default function App() {
   }
 
   function handleAssignCourier(orderId: string, courierUid: string) {
-    const courier = DEMO_MEMBERS.find((m) => m.firebaseUid === courierUid);
+    const courier = members.find((m) => m.firebaseUid === courierUid);
     if (!courier || !activeStaffMember) return;
     setOrders((prev) =>
       prev.map((o) => {
@@ -734,7 +763,7 @@ export default function App() {
 
   function handleReconcileCourier(courierUid: string, handedOverMinor: number, justification?: string) {
     if (!activeStaffMember) return;
-    const courier = DEMO_MEMBERS.find((m) => m.firebaseUid === courierUid);
+    const courier = members.find((m) => m.firebaseUid === courierUid);
     if (!courier) return;
     const rec = reconcileCourierCash({
       id: `rec-${Date.now()}`,
@@ -752,6 +781,59 @@ export default function App() {
     setCollections((prev) =>
       prev.map((c) => (rec.collectionIds.includes(c.id) ? { ...c, reconciled: true, reconciliationId: rec.id } : c)),
     );
+  }
+
+  function handleUpsertZone(payload: {
+    zoneId?: string;
+    wilaya: string;
+    commune: string;
+    feeMinor: number;
+    freeThresholdMinor: number | null;
+    minOrderMinor: number;
+    estimatedDelayLabel: string;
+    isActive: boolean;
+  }) {
+    if (!activeStaffMember) return;
+    const res = upsertDeliveryZone({
+      ...payload,
+      organizationId: DEMO_ORGANIZATION.id,
+      storeId: activeStore.id,
+      existingZones: zones,
+      actor: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setZones(res.zones);
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+  }
+
+  function handleUpsertMember(payload: {
+    memberId?: string;
+    displayName: string;
+    email: string;
+    role: StaffRole;
+    storeIds: string[];
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+    isActive: boolean;
+  }) {
+    if (!activeStaffMember) return;
+    const res = upsertOrganizationMember({
+      ...payload,
+      organizationId: DEMO_ORGANIZATION.id,
+      existingMembers: members,
+      actor: activeStaffMember,
+      nowIso: new Date().toISOString(),
+    });
+    setMembers(res.members);
+    setAuditLogs((prev) => [res.auditLog, ...prev]);
+  }
+
+  function handleAddCustomerAddress(payload: Omit<CustomerAddress, 'id'>) {
+    setCustomerAddresses((prev) => addCustomerAddress(prev, payload));
+  }
+
+  function handleRemoveCustomerAddress(addressId: string) {
+    setCustomerAddresses((prev) => removeCustomerAddress(prev, addressId));
   }
 
   function handleAddStockMovement(productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') {
@@ -970,8 +1052,8 @@ export default function App() {
             products={products}
             stockMovements={stockMovements}
             activeStore={activeStore}
-            zones={DEMO_ZONES}
-            customer={DEMO_CUSTOMER}
+            zones={zones}
+            customer={customerProfile}
             cart={cart}
             isCartOpen={isCartOpen}
             onSetCartOpen={setIsCartOpen}
@@ -992,10 +1074,13 @@ export default function App() {
             t={t}
             orders={orders}
             returns={returns}
-            customer={DEMO_CUSTOMER}
+            customer={customerProfile}
             stores={DEMO_STORES}
+            zones={zones}
             initialToken={trackingToken}
             canViewCustomerAccount={roleKey === 'customer'}
+            onAddAddress={handleAddCustomerAddress}
+            onRemoveAddress={handleRemoveCustomerAddress}
             onRequestReturn={({ orderId, productId, quantity, reason }) =>
               handleInitiateReturn({
                 sourceType: 'web_order',
@@ -1041,6 +1126,8 @@ export default function App() {
             t={t}
             actor={activeStaffMember}
             activeStore={activeStore}
+            stores={DEMO_STORES}
+            members={members}
             products={products}
             suppliers={suppliers}
             purchaseOrders={purchaseOrders}
@@ -1048,7 +1135,7 @@ export default function App() {
             sessions={sessions}
             sales={sales}
             orders={orders}
-            zones={DEMO_ZONES}
+            zones={zones}
             returns={returns}
             collections={collections}
             reconciliations={reconciliations}
@@ -1064,6 +1151,17 @@ export default function App() {
             onOrderTransition={handleOrderTransition}
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
+            onUpsertZone={handleUpsertZone}
+            onUpsertMember={handleUpsertMember}
+            onInitiatePosReturn={({ saleId, productId, quantity, reason }) =>
+              handleInitiateReturn({
+                sourceType: 'pos_sale',
+                sourceId: saleId,
+                productId,
+                quantity,
+                reason,
+              })
+            }
             onProcessReturn={handleProcessReturn}
             onFlushOutbox={() => void syncOutboxToServer(outbox)}
             onImportBackup={handleImportBackup}

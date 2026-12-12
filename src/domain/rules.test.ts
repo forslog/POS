@@ -522,8 +522,8 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
       upsertDeliveryZone({
         organizationId: store.organizationId,
         storeId: store.id,
-        wilaya: 'Boumerdès',
-        commune: 'Koléa',
+        wilaya: 'Oran',
+        commune: 'Bir El Djir',
         feeMinor: 60_000,
         freeThresholdMinor: 1_800_000,
         minOrderMinor: 200_000,
@@ -540,8 +540,8 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
   const zoneRes = upsertDeliveryZone({
     organizationId: store.organizationId,
     storeId: store.id,
-    wilaya: 'Boumerdès',
-    commune: 'Koléa',
+    wilaya: 'Oran',
+    commune: 'Bir El Djir',
     feeMinor: 60_000,
     freeThresholdMinor: 1_800_000,
     minOrderMinor: 200_000,
@@ -552,7 +552,7 @@ test('Delivery zone management, team RBAC/last-owner guard, and customer address
     nowIso: '2026-12-11T19:11:00Z',
   });
   assert.equal(zoneRes.zones.length, DEMO_ZONES.length + 1);
-  assert.equal(calculateDeliveryFee(zoneRes.zones, store.id, 'Boumerdès', 300_000, 'home_delivery').feeMinor, 60_000);
+  assert.equal(calculateDeliveryFee(zoneRes.zones, store.id, 'Oran', 300_000, 'home_delivery').feeMinor, 60_000);
 
   // Admin cannot promote/create an Owner or disable the last Owner
   assert.throws(

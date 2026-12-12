@@ -548,6 +548,34 @@ export function StorefrontView({
 
                     {fulfillmentMode === 'home_delivery' && (
                       <div className="space-y-3">
+                        {customer.addresses.length > 0 && (
+                          <div>
+                            <label htmlFor="chk-saved-addr" className="block text-xs font-medium mb-1">
+                              Carnet d’adresses
+                            </label>
+                            <select
+                              id="chk-saved-addr"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const picked = customer.addresses.find((a) => a.id === e.target.value);
+                                if (picked) {
+                                  setWilaya(picked.wilaya);
+                                  setCommune(picked.commune);
+                                  setAddressLine(picked.addressLine);
+                                  setLandmark(picked.landmark || '');
+                                }
+                              }}
+                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-xs"
+                            >
+                              <option value="">Choisir une adresse enregistrée…</option>
+                              {customer.addresses.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.label} — {a.wilaya}, {a.commune}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                         <div className="grid grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="chk-wilaya" className="block text-xs font-medium mb-1">

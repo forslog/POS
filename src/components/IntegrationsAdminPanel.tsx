@@ -21,7 +21,7 @@ export function IntegrationsAdminPanel({ t, actor }: IntegrationsAdminPanelProps
   const [readiness, setReadiness] = useState<ServerSecretsReadiness>({
     hasFirebaseAdminEnv: false,
     hasSupabaseServiceRoleEnv: false,
-    hasSupabaseAnonEnv: false,
+    hasSupabasePublishableEnv: false,
     hasSupabaseUrlEnv: false,
   });
   const [loading, setLoading] = useState(true);
@@ -167,7 +167,7 @@ export function IntegrationsAdminPanel({ t, actor }: IntegrationsAdminPanelProps
         {[
           { label: 'FIREBASE_ADMIN', ok: readiness.hasFirebaseAdminEnv },
           { label: 'SUPABASE_URL', ok: readiness.hasSupabaseUrlEnv },
-          { label: 'SUPABASE_ANON_KEY', ok: readiness.hasSupabaseAnonEnv },
+          { label: 'SUPABASE_PUBLISHABLE_KEY', ok: readiness.hasSupabasePublishableEnv },
           { label: 'SERVICE_ROLE_KEY', ok: readiness.hasSupabaseServiceRoleEnv },
         ].map((item) => (
           <div

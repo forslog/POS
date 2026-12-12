@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { MapPin, PackageCheck, RotateCcw, Search, ShieldCheck } from 'lucide-react';
+import { MapPin, PackageCheck, Plus, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { formatMoneyDzd } from '../domain/rules';
 import type { Translations } from '../domain/i18n';
-import type { CustomerProfile, ReturnRecord, Store, WebOrder } from '../domain/types';
+import type { CustomerAddress, CustomerProfile, DeliveryZone, ReturnRecord, Store, WebOrder } from '../domain/types';
 
 interface ClientTrackingViewProps {
   t: Translations;
@@ -10,8 +10,11 @@ interface ClientTrackingViewProps {
   returns: ReturnRecord[];
   customer: CustomerProfile;
   stores: Store[];
+  zones?: DeliveryZone[];
   initialToken: string;
   canViewCustomerAccount: boolean;
+  onAddAddress?: (payload: Omit<CustomerAddress, 'id'>) => void;
+  onRemoveAddress?: (addressId: string) => void;
   onRequestReturn: (payload: {
     orderId: string;
     productId: string;
@@ -59,8 +62,11 @@ export function ClientTrackingView({
   returns,
   customer,
   stores,
+  zones,
   initialToken,
   canViewCustomerAccount,
+  onAddAddress,
+  onRemoveAddress,
   onRequestReturn,
 }: ClientTrackingViewProps) {
   const [tokenInput, setTokenInput] = useState(initialToken || orders[0]?.trackingToken || '');
@@ -68,6 +74,12 @@ export function ClientTrackingView({
   const [returnQty, setReturnQty] = useState(1);
   const [returnReason, setReturnReason] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [addrOpen, setAddrOpen] = useState(false);
+  const [addrLabel, setAddrLabel] = useState('');
+  const [addrWilaya, setAddrWilaya] = useState(zones?.[0]?.wilaya || 'Alger');
+  const [addrCommune, setAddrCommune] = useState('');
+  const [addrLine, setAddrLine] = useState('');
+  const [addrLandmark, setAddrLandmark] = useState('');
 
   const trackedOrder = useMemo(
     () => orders.find((o) => o.trackingToken === tokenInput.trim()),
@@ -285,15 +297,106 @@ export function ClientTrackingView({
               <div>{customer.email}</div>
               <div className="font-mono-tabular">{customer.phone}</div>
             </div>
-            <div className="space-y-2 pt-2 border-t border-[#E2DDD0] dark:border-[#26302B]">
-              <div className="text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]">Adresses enregistrées</div>
-              {customer.addresses.map((addr) => (
-                <div key={addr.id} className="flex items-start gap-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 text-xs">
-                  <MapPin className="h-4 w-4 text-[#2F684E] shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-semibold">{addr.label}</div>
-                    <div>{addr.wilaya}, {addr.commune} — {addr.addressLine}</div>
+            <div className="space-y-2.5 pt-2 border-t border-[#E2DDD0] dark:border-[#26302B]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]">Adresses enregistrées</span>
+                {onAddAddress && (
+                  <button
+                    type="button"
+                    onClick={() => setAddrOpen(!addrOpen)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-1 text-[11px] font-medium hover:border-[#2F684E]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{addrOpen ? 'Fermer' : 'Ajouter'}</span>
+                  </button>
+                )}
+              </div>
+
+              {addrOpen && onAddAddress && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    try {
+                      onAddAddress({
+                        label: addrLabel,
+                        wilaya: addrWilaya,
+                        commune: addrCommune,
+                        addressLine: addrLine,
+                        landmark: addrLandmark,
+                      });
+                      setAddrLabel('');
+                      setAddrCommune('');
+                      setAddrLine('');
+                      setAddrLandmark('');
+                      setAddrOpen(false);
+                      setFeedback({ type: 'ok', msg: 'Adresse ajoutée à votre carnet client.' });
+                    } catch (err) {
+                      setFeedback({ type: 'err', msg: err instanceof Error ? err.message : 'Erreur adresse.' });
+                    }
+                  }}
+                  className="space-y-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
+                >
+                  <input
+                    required
+                    placeholder="Libellé (ex: Chantier Hydra) *"
+                    value={addrLabel}
+                    onChange={(e) => setAddrLabel(e.target.value)}
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      placeholder="Wilaya *"
+                      value={addrWilaya}
+                      onChange={(e) => setAddrWilaya(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                    />
+                    <input
+                      required
+                      placeholder="Commune *"
+                      value={addrCommune}
+                      onChange={(e) => setAddrCommune(e.target.value)}
+                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                    />
                   </div>
+                  <input
+                    required
+                    placeholder="Adresse complète *"
+                    value={addrLine}
+                    onChange={(e) => setAddrLine(e.target.value)}
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                  />
+                  <input
+                    placeholder="Repère (optionnel)"
+                    value={addrLandmark}
+                    onChange={(e) => setAddrLandmark(e.target.value)}
+                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                  />
+                  <button type="submit" className="w-full rounded-lg bg-[#2F684E] py-1.5 font-semibold text-white">
+                    Enregistrer l’adresse
+                  </button>
+                </form>
+              )}
+
+              {customer.addresses.map((addr) => (
+                <div key={addr.id} className="flex items-start justify-between gap-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 text-xs">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <MapPin className="h-4 w-4 text-[#2F684E] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="font-semibold">{addr.label}</div>
+                      <div>{addr.wilaya}, {addr.commune} — {addr.addressLine}</div>
+                    </div>
+                  </div>
+                  {onRemoveAddress && customer.addresses.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Supprimer ${addr.label}`}
+                      onClick={() => onRemoveAddress(addr.id)}
+                      className="text-[#6B7870] hover:text-red-600 p-1 shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

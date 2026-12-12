@@ -30,6 +30,9 @@ jobs:
         run: npx tsx --test src/domain/*.test.ts
 
       - name: Build production Web bundle (root & Pages subpath)
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm run build
           VITE_BASE_PATH=/maison-selsebil/ npm run build

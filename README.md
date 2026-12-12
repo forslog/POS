@@ -1,6 +1,6 @@
 # Maison Selsebil — Plateforme Unifiée POS Multi-Postes, E-Commerce COD & Gestion
 
-Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), authentification **Supabase Auth** + base PostgreSQL Supabase via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
+Plateforme commerciale complète dédiée à la plomberie et quincaillerie (DZD, montants stockés en centimes entiers) avec domaine métier partagé, mode hors ligne (PWA + Outbox durable), intégration **Firebase Authentication** + **Supabase** via panneau administrateur dédié, et pipeline CI/CD GitHub Actions multi-cibles (**GitHub Pages**, **Windows `.exe`**, **Android `.apk`**, **GitHub Releases**).
 
 ---
 
@@ -15,7 +15,7 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 | **Vendeur (`cashier`)** | Caisse POS | Ouverture/clôture caisse (Ticket Z 80 mm + contrôle écart), scan code-barres caméra/USB (`/`), raccourci `F2`, remise plafonnée, impression ticket 80 mm |
 | **Livreur (`courier`)** | Tournée Livreur | Colis strictement affectés, progression ordonnée, OTP + signature tactile `<canvas>`, encaissement COD idempotent hors ligne |
 | **Gérant (`manager`)** | Back-Office Magasin & POS | Catalogue, stock, fournisseurs & achats, commandes COD, rapprochement caisse livreur, retours, rapports CSV/Z & sauvegarde JSON |
-| **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase integration & Supabase** |
+| **Admin (`admin`)** | Back-Office Administration | Gestion équipe & quotas, rapports financiers, **onglet dédié Firebase Auth & Supabase** |
 | **Owner (`owner`)** | Back-Office Dirigeant, POS & Boutique | Supervision complète multi-magasins avec respect absolu de l’immutabilité des ventes |
 
 ---
@@ -25,11 +25,12 @@ Chaque rôle accède exclusivement à son espace métier dédié :
 - **Barre inférieure dédiée par rôle (`RoleBottomBar`)** : barre responsive (barre fixe mobile/tablette, dock flottant centré desktop) affichant exclusivement les actions métier autorisées au rôle actif (`Boutique`/`Suivi`/`Panier` pour client/visiteur, `Caisse`/`Scanner`/`Tickets`/`Clôture Z` pour vendeur POS, `Tournée`/`Livrées`/`Échecs`/`Récap COD` pour livreur, et raccourcis + tiroir `Plus` filtré pour Gérant, Admin et Owner).
 - **Panel dédié Boutique & Ticket 80 mm avec Logo (`ShopSettingsPanel`)** : onglet Back-Office dédié (`Boutique & Logo`, permissions `store.manage`) permettant de configurer le nom, slogan, coordonnées, NIF/RC, import de logo (upload local ou URL HTTPS) et l’affichage du logo sur la vitrine, les tickets de caisse POS 80 mm et les Tickets Z.
 - **Caisse POS, Scanner Caméra & Ticket Z 80 mm** : lecteur code-barres caméra (`BarcodeDetector`) avec saisie manuelle EAN/SKU, vente POS verrouillée (aucune modification ni suppression, même par l’Owner), clôture de caisse avec calcul en direct du tiroir attendu et génération du **Ticket Z 80 mm imprimable**.
-- **E-Commerce & COD** : 3 statuts indépendants (`order_status`, `delivery_status`, `payment_status`), zones de livraison par wilaya, preuve de remise par code OTP et signature manuscrite `<canvas>`.
+- **E-Commerce, Carnet d’adresses & COD** : 3 statuts indépendants (`order_status`, `delivery_status`, `payment_status`), carnet d’adresses client dynamique réutilisable au checkout, gestion dynamique des zones/tarifs par wilaya (`deliveries.manage_zones`), preuve de remise par code OTP et signature manuscrite `<canvas>`.
+- **Gestion Équipe, Rapprochement Multi-Livreurs & Retours POS** : création/édition des membres et plafonds remise/remboursement (`users.manage` avec protection du dernier Owner), rapprochement caisse livreur multi-livreurs avec historique des écarts, et création de dossiers de retour compensatoires directement depuis le Back-Office ou la caisse POS.
 - **Catalogue, Fournisseurs & Bons d’achat** : création/édition de produits (upload local ou URL + traçabilité média), création de fournisseurs et bons de commande avec réception directe en stock (`purchase_receipt`).
 - **Rapports financiers, Exports CSV & Sauvegarde JSON** : calcul exact du CA TTC/HT, TVA 19%, COGS, marge brute, téléchargement CSV (UTF-8 BOM compatible Excel), réimpression Ticket Z des sessions, et export/restauration de sauvegarde complète JSON.
 - **PWA Offline-First & Outbox Serveur** : `vite-plugin-pwa`, Web App Manifest (`standalone`), Service Worker Workbox, notification automatique de mise à jour (`Mettre à jour`), bouton d’installation intégré (`PWAInstallButton`), file Outbox durable et relais serveur idempotent (`/api/sync/push`).
-- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` avec protection anti-SSRF, contrôle RBAC et séparation stricte des secrets : `service_role` exclusivement côté serveur, clé publishable/anon côté client.
+- **Panneau Admin Firebase & Supabase** : onglet Back-Office dédié (`Firebase & Supabase`) relié aux routes serveur `/api/integrations/*` avec protection anti-SSRF, contrôle RBAC, clé publique `SUPABASE_PUBLISHABLE_KEY` (`VITE_SUPABASE_PUBLISHABLE_KEY`) et séparation stricte des clés secrètes (`service_role`, Firebase Admin) côté serveur.
 - **Multilingue & Thèmes** : Français (défaut), Arabe (RTL) et Anglais, mode clair/sombre, responsive multi-écrans (mobile `390×844`, tablette `768×1024`, desktop `1440×900`).
 
 ---
@@ -78,7 +79,4 @@ VITE_BASE_PATH=/votre-depot/ npm run build
 - [Cahier des Charges Final](docs/CAHIER_DES_CHARGES_FINAL.md)
 - [Architecture & Décisions](docs/DECISIONS.md)
 - [Guide Pipeline Releases](docs/RELEASE_PIPELINE.md)
-- [Configuration Supabase Auth & Google OAuth](docs/SUPABASE_AUTH_SETUP.md)
-- [Schéma PostgreSQL, RLS et Storage POS](docs/SUPABASE_DATABASE.md)
-- [Snapshot SQL du schéma Supabase](supabase/schema_snapshot.sql)
 - [Migration PostgreSQL / Supabase RLS](supabase/migrations/0001_initial_schema.sql)

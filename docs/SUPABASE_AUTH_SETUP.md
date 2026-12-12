@@ -28,18 +28,18 @@ Les URL de redirection Supabase doivent inclure au minimum l'origine de dévelop
 
 ```dotenv
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
-VITE_SUPABASE_ANON_KEY=<publishable-or-anon-key>
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
 VITE_AUTH_REDIRECT_URL=https://<application-origin>/<optional-base-path>/
 VITE_API_BASE_URL=https://<api-origin>
 ```
 
-La clé publishable/anon est publique et peut être embarquée dans le bundle. Elle ne donne aucun droit d'administration.
+La clé publishable (`sb_publishable_...`) est publique et peut être embarquée dans le bundle. Elle ne donne aucun droit d'administration.
 
 ### Serveur Express
 
 ```dotenv
 SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_ANON_KEY=<publishable-or-anon-key>
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_<key>
 SUPABASE_SERVICE_ROLE_KEY=<service-role-secret>
 CORS_ALLOWED_ORIGINS=https://<application-origin>
 ```

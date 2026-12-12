@@ -48,6 +48,7 @@ import type {
   ReturnStatus,
   Sale,
   ShopBrandConfig,
+  StaffRole,
   StockMovement,
   Store,
   Supplier,
@@ -88,6 +89,8 @@ interface BackofficeViewProps {
   t: Translations;
   actor: OrganizationMember;
   activeStore: Store;
+  stores?: Store[];
+  members?: OrganizationMember[];
   products: Product[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];
@@ -124,6 +127,32 @@ interface BackofficeViewProps {
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
+  onUpsertZone?: (payload: {
+    zoneId?: string;
+    wilaya: string;
+    commune: string;
+    feeMinor: number;
+    freeThresholdMinor: number | null;
+    minOrderMinor: number;
+    estimatedDelayLabel: string;
+    isActive: boolean;
+  }) => void;
+  onUpsertMember?: (payload: {
+    memberId?: string;
+    displayName: string;
+    email: string;
+    role: StaffRole;
+    storeIds: string[];
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+    isActive: boolean;
+  }) => void;
+  onInitiatePosReturn?: (payload: {
+    saleId: string;
+    productId: string;
+    quantity: number;
+    reason: string;
+  }) => void;
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
   onFlushOutbox: () => void;
   onImportBackup: (backup: WorkspaceBackupPayload) => void;
@@ -150,6 +179,8 @@ export function BackofficeView({
   t,
   actor,
   activeStore,
+  stores,
+  members,
   products,
   suppliers,
   purchaseOrders,
@@ -173,6 +204,9 @@ export function BackofficeView({
   onOrderTransition,
   onAssignCourier,
   onReconcileCourier,
+  onUpsertZone,
+  onUpsertMember,
+  onInitiatePosReturn,
   onProcessReturn,
   onFlushOutbox,
   onImportBackup,
@@ -189,12 +223,43 @@ export function BackofficeView({
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   }
+  const activeMembersList = members ?? DEMO_MEMBERS;
+  const activeStoresList = stores ?? [activeStore];
+
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
   const [stockQty, setStockQty] = useState('10');
   const [handedOverDzd, setHandedOverDzd] = useState('');
   const [recJustification, setRecJustification] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [activeZReport, setActiveZReport] = useState<SessionZReport | null>(null);
+
+  // Delivery Zone editor state
+  const [zoneFormOpen, setZoneFormOpen] = useState(false);
+  const [editingZoneId, setEditingZoneId] = useState<string | undefined>(undefined);
+  const [zoneWilaya, setZoneWilaya] = useState('');
+  const [zoneCommune, setZoneCommune] = useState('Toutes communes');
+  const [zoneFeeDzd, setZoneFeeDzd] = useState('500');
+  const [zoneFreeDzd, setZoneFreeDzd] = useState('20000');
+  const [zoneMinDzd, setZoneMinDzd] = useState('1000');
+  const [zoneDelay, setZoneDelay] = useState('24–48 h');
+  const [zoneActive, setZoneActive] = useState(true);
+
+  // Team Member editor state
+  const [memberFormOpen, setMemberFormOpen] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState<string | undefined>(undefined);
+  const [memName, setMemName] = useState('');
+  const [memEmail, setMemEmail] = useState('');
+  const [memRole, setMemRole] = useState<StaffRole>('cashier');
+  const [memDiscountPct, setMemDiscountPct] = useState('5');
+  const [memRefundDzd, setMemRefundDzd] = useState('2000');
+  const [memActive, setMemActive] = useState(true);
+
+  // Quick POS return creator state
+  const [posRetOpen, setPosRetOpen] = useState(false);
+  const [posRetSaleId, setPosRetSaleId] = useState(sales[0]?.id || '');
+  const [posRetProdId, setPosRetProdId] = useState(sales[0]?.lines[0]?.productId || '');
+  const [posRetQty, setPosRetQty] = useState('1');
+  const [posRetReason, setPosRetReason] = useState('');
 
   // Product Create / Edit modal state
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -229,7 +294,14 @@ export function BackofficeView({
   const [poUnitCostDzd, setPoUnitCostDzd] = useState('800');
   const [poNote, setPoNote] = useState('');
 
-  const couriers = useMemo(() => DEMO_MEMBERS.filter((m) => m.role === 'courier'), []);
+  const couriers = useMemo(
+    () => activeMembersList.filter((m) => m.role === 'courier' && m.isActive),
+    [activeMembersList],
+  );
+  const [selectedCourierUid, setSelectedCourierUid] = useState(couriers[0]?.firebaseUid || '');
+  const resolvedCourierUid = couriers.some((c) => c.firebaseUid === selectedCourierUid)
+    ? selectedCourierUid
+    : couriers[0]?.firebaseUid || '';
 
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const pendingCodMinor = useMemo(
@@ -274,7 +346,10 @@ export function BackofficeView({
     },
   ];
 
-  const pendingCourierCollections = useMemo(() => collections.filter((c) => !c.reconciled), [collections]);
+  const pendingCourierCollections = useMemo(
+    () => collections.filter((c) => !c.reconciled && (!resolvedCourierUid || c.courierUid === resolvedCourierUid)),
+    [collections, resolvedCourierUid],
+  );
   const expectedCourierMinor = pendingCourierCollections.reduce((s, c) => s + c.amountMinor, 0);
 
   function openCreateProductModal() {
@@ -432,8 +507,12 @@ export function BackofficeView({
       sales,
       orders,
       collections,
+      reconciliations,
       returns,
       outbox,
+      zones,
+      members: activeMembersList,
+      auditLogs,
       shopConfig,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
@@ -1012,18 +1091,34 @@ export function BackofficeView({
               {/* COD Reconciliation & Delivery Zones */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-                  <h3 className="text-base font-semibold">Rapprochement caisse livreur (COD)</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold">Rapprochement caisse livreur (COD)</h3>
+                    {couriers.length > 0 && (
+                      <select
+                        aria-label="Livreur à rapprocher"
+                        value={resolvedCourierUid}
+                        onChange={(e) => setSelectedCourierUid(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1 text-xs"
+                      >
+                        {couriers.map((c) => (
+                          <option key={c.firebaseUid} value={c.firebaseUid}>
+                            {c.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                   <div className="text-sm">
                     Total encaissé non rapproché :{' '}
                     <strong className="font-mono-tabular">{formatMoneyDzd(expectedCourierMinor)}</strong>
                   </div>
-                  {pendingCourierCollections.length > 0 && hasPermission(actor, 'cod.reconcile') ? (
+                  {pendingCourierCollections.length > 0 && resolvedCourierUid && hasPermission(actor, 'cod.reconcile') ? (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         try {
                           onReconcileCourier(
-                            couriers[0].firebaseUid,
+                            resolvedCourierUid,
                             Math.round((Number(handedOverDzd) || 0) * 100),
                             recJustification,
                           );
@@ -1056,25 +1151,184 @@ export function BackofficeView({
                     </form>
                   ) : (
                     <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      Aucun encaissement livreur en attente de rapprochement ({reconciliations.length} effectué(s)).
+                      Aucun encaissement en attente pour ce livreur ({reconciliations.length} rapprochement(s) archivé(s)).
                     </p>
+                  )}
+
+                  {reconciliations.length > 0 && (
+                    <div className="pt-3 border-t border-[#E2DDD0] dark:border-[#26302B] space-y-2">
+                      <div className="text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]">
+                        Historique des remises validées
+                      </div>
+                      <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
+                        {reconciliations.slice(0, 5).map((rec) => (
+                          <li key={rec.id} className="py-2 flex items-center justify-between gap-2">
+                            <div>
+                              <span className="font-semibold">{rec.courierName}</span>
+                              {rec.justification ? ` · ${rec.justification}` : ''}
+                            </div>
+                            <span
+                              className={`font-mono-tabular font-semibold ${
+                                rec.varianceMinor !== 0 ? 'text-amber-700 dark:text-amber-400' : 'text-[#2F684E]'
+                              }`}
+                            >
+                              {formatMoneyDzd(rec.handedOverMinor)} (écart {formatMoneyDzd(rec.varianceMinor)})
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
 
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
-                  <h3 className="text-base font-semibold">Zones &amp; tarifs de livraison</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold">Zones &amp; tarifs de livraison</h3>
+                    {hasPermission(actor, 'deliveries.manage_zones') && onUpsertZone && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingZoneId(undefined);
+                          setZoneWilaya('');
+                          setZoneCommune('Toutes communes');
+                          setZoneFeeDzd('500');
+                          setZoneFreeDzd('20000');
+                          setZoneMinDzd('1000');
+                          setZoneDelay('24–48 h');
+                          setZoneActive(true);
+                          setZoneFormOpen(!zoneFormOpen);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#2F684E] px-2.5 py-1 text-xs font-semibold text-white"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>{zoneFormOpen ? 'Fermer' : 'Nouvelle zone'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {zoneFormOpen && onUpsertZone && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        try {
+                          onUpsertZone({
+                            zoneId: editingZoneId,
+                            wilaya: zoneWilaya,
+                            commune: zoneCommune,
+                            feeMinor: Math.round((Number(zoneFeeDzd) || 0) * 100),
+                            freeThresholdMinor: zoneFreeDzd.trim()
+                              ? Math.round((Number(zoneFreeDzd) || 0) * 100)
+                              : null,
+                            minOrderMinor: Math.round((Number(zoneMinDzd) || 0) * 100),
+                            estimatedDelayLabel: zoneDelay,
+                            isActive: zoneActive,
+                          });
+                          setZoneFormOpen(false);
+                          setEditingZoneId(undefined);
+                          setFeedback(`Zone "${zoneWilaya}" enregistrée.`);
+                        } catch (err) {
+                          setFeedback(err instanceof Error ? err.message : 'Erreur zone.');
+                        }
+                      }}
+                      className="grid grid-cols-2 gap-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
+                    >
+                      <input
+                        required
+                        placeholder="Wilaya *"
+                        value={zoneWilaya}
+                        onChange={(e) => setZoneWilaya(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                      <input
+                        required
+                        placeholder="Commune(s) *"
+                        value={zoneCommune}
+                        onChange={(e) => setZoneCommune(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        required
+                        placeholder="Tarif DZD"
+                        value={zoneFeeDzd}
+                        onChange={(e) => setZoneFeeDzd(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="Gratuit dès DZD (optionnel)"
+                        value={zoneFreeDzd}
+                        onChange={(e) => setZoneFreeDzd(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="Min commande DZD"
+                        value={zoneMinDzd}
+                        onChange={(e) => setZoneMinDzd(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                      <input
+                        placeholder="Délai estimé (ex: 24–48 h)"
+                        value={zoneDelay}
+                        onChange={(e) => setZoneDelay(e.target.value)}
+                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                      <label className="col-span-2 flex items-center justify-between gap-2 pt-1">
+                        <span className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={zoneActive}
+                            onChange={(e) => setZoneActive(e.target.checked)}
+                            className="accent-[#2F684E]"
+                          />
+                          Zone active sur la boutique
+                        </span>
+                        <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-1.5 font-semibold text-white">
+                          {editingZoneId ? 'Mettre à jour' : 'Enregistrer'}
+                        </button>
+                      </label>
+                    </form>
+                  )}
+
                   <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
                     {zones
                       .filter((z) => z.storeId === activeStore.id)
                       .map((z) => (
-                        <li key={z.id} className="py-2.5 flex justify-between gap-2">
-                          <span>
-                            <strong>{z.wilaya}</strong> ({z.commune}) · {z.estimatedDelayLabel}
-                          </span>
-                          <span className="font-mono-tabular shrink-0">
-                            {formatMoneyDzd(z.feeMinor)}
-                            {z.freeThresholdMinor ? ` (gratuit ≥ ${formatMoneyDzd(z.freeThresholdMinor)})` : ''}
-                          </span>
+                        <li key={z.id} className="py-2.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className={!z.isActive ? 'line-through opacity-60' : ''}>
+                              <strong>{z.wilaya}</strong> ({z.commune}) · {z.estimatedDelayLabel}
+                            </span>
+                            <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                              {formatMoneyDzd(z.feeMinor)}
+                              {z.freeThresholdMinor ? ` · gratuit ≥ ${formatMoneyDzd(z.freeThresholdMinor)}` : ''}
+                              {z.minOrderMinor > 0 ? ` · min ${formatMoneyDzd(z.minOrderMinor)}` : ''}
+                            </div>
+                          </div>
+                          {hasPermission(actor, 'deliveries.manage_zones') && onUpsertZone && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingZoneId(z.id);
+                                setZoneWilaya(z.wilaya);
+                                setZoneCommune(z.commune);
+                                setZoneFeeDzd(String(z.feeMinor / 100));
+                                setZoneFreeDzd(z.freeThresholdMinor !== null ? String(z.freeThresholdMinor / 100) : '');
+                                setZoneMinDzd(String(z.minOrderMinor / 100));
+                                setZoneDelay(z.estimatedDelayLabel);
+                                setZoneActive(z.isActive);
+                                setZoneFormOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-1 text-[11px] hover:border-[#2F684E] shrink-0"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Éditer
+                            </button>
+                          )}
                         </li>
                       ))}
                   </ul>
@@ -1086,11 +1340,123 @@ export function BackofficeView({
           {tab === 'returns' && (
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-                <div className="flex items-center gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
-                  <Lock className="h-4 w-4" />
-                  <span>{t.immutableNotice}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      <Lock className="h-4 w-4" />
+                      <span>{t.immutableNotice}</span>
+                    </div>
+                    <h2 className="mt-1 text-lg font-semibold">Dossiers de retour &amp; remboursements compensatoires</h2>
+                  </div>
+                  {hasPermission(actor, 'sales.refund') && onInitiatePosReturn && sales.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstSale = sales.find((s) => s.storeId === activeStore.id) || sales[0];
+                        if (firstSale && !posRetSaleId) {
+                          setPosRetSaleId(firstSale.id);
+                          setPosRetProdId(firstSale.lines[0]?.productId || '');
+                        }
+                        setPosRetOpen(!posRetOpen);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#B85D3B] px-3.5 py-2 text-xs font-semibold text-white"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{posRetOpen ? 'Fermer' : 'Initier retour POS'}</span>
+                    </button>
+                  )}
                 </div>
-                <h2 className="text-lg font-semibold">Dossiers de retour &amp; remboursements compensatoires</h2>
+
+                {posRetOpen && onInitiatePosReturn && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      try {
+                        onInitiatePosReturn({
+                          saleId: posRetSaleId,
+                          productId: posRetProdId,
+                          quantity: Number(posRetQty) || 1,
+                          reason: posRetReason,
+                        });
+                        setPosRetReason('');
+                        setPosRetOpen(false);
+                        setFeedback('Demande de retour compensatoire créée (vente d’origine intacte).');
+                      } catch (err) {
+                        setFeedback(err instanceof Error ? err.message : 'Erreur création retour.');
+                      }
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
+                  >
+                    <div>
+                      <label htmlFor="ret-sale" className="block font-medium mb-1">
+                        Ticket POS
+                      </label>
+                      <select
+                        id="ret-sale"
+                        value={posRetSaleId}
+                        onChange={(e) => {
+                          setPosRetSaleId(e.target.value);
+                          const matched = sales.find((s) => s.id === e.target.value);
+                          setPosRetProdId(matched?.lines[0]?.productId || '');
+                        }}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      >
+                        {sales.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.receiptNumber} · {formatMoneyDzd(s.totalMinor)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="ret-prod" className="block font-medium mb-1">
+                        Article vendu
+                      </label>
+                      <select
+                        id="ret-prod"
+                        value={posRetProdId}
+                        onChange={(e) => setPosRetProdId(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      >
+                        {(sales.find((s) => s.id === posRetSaleId)?.lines || []).map((l) => (
+                          <option key={l.id} value={l.productId}>
+                            {l.snapshotSku} · max {l.quantity}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="ret-q" className="block font-medium mb-1">
+                        Quantité
+                      </label>
+                      <input
+                        id="ret-q"
+                        type="number"
+                        min={1}
+                        value={posRetQty}
+                        onChange={(e) => setPosRetQty(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ret-rs" className="block font-medium mb-1">
+                        Motif *
+                      </label>
+                      <input
+                        id="ret-rs"
+                        required
+                        placeholder="Ex: Erreur diamètre client"
+                        value={posRetReason}
+                        onChange={(e) => setPosRetReason(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                    </div>
+                    <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-2 font-semibold text-white">
+                      Créer dossier retour
+                    </button>
+                  </form>
+                )}
+
                 {returns.length === 0 ? (
                   <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">
                     Aucun retour enregistré. Créez un retour depuis un ticket POS finalisé ou depuis une commande COD livrée.
@@ -1319,26 +1685,192 @@ export function BackofficeView({
           {tab === 'team' && (
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-                <h2 className="text-lg font-semibold">Équipe, Rôles &amp; Limites opérationnelles</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold">Équipe, Rôles &amp; Limites opérationnelles</h2>
+                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      Contrôle RBAC strict par rôle, plafonds de remise/remboursement et affectation magasin.
+                    </p>
+                  </div>
+                  {hasPermission(actor, 'users.manage') && onUpsertMember && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMemberId(undefined);
+                        setMemName('');
+                        setMemEmail('');
+                        setMemRole('cashier');
+                        setMemDiscountPct('5');
+                        setMemRefundDzd('2000');
+                        setMemActive(true);
+                        setMemberFormOpen(!memberFormOpen);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-3.5 py-2 text-xs font-semibold text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{memberFormOpen ? 'Fermer' : 'Ajouter un membre'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {memberFormOpen && onUpsertMember && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      try {
+                        onUpsertMember({
+                          memberId: editingMemberId,
+                          displayName: memName,
+                          email: memEmail,
+                          role: memRole,
+                          storeIds: [activeStore.id],
+                          maxDiscountBps: Math.round((Number(memDiscountPct) || 0) * 100),
+                          maxRefundMinor: Math.round((Number(memRefundDzd) || 0) * 100),
+                          isActive: memActive,
+                        });
+                        setMemberFormOpen(false);
+                        setEditingMemberId(undefined);
+                        setFeedback(`Membre "${memName}" enregistré.`);
+                      } catch (err) {
+                        setFeedback(err instanceof Error ? err.message : 'Erreur gestion équipe.');
+                      }
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
+                  >
+                    <div>
+                      <label htmlFor="mem-name" className="block font-medium mb-1">
+                        Nom complet *
+                      </label>
+                      <input
+                        id="mem-name"
+                        required
+                        value={memName}
+                        onChange={(e) => setMemName(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="mem-email" className="block font-medium mb-1">
+                        Email *
+                      </label>
+                      <input
+                        id="mem-email"
+                        type="email"
+                        required
+                        value={memEmail}
+                        onChange={(e) => setMemEmail(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="mem-role" className="block font-medium mb-1">
+                        Rôle
+                      </label>
+                      <select
+                        id="mem-role"
+                        value={memRole}
+                        onChange={(e) => setMemRole(e.target.value as StaffRole)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      >
+                        {actor.role === 'owner' && <option value="owner">Owner</option>}
+                        <option value="admin">Admin</option>
+                        <option value="manager">Gérant (Manager)</option>
+                        <option value="cashier">Vendeur (Cashier)</option>
+                        <option value="courier">Livreur (Courier)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="mem-disc" className="block font-medium mb-1">
+                        Remise max (%)
+                      </label>
+                      <input
+                        id="mem-disc"
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={memDiscountPct}
+                        onChange={(e) => setMemDiscountPct(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="mem-ref" className="block font-medium mb-1">
+                        Remb. max (DZD)
+                      </label>
+                      <input
+                        id="mem-ref"
+                        type="number"
+                        min={0}
+                        value={memRefundDzd}
+                        onChange={(e) => setMemRefundDzd(e.target.value)}
+                        className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={memActive}
+                          onChange={(e) => setMemActive(e.target.checked)}
+                          className="accent-[#2F684E]"
+                        />
+                        Actif
+                      </label>
+                      <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-1.5 font-semibold text-white">
+                        {editingMemberId ? 'Sauver' : 'Ajouter'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
                       <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-xs text-[#5F6C64] dark:text-[#94A199]">
                         <th className="py-2 pr-4">Membre</th>
                         <th className="py-2 pr-4">Rôle</th>
+                        <th className="py-2 pr-4">Statut</th>
                         <th className="py-2 pr-4">Firebase UID (text)</th>
                         <th className="py-2 pr-4 text-right">Plafond remise</th>
-                        <th className="py-2 text-right">Plafond remboursement</th>
+                        <th className="py-2 pr-4 text-right">Plafond remboursement</th>
+                        <th className="py-2 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
-                      {DEMO_MEMBERS.map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-3 pr-4 font-medium">{m.displayName}</td>
+                      {activeMembersList.map((m) => (
+                        <tr key={m.id} className={!m.isActive ? 'opacity-60' : ''}>
+                          <td className="py-3 pr-4">
+                            <div className="font-medium">{m.displayName}</div>
+                            <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">{m.email}</div>
+                          </td>
                           <td className="py-3 pr-4 capitalize">{m.role}</td>
+                          <td className="py-3 pr-4 text-xs font-semibold">
+                            {m.isActive ? 'Actif' : 'Suspendu'}
+                          </td>
                           <td className="py-3 pr-4 font-mono-tabular text-xs">{m.firebaseUid}</td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{(m.maxDiscountBps / 100).toFixed(0)}%</td>
-                          <td className="py-3 text-right font-mono-tabular">{formatMoneyDzd(m.maxRefundMinor)}</td>
+                          <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(m.maxRefundMinor)}</td>
+                          <td className="py-3 text-right">
+                            {hasPermission(actor, 'users.manage') && onUpsertMember && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMemberId(m.id);
+                                  setMemName(m.displayName);
+                                  setMemEmail(m.email);
+                                  setMemRole(m.role);
+                                  setMemDiscountPct(String(m.maxDiscountBps / 100));
+                                  setMemRefundDzd(String(m.maxRefundMinor / 100));
+                                  setMemActive(m.isActive);
+                                  setMemberFormOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Modifier
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1348,8 +1880,8 @@ export function BackofficeView({
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {[
-                  { label: 'Magasins', used: 2, max: DEMO_QUOTAS.maxStores },
-                  { label: 'Membres actifs', used: DEMO_MEMBERS.length, max: DEMO_QUOTAS.maxMembers },
+                  { label: 'Magasins', used: activeStoresList.length, max: DEMO_QUOTAS.maxStores },
+                  { label: 'Membres actifs', used: activeMembersList.filter((m) => m.isActive).length, max: DEMO_QUOTAS.maxMembers },
                   { label: 'Produits', used: products.length, max: DEMO_QUOTAS.maxProducts },
                 ].map((q) => (
                   <div key={q.label} className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4">

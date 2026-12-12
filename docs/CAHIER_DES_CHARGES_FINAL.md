@@ -55,7 +55,7 @@ Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de 
 - **Supabase (PostgreSQL, Realtime, Storage)** : isolation multi-tenant stricte par `organization_id` et politiques RLS (`supabase/migrations/0001_initial_schema.sql`).
 - **Panneau Admin Firebase & Supabase (`/api/integrations/*`)** :
   - Permet aux rôles `Owner` et `Admin` de configurer les identifiants projet non secrets (Firebase `projectId`, `authDomain`, `appId`, fournisseurs Auth ; Supabase `projectUrl`, `projectRef`, région, buckets Storage public/privé, Realtime, taille de lot Outbox).
-  - Vérifie l’état des variables serveur (`FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), valide strictement les hôtes HTTPS (protection anti-SSRF) et le rôle acteur, et exécute des tests de joignabilité côté serveur sans jamais exposer de clé privée dans le navigateur.
+  - Vérifie l’état des variables serveur (`FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), valide strictement les hôtes HTTPS (protection anti-SSRF) et le rôle acteur, et exécute des tests de joignabilité côté serveur sans jamais exposer de clé privée dans le navigateur.
   - Le relais serveur `POST /api/sync/push` reçoit les lots Outbox de manière idempotente et les transmet à Supabase (`outbox_events`) ou au journal local serveur (`.data/sync-ledger.json`).
 
 ---

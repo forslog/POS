@@ -175,7 +175,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'configuration_error') {
     return <Panel>
       <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
-      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans l’environnement de build. Configurez également SUPABASE_URL, SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY côté serveur.</p>
+      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build. Configurez également SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY et SUPABASE_SERVICE_ROLE_KEY côté serveur.</p>
     </Panel>;
   }
 

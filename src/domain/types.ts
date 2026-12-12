@@ -439,7 +439,7 @@ export interface CloudIntegrationConfig {
 export interface ServerSecretsReadiness {
   hasFirebaseAdminEnv: boolean;
   hasSupabaseServiceRoleEnv: boolean;
-  hasSupabaseAnonEnv: boolean;
+  hasSupabasePublishableEnv: boolean;
   hasSupabaseUrlEnv: boolean;
 }
 
