@@ -8,6 +8,7 @@ import {
   Lock,
   MoreHorizontal,
   Menu,
+  Percent,
   ReceiptText,
   ScanBarcode,
   ShoppingBag,
@@ -226,6 +227,13 @@ export function RoleBottomBar({
         onSelect: () => onSelectBackofficeTab('catalog'),
       },
       {
+        id: 'bo-tax',
+        label: 'TVA',
+        icon: Percent,
+        active: space === 'backoffice' && backofficeTab === 'tax',
+        onSelect: () => onSelectBackofficeTab('tax'),
+      },
+      {
         id: 'bo-reports',
         label: 'Rapports',
         icon: BarChart3,
@@ -249,6 +257,13 @@ export function RoleBottomBar({
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
+      },
+      {
+        id: 'bo-tax',
+        label: 'TVA',
+        icon: Percent,
+        active: space === 'backoffice' && backofficeTab === 'tax',
+        onSelect: () => onSelectBackofficeTab('tax'),
       },
       {
         id: 'bo-reports',
