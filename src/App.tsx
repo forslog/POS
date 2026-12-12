@@ -839,8 +839,17 @@ export default function App() {
     );
   }
 
-  function handleRecordFailedAttempt(orderId: string, reason: string) {
+  async function handleRecordFailedAttempt(orderId: string, reason: string) {
     if (!activeStaffMember) return;
+    const { error: deliveryError } = await supabase.rpc('pos_transition_web_delivery', {
+      p_order_id: orderId,
+      p_next_delivery_status: 'delivery_failed',
+      p_note: reason,
+    });
+    if (deliveryError) {
+      window.alert(`Impossible d’enregistrer l’échec de livraison : ${deliveryError.message}`);
+      return;
+    }
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id !== orderId) return o;
