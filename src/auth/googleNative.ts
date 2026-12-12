@@ -39,10 +39,11 @@ export async function signInWithGoogleNative(): Promise<void> {
     provider: 'google',
     options: { scopes: ['email', 'profile'], nonce: nonceDigest },
   });
-  const idToken = login.result?.idToken;
-  if (!idToken || login.result?.responseType !== 'online') {
+  const googleResult = login.result;
+  if (!googleResult || googleResult.responseType !== 'online' || !googleResult.idToken) {
     throw new Error('Google n’a pas retourné de jeton ID exploitable.');
   }
+  const idToken = googleResult.idToken;
 
   const { error } = await supabase.auth.signInWithIdToken({
     provider: 'google',
