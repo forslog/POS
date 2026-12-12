@@ -498,3 +498,14 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - [ ] Le champ scanner reprend le focus au chargement, après les changements de panier et au retour de focus de la fenêtre. Ne pas voler le focus quand le caissier édite volontairement un autre champ de formulaire (client, remise, paiement).
 - [ ] Tester un scanner HID physique en mode clavier (suffixe Enter), caractères alphanumériques, SKU sensibles à la casse, recherche manuelle, raccourcis et focus après clic sur boutons.
 - [ ] Recette sur navigateur desktop et binaire Windows EXE/Tauri ; le comportement visuel du curseur souris n'est pas une preuve de focus clavier HID.
+
+
+### P1 — TVA hiérarchique : versionnement des articles hérités (12/12/2026)
+
+**État : CORRECTIF SQL APPLIQUÉ — test transactionnel passé, CI du commit à venir.**
+- [x] Propagation globale/catégorie met à jour `products.tax_bps`, `version = version + 1` et `updated_at` uniquement lorsque le taux effectif change.
+- [x] Suppression/restauration logique d'une catégorie déclenche le recalcul des articles qui en héritent.
+- [x] Test transactionnel : article héritant catégorie (500 bps), modification catégorie (700 bps), suppression logique (héritage global), modification globale (1800 bps), contrôle des versions 1→2→3→4 ; rollback final, aucune donnée de test conservée.
+- [x] Contrôle des ventes : `pos_finalize_sale_v1_internal` répartit la remise au prorata des lignes et calcule la TVA sur le net après remise ; le taux est figé sur chaque ligne.
+- [x] Libellés de reporting corrigés : TVA affichée sans taux unique fixe à 19 %.
+- [ ] CI complète sur le commit de correction ; recette UI et vérification des exports en environnement réel.
