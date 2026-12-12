@@ -286,3 +286,14 @@ La CI du commit `6c0555706119dc665cf8a0234d26805465981c5e` est verte : Web typec
 - Tests SQL rollback passés : workflow multi-org, idempotence, notifications admin/demandeur, filtrage, approbation, rôle interdit, marquage lu, refus d'attribution Admin initial par un Owner client. Après rollback : 0 demande, 0 notification, 2 memberships et 1 audit row préservés.
 - Blocages : compte Owner système absent de `auth.users`, donc test positif Owner et recette réelle indisponibles ; serial stocké Supabase mais périmètre global/organisation et finalité pas confirmés.
 - CI `49014065903` : Web/typecheck/tests domaine/build verts ; Android/Windows en cours. Pages `49014065894` réussie.
+
+
+## 2026-12-12 — Spécification UX caisse multi-paniers
+
+- Références utilisateur : deux captures montrant une caisse tactile avec panneau ticket/encaissement et interface catalogue + ticket + total à payer très visible.
+- Exigence : trois zones desktop/tablette paysage — liste des paniers à gauche, catalogue/recherche/scan au centre, ticket actif et paiement à droite.
+- La liste sépare paniers ouverts, suspendus et tickets payés. Le caissier bascule entre clients et reprend un panier sans mélanger les états.
+- Chaque draft isole articles/quantités/client/remise/paiement. Suspension n'est pas vente ; payé n'est affiché qu'après confirmation serveur ; ticket payé immuable et consultable comme reçu.
+- Exigence d'intégrité : drafts persistés serveur avec scope caisse/appareil, RLS, version/concurrence, audit et RPC transactionnelles/idempotentes. localStorage ne doit pas devenir source de vérité.
+- Responsive : 3 zones en desktop/tablette paysage ; drawer/onglet en portrait/mobile, sans écraser les colonnes. Focus scanner conservé après switch/ajout/reprise.
+- Spécification détaillée et critères de sortie consignés dans `docs/REMAINING_WORK.md`, chantier explicitement « SPECIFIED — développement non commencé ».
