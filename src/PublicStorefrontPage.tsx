@@ -74,8 +74,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [loading, setLoading] = useState(true);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [error, setError] = useState('');
-  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string } | null>(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
+  const trackingTokenRef = useRef(`trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`);
   const idempotencySignatureRef = useRef('');
 
   useEffect(() => {
@@ -177,6 +178,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     });
     if (idempotencySignatureRef.current !== requestSignature) {
       idempotencyKeyRef.current = crypto.randomUUID();
+      trackingTokenRef.current = `trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
       idempotencySignatureRef.current = requestSignature;
     }
 
@@ -187,6 +189,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           organization_id: storefront?.organization.id,
           store_id: selectedStore,
           idempotency_key: idempotencyKeyRef.current,
+          tracking_token: trackingTokenRef.current,
           customer_name: customerName,
           customer_phone: customerPhone,
           wilaya,
@@ -204,10 +207,14 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           message.includes('store_warehouse_unavailable') ? 'Ce magasin ne dispose pas encore d’un dépôt actif.' :
           message.includes('public_product_unavailable') ? 'Un produit du panier n’est plus disponible.' : message);
       } else {
-        const result = data as unknown as { order_number: string; total_minor: number; currency: string };
-        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency });
+        const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string };
+        if (result.tracking_token !== trackingTokenRef.current) {
+          throw new Error('Le jeton de suivi sécurisé n’a pas été retourné. La commande peut avoir été enregistrée ; consultez votre espace client avant toute nouvelle tentative.');
+        }
+        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token });
         setCart([]);
         idempotencyKeyRef.current = crypto.randomUUID();
+        trackingTokenRef.current = `trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
         idempotencySignatureRef.current = '';
       }
     } catch (cause) {
@@ -241,6 +248,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 <h2 className="text-lg font-bold text-emerald-900">Commande enregistrée</h2>
                 <p className="mt-2 text-sm text-emerald-800">Référence : <strong>{confirmation.orderNumber}</strong></p>
                 <p className="mt-1 text-sm text-emerald-800">Total à régler à la livraison : <strong>{money(confirmation.totalMinor, confirmation.currency)}</strong></p>
+                <div className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
+                  <p className="text-xs font-semibold text-emerald-900">Jeton privé de suivi — conservez-le</p>
+                  <code className="mt-1 block break-all text-xs text-emerald-950">{confirmation.trackingToken}</code>
+                  <p className="mt-1 text-xs text-emerald-800">Ce jeton n’est affiché qu’à la confirmation. Le serveur ne conserve que son empreinte SHA-256.</p>
+                </div>
                 <button type="button" onClick={onOpenAccount} className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Suivre ma commande</button>
               </section>
             ) : null}
