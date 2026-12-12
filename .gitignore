@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Generated native platform projects and Rust build output
+android/
+src-tauri/target/
+src-tauri/icons/
