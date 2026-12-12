@@ -4117,6 +4117,23 @@ export type Database = {
         Args: { p_organization_id: string; p_enabled: boolean }
         Returns: Json
       }
+      pos_list_cart_drafts: {
+        Args: {
+          p_organization_id: string
+          p_store_id: string
+          p_register_id: string
+          p_register_session_id: string
+        }
+        Returns: Json
+      }
+      pos_save_cart_draft: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_transition_cart_draft: {
+        Args: { p_organization_id: string; p_draft_id: string; p_expected_version: number; p_status: string }
+        Returns: Json
+      }
       pos_set_tax_configuration: {
         Args: { p_request: Json }
         Returns: Json
