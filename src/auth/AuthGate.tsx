@@ -211,7 +211,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (seedError) throw new Error(seedError.message);
       if (!data?.ok) throw new Error(data?.error || 'Le jeu de données n’a pas été créé.');
       const count = Number(data.result?.products_created || 0);
-      setSeedMessage(`Données d’exemple enregistrées dans Supabase : ${count} produit(s), magasin, dépôt, caisse et zone de livraison.`);
+      setSeedMessage(`Données d’exemple enregistrées dans Supabase : ${count} produit(s), magasin, dépôt, caisse, stock initial et zone de livraison.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement des données d’exemple impossible.');
     } finally {
