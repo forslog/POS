@@ -161,21 +161,21 @@ Critères de sortie : UI complète, backend autoritatif, cache effectif cohéren
 Tâches :
 - [x] Réinspecter colonnes, contraintes, index, triggers, grants, RLS, scopes dépôt et données réelles avant migration (audit du 12/12/2026).\n- [x] Ajouter les RPC `pos_start_stock_count`, `pos_record_stock_count_line`, `pos_finalize_stock_count`, `pos_cancel_stock_count` avec verrouillage transactionnel du dépôt, snapshot ledger, idempotence, contrôle de lignes comptées, mouvements d'écart et audit.\n- [x] Ajouter l'interface `StockCountPanel` avec pagination 30 lignes, sélection dépôt, historique, saisie de comptage et finalisation/annulation par RPC.\n- [x] Restreindre les tables `stock_counts`, `stock_count_lines`, `stock_balances`, `stock_movements` à la lecture côté client ; toutes les écritures passent par les RPC SECURITY DEFINER. Migration `20261212205500_stock_ledger_client_privilege_hardening.sql` appliquée ; test de privilèges `supabase/tests/stock_ledger_privileges.sql` ajouté.\n- [x] Vérifier sur Supabase : `authenticated` conserve SELECT sur les 4 tables ; `anon` n'a plus de privilège sur ces tables ; aucun droit INSERT/UPDATE/DELETE/TRUNCATE/trigger client n'est conservé sur les tables critiques ; EXECUTE conservé sur les 4 RPC.
 - [ ] Définir workflow session de comptage : brouillon → comptage en cours → soumis → validé/annulé ; une seule session active par organisation/dépôt, sauf décision métier documentée.
-- [ ] RPC start : idempotence, lock organisation+dépôt, snapshot des quantités théoriques depuis le ledger, lignes produits/variantes et utilisateur initiateur.
-- [ ] RPC record line : comptage, unité, opérateur, horodatage, commentaire, validation des valeurs et protection contre modification du snapshot.
-- [ ] RPC finalize : vérifier toutes les lignes, prendre verrou commun avec les écritures stock, calculer écarts, insérer mouvements immuables source stock_count, mettre à jour projection, audit et état final atomiquement.
-- [ ] RPC cancel avec audit, sans effacer les lignes ni les mouvements.
-- [ ] Empêcher les mouvements concurrents incohérents pendant le comptage/finalisation via verrou commun ; ne pas bloquer les ventes plus longtemps que nécessaire. Concevoir précisément la politique de gel.
-- [ ] Garantir unicité/idempotence des mouvements d'ajustement et reprise après timeout.
-- [ ] Reconstituer `stock_balances` depuis `stock_movements` avec comparaison avant/après et invariants, en conservant réservations.
-- [ ] Construire UI inventaire par dépôt, progression, recherche lazy, saisie scan, écarts, justification et validation selon rôle.
+- [x] RPC start : idempotence/payload hash, verrou exclusif organisation+dépôt, snapshot depuis ledger, lignes base/variantes et utilisateur initiateur.
+- [x] RPC record line : quantité, opérateur, horodatage, note, validation et snapshot attendu immuable.
+- [x] RPC finalize : toutes lignes requises, contrôle ledger inchangé, verrou exclusif commun, mouvements immuables source stock_count, projection, audit et état final atomiques.
+- [x] RPC cancel idempotente et auditée, sans effacer lignes ni mouvements.
+- [x] Trigger bloque les mouvements pendant le comptage ; ventes et ajustements prennent un verrou partagé avant les lignes de balance ; start/finalize/cancel prennent le verrou exclusif.
+- [x] Idempotence de démarrage/finalisation/annulation, clé déterministe des mouvements et index unique NULLS NOT DISTINCT pour les identités base/variante.
+- [x] Reconstitution des projections manquantes depuis le ledger : 6 groupes de mouvements, 6 balances, 0 projection manquante, 0 écart quantité ; réservations existantes conservées.
+- [x] UI `StockCountPanel` par dépôt, historique, pagination 30 lignes, recherche, saisie comptée, écarts, progression, validation/annulation par rôle. Scan caméra/HID et édition note par ligne restent à ajouter.
 - [ ] Ajouter export rapport et historique auditable.
 - [ ] Définir méthode de valorisation, coût, devise et règles d'arrondi avant implémentation ; ne pas choisir une méthode comptable sans décision documentée.
 - [ ] Clôture annuelle : date de coupure, rapprochement, inventaire validé, valorisation, export, sauvegarde, verrouillage de période ; jamais reset/suppression du ledger.
 - [ ] Exécuter et compléter `supabase/tests/stock_count_workflow.sql` sur un fixture contrôlé ; le test actuel requiert un utilisateur confirmé non membre et doit couvrir aussi le refus d'accès, idempotence start, comptage partiel, retry, variantes et rollback.\n- [ ] Tests concurrence vente vs comptage, doubles validations, timeout/retry, variantes, produits non comptés, stock négatif et rollback.\n- [ ] Vérifier l'alignement du snapshot ledger et de `stock_balances` pour tous les produits/variantes ; les lignes de comptage actuelles prennent leur quantité attendue depuis le ledger.
 - [ ] Recette sur une organisation/dépôt de test isolé avant données réelles.
 
-Critères de sortie : cohérence ledger/projection, transactions atomiques, sessions immuables et auditables, RLS/RBAC, tests concurrence et reprise passés. Le backend et l'UI sont présents mais le chantier reste partiellement validé jusqu'aux tests d'intégration et de concurrence, recette réelle et CI verte.
+Critères de sortie : cohérence ledger/projection, transactions atomiques, sessions immuables et auditables, RLS/RBAC, tests concurrence et reprise passés. Tests rollback exécutés sur Supabase : démarrage, blocage mouvement, saisie, finalisation, replay, annulation, ledger/balance ; test avec rôle SQL authenticated passé ; privilèges directs de stock retirés. CI web/typecheck du commit précédent passée ; CI native du HEAD à confirmer. Recette visuelle et concurrence multi-session réelle restent ouvertes. Le backend et l'UI sont présents mais le chantier reste partiellement validé jusqu'aux tests d'intégration et de concurrence, recette réelle et CI verte.
 
 ### P1 — Authentification, onboarding et gestion des membres
 
