@@ -624,3 +624,15 @@ Voir `docs/SECURITY_TENANT_MATRIX.md` pour le détail des contrôles et limites.
 - Deux organisations actives existent, mais `public_storefront_enabled=false` pour les deux.
 - Chacune a un magasin actif et une zone active, mais aucune n'a de produit éligible (public, actif, non-démo, non-supprimé).
 - Aucune activation de boutique et aucune donnée fictive n'ont été ajoutées. Le storefront est donc techniquement accessible mais le répertoire commercial est vide.
+
+
+### Vérification de reprise — 2026-12-12 21:20 UTC (HEAD 7e94dfc5d4e7f75a6eb2b582ffe7de8aadb100d5)
+
+- Le HEAD réel de `main` est `7e94dfc5d4e7f75a6eb2b582ffe7de8aadb100d5`; il est postérieur aux SHA de référence consignés dans les sections historiques ci-dessus. Ces références ne décrivent donc plus le HEAD courant.
+- CI `49026740875` : succès sur ce SHA. Jobs Web (typecheck, tests domaine, builds Web/Pages), Android (APK debug) et Windows (fmt Rust, tests Rust, installateur NSIS) terminés avec succès.
+- GitHub Pages `49026740893` : succès sur le même SHA.
+- Le déploiement valide la compilation et la publication de l'application, pas la recette réelle OAuth, appareils, données métier ou publication d'une boutique.
+- Audit storefront consigné dans WORKLOG : `pos_list_public_storefronts()` retourne actuellement une liste vide ; deux organisations actives ont `public_storefront_enabled=false` et aucun produit public actif non-démo. Ne pas activer/publier automatiquement une boutique ni créer de données de démonstration.
+- La limite de fermeture caisse avec drafts open/parked a une garde SQL transactionnelle et un test rollback ; le front multi-paniers n'est pas intégré. `src/App.tsx` conserve encore un panier client en état React et désactive `showCartAction`; cela ne constitue pas une caisse multi-paniers persistante.
+- Prochaine action technique prioritaire : intégrer les RPC `pos_list_cart_drafts`, `pos_save_cart_draft`, `pos_transition_cart_draft` dans le parcours caisse, en séparant explicitement les drafts de caisse des paniers e-commerce. Ajouter tests d'intégration et UI, puis vérifier les droits par rôle et la gestion des drafts lors de la clôture. Aucun draft ne doit être confirmé comme sauvegardé avant ACK Supabase.
+- Blocages externes inchangés : premier login/confirmation du compte Owner système réel, recette OAuth et matériels ; ils ne justifient pas de suspendre les chantiers testables automatiquement.
