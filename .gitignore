@@ -11,3 +11,8 @@ coverage/
 android/
 src-tauri/target/
 src-tauri/icons/
+
+# Local-only configuration and caches
+.data/
+.env.local
+.env.*.local
