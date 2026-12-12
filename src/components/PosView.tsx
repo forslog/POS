@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Minus, Plus, Printer, RotateCcw, ScanBarcode, Search, Trash2, X } from 'lucide-react';
 import { computeSessionZReport, type SessionZReport } from '../domain/reports';
 import {
@@ -193,7 +193,7 @@ export function PosView({
     }
   }, [actionRequest?.seq]);
 
-  function addProduct(product: Product) {
+  const addProduct = useCallback((product: Product) => {
     setErrorMsg(null);
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
@@ -202,7 +202,7 @@ export function PosView({
       }
       return [...prev, { product, quantity: 1 }];
     });
-  }
+  }, []);
 
   function updateQty(productId: string, qty: number) {
     if (qty <= 0) {
