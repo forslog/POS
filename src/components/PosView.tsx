@@ -106,6 +106,8 @@ export function PosView({
   const [activeDraftVersion, setActiveDraftVersion] = useState(0);
   const [draftBusy, setDraftBusy] = useState(false);
   const pendingDraftKeyRef = useRef<string | null>(null);
+  const lastSavedDraftSignatureRef = useRef('');
+  const attemptedDraftSignatureRef = useRef('');
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
@@ -204,6 +206,35 @@ export function PosView({
     [sales, activeStore.id],
   );
 
+  function currentCartSignature() {
+    const tenderedMinor = tenderedDzd.trim() ? Math.round(Number(tenderedDzd) * 100) : totalMinor;
+    return JSON.stringify({
+      items: cart.map(({ product, quantity }) => [product.id, quantity]),
+      discountMinor,
+      paymentMethod,
+      tenderedMinor,
+      customer: customerName.trim() || undefined,
+    });
+  }
+
+  useEffect(() => {
+    if (!session || session.status !== 'open' || !isOnline || showHistory || (!cart.length && !activeDraftId)) return;
+    const signature = currentCartSignature();
+    if (signature === lastSavedDraftSignatureRef.current || signature === attemptedDraftSignatureRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (draftBusy) return;
+      attemptedDraftSignatureRef.current = signature;
+      void saveCurrentDraft('open').then((saved) => {
+        if (saved) lastSavedDraftSignatureRef.current = signature;
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [cart, discountDzd, paymentMethod, tenderedDzd, customerName, session?.id, session?.status, isOnline, showHistory, activeDraftId, draftBusy]);
+
+  useEffect(() => {
+    if (isOnline) attemptedDraftSignatureRef.current = '';
+  }, [isOnline]);
+
   // Keyboard shortcuts: / focuses search, F2 submits sale
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -282,10 +313,11 @@ export function PosView({
   }, []);
 
   async function saveCurrentDraft(status: 'open' | 'parked'): Promise<{ id: string; version: number } | null> {
-    if (!session || session.status !== 'open' || !cart.length || !isOnline || draftBusy) return null;
+    if (!session || session.status !== 'open' || (!cart.length && !activeDraftId) || !isOnline || draftBusy) return null;
     setDraftBusy(true);
     setErrorMsg(null);
     const tenderedMinor = tenderedDzd.trim() ? Math.round(Number(tenderedDzd) * 100) : totalMinor;
+    const saveSignature = currentCartSignature();
     const request: Record<string, unknown> = {
       organization_id: session.organizationId,
       store_id: session.storeId,
@@ -316,6 +348,7 @@ export function PosView({
       setActiveDraftVersion(saved.version);
       pendingDraftKeyRef.current = null;
       setCartDrafts((previous) => [saved, ...previous.filter((draft) => draft.id !== saved.id)]);
+      lastSavedDraftSignatureRef.current = saveSignature;
       return { id: saved.id, version: saved.version };
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Sauvegarde du ticket impossible.');
@@ -335,6 +368,8 @@ export function PosView({
     setActiveDraftVersion(0);
     pendingDraftKeyRef.current = null;
     pendingSaleRef.current = null;
+    lastSavedDraftSignatureRef.current = '';
+    attemptedDraftSignatureRef.current = '';
   }
 
   async function suspendCurrentTicket() {
@@ -394,6 +429,14 @@ export function PosView({
       setActiveDraftId(resumed.id);
       setActiveDraftVersion(resumed.version);
       pendingDraftKeyRef.current = null;
+      lastSavedDraftSignatureRef.current = JSON.stringify({
+        items: nextCart.map(({ product, quantity }) => [product.id, quantity]),
+        discountMinor: resumed.discount_minor,
+        paymentMethod: resumed.payment_method,
+        tenderedMinor: resumed.amount_tendered_minor || Math.max(0, nextCart.reduce((sum, item) => sum + item.product.unitPriceMinor * item.quantity, 0) - resumed.discount_minor),
+        customer: resumed.customer_name.trim() || undefined,
+      });
+      attemptedDraftSignatureRef.current = '';
       setCartDrafts((previous) => [resumed, ...previous.filter((item) => item.id !== resumed.id)]);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Reprise du ticket impossible.');
@@ -430,6 +473,8 @@ export function PosView({
     setActiveDraftVersion(0);
     pendingDraftKeyRef.current = null;
     pendingSaleRef.current = null;
+    lastSavedDraftSignatureRef.current = '';
+    attemptedDraftSignatureRef.current = '';
   }
 
   function updateQty(productId: string, qty: number) {
@@ -469,13 +514,7 @@ export function PosView({
       ? Math.round(Number(tenderedDzd) * 100)
       : totalMinor;
     const customer = customerName.trim() || undefined;
-    const signature = JSON.stringify({
-      items: cart.map(({ product, quantity }) => [product.id, quantity]),
-      discountMinor,
-      paymentMethod,
-      tenderedMinor,
-      customer,
-    });
+    const signature = currentCartSignature();
     if (!pendingSaleRef.current || pendingSaleRef.current.signature !== signature) {
       const persistedDraft = await saveCurrentDraft('open');
       if (!persistedDraft) {
@@ -514,6 +553,8 @@ export function PosView({
       setActiveDraftId(null);
       setActiveDraftVersion(0);
       pendingDraftKeyRef.current = null;
+      lastSavedDraftSignatureRef.current = '';
+      attemptedDraftSignatureRef.current = '';
       void supabase.rpc('pos_list_cart_drafts', {
         p_organization_id: session.organizationId,
         p_store_id: session.storeId,
