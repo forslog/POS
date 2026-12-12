@@ -1,7 +1,6 @@
 /* Test-only fixtures. Never imported by production UI or bundled into the application. */
 import type {
   AuditLogEntry,
-  CloudIntegrationConfig,
   CodCollection,
   CustomerProfile,
   DeliveryZone,
@@ -664,37 +663,6 @@ export const TEST_AUDIT_LOGS: AuditLogEntry[] = [
   },
 ];
 
-export const DEFAULT_INTEGRATION_CONFIG: CloudIntegrationConfig = {
-  firebase: {
-    enabled: false,
-    projectId: '',
-    authDomain: '',
-    appId: '',
-    providers: {
-      emailPassword: true,
-      phoneOtp: false,
-      google: false,
-    },
-    customRoleClaim: 'authenticated',
-    uidStorageType: 'text',
-  },
-  supabase: {
-    enabled: false,
-    projectUrl: '',
-    projectRef: '',
-    region: 'eu-west-3',
-    dbSchema: 'public',
-    publicBucket: 'catalog-media',
-    privateBucket: 'delivery-proofs',
-    realtimeEnabled: true,
-    thirdPartyFirebaseAuthEnabled: true,
-    outboxBatchSize: 25,
-    syncIntervalSeconds: 15,
-  },
-  updatedAt: '2026-12-11T09:00:00Z',
-  updatedBy: 'system',
-};
-
 export const TEST_SUPPLIERS: Supplier[] = [
   {
     id: 'sup-hydra-cuivre',
@@ -752,21 +720,4 @@ export const TEST_PURCHASE_ORDERS: PurchaseOrder[] = [
     note: 'Réassort siphons inox (seuil alerte atteint)',
   },
 ];
-
-export const DEFAULT_SHOP_CONFIG: ShopBrandConfig = {
-  shopName: 'Maison Selsebil',
-  tagline: 'Plomberie, robinetterie laiton & quincaillerie générale',
-  logoUrl: '/icon.svg',
-  wilaya: 'Alger',
-  commune: 'Alger Centre',
-  address: '18 Rue Didouche Mourad',
-  phone: '021 63 44 18',
-  email: 'contact@selsebil.dz',
-  nif: '001616098412301',
-  rc: '16/00-0984123B21',
-  receiptHeaderNote: 'Plomberie & Quincaillerie · TVA 19%',
-  receiptFooterNote: 'Merci de votre visite · Document immuable certifié',
-  showLogoOnReceipt: true,
-  updatedAt: '2026-12-11T09:00:00Z',
-};
 
