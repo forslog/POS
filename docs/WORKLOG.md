@@ -545,3 +545,25 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Le handler frontend de commande en ligne échoue volontairement en fail-closed et aucune RPC transactionnelle de création de commande n'est déployée.
 - Le suivi actuel est un composant UI basé sur les données passées en props ; aucune timeline d'événements transporteur persistée n'a été identifiée dans le schéma audité.
 - Le chantier e-commerce public est donc bloqué sur le backend d'exposition multi-boutique, création transactionnelle, compte client et événements de suivi. Aucun faux checkout ni tracking simulé ne doit être activé.
+
+
+## 2026-12-12 — Storefront public, checkout COD et suivi interne
+
+- Séparation des routes : répertoire public par défaut, catalogue `#/shop/:slug`, compte client `#/account`, espace professionnel `#/staff`. Le callback OAuth professionnel conserve sa destination.
+- Ajout de RPC publiques limitées : liste des boutiques et lecture d'un storefront par slug, avec uniquement magasins actifs, produits explicitement publics et zones de livraison actives.
+- Compte client sans membership d'organisation : lien e-mail Supabase ou Google OAuth ; historique accessible via RPC filtrée par l'UID authentifié.
+- Checkout COD transactionnel : le serveur recalcule prix, TVA incluse, zone/frais de livraison, verrouille le stock, crée la commande/lignes/snapshots et écrit le mouvement de stock et la balance dans une transaction ; idempotence par mutation receipt.
+- Annulation client avant prise en charge : restauration ledger/balance atomique, état et événement de suivi ; deuxième appel idempotent.
+- Timeline persistée via `web_order_tracking_events` et trigger sur création/changement de statut ; publication Realtime.
+- Backoffice : chargement des commandes Supabase, lignes et événements ; transitions serveur acceptée/préparation/prête expédition.
+- Livraison : affectation contrôlée à un membre courier actif, transitions serveur de prise en charge à livraison/échec/retour. RLS limite les lignes et événements d'un courier aux commandes qui lui sont affectées ; AuthGate laisse entrer le courier sans exiger un accès global à un magasin.
+- Tests SQL exécutés en transactions annulées : création/idempotence/stock insuffisant, annulation et restitution, transitions staff, cycle courier complet, et vérification que le courier ne voit qu'une commande affectée sur deux.
+- Vérification ACL : toutes les RPC checkout/cancellation/transition/assign/delivery sont SECURITY DEFINER, search_path vide, anon refusé, authenticated autorisé. Public read RPC anon autorisées et limitées aux champs du catalogue.
+- Limites restantes : recette OAuth et checkout avec vrais comptes, collecte COD persistante, retour/remboursement après dispatch, API DHL/UPS. Aucun tracking transporteur externe n'est revendiqué.
+
+## 2026-12-12 — Validation CI e-commerce
+
+- Web TypeScript/lint, tests domaine et build production : réussite sur HEAD `1cab0392a64ca399f426968fd3229f44b3f305c6`.
+- GitHub Pages : déploiement réussi sur ce HEAD.
+- Build Android : échec infrastructure Maven Central HTTP 429 (Too Many Requests) sur téléchargements de dépendances ; pas d'erreur TypeScript ou de compilation applicative observée dans ce job. Relancer le job après fin du workflow.
+- Build Windows Rust : tests unitaires encore en cours lors de la mise à jour du journal.
