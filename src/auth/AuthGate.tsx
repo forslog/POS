@@ -421,14 +421,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       membership,
       memberships: state.memberships,
     };
-    if (membership.role === 'courier') {
-      return <OrganizationContext.Provider value={context}><Panel>
-        <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
-        <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Module livreur non disponible</h1>
-        <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">Le module de livraison n’est pas encore raccordé aux transactions Supabase. Aucun encaissement COD ne sera simulé.</p>
-        <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
-      </Panel></OrganizationContext.Provider>;
-    }
     if (hasOperationalStore) {
       return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
     }
