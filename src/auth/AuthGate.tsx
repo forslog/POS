@@ -85,6 +85,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
   const [error, setError] = useState('');
+  const [seedBusy, setSeedBusy] = useState(false);
+  const [seedMessage, setSeedMessage] = useState('');
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
@@ -187,6 +189,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleSeedDemoData() {
+    if (state.status !== 'ready') return;
+    const membership = state.memberships[0];
+    if (!membership || !['owner', 'admin'].includes(membership.role)) return;
+    setSeedBusy(true);
+    setSeedMessage('');
+    setError('');
+    try {
+      const { data, error: seedError } = await supabase.functions.invoke('seed-demo-data', {
+        body: { organizationId: membership.organizationId },
+      });
+      if (seedError) throw new Error(seedError.message);
+      if (!data?.ok) throw new Error(data?.error || 'Le jeu de données n’a pas été créé.');
+      const count = Number(data.result?.products_created || 0);
+      setSeedMessage(`Données d’exemple enregistrées dans Supabase : ${count} produit(s), magasin, dépôt, caisse et zone de livraison.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Chargement des données d’exemple impossible.');
+    } finally {
+      setSeedBusy(false);
+    }
+  }
+
   async function handleSignOut() {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
@@ -207,9 +231,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
         Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
-        L’espace métier reste verrouillé : les écrans actuels utilisent encore des données locales de démonstration.
-        Ils ne seront pas exposés comme un environnement de production avant leur raccordement aux repositories réels.
+        L’espace métier reste verrouillé jusqu’à la finalisation des écritures transactionnelles Supabase. Les jeux de données historiques ont été retirés du bundle frontend.
       </p>
+      {['owner', 'admin'].includes(membership.role) ? (
+        <div className="mt-4 rounded-xl border p-4">
+          <div className="font-medium text-sm">Jeu de données d’exemple (facultatif)</div>
+          <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
+            Insère dans cette organisation Supabase un magasin, un dépôt, une caisse, trois produits et une zone. Aucun client, vente ou paiement fictif n’est créé.
+          </p>
+          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50">
+            {seedBusy ? 'Insertion dans Supabase…' : 'Créer les données d’exemple dans Supabase'}
+          </button>
+          {seedMessage ? <p className="mt-2 text-xs text-emerald-700">{seedMessage}</p> : null}
+        </div>
+      ) : null}
+      {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
       <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
     </Panel></OrganizationContext.Provider>;
   }
