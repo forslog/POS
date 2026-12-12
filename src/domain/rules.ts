@@ -1145,19 +1145,13 @@ export function processReturnStep(input: {
   return { updatedReturn: updated, restockMovements };
 }
 
-export function flushOutboxBatch(events: OutboxEvent[], isOnline: boolean): OutboxEvent[] {
-  if (!isOnline) return events;
-  return events.map((ev) => {
-    if (ev.status === 'pending' || ev.status === 'in_flight') {
-      return {
-        ...ev,
-        status: 'acked',
-        attemptCount: ev.attemptCount + 1,
-        lastError: undefined,
-      };
-    }
-    return ev;
-  });
+/**
+ * A client-side network flag is not a durable server acknowledgement.
+ * Until a real transport confirms each event after a committed transaction,
+ * the outbox must remain unchanged. Never manufacture an "acked" state here.
+ */
+export function flushOutboxBatch(events: OutboxEvent[], _isOnline: boolean): OutboxEvent[] {
+  return events;
 }
 
 export function upsertDeliveryZone(input: {
