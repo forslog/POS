@@ -196,6 +196,13 @@ export function RoleBottomBar({
         onSelect: () => onSelectBackofficeTab('catalog'),
       },
       {
+        id: 'bo-inventory',
+        label: 'Inventaire',
+        icon: ClipboardList,
+        active: space === 'backoffice' && backofficeTab === 'inventory',
+        onSelect: () => onSelectBackofficeTab('inventory'),
+      },
+      {
         id: 'bo-reports',
         label: 'Rapports',
         icon: BarChart3,
@@ -225,6 +232,13 @@ export function RoleBottomBar({
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
+      },
+      {
+        id: 'bo-inventory',
+        label: 'Inventaire',
+        icon: ClipboardList,
+        active: space === 'backoffice' && backofficeTab === 'inventory',
+        onSelect: () => onSelectBackofficeTab('inventory'),
       },
       {
         id: 'bo-tax',
@@ -257,6 +271,13 @@ export function RoleBottomBar({
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
+      },
+      {
+        id: 'bo-inventory',
+        label: 'Inventaire',
+        icon: ClipboardList,
+        active: space === 'backoffice' && backofficeTab === 'inventory',
+        onSelect: () => onSelectBackofficeTab('inventory'),
       },
       {
         id: 'bo-tax',
