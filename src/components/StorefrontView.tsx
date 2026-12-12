@@ -65,8 +65,8 @@ export function StorefrontView({
   const [customerPhone, setCustomerPhone] = useState(customer.phone);
   const [fulfillmentMode, setFulfillmentMode] = useState<'home_delivery' | 'click_and_collect'>('home_delivery');
   const [wilaya, setWilaya] = useState(activeStore.wilaya);
-  const [commune, setCommune] = useState('Hydra');
-  const [addressLine, setAddressLine] = useState('22 Chemin Sidi Yahia');
+  const [commune, setCommune] = useState(activeStore.commune);
+  const [addressLine, setAddressLine] = useState('');
   const [landmark, setLandmark] = useState('');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<WebOrder | null>(null);
