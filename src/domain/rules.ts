@@ -402,7 +402,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
         organizationId: existing.organizationId,
         storeId: existing.storeId,
         deviceId: input.deviceId,
-        actorUid: input.actor.firebaseUid,
+        actorUid: input.actor.authUserId,
         entityType: 'sale',
         entityId: existing.id,
         operation: 'sale.finalized',
@@ -415,7 +415,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
       auditLog: {
         id: `audit-replay-${existing.id}`,
         organizationId: existing.organizationId,
-        actorUid: input.actor.firebaseUid,
+        actorUid: input.actor.authUserId,
         actorRole: input.actor.role,
         action: 'sale.idempotent_replay',
         entityType: 'sale',
@@ -441,7 +441,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
     storeId: input.storeId,
     registerId: input.registerId,
     sessionId: input.session.id,
-    cashierUid: input.actor.firebaseUid,
+    cashierUid: input.actor.authUserId,
     cashierName: input.actor.displayName,
     customerId: input.customerId,
     customerName: input.customerName,
@@ -471,7 +471,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
     reason: 'pos_sale',
     referenceType: 'pos_sale',
     referenceId: sale.id,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     idempotencyKey: `${input.idempotencyKey}-stk-${i + 1}`,
     createdAt: input.nowIso,
   }));
@@ -481,7 +481,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
     organizationId: input.organizationId,
     storeId: input.storeId,
     deviceId: input.deviceId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     entityType: 'sale',
     entityId: sale.id,
     operation: 'sale.finalized',
@@ -495,7 +495,7 @@ export function finalizePosSale(input: FinalizePosSaleInput): FinalizePosSaleRes
   const auditLog: AuditLogEntry = {
     id: `aud-${sale.id}`,
     organizationId: input.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: 'sale.finalized',
     entityType: 'sale',
@@ -734,7 +734,7 @@ export function transitionOrderStatus(
       {
         id: `tl-${order.id}-${order.timeline.length + 1}`,
         timestamp: nowIso,
-        actorUid: actor.firebaseUid,
+        actorUid: actor.authUserId,
         actorName: actor.displayName,
         dimension: 'order',
         fromState: order.orderStatus,
@@ -752,7 +752,7 @@ export function transitionDeliveryStatus(
   nowIso: string,
   note?: string,
 ): WebOrder {
-  if (actor.role === 'courier' && order.assignedCourierUid !== actor.firebaseUid) {
+  if (actor.role === 'courier' && order.assignedCourierUid !== actor.authUserId) {
     throw new DomainError('ERR_COURIER_SCOPE', 'Cette livraison ne vous est pas affectée.');
   }
   if (!VALID_DELIVERY_TRANSITIONS[order.deliveryStatus].includes(nextStatus)) {
@@ -770,7 +770,7 @@ export function transitionDeliveryStatus(
       {
         id: `tl-${order.id}-${order.timeline.length + 1}`,
         timestamp: nowIso,
-        actorUid: actor.firebaseUid,
+        actorUid: actor.authUserId,
         actorName: actor.displayName,
         dimension: 'delivery',
         fromState: order.deliveryStatus,
@@ -802,7 +802,7 @@ export function recordCodCollection(input: {
   if (!hasPermission(input.courier, 'cod.record_collection')) {
     throw new DomainError('ERR_FORBIDDEN', 'Permission cod.record_collection requise.');
   }
-  if (input.courier.role === 'courier' && input.order.assignedCourierUid !== input.courier.firebaseUid) {
+  if (input.courier.role === 'courier' && input.order.assignedCourierUid !== input.courier.authUserId) {
     throw new DomainError('ERR_COURIER_SCOPE', 'Cette commande n’est pas affectée à ce livreur.');
   }
   if (!input.recipientName.trim()) {
@@ -819,7 +819,7 @@ export function recordCodCollection(input: {
     JSON.stringify({
       orderId: input.order.id,
       amountMinor: input.amountMinor,
-      courierUid: input.courier.firebaseUid,
+      courierUid: input.courier.authUserId,
     }),
   );
 
@@ -839,7 +839,7 @@ export function recordCodCollection(input: {
         organizationId: existing.organizationId,
         storeId: existing.storeId,
         deviceId: input.deviceId,
-        actorUid: input.courier.firebaseUid,
+        actorUid: input.courier.authUserId,
         entityType: 'cod_collection',
         entityId: existing.id,
         operation: 'cod.collected',
@@ -862,7 +862,7 @@ export function recordCodCollection(input: {
     storeId: input.order.storeId,
     orderId: input.order.id,
     orderNumber: input.order.orderNumber,
-    courierUid: input.courier.firebaseUid,
+    courierUid: input.courier.authUserId,
     courierName: input.courier.displayName,
     deviceId: input.deviceId,
     amountMinor: input.amountMinor,
@@ -886,7 +886,7 @@ export function recordCodCollection(input: {
       {
         id: `att-${input.order.id}-${input.order.attempts.length + 1}`,
         timestamp: input.nowIso,
-        courierUid: input.courier.firebaseUid,
+        courierUid: input.courier.authUserId,
         outcome: 'delivered',
         recipientName: input.recipientName.trim(),
         otpVerified: otpOk,
@@ -898,7 +898,7 @@ export function recordCodCollection(input: {
       {
         id: `tl-${input.order.id}-del-${input.order.timeline.length + 1}`,
         timestamp: input.nowIso,
-        actorUid: input.courier.firebaseUid,
+        actorUid: input.courier.authUserId,
         actorName: input.courier.displayName,
         dimension: 'delivery',
         fromState: input.order.deliveryStatus,
@@ -908,7 +908,7 @@ export function recordCodCollection(input: {
       {
         id: `tl-${input.order.id}-pay-${input.order.timeline.length + 2}`,
         timestamp: input.nowIso,
-        actorUid: input.courier.firebaseUid,
+        actorUid: input.courier.authUserId,
         actorName: input.courier.displayName,
         dimension: 'payment',
         fromState: input.order.paymentStatus,
@@ -923,7 +923,7 @@ export function recordCodCollection(input: {
     organizationId: collection.organizationId,
     storeId: collection.storeId,
     deviceId: input.deviceId,
-    actorUid: input.courier.firebaseUid,
+    actorUid: input.courier.authUserId,
     entityType: 'cod_collection',
     entityId: collection.id,
     operation: 'cod.collected',
@@ -974,7 +974,7 @@ export function reconcileCourierCash(input: {
     handedOverMinor: input.handedOverMinor,
     varianceMinor,
     justification: input.justification?.trim(),
-    verifiedByUid: input.verifiedBy.firebaseUid,
+    verifiedByUid: input.verifiedBy.authUserId,
     collectionIds: pending.map((c) => c.id),
     createdAt: input.nowIso,
   };
@@ -1099,7 +1099,7 @@ export function processReturnStep(input: {
     if (!hasPermission(input.actor, 'sales.refund')) {
       throw new DomainError('ERR_FORBIDDEN', 'Permission sales.refund requise pour approuver ce retour.');
     }
-    updated.approvedByUid = input.actor.firebaseUid;
+    updated.approvedByUid = input.actor.authUserId;
   }
 
   if (input.nextStatus === 'inspected') {
@@ -1135,7 +1135,7 @@ export function processReturnStep(input: {
         reason: 'return_restock',
         referenceType: 'return',
         referenceId: input.ret.id,
-        actorUid: input.actor.firebaseUid,
+        actorUid: input.actor.authUserId,
         idempotencyKey: `restock-${input.ret.id}-${idx + 1}`,
         createdAt: input.nowIso,
       });
@@ -1226,7 +1226,7 @@ export function upsertDeliveryZone(input: {
   const auditLog: AuditLogEntry = {
     id: `aud-zone-${zone.id}-${Date.now()}`,
     organizationId: zone.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: existing ? 'delivery_zone.updated' : 'delivery_zone.created',
     entityType: 'delivery_zone',
@@ -1290,7 +1290,7 @@ export function upsertOrganizationMember(input: {
   const member: OrganizationMember = {
     id: existing?.id || `mem-${Date.now()}`,
     organizationId: existing?.organizationId || input.organizationId,
-    firebaseUid: existing?.firebaseUid || `uid-${input.role}-${Date.now()}`,
+    authUserId: existing?.authUserId || '',
     displayName,
     email,
     role: input.role,
@@ -1307,7 +1307,7 @@ export function upsertOrganizationMember(input: {
   const auditLog: AuditLogEntry = {
     id: `aud-mem-${member.id}-${Date.now()}`,
     organizationId: member.organizationId,
-    actorUid: input.actor.firebaseUid,
+    actorUid: input.actor.authUserId,
     actorRole: input.actor.role,
     action: existing ? 'member.updated' : 'member.created',
     entityType: 'member',
