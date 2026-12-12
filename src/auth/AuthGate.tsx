@@ -131,6 +131,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
         return;
       }
       const memberships = await requestSession(user);
+      if (memberships.length && memberships[0].role === 'courier') {
+        // Couriers receive access through explicitly assigned orders, not broad store membership.
+        setHasOperationalStore(true);
+        setState({ status: 'ready', user, memberships });
+        return;
+      }
       if (memberships.length) {
         const { data: stores, error: storesError } = await supabase
           .from('stores')
