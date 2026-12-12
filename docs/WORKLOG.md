@@ -1,6 +1,6 @@
 # Worklog — POS
 
-> Mise à jour : 12 décembre 2026. Branche de travail : `main` uniquement.
+> Mise à jour : 12 décembre 2026 — audit du dépôt et de Supabase. Branche de travail : `main` uniquement.
 > Les éléments « intégrés » ne sont pas considérés comme « validés production » avant build natif, tests sur appareils et recette métier.
 
 ## Terminé dans le dépôt
@@ -20,7 +20,7 @@
 - [x] Les fixtures de tests sont isolées dans `tests/fixtures/domain.ts`, non importées par l'application.
 - [x] App : lectures initiales limitées et scopées à l'organisation pour magasins, produits, fournisseurs, membres, zones et mouvements de stock ; abonnement Realtime sur magasins, produits et fournisseurs.
 - [x] Données d'exemple optionnelles : RPC SQL et Edge Function `seed-demo-data` déployés ; bouton Owner/Admin ; aucune vente, commande, client ou transaction fictive n'est créée.
-- [x] Migrations distantes : 8 au total, dont `seed_demo_catalog`. Types TypeScript régénérés après cette migration.
+- [x] Migrations distantes : 15 au total. Le dépôt ne versionne actuellement que 7 fichiers de migration ; les 8 migrations historiques initiales ne sont pas encore reconstituées localement. Les migrations transactionnelles récentes sont présentes dans la base distante.
 - [x] Documentation README, décisions, cahier des charges, pipeline et Supabase mise à jour pour refléter la stack active.
 
 ## Décision architecture PostgreSQL local (12/12/2026)
@@ -37,17 +37,24 @@
 - [ ] Implémenter repositories métier PostgreSQL locaux et repositories Web Supabase distincts.
 - [ ] Concevoir et tester la réplication local → Supabase avant tout déploiement.
 
-## État vérifié de Supabase
+## État vérifié de Supabase — audit du 12/12/2026
 
-Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
+Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL 17.12, statut `ACTIVE_HEALTHY`.
 
-- 62 tables publiques.
-- 198 policies RLS (audit précédent).
-- 5 buckets Storage.
-- 10 migrations distantes.
-- Edge Functions `bootstrap-organization` et `seed-demo-data` actives avec vérification JWT.
-- Dernière vérification : 0 organisation, 0 membership, 0 produit `DEMO-*`. Aucun seed de démonstration n'a été lancé automatiquement.
-- Le schéma conserve la colonne historique `organization_members.firebase_uid text`, mais le code métier utilise maintenant `authUserId`. Le nom SQL sera migré uniquement après analyse de toutes les policies et contraintes.
+- 62 tables publiques, 198 policies RLS et 5 buckets Storage.
+- 15 migrations enregistrées côté distant ; seulement 7 fichiers de migration sont versionnés dans le dépôt. Les 8 migrations initiales doivent être récupérées/reconstituées avant de prétendre disposer d'une baseline reproductible.
+- Edge Functions `bootstrap-organization` et `seed-demo-data` actives, toutes deux avec `verify_jwt=true`.
+- Comptages globaux vérifiés : 2 organisations actives, 2 memberships actifs, 2 magasins actifs, 6 produits actifs, 2 caisses actives et 2 dépôts actifs. Ces agrégats ne prouvent pas que chaque utilisateur connecté voit chaque organisation : les lectures applicatives restent soumises à RLS.
+- La colonne historique `organization_members.firebase_uid text` reste le stockage de l'UUID Supabase Auth ; le code métier l'expose comme `authUserId`. Aucun renommage SQL sans migration contrôlée.
+
+### Alertes Supabase constatées
+
+- 3 alertes de performance RLS (`auth_rls_initplan`) concernant `organization_members` et `web_orders`.
+- 6 fonctions transactionnelles `SECURITY DEFINER` accessibles au rôle `authenticated`. Elles contrôlent actuellement l'identité, le membership et les rôles dans leur corps ; une revue de sécurité dédiée reste requise avant de modifier leurs privilèges.
+- 1 cas de policies permissives multiples sur `devices`.
+- Protection des mots de passe compromis désactivée dans Supabase Auth.
+- 4 tables techniques avec RLS sans policy : `cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`. Vérifier que l'accès attendu est exclusivement serveur avant toute ouverture.
+- 133 index signalés inutilisés par le linter : ne pas les supprimer sans mesures de charge et analyse des requêtes.
 
 ## Non validé / bloquant avant production
 
@@ -55,14 +62,17 @@ Projet connecté : `mevzxtxsctuxmogywwyw`, région `eu-west-1`.
 - [ ] Google Cloud : client OAuth Web, client Android pour `dz.selsebil.pos`, SHA-1 debug/release, fournisseur Google Supabase et redirections autorisées. Les identifiants sont spécifiques au compte et doivent être renseignés dans GitHub Variables.
 - [ ] Test OAuth réel sur Windows avec navigateur système, association du schéma `pos://` après installation et retour à l'application.
 - [ ] Test Google Sign-In natif sur appareil Android avec Google Play Services et APK signé.
-- [ ] Le shell métier reste verrouillé dans AuthGate. Les lectures Supabase sont en place pour les principales entités, mais les écritures CRUD métier ne sont pas encore raccordées aux RPC transactionnelles.
-- [ ] Les commandes, ventes, paiements, retours, stock, achats, sessions de caisse, membres et paramètres boutique doivent être reliés aux repositories Supabase et aux fonctions atomiques adaptées.
+- [ ] Le contrôle AuthGate actuel ouvre l'application dès qu'un magasin actif est trouvé. Ce critère est insuffisant : plusieurs modules visibles ne disposent pas encore d'écritures durables. Ne pas assimiler « magasin présent » à « workspace métier certifié ».
+- [ ] Les RPC transactionnelles existantes sont raccordées pour ouverture/clôture de caisse, finalisation de vente, création/mise à jour de produit et ajustement de stock.
+- [ ] Les commandes Web, fournisseurs, commandes d'achat/réceptions, retours/remboursements, transitions de commande/livraison, affectation livreur, encaissements COD, rapprochements, zones, membres, adresses client et paramètres boutique sont encore modifiés en mémoire React dans `App.tsx`. Ils disparaissent au rechargement et ne sont pas acceptables en production.
+- [ ] Le bouton/handler Outbox `onFlushOutbox` est actuellement un no-op. Aucun mécanisme réel de synchronisation ne doit être présenté comme actif.
 - [ ] L'écran d'administration doit être entièrement alimenté par les memberships, rôles et permissions réels ; aucun changement de rôle local ne doit accorder un accès serveur.
 - [ ] Outbox transactionnelle, idempotence, reprise, résolution des conflits et synchronisation multi-postes : non implémentées. Aucun ACK de synchronisation simulé.
 - [ ] Le mode hors ligne durable n'est pas activé. SQLite n'est pas utilisé et n'est pas requis pour le shell Rust tant qu'une spécification offline-first n'est pas validée.
-- [ ] Audit complet des 198 policies RLS et des 20 policies Storage ; 3 avertissements de performance RLS et 1 cas de policies permissives multiples à examiner.
-- [ ] Récupération des 7 migrations historiques via `supabase db pull` afin de reconstituer une baseline versionnée locale. L'ancien schéma Firebase `0001_initial_schema.sql` reste archivé et ne doit pas être appliqué.
-- [ ] Aucune GitHub Release de cette nouvelle chaîne Tauri/Android n'a encore été publiée.
+- [ ] Revue exhaustive des 198 policies RLS et des policies Storage ; traiter les 3 alertes RLS, le cas `devices` et vérifier les 6 fonctions `SECURITY DEFINER` sans affaiblir les contrôles d'accès.
+- [ ] Reconstituer les 8 migrations distantes absentes du dépôt avec une baseline reproductible. L'ancien schéma Firebase `0001_initial_schema.sql` reste archivé et ne doit pas être appliqué.
+- [ ] Aucune GitHub Release de cette chaîne Tauri/Android n'a encore été publiée. Le dépôt ne contient aucune release à ce jour.
+- [ ] Les commits `1f2c3c8` et `fd73b3c` ajoutent des contrôles bloquants de présence des variables Supabase dans CI et Release, et injectent explicitement `VITE_AUTH_REDIRECT_URL=https://forslog.github.io/POS/` pour les builds Web. Les workflows déclenchés par ces commits sont à valider ; leur lancement ne constitue pas une preuve de réussite.
 
 ## Décisions à respecter
 
