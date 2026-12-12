@@ -614,3 +614,13 @@ Dépendances : auditer `PosView.tsx`, `finalizeSaleTransaction`, schéma registe
 - Le verrou FOR UPDATE sur la session est partagé par la sauvegarde draft et la clôture : la vérification ne peut pas être contournée par une course save/close.
 - Test supabase/tests/register_unfinished_cart_guard.sql : deux drafts synthétiques (open + parked), fermeture refusée, annulation, fermeture autorisée ; exécution SQL sans exception, rollback intégral.
 - Le frontend multi-paniers reste à intégrer ; les RPC backend de base existent déjà (pos_list_cart_drafts, pos_save_cart_draft, pos_transition_cart_draft).
+
+
+## 2026-12-12 — Audit d'opérabilité e-commerce publique
+
+- Inspection du routeur React : la racine publique et `#/shop/{slug}` ne passent pas par AuthGate ; compte client dédié ; espace staff protégé.
+- Inspection du code et des RPC : catalogue public filtré, publication explicite Owner/Admin, checkout authentifié COD, annulation transactionnelle, timeline et workflow courier.
+- Vérification Supabase active : `pos_list_public_storefronts()` retourne un tableau vide. Deux organisations actives ont `public_storefront_enabled=false`, un magasin et une zone chacune, mais zéro produit public/actif/non-démo.
+- Conclusion : le site est accessible en tant qu'application, mais aucun client public ne peut actuellement trouver une boutique ni passer une commande. Ne pas publier artificiellement ni créer des produits de démonstration pour faire apparaître une boutique.
+- Limites commerciales : COD et suivi interne uniquement ; collecte/rapprochement COD et intégration transporteur DHL/UPS non réalisés.
+- CI : Web et Windows ont réussi sur le HEAD examiné. Android a échoué à cause de HTTP 429 Maven Central (dépendances externes), pas d'une erreur de compilation démontrée ; job Android relancé seul.
