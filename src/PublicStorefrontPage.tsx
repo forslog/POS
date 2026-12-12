@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './auth/supabase';
 
 interface PublicStore {
@@ -75,7 +75,8 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string } | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const idempotencyKeyRef = useRef(crypto.randomUUID());
+  const idempotencySignatureRef = useRef('');
 
   useEffect(() => {
     let active = true;
@@ -163,35 +164,57 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       setError('Panier vide, magasin ou zone de livraison invalide.');
       return;
     }
-    setCheckoutBusy(true);
-    const { data, error: orderError } = await supabase.rpc('pos_create_web_order', {
-      p_request: {
-        organization_id: storefront?.organization.id,
-        store_id: selectedStore,
-        idempotency_key: idempotencyKey,
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        wilaya,
-        commune,
-        address_line: addressLine,
-        landmark: landmark || null,
-        fulfillment_mode: 'home_delivery',
-        items: cartItems.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
-      },
+    const requestSignature = JSON.stringify({
+      organizationId: storefront?.organization.id,
+      storeId: selectedStore,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      wilaya,
+      commune: commune.trim(),
+      addressLine: addressLine.trim(),
+      landmark: landmark.trim(),
+      items: cartItems.map((line) => [line.product.id, line.quantity]),
     });
-    if (orderError) {
-      const message = orderError.message;
-      setError(message.includes('insufficient_stock') ? 'Stock insuffisant pour un ou plusieurs articles.' :
-        message.includes('delivery_zone_unavailable') ? 'Cette zone de livraison n’est plus disponible.' :
-        message.includes('store_warehouse_unavailable') ? 'Ce magasin ne dispose pas encore d’un dépôt actif.' :
-        message.includes('public_product_unavailable') ? 'Un produit du panier n’est plus disponible.' : message);
-    } else {
-      const result = data as unknown as { order_number: string; total_minor: number; currency: string };
-      setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency });
-      setCart([]);
-      setIdempotencyKey(crypto.randomUUID());
+    if (idempotencySignatureRef.current !== requestSignature) {
+      idempotencyKeyRef.current = crypto.randomUUID();
+      idempotencySignatureRef.current = requestSignature;
     }
-    setCheckoutBusy(false);
+
+    setCheckoutBusy(true);
+    try {
+      const { data, error: orderError } = await supabase.rpc('pos_create_web_order', {
+        p_request: {
+          organization_id: storefront?.organization.id,
+          store_id: selectedStore,
+          idempotency_key: idempotencyKeyRef.current,
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          wilaya,
+          commune,
+          address_line: addressLine,
+          landmark: landmark || null,
+          fulfillment_mode: 'home_delivery',
+          items: cartItems.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+        },
+      });
+      if (orderError) {
+        const message = orderError.message;
+        setError(message.includes('insufficient_stock') ? 'Stock insuffisant pour un ou plusieurs articles.' :
+          message.includes('delivery_zone_unavailable') ? 'Cette zone de livraison n’est plus disponible.' :
+          message.includes('store_warehouse_unavailable') ? 'Ce magasin ne dispose pas encore d’un dépôt actif.' :
+          message.includes('public_product_unavailable') ? 'Un produit du panier n’est plus disponible.' : message);
+      } else {
+        const result = data as unknown as { order_number: string; total_minor: number; currency: string };
+        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency });
+        setCart([]);
+        idempotencyKeyRef.current = crypto.randomUUID();
+        idempotencySignatureRef.current = '';
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'La commande n’a pas pu être confirmée. Vérifiez votre espace client avant de réessayer.');
+    } finally {
+      setCheckoutBusy(false);
+    }
   }
 
   return (
