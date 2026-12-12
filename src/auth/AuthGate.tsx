@@ -163,9 +163,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (!active) return;
         if (queryError) setPlatformError(queryError.message);
         else setPlatformOrganizations(data || []);
-      })
-      .finally(() => {
-        if (active) setPlatformLoading(false);
+        setPlatformLoading(false);
+      }, (cause: unknown) => {
+        if (!active) return;
+        setPlatformError(cause instanceof Error ? cause.message : 'Chargement des organisations impossible.');
+        setPlatformLoading(false);
       });
     return () => { active = false; };
   }, [state.status]);
