@@ -696,3 +696,21 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Test `supabase/tests/tenant_isolation.sql` commitée et exécutée via Supabase distant. Transaction rollback intégrale ; deux comptes Auth confirmés/Owners dans deux organisations : chaque compte voit son organisation, magasin, membership et produits ; aucune donnée de l'autre tenant dans les tables scopées testées. Anon ne peut pas lire directement organizations, mais peut encore appeler les deux RPC storefront publiques.
 - Vérification post-migration : 68 tables public / 68 avec RLS ; 204 policies ; anon SELECT organizations=false ; authenticated SELECT=true ; storefront RPC anon EXECUTE=true.
 - CI du commit final à vérifier. Recette avec deux sessions navigateur et comptes non-Owner reste ouverte. La baseline des migrations distantes/locales n'est pas encore reproductible ; aucune réparation historique n'a été faite.
+
+
+## 2026-12-13 — Intégration multi-panier persistante et vente atomique
+
+- Pipeline du HEAD précédent `8af12cda81fe67b3e6b7cb9a62160df3c4e1e338` : CI Web/TypeScript/tests/builds, APK Android, tests Rust et installateur Windows NSIS = succès ; Pages = succès.
+- Implémentation backend sur Supabase : idempotence client des créations de drafts, hash immuable du payload initial, rejet des collisions, contrôle de version et verrouillage de session.
+- Ajout de la conversion atomique draft→vente dans `pos_finalize_sale`. Le draft doit appartenir au créateur et au magasin/caisse/session de la requête ; la liste des articles, la remise, le mode de paiement, le montant reçu et le client doivent correspondre. La vente et le passage du draft à `completed` sont dans la même transaction.
+- Le rejeu après timeout retrouve la vente existante et le draft déjà complété. Le contrôle du créateur et du scope s'applique également au rejeu.
+- Tests distants rollback-only exécutés et réussis :
+  - création idempotente répétée → même ID ;
+  - même clé avec payload différent → collision ;
+  - édition du draft puis replay de la création → même draft, version courante ;
+  - finalisation vente → draft non rééditable ;
+  - replay de vente → même sale ID.
+- UI `PosView` : brouillons visibles, suspension, nouveau ticket, reprise, abandon, sauvegarde avant checkout et transmission draft ID/version à la RPC de vente. Types RPC mis à jour.
+- Migrations locales ajoutées pour les quatre versions distantes listées dans `REMAINING_WORK.md`. Baseline actuelle : 59 migrations distantes / 49 fichiers locaux ; les dix sources historiques restantes sont identifiées mais non reconstituées.
+- CI et Pages du HEAD courant après ces changements doivent être relues après le commit documentaire ; les runs précédents ont été annulés par les pushes successifs. Aucun état vert ne doit être déduit des runs précédents.
+- Limite explicite : la sauvegarde d'un draft intervient à la suspension, au changement de ticket et avant checkout. L'autosave de chaque modification et la recette multi-postes restent ouvertes ; une édition non encore sauvegardée peut être perdue lors d'un arrêt brutal.
