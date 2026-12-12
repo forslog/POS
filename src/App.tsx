@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useOrganizationContext } from './auth/AuthGate';
+import { supabase } from './auth/supabase';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
 import { BackofficeView, type BackofficeTab, type ProductFormPayload } from './components/BackofficeView';
 import { ClientTrackingView } from './components/ClientTrackingView';
@@ -33,25 +35,7 @@ import {
   upsertDeliveryZone,
   upsertOrganizationMember,
 } from './domain/rules';
-import {
-  DEFAULT_SHOP_CONFIG,
-  DEMO_AUDIT_LOGS,
-  DEMO_COD_COLLECTIONS,
-  DEMO_CUSTOMER,
-  DEMO_MEMBERS,
-  DEMO_ORGANIZATION,
-  DEMO_OUTBOX,
-  DEMO_PRODUCTS,
-  DEMO_PURCHASE_ORDERS,
-  DEMO_RETURNS,
-  DEMO_SALES,
-  DEMO_SESSIONS,
-  DEMO_STOCK_MOVEMENTS,
-  DEMO_STORES,
-  DEMO_SUPPLIERS,
-  DEMO_WEB_ORDERS,
-  DEMO_ZONES,
-} from './domain/seed';
+import { DEFAULT_SHOP_CONFIG } from './domain/defaults';
 import type {
   ActorRole,
   AppSpace,
@@ -75,6 +59,7 @@ import type {
   ShopBrandConfig,
   StaffRole,
   StockMovement,
+  Store,
   Supplier,
   WebOrder,
 } from './domain/types';
@@ -84,7 +69,10 @@ interface CartItem {
   quantity: number;
 }
 
-const STORAGE_KEY = 'selsebil_workspace_v1';
+const EMPTY_STORE: Store = {
+  id: '', organizationId: '', name: '', wilaya: '', commune: '', phone: '',
+  warehouseId: '', registerId: '', clickAndCollectEnabled: false,
+};
 
 const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
   owner: 'Dirigeant · Gestion',
@@ -97,9 +85,11 @@ const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
 };
 
 export default function App() {
-  const [roleKey, setRoleKey] = useState<ActorRole>('customer');
+  const { organizationId, user: authUser, membership } = useOrganizationContext();
+  const [roleKey, setRoleKey] = useState<ActorRole>(membership.role);
   const [space, setSpace] = useState<AppSpace>('storefront');
-  const [storeId, setStoreId] = useState<string>(DEMO_STORES[0].id);
+  const [storeId, setStoreId] = useState<string>('');
+  const [stores, setStores] = useState<Store[]>([]);
   const [lang, setLang] = useState<LanguageCode>('fr');
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -109,168 +99,25 @@ export default function App() {
   const [courierTab, setCourierTab] = useState<CourierFilterTab>('active');
   const [posMode, setPosMode] = useState<'grid' | 'tickets'>('grid');
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
-  const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(() => {
-    try {
-      const saved = localStorage.getItem('selsebil_shop_config_v1');
-      if (saved) return { ...DEFAULT_SHOP_CONFIG, ...(JSON.parse(saved) as Partial<ShopBrandConfig>) };
-    } catch { /* ignore */ }
-    return DEFAULT_SHOP_CONFIG;
-  });
+  const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
 
   // Persistent operational state
-  const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).products ?? DEMO_PRODUCTS;
-    } catch { /* ignore */ }
-    return DEMO_PRODUCTS;
-  });
-  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).suppliers ?? DEMO_SUPPLIERS;
-    } catch { /* ignore */ }
-    return DEMO_SUPPLIERS;
-  });
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).purchaseOrders ?? DEMO_PURCHASE_ORDERS;
-    } catch { /* ignore */ }
-    return DEMO_PURCHASE_ORDERS;
-  });
-  const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).stockMovements ?? DEMO_STOCK_MOVEMENTS;
-    } catch { /* ignore */ }
-    return DEMO_STOCK_MOVEMENTS;
-  });
-  const [sessions, setSessions] = useState<RegisterSession[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).sessions ?? DEMO_SESSIONS;
-    } catch { /* ignore */ }
-    return DEMO_SESSIONS;
-  });
-  const [sales, setSales] = useState<Sale[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).sales ?? DEMO_SALES;
-    } catch { /* ignore */ }
-    return DEMO_SALES;
-  });
-  const [orders, setOrders] = useState<WebOrder[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).orders ?? DEMO_WEB_ORDERS;
-    } catch { /* ignore */ }
-    return DEMO_WEB_ORDERS;
-  });
-  const [collections, setCollections] = useState<CodCollection[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).collections ?? DEMO_COD_COLLECTIONS;
-    } catch { /* ignore */ }
-    return DEMO_COD_COLLECTIONS;
-  });
-  const [reconciliations, setReconciliations] = useState<CourierReconciliation[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).reconciliations ?? [];
-    } catch { /* ignore */ }
-    return [];
-  });
-  const [returns, setReturns] = useState<ReturnRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).returns ?? DEMO_RETURNS;
-    } catch { /* ignore */ }
-    return DEMO_RETURNS;
-  });
-  const [outbox, setOutbox] = useState<OutboxEvent[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).outbox ?? DEMO_OUTBOX;
-    } catch { /* ignore */ }
-    return DEMO_OUTBOX;
-  });
-  const [zones, setZones] = useState<DeliveryZone[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).zones ?? DEMO_ZONES;
-    } catch { /* ignore */ }
-    return DEMO_ZONES;
-  });
-  const [members, setMembers] = useState<OrganizationMember[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).members ?? DEMO_MEMBERS;
-    } catch { /* ignore */ }
-    return DEMO_MEMBERS;
-  });
-  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).customerAddresses ?? DEMO_CUSTOMER.addresses;
-    } catch { /* ignore */ }
-    return DEMO_CUSTOMER.addresses;
-  });
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved).auditLogs ?? DEMO_AUDIT_LOGS;
-    } catch { /* ignore */ }
-    return DEMO_AUDIT_LOGS;
-  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [sessions, setSessions] = useState<RegisterSession[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [orders, setOrders] = useState<WebOrder[]>([]);
+  const [collections, setCollections] = useState<CodCollection[]>([]);
+  const [reconciliations, setReconciliations] = useState<CourierReconciliation[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const [outbox, setOutbox] = useState<OutboxEvent[]>([]);
+  const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          products,
-          suppliers,
-          purchaseOrders,
-          stockMovements,
-          sessions,
-          sales,
-          orders,
-          collections,
-          reconciliations,
-          returns,
-          outbox,
-          zones,
-          members,
-          customerAddresses,
-          auditLogs,
-        }),
-      );
-    } catch { /* ignore */ }
-  }, [
-    products,
-    suppliers,
-    purchaseOrders,
-    stockMovements,
-    sessions,
-    sales,
-    orders,
-    collections,
-    reconciliations,
-    returns,
-    outbox,
-    zones,
-    members,
-    customerAddresses,
-    auditLogs,
-  ]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('selsebil_shop_config_v1', JSON.stringify(shopConfig));
-    } catch { /* ignore */ }
-  }, [shopConfig]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -289,10 +136,10 @@ export default function App() {
   }, [roleKey, space]);
 
   const t = getTranslations(lang);
-  const activeStore = DEMO_STORES.find((s) => s.id === storeId) || DEMO_STORES[0];
+  const activeStore = stores.find((s) => s.id === storeId) || stores[0] || EMPTY_STORE;
   const customerProfile = useMemo(
-    () => ({ ...DEMO_CUSTOMER, addresses: customerAddresses }),
-    [customerAddresses],
+    () => ({ id: authUser.id, firebaseUid: authUser.id, displayName: String(authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email || ''), phone: '', email: authUser.email || '', addresses: customerAddresses }),
+    [authUser, customerAddresses],
   );
   const activeStaffMember = useMemo(() => {
     return (
@@ -333,29 +180,9 @@ export default function App() {
     setPosActionRequest(null);
   }
 
-  async function syncOutboxToServer(eventsToSync: OutboxEvent[]) {
-    const pending = eventsToSync.filter((e) => e.status === 'pending');
-    if (pending.length > 0) {
-      try {
-        await fetch('/api/sync/push', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ events: pending }),
-        });
-      } catch {
-        // Static-host fallback (e.g. GitHub Pages without Express backend) still updates local queue
-      }
-    }
-    setOutbox((prev) => flushOutboxBatch(prev, true));
-    setSales((prev) => prev.map((s) => ({ ...s, syncState: 'synced' })));
-    setOrders((prev) => prev.map((o) => ({ ...o, syncState: 'synced' })));
-  }
 
   function handleToggleOnline(nextOnline: boolean) {
     setIsOnline(nextOnline);
-    if (nextOnline) {
-      void syncOutboxToServer(outbox);
-    }
   }
 
   function handleAddToCart(product: Product, qty: number = 1) {
@@ -389,9 +216,9 @@ export default function App() {
     const res = placeWebOrder({
       orderId: `ord-${Date.now()}`,
       orderNumber: orderNum,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
-      customerUid: roleKey === 'customer' ? DEMO_CUSTOMER.firebaseUid : undefined,
+      customerUid: roleKey === 'customer' ? authUser.id : undefined,
       customerName: payload.customerName,
       customerPhone: payload.customerPhone,
       wilaya: payload.wilaya,
@@ -414,7 +241,7 @@ export default function App() {
     if (!activeStaffMember) return;
     const newSession: RegisterSession = {
       id: `sess-${Date.now()}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
       registerId: activeStore.registerId,
       openedByUid: activeStaffMember.firebaseUid,
@@ -483,7 +310,7 @@ export default function App() {
     const res = finalizePosSale({
       saleId: `sale-${Date.now()}`,
       receiptNumber,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
       warehouseId: activeStore.warehouseId,
       registerId: activeStore.registerId,
@@ -514,7 +341,7 @@ export default function App() {
     if (!activeStaffMember) return;
     const res = createProductRecord({
       id: `prod-${Date.now()}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       warehouseId: activeStore.warehouseId,
       ...payload,
       existingProducts: products,
@@ -553,7 +380,7 @@ export default function App() {
   }) {
     const sup: Supplier = {
       id: `sup-${Date.now()}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       name: payload.name.trim(),
       contactName: payload.contactName.trim(),
       phone: payload.phone.trim(),
@@ -579,7 +406,7 @@ export default function App() {
     const po: PurchaseOrder = {
       id: `po-${Date.now()}`,
       poNumber: `BCF-2026-${String(302 + purchaseOrders.length).padStart(4, '0')}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
       warehouseId: activeStore.warehouseId,
       supplierId: sup.id,
@@ -638,7 +465,7 @@ export default function App() {
       requestedItems: [{ productId: payload.productId, quantity: payload.quantity }],
       existingReturns: returns,
       reason: payload.reason,
-      actorUid: activeStaffMember?.firebaseUid || DEMO_CUSTOMER.firebaseUid,
+      actorUid: activeStaffMember?.firebaseUid || authUser.id,
       actorMember: activeStaffMember,
       nowIso: new Date().toISOString(),
     });
@@ -767,7 +594,7 @@ export default function App() {
     if (!courier) return;
     const rec = reconcileCourierCash({
       id: `rec-${Date.now()}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
       courierUid,
       courierName: courier.displayName,
@@ -796,7 +623,7 @@ export default function App() {
     if (!activeStaffMember) return;
     const res = upsertDeliveryZone({
       ...payload,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       storeId: activeStore.id,
       existingZones: zones,
       actor: activeStaffMember,
@@ -819,7 +646,7 @@ export default function App() {
     if (!activeStaffMember) return;
     const res = upsertOrganizationMember({
       ...payload,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       existingMembers: members,
       actor: activeStaffMember,
       nowIso: new Date().toISOString(),
@@ -840,7 +667,7 @@ export default function App() {
     if (!activeStaffMember) return;
     const mov: StockMovement = {
       id: `mov-${Date.now()}`,
-      organizationId: DEMO_ORGANIZATION.id,
+      organizationId: organizationId,
       warehouseId: activeStore.warehouseId,
       productId,
       delta,
@@ -987,7 +814,7 @@ export default function App() {
               onChange={(e) => setStoreId(e.target.value)}
               className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
             >
-              {DEMO_STORES.map((s) => (
+              {stores.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -1075,7 +902,7 @@ export default function App() {
             orders={orders}
             returns={returns}
             customer={customerProfile}
-            stores={DEMO_STORES}
+            stores={stores}
             zones={zones}
             initialToken={trackingToken}
             canViewCustomerAccount={roleKey === 'customer'}
@@ -1126,7 +953,7 @@ export default function App() {
             t={t}
             actor={activeStaffMember}
             activeStore={activeStore}
-            stores={DEMO_STORES}
+            stores={stores}
             members={members}
             products={products}
             suppliers={suppliers}
@@ -1163,7 +990,7 @@ export default function App() {
               })
             }
             onProcessReturn={handleProcessReturn}
-            onFlushOutbox={() => void syncOutboxToServer(outbox)}
+            onFlushOutbox={() => undefined}
             onImportBackup={handleImportBackup}
             activeTab={backofficeTab}
             onTabChange={setBackofficeTab}
