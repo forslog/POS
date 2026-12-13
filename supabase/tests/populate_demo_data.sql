@@ -242,6 +242,35 @@ begin
     raise exception 'populate_anon_execute_grant_detected';
   end if;
 
+  -- Keep the real public checkout closed to Populate products until a separately
+  -- audited demo-checkout flow can stamp and clean every dependent ledger row.
+  if not exists (
+    select 1
+    from pg_trigger t
+    join pg_class c on c.oid=t.tgrelid
+    join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='web_order_lines'
+      and t.tgname='web_order_lines_guard_public_demo_products'
+      and not t.tgisinternal and t.tgenabled in ('O','A')
+  ) and not exists (
+    select 1
+    from pg_trigger t
+    join pg_class c on c.oid=t.tgrelid
+    join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='web_order_lines'
+      and pg_get_triggerdef(t.oid) ilike '%guard_public_web_order_line%'
+      and not t.tgisinternal and t.tgenabled in ('O','A')
+  ) then
+    raise exception 'public_checkout_demo_product_guard_missing_or_disabled';
+  end if;
+  if position('demo_product_not_orderable' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0
+    or position('coalesce(v_is_demo, true)' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0 then
+    raise exception 'public_checkout_demo_product_guard_logic_regressed';
+  end if;
+  if position('public_storefront_enabled = true' in pg_get_functiondef('private.guard_public_web_order()'::regprocedure))=0 then
+    raise exception 'public_checkout_storefront_enablement_guard_regressed';
+  end if;
+
   v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
     'organization_id',v_org,
     'batch_id',v_batch,
