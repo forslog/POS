@@ -640,3 +640,31 @@ Règle de reprise : refetcher main avant toute modification ; ne pas se baser su
 - Migration 20261213090001_restore_archived_organization_memberships appliquée : l'archivage capture un instantané des IDs, statuts et flags actifs des memberships ; la restauration rétablit ces états et journalise le nombre de memberships restaurés.
 - UI AuthGate mise à jour pour refléter ce comportement.
 - Commit migration : 3830a3ef79bdaa8f9c0f6daca4c5df5d12412f8e. La recette réelle reste à faire avec la session System Owner.
+
+
+## Reprise de contrôle — 13/12/2026 (HEAD ac24f7ef)
+
+### État GitHub revalidé
+- HEAD `main` : `ac24f7ef9ee13814c40f021499d187985dd2a385` (`feat(admin): add responsive restore confirmation sheet`). Aucun commit plus récent n'a été observé pendant cet audit.
+- CI run `49090550881` : **success**. Jobs validés : `Lint, Tests Domaine & Build Web`, `Build Windows native Rust`, `Build Android native APK`.
+- GitHub Pages run `49090550913` : **success**.
+- Releases GitHub : aucune release publiée (`releases=[]`). Les artefacts CI ne doivent pas être présentés comme une release signée/publiée.
+
+### Supabase revalidé en lecture seule
+- Projet `mevzxtxsctuxmogywwyw`, région `eu-west-1`, PostgreSQL `17.12.0.002`, état `ACTIVE_HEALTHY`.
+- Historique distant : **71 migrations**, dernière version `20261213090241_restore_archived_organization_memberships`. La migration locale correspondante existe sous `supabase/migrations/20261213090001_restore_archived_organization_memberships.sql` ; vérifier et expliquer cet écart de timestamp avant toute réconciliation, sans falsifier l'historique distant.
+- Le compte System Owner `forslog@gmail.com` n'a toujours pas de compte Auth confirmé (`email_confirmed_at IS NOT NULL` : false). Le garde-fou `private.is_system_owner()` vérifie explicitement UID, claim sub, claim email, présence du compte Auth et confirmation e-mail. **Ne pas modifier ce contrôle et ne pas attribuer Owner à une autre identité pour contourner le blocage.**
+- Advisor / get_issues : contrôles Security, Performance et Health complets. Alertes WARN actuelles : 2 RPC publiques SECURITY DEFINER exécutables par anon (`pos_get_public_storefront`, `pos_list_public_storefronts`), 40 fonctions SECURITY DEFINER exécutables par authenticated, 8 alertes `auth_rls_initplan`, protection des mots de passe compromis désactivée. Ces compteurs ne prouvent pas à eux seuls une vulnérabilité : les RPC storefront anon sont intentionnelles et leur payload public doit rester minimal ; les autres fonctions doivent être auditées individuellement avant révocation.
+- Les 8 policies signalées ont été relues dans `pg_policies` : les appels `auth.uid()` / `auth.jwt()` sont déjà placés dans des sous-requêtes scalaires, et les helpers `private.has_org_role` / `private.has_store_access` sont STABLE, SECURITY DEFINER avec `search_path TO ''`. Ne pas appliquer une réécriture mécanique : diagnostiquer si l'Advisor est en retard ou si un autre appel dans les policies/helpers déclenche encore le contrôle.
+- 5 tables RLS sans policy identifiées : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Elles semblent techniques ; vérifier les privilèges effectifs `anon` / `authenticated` et les chemins d'accès service avant toute modification. RLS activé sans policy signifie refus par défaut, mais ne prouve pas l'absence de GRANT SQL.
+
+### Prochaines actions obligatoires
+1. Auditer les GRANTs effectifs sur les cinq tables sans policy et confirmer qu'aucun rôle API public n'a d'accès non voulu.
+2. Auditer chaque fonction SECURITY DEFINER exposée à authenticated : `search_path`, identité, tenant/store scope, validation des entrées et privilèges EXECUTE. Révoquer uniquement les accès démontrés inutiles après vérification des appels applicatifs.
+3. Provisionner/faire confirmer le compte Auth System Owner déclaré, puis exécuter les tests positifs/négatifs archive/restore et cross-tenant avec cette vraie session.
+4. Réconcilier la différence de version de migration locale/distante (nom/version 09001 vs 090241) à partir de la source réellement appliquée ; ne pas créer de migration de compensation vide.
+5. Effectuer la recette responsive réelle, puis tests e-commerce stock par magasin et calculs dashboard avec retours/remises/TVA.
+6. Concevoir la fusion par domaine et la garder désactivée tant que chaque FK/unique/index/outbox n'a pas un mapping déterministe et un test rollback.
+7. Publier une GitHub Release seulement après validation des artefacts et de la recette, avec checksums et notes ; aucune release n'existe à ce jour.
+
+**Règle de sécurité :** aucun changement de privilèges ou de fonction SECURITY DEFINER ne doit être effectué sur la seule base d'un avertissement Advisor agrégé. Toute modification exige l'inventaire de la définition, des appelants, des GRANTs, des tests anon/authenticated et d'isolation inter-tenant.
