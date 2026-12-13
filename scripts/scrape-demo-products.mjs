@@ -37,8 +37,8 @@ function plainText(html = '') {
 }
 
 function metaContent(html, key) {
-  const patternA = new RegExp('<meta[^>]+(?:property|name)=["\\']' + key + '["\\'][^>]+content=["\\']([^"\\']*)["\\'][^>]*>', 'i');
-  const patternB = new RegExp('<meta[^>]+content=["\\']([^"\\']*)["\\'][^>]+(?:property|name)=["\\']' + key + '["\\'][^>]*>', 'i');
+  const patternA = new RegExp("<meta[^>]+(?:property|name)=[\\\"']" + key + "[\\\"'][^>]+content=[\\\"']([^\\\"']*)[\\\"'][^>]*>", 'i');
+  const patternB = new RegExp("<meta[^>]+content=[\\\"']([^\\\"']*)[\\\"'][^>]+(?:property|name)=[\\\"']" + key + "[\\\"'][^>]*>", 'i');
   return decodeEntities(html.match(patternA)?.[1] || html.match(patternB)?.[1] || '').trim();
 }
 
