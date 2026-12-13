@@ -312,37 +312,41 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
     assignedCourierName: courier.displayName,
   };
 
-  const cod = recordCodCollection({
-    order: assignedOrder,
-    courier,
-    amountMinor: assignedOrder.totalMinor,
-    recipientName: 'Amine Khelifi',
-    otpInput: assignedOrder.deliveryOtp,
-    deviceId: 'android-courier-1',
-    idempotencyKey: 'idem-cod-1',
-    existingCollections: [],
-    isOnline: false,
-    nowIso: '2026-12-11T14:00:00Z',
-  });
+  assert.throws(
+    () => recordCodCollection({
+      order: assignedOrder,
+      courier,
+      amountMinor: assignedOrder.totalMinor,
+      recipientName: 'Amine Khelifi',
+      otpInput: assignedOrder.deliveryOtp,
+      signatureDataUrl: 'data:image/png;base64,dGVzdA==',
+      deviceId: 'android-courier-1',
+      idempotencyKey: 'idem-cod-offline',
+      existingCollections: [],
+      isOnline: false,
+      nowIso: '2026-12-11T14:00:00Z',
+    }),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_COD_ONLINE_REQUIRED',
+  );
 
-  assert.equal(cod.updatedOrder.paymentStatus, 'collected');
-  assert.equal(cod.updatedOrder.deliveryStatus, 'delivered');
-  assert.equal(cod.outboxEvent.status, 'pending');
-
+  const signatureDataUrl = 'data:image/png;base64,dGVzdA==';
   const onlineCod = recordCodCollection({
     order: assignedOrder,
     courier,
     amountMinor: assignedOrder.totalMinor,
     recipientName: 'Amine Khelifi',
     otpInput: assignedOrder.deliveryOtp,
+    signatureDataUrl,
     deviceId: 'android-courier-1',
     idempotencyKey: 'idem-cod-online',
     existingCollections: [],
     isOnline: true,
     nowIso: '2026-12-11T14:00:30Z',
   });
+  assert.equal(onlineCod.updatedOrder.paymentStatus, 'collected');
+  assert.equal(onlineCod.updatedOrder.deliveryStatus, 'delivered');
+  assert.equal(onlineCod.updatedOrder.attempts.at(-1)?.otpVerified, true);
   assert.equal(onlineCod.outboxEvent.status, 'pending');
-  assert.equal(onlineCod.updatedOrder.syncState, 'pending_server');
 
   // Replaying same idempotency key with DIFFERENT amount throws conflict
   assert.throws(
@@ -352,9 +356,11 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
         courier,
         amountMinor: assignedOrder.totalMinor - 10_000,
         recipientName: 'Amine Khelifi',
+        otpInput: assignedOrder.deliveryOtp,
+        signatureDataUrl,
         deviceId: 'android-courier-1',
-        idempotencyKey: 'idem-cod-1',
-        existingCollections: [cod.collection],
+        idempotencyKey: 'idem-cod-online',
+        existingCollections: [onlineCod.collection],
         isOnline: true,
         nowIso: '2026-12-11T14:01:00Z',
       }),
