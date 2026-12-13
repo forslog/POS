@@ -77,6 +77,9 @@ begin
   if v_invalid->>'ok'<>'false' or v_invalid->>'error'<>'delivery_otp_invalid' then
     raise exception 'invalid_delivery_otp_not_rejected: %',v_invalid;
   end if;
+  select otp_attempt_count into v_attempts from private.web_order_delivery_secrets
+  where organization_id=v_org and order_id=v_order_id;
+  if v_attempts<>1 then raise exception 'invalid_otp_attempt_not_recorded'; end if;
 
   v_path := v_org::text||'/'||v_order_id::text||'/'||v_valid_key||'.png';
   insert into storage.objects(bucket_id,name,owner,metadata)
@@ -93,6 +96,11 @@ begin
   if v_replay->>'replayed'<>'true' or v_replay->'collection'->>'id'<>v_valid->'collection'->>'id' then
     raise exception 'cod_collection_idempotency_replay_failed: %',v_replay;
   end if;
+  begin
+    perform public.pos_record_cod_collection(v_order_id,v_amount+1,'Client test',v_order->>'delivery_otp',v_path,'sql-test',v_valid_key);
+    raise exception 'cod_idempotency_payload_conflict_not_rejected';
+  exception when unique_violation then null;
+  end;
 
   v_path := v_org::text||'/'||v_order_id::text||'/'||v_over_key||'.png';
   insert into storage.objects(bucket_id,name,owner,metadata)
@@ -118,6 +126,11 @@ begin
   if v_replay_reconciliation->>'replayed'<>'true' then
     raise exception 'cod_reconciliation_idempotency_replay_failed';
   end if;
+  begin
+    perform public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed+1,'Écart de caisse constaté pendant le test rollback.',v_reconcile_key);
+    raise exception 'cod_reconciliation_idempotency_conflict_not_rejected';
+  exception when unique_violation then null;
+  end;
   if exists(select 1 from public.cod_collections where organization_id=v_org and order_id=v_order_id and reconciliation_id is null) then
     raise exception 'cod_collection_not_marked_reconciled';
   end if;
