@@ -301,6 +301,7 @@ export interface CodCollection {
   reconciliationId?: string;
   collectedAt: string;
   recipientName?: string;
+  recordedByUid?: string;
   signatureStoragePath?: string;
   signatureUrl?: string;
 }
