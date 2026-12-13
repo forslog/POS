@@ -72,3 +72,19 @@ Le build de production par défaut doit garder le module Demo hors du bundle. Le
 - L'import reste une action séparée et authentifiée Owner/Admin via RPC transactionnelle idempotente. Le scraper n'écrit jamais dans Supabase.
 - Les boutiques peuvent maintenant être publiées sans produit ni zone de livraison ; le checkout demeure bloqué jusqu'à la configuration de ses prérequis.
 - Ne jamais activer ou publier les 28 produits démo sans validation commerciale et juridique. La publication des organisations Plomberie et POS reste désactivée.
+
+## Adaptateur MBB — catalogue mono-page
+
+Le site MBB expose actuellement les fiches produits sur sa page d'accueil plutôt que sous des URL individuelles. L'adaptateur lit les blocs contenant une référence fabricant `Ref`, le nom `Name`, les caractéristiques et les images dont l'alt correspond au produit.
+
+Chaque fiche reçoit une identité source distincte `https://www.mbb-dz.com/#product-<REFERENCE>`. Le fragment est un identifiant de fiche construit à partir de la référence fabricant, pas une URL de page produit indépendante. Le panneau d'import et l'Edge Function vérifient que le fragment et `sourceId` correspondent. Le RPC PostgreSQL applique la même validation côté serveur.
+
+Le prix, le code-barres et le stock restent absents s'ils ne sont pas explicitement publiés. Les fiches restent démo, inactives, privées, sans prix commercial ni mouvement de stock.
+
+## Limites réseau observées
+
+Le workflow GitHub Actions peut être bloqué indépendamment du parseur :
+- CAD : 23 fiches extraites lors du dernier run de validation.
+- Energical : HTTP 403 depuis le runner GitHub sur la page catalogue.
+- MBB : échec réseau `fetch failed` depuis le runner GitHub.
+Aucun contournement de WAF, TLS, robots.txt ou restriction d'accès n'est tenté. Le parseur MBB est testé avec une fixture représentative, mais son extraction en direct reste à confirmer depuis un réseau autorisé.
