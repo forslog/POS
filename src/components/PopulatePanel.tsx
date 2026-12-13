@@ -163,8 +163,8 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">DEMO</span>
             </div>
             <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#A9B5AE]">
-              Génération locale au backend de produits plomberie, catégories, marques, stocks, clients et commandes e-commerce.
-              Aucune source externe et aucune donnée client réelle.
+              Génération côté PostgreSQL de produits plomberie, catégories, marques, stocks, clients et commandes e-commerce.
+              Les produits sont actifs et visibles sur la boutique si elle est publiée. Aucune source externe ni donnée client réelle.
             </p>
           </div>
         </div>
@@ -227,17 +227,23 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
           </div>
         )}
 
-        {lastResult?.counts && (
+        {lastResult && (
           <div className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] p-3">
             <div className="text-xs font-semibold">Résultat du dernier lot</div>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
-              {Object.entries(lastResult.counts).map(([key, value]) => (
-                <div key={key} className="rounded-lg bg-[#F9F7F2] dark:bg-[#111714] p-2">
-                  <div className="text-[10px] text-[#5F6C64] dark:text-[#94A199]">{key.replaceAll('_', ' ')}</div>
-                  <div className="mt-0.5 font-semibold tabular-nums">{value}</div>
-                </div>
-              ))}
-            </div>
+            {lastResult.counts ? (
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+                {Object.entries(lastResult.counts).map(([key, value]) => (
+                  <div key={key} className="rounded-lg bg-[#F9F7F2] dark:bg-[#111714] p-2">
+                    <div className="text-[10px] text-[#5F6C64] dark:text-[#94A199]">{key.replaceAll('_', ' ')}</div>
+                    <div className="mt-0.5 font-semibold tabular-nums">{value}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                {lastResult.archived_products || 0} produit(s) archivé(s) · {lastResult.deleted_orders || 0} commande(s) supprimée(s) · ledger préservé.
+              </p>
+            )}
             <button type="button" onClick={() => window.location.reload()} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#D7D1C3] px-3 py-2 text-xs font-semibold dark:border-[#2C3731]">
               <RefreshCw className="h-3.5 w-3.5" /> Recharger les données POS
             </button>
