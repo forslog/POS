@@ -171,6 +171,20 @@ begin
       v_products,v_orders,v_active,v_delivered,v_stock_rows,v_ledger_rows;
   end if;
 
+  if (select count(*) from private.demo_population_ledger_refs
+      where batch_id=v_batch and source_table='stock_movements') <>
+     (select count(*) from public.stock_movements m
+      where (m.source_type='demo_populate' and m.source_id=v_batch)
+         or (m.source_type='demo_purchase_receipt' and m.source_id in (
+           select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch
+         ))) then
+    raise exception 'populate_immutable_stock_ledger_lineage_missing';
+  end if;
+  if (select count(*) from private.demo_population_ledger_refs
+      where batch_id=v_batch and source_table='audit_logs') <> 1 then
+    raise exception 'populate_immutable_audit_ledger_lineage_missing';
+  end if;
+
   if exists(
     select 1 from public.stock_balances b
     where b.organization_id=v_org and b.product_id=any(
