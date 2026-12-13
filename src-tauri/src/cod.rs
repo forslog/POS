@@ -42,8 +42,22 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     if input.currency.len() != 3 || !input.currency.bytes().all(|b| b.is_ascii_uppercase()) {
         bail!("Devise invalide");
     }
-    if input.amount.trim().is_empty() || input.amount.starts_with('-') || input.amount.starts_with('+') {
-        bail!("Montant COD invalide");
+    // Match NUMERIC(18,2) exactly: no sign, exponent, separators, or silent
+    // rounding of fractions beyond cents. PostgreSQL remains the final authority.
+    let amount = input.amount.trim();
+    let mut parts = amount.split('.');
+    let whole = parts.next().unwrap_or_default();
+    let fraction = parts.next();
+    if parts.next().is_some()
+        || whole.is_empty()
+        || whole.len() > 16
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || fraction.is_some_and(|value| {
+            value.is_empty() || value.len() > 2 || !value.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        || amount.parse::<f64>().map_or(true, |value| !value.is_finite() || value <= 0.0)
+    {
+        bail!("Montant COD invalide : utilisez un montant positif avec deux décimales maximum");
     }
     Ok(())
 }
@@ -78,7 +92,8 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
     let existing = sqlx::query(
         "SELECT id, delivery_id, amount::text AS amount, currency::text AS currency,
                 method, COALESCE(reference, '') AS reference
-         FROM pos_cod_payments WHERE tenant_id = $1 AND idempotency_key = $2"
+         FROM pos_cod_payments
+         WHERE tenant_id = $1 AND idempotency_key = $2"
     )
     .bind(input.tenant_id)
     .bind(&input.idempotency_key)
@@ -86,8 +101,16 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
     .await?;
 
     let payment_id = if let Some(row) = existing {
+        let existing_amount: String = row.get("amount");
+        let amount_matches = sqlx::query_scalar::<_, bool>(
+            "SELECT $1::numeric = $2::numeric"
+        )
+        .bind(&existing_amount)
+        .bind(&input.amount)
+        .fetch_one(&mut *tx)
+        .await?;
         let matches = row.get::<Uuid, _>("delivery_id") == input.delivery_id
-            && row.get::<String, _>("amount") == input.amount
+            && amount_matches
             && row.get::<String, _>("currency") == input.currency
             && row.get::<String, _>("method") == input.method
             && row.get::<String, _>("reference") == input.reference.clone().unwrap_or_default();
@@ -95,10 +118,11 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
             bail!("Clé d'idempotence déjà utilisée avec des données différentes");
         }
         let payment_id: Uuid = row.get("id");
+        let stored_amount: String = row.get("amount");
         let totals = cod_totals(&mut tx, input.tenant_id, input.delivery_id, &due).await?;
         tx.commit().await?;
         return Ok(CodPaymentReceipt {
-            payment_id, delivery_id: input.delivery_id, amount: input.amount,
+            payment_id, delivery_id: input.delivery_id, amount: stored_amount,
             currency: input.currency, total_collected: totals.0,
             remaining_due: totals.1, payment_status: totals.2, replayed: true,
         });
@@ -177,7 +201,9 @@ async fn cod_totals(
 ) -> Result<(String, String, String)> {
     let row = sqlx::query(
         "SELECT COALESCE(SUM(amount), 0)::text AS collected,
-                ($3::numeric - COALESCE(SUM(amount), 0))::text AS remaining
+                ($3::numeric - COALESCE(SUM(amount), 0))::text AS remaining,
+                ($3::numeric - COALESCE(SUM(amount), 0)) <= 0 AS is_collected,
+                COALESCE(SUM(amount), 0) = 0 AS is_unpaid
          FROM pos_cod_payments WHERE tenant_id = $1 AND delivery_id = $2"
     )
     .bind(tenant_id)
@@ -187,12 +213,14 @@ async fn cod_totals(
     .await?;
     let collected: String = row.get("collected");
     let remaining: String = row.get("remaining");
+    let is_collected: bool = row.get("is_collected");
+    let is_unpaid: bool = row.get("is_unpaid");
     if remaining.starts_with('-') {
         bail!("Le montant encaissé dépasse le montant COD dû");
     }
-    let status = if remaining == "0" || remaining.starts_with("0.") {
+    let status = if is_collected {
         "collected"
-    } else if collected == "0" || collected.starts_with("0.") {
+    } else if is_unpaid {
         "to_collect"
     } else {
         "partially_collected"
@@ -235,6 +263,25 @@ mod tests {
         let mut value = input();
         value.method = "crypto".into();
         assert!(validate_cod_input(&value).is_err());
+    }
+
+    
+    #[test]
+    fn rejects_amounts_that_would_be_rounded_or_overflow_numeric() {
+        for amount in ["0", "0.00", "1.001", "1e3", "1,50", "-1", "+1", "12345678901234567.00"] {
+            let mut value = input();
+            value.amount = amount.into();
+            assert!(validate_cod_input(&value).is_err(), "accepted {amount}");
+        }
+    }
+
+    #[test]
+    fn accepts_positive_amount_with_at_most_two_decimals() {
+        for amount in ["1", "0.01", "1250.5", "9999999999999999.99"] {
+            let mut value = input();
+            value.amount = amount.into();
+            assert!(validate_cod_input(&value).is_ok(), "rejected {amount}");
+        }
     }
 
     #[test]
