@@ -6,10 +6,12 @@ begin;
 do $fixtures$
 declare
   v_founder uuid;
+  v_founder_email text;
   v_admin_a uuid := gen_random_uuid();
   v_admin_b uuid := gen_random_uuid();
 begin
-  select user_id into v_founder from private.system_owners limit 1;
+  select so.user_id,u.email into v_founder,v_founder_email
+  from private.system_owners so join auth.users u on u.id=so.user_id limit 1;
   if v_founder is null then raise exception 'TEST_REQUIRES_SYSTEM_FOUNDER'; end if;
 
   insert into auth.users(
@@ -22,6 +24,7 @@ begin
      '{"provider":"google","providers":["google"]}'::jsonb,'{}'::jsonb,now(),now(),false,false);
 
   perform set_config('pos_test.founder',v_founder::text,true);
+  perform set_config('pos_test.founder_email',v_founder_email,true);
   perform set_config('pos_test.admin_a',v_admin_a::text,true);
   perform set_config('pos_test.admin_b',v_admin_b::text,true);
 end;
