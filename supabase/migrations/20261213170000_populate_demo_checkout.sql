@@ -381,7 +381,26 @@ begin
   end if;
   execute v_definition;
 end;
-$$;
+$;
+
+-- Customer rows created by demo checkout carry explicit lineage columns. Cleanup
+-- must use those columns rather than relying on legacy JSON metadata.
+do $
+declare
+  v_definition text;
+  v_old text := 'delete from public.customers where organization_id=v_org and id=v_product and metadata->>''demo_population_batch_id''=v_batch::text;';
+  v_new text := 'delete from public.customers where organization_id=v_org and id=v_product and is_demo=true and demo_population_batch_id=v_batch;';
+begin
+  v_definition := pg_get_functiondef('private.pos_cleanup_demo_population_internal(jsonb)'::regprocedure);
+  if position(v_new in v_definition) = 0 then
+    if position(v_old in v_definition) = 0 then
+      raise exception 'populate_cleanup_customer_lineage_anchor_missing';
+    end if;
+    v_definition := replace(v_definition, v_old, v_new);
+  end if;
+  execute v_definition;
+end;
+$;
 
 revoke all on function public.pos_set_demo_checkout_enabled(uuid,boolean) from public, anon;
 grant execute on function public.pos_set_demo_checkout_enabled(uuid,boolean) to authenticated;
