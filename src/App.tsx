@@ -1293,7 +1293,7 @@ export default function App() {
     if (!isOnline) throw new Error('Connexion Internet requise pour enregistrer un encaissement COD.');
     const order = orders.find((item) => item.id === payload.orderId);
     if (!order) throw new Error('Commande introuvable.');
-    if (!/^\\d{4}$/.test(payload.otpInput)) throw new Error('Le code OTP doit contenir exactement 4 chiffres.');
+    if (!/^\d{4}$/.test(payload.otpInput)) throw new Error('Le code OTP doit contenir exactement 4 chiffres.');
     if (!payload.signatureDataUrl.startsWith('data:image/png;base64,')) throw new Error('La signature client est obligatoire.');
     if (!/^[0-9a-f-]{36}$/i.test(payload.idempotencyKey)) throw new Error('Clé idempotente COD invalide.');
 
@@ -1327,6 +1327,8 @@ export default function App() {
     }
 
     const collectionRow = isRecord(data.collection) ? data.collection : {};
+    const collectionCourierUid = String(collectionRow.courier_uid || order.assignedCourierUid || activeStaffMember.authUserId);
+    const collectionCourierName = members.find((member) => member.authUserId === collectionCourierUid)?.displayName || activeStaffMember.displayName;
     const orderResult = isRecord(data.order) ? data.order : {};
     const { data: signedProof } = await supabase.storage.from('delivery-proofs').createSignedUrl(signaturePath, 3600);
     const collection: CodCollection = {
@@ -1335,8 +1337,8 @@ export default function App() {
       storeId: String(collectionRow.store_id || order.storeId),
       orderId: order.id,
       orderNumber: order.orderNumber,
-      courierUid: String(collectionRow.courier_uid || activeStaffMember.authUserId),
-      courierName: activeStaffMember.displayName,
+      courierUid: collectionCourierUid,
+      courierName: collectionCourierName,
       deviceId: String(collectionRow.device_id || getPersistentBrowserDeviceId()),
       amountMinor: Number(collectionRow.amount_minor || payload.amountMinor),
       idempotencyKey: String(collectionRow.idempotency_key || payload.idempotencyKey),
@@ -1345,7 +1347,7 @@ export default function App() {
       reconciliationId: typeof collectionRow.reconciliation_id === 'string' ? collectionRow.reconciliation_id : undefined,
       collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
       recipientName: String(collectionRow.recipient_name || payload.recipientName.trim()),
-      recordedByUid: activeStaffMember.authUserId,
+      recordedByUid: String(collectionRow.recorded_by_uid || activeStaffMember.authUserId),
       signatureStoragePath: String(collectionRow.signature_storage_path || signaturePath),
       signatureUrl: signedProof?.signedUrl,
     };
