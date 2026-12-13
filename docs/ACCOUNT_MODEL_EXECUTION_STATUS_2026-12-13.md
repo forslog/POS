@@ -89,3 +89,11 @@ Le présent addendum remplace les nombres et états antérieurs lorsqu'ils diver
 ## Test multi-paniers — validation autonome (13/12/2026)
 
 Le test `supabase/tests/cart_draft_multi_ticket.sql` ne dépend plus d'une session de caisse déjà ouverte. Il sélectionne des fixtures existantes, ouvre une session dans sa propre transaction via `pos_open_register_session`, crée deux brouillons, gare les deux, reprend le premier, puis vérifie l'isolation des versions, états, clients et quantités. Exécution réelle sur le projet Supabase : PASS ; rollback intégral de la session et des brouillons. Le test ne modifie aucune donnée persistante.
+
+
+## Réconciliation finale des noms de migrations (13/12/2026)
+
+- Relevé corrigé : 118 migrations distantes et 108 fichiers actifs dans `supabase/migrations`.
+- Les dix sources historiques absentes sont listées dans `docs/MIGRATION_RECONCILIATION.md`.
+- Les deux fichiers locaux non appariés ont été sortis de la file active et archivés sous `supabase/patches/archive/` ; ils sont conservés pour audit et ne doivent pas être appliqués.
+- Les migrations locales actives correspondent maintenant toutes à une entrée de l'historique distant par nom/version. Cela ne reconstitue pas le SQL des dix migrations historiques manquantes et ne rend donc pas encore la baseline rejouable.
