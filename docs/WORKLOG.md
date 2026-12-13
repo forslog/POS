@@ -964,3 +964,11 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - `tenant_isolation.sql` non validé : le projet ne possède pas deux utilisateurs Auth confirmés actifs dans deux organisations différentes. Le test s'est arrêté sur son prérequis de fixture ; ce n'est pas un échec d'isolation démontré.
 - Supabase Security Issues : avertissements 2 RPC anon storefront (usage public attendu), 46 RPC authenticated (API métier, à revoir individuellement), et protection contre mots de passe compromis désactivée. Aucun changement Auth effectué.
 - Checkout replay : test pré-correctif confirme le contournement; patch non appliqué. Baseline toujours bloquée.
+
+
+## Suite — validation du mode recette Populate (13/12/2026)
+
+- `supabase/tests/populate_demo_checkout.sql` exécuté et réussi sur Supabase en transaction rollback-only après correction de son fixture : le test active le storefront uniquement dans la transaction avant d'activer le flag recette.
+- Parcours validé : Populate, produits du batch, checkout recette, idempotence, client synthétique distinct du client réel, lineage commande/lignes/mouvements, refus du checkout standard pour produits démo, refus du checkout recette après désactivation, nettoyage du lot avec compensation stock et conservation du ledger.
+- Contrôle après rollback : `public_storefront_enabled=false`, `demo_checkout_enabled=false`, 0 batch de test, 0 produit POP récent, 0 commande test. Les données de test ne persistent pas.
+- Le test checkout désactivé par replay reste rouge pré-correctif (contournement confirmé). Le patch est préparé mais non appliqué tant que la baseline reste bloquée.
