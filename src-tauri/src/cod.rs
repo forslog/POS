@@ -29,6 +29,25 @@ pub struct CodPaymentReceipt {
     pub replayed: bool,
 }
 
+fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
+    if input.idempotency_key.trim().len() < 8 || input.idempotency_key.len() > 200 {
+        bail!("Clé d'idempotence invalide");
+    }
+    if input.collected_by.trim().is_empty() {
+        bail!("L'identifiant du collecteur est obligatoire");
+    }
+    if !matches!(input.method.as_str(), "cash" | "card" | "transfer" | "other") {
+        bail!("Mode d'encaissement COD invalide");
+    }
+    if input.currency.len() != 3 || !input.currency.bytes().all(|b| b.is_ascii_uppercase()) {
+        bail!("Devise invalide");
+    }
+    if input.amount.trim().is_empty() || input.amount.starts_with('-') || input.amount.starts_with('+') {
+        bail!("Montant COD invalide");
+    }
+    Ok(())
+}
+
 /// Records a COD collection atomically. The delivery row lock serializes concurrent
 /// collectors; idempotency is scoped to the tenant; ledger and outbox commit together.
 pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result<CodPaymentReceipt> {
@@ -45,11 +64,12 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
         bail!("Devise invalide");
     }
 
+    validate_cod_input(&input)?;
     let mut tx = pool.begin().await.context("Ouverture transaction COD impossible")?;
 
     // Serialize all payments for this delivery before checking balance/idempotency.
     let delivery = sqlx::query(
-        "SELECT cod_due::text AS cod_due, currency::text AS currency
+        "SELECT cod_due::text AS cod_due, currency::text AS currency, status
          FROM pos_deliveries WHERE tenant_id = $1 AND id = $2 FOR UPDATE"
     )
     .bind(input.tenant_id)
@@ -60,6 +80,10 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
 
     let due: String = delivery.get("cod_due");
     let delivery_currency: String = delivery.get("currency");
+    let delivery_status: String = delivery.get("status");
+    if !matches!(delivery_status.as_str(), "out_for_delivery" | "delivered") {
+        bail!("L'encaissement COD est autorisé uniquement pendant la livraison ou après remise");
+    }
     if delivery_currency != input.currency {
         bail!("La devise de l'encaissement ne correspond pas à celle de la livraison");
     }
