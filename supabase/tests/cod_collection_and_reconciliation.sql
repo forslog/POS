@@ -8,7 +8,7 @@ declare
   v_invalid_key text:=gen_random_uuid()::text; v_valid_key text:=gen_random_uuid()::text;
   v_over_key text:=gen_random_uuid()::text; v_reconcile_key text:=gen_random_uuid()::text;
   v_total bigint; v_amount bigint; v_handed bigint; v_order_id uuid; v_path text;
-  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text; v_rows integer; v_receipt_updates integer;
+  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text; v_receipt_updates integer; v_attempts integer;
 begin
   select o.id,s.id,m.firebase_uid,z.regions[1],coalesce(z.regions[2],'Ain El Turk')
   into v_org,v_store,v_uid,v_wilaya,v_commune
