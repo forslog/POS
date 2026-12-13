@@ -459,7 +459,15 @@ begin
         or exists(select 1 from public.returns r where r.organization_id=v_org and r.source_type='web_order' and r.source_id=v_order)
         or exists(select 1 from public.web_order_tracking_events e where e.organization_id=v_org and e.order_id=v_order
           and (e.event_type<>'order_placed' or e.actor_uid is distinct from v_row.created_by))
-        or exists(select 1 from public.order_status_history h where h.organization_id=v_org and h.order_id=v_order) then
+        or exists(select 1 from public.order_status_history h where h.organization_id=v_org and h.order_id=v_order)
+        or exists(select 1 from public.web_order_lines l where l.organization_id=v_org and l.order_id=v_order and l.product_id is not null and (
+          exists(select 1 from public.sale_lines x where x.organization_id=v_org and x.product_id=l.product_id)
+          or exists(select 1 from public.purchase_order_lines x where x.organization_id=v_org and x.product_id=l.product_id and not (x.purchase_order_id=any(v_row.purchase_order_ids)))
+          or exists(select 1 from public.stock_count_lines x where x.organization_id=v_org and x.product_id=l.product_id)
+          or exists(select 1 from public.stock_reservations x where x.organization_id=v_org and x.product_id=l.product_id)
+          or exists(select 1 from public.cart_lines x where x.organization_id=v_org and x.product_id=l.product_id)
+          or exists(select 1 from public.stock_movements m where m.organization_id=v_org and m.product_id=l.product_id and not (m.id=any(v_row.stock_movement_ids)))
+          or exists(select 1 from public.stock_balances b where b.organization_id=v_org and b.product_id=l.product_id and not (b.id=any(v_row.stock_balance_ids))))) then
         continue;
       end if;
       delete from public.web_order_tracking_events where organization_id=v_org and order_id=v_order;
