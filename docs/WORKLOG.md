@@ -22,6 +22,15 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+## Correctif compte acheteur — chargement des memberships dans AccountPanel (13/12/2026)
+
+- HEAD de départ refetché sur `main` : `14258a66897b2d2fd399952c799895415b7f15b6`.
+- Défaut constaté dans `src/components/AccountPanel.tsx` : la requête `customer_account_members` était exécutée, mais son résultat n'alimentait jamais `customerAccountIds`. Les sections d'ajout d'administrateur et de création d'organisation restaient donc invisibles même pour un account_admin valide.
+- Le callback `load` omettait aussi `userId` de ses dépendances, ce qui pouvait conserver un identifiant utilisateur périmé si le composant était réutilisé avec une autre session.
+- Correction commitée sur `main` : dédupliquer les identifiants de compte renvoyés par Supabase, les stocker dans l'état, sélectionner le compte courant s'il reste autorisé ou le premier compte disponible, remonter les erreurs de chargement et inclure `userId` dans les dépendances du callback.
+- Commit correctif : `4ae8fe14fd8a4214102d202b76b84beb654518a5`.
+- Validation CI de ce commit : à vérifier ; aucun test n'est déclaré vert à ce stade.
+
 ## 0.1 Correctifs SQL achats/réceptions et checkout — 13 décembre 2026
 
 - HEAD applicatif audité avant cette consolidation : `aed37cac055bbad208f7a6b857352e6717c2fe8b`.
