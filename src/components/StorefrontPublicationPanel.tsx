@@ -5,6 +5,7 @@ import { supabase } from '../auth/supabase';
 interface PublicationState {
   slug: string;
   enabled: boolean;
+  demoCheckoutEnabled: boolean;
 }
 
 export function StorefrontPublicationPanel({ organizationId, role }: {
@@ -23,11 +24,11 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
     setError('');
     const { data, error: queryError } = await supabase
       .from('organizations')
-      .select('slug,public_storefront_enabled')
+      .select('slug,public_storefront_enabled,demo_checkout_enabled')
       .eq('id', organizationId)
       .single();
     if (queryError) setError(queryError.message);
-    else setState({ slug: data.slug, enabled: data.public_storefront_enabled });
+    else setState({ slug: data.slug, enabled: data.public_storefront_enabled, demoCheckoutEnabled: data.demo_checkout_enabled });
     setLoading(false);
   }, [organizationId]);
 
@@ -49,6 +50,28 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
       const result = data as { slug?: string; public_storefront_enabled?: boolean };
       setState({ slug: result.slug || state.slug, enabled: result.public_storefront_enabled ?? next });
       setMessage(next ? 'Boutique publiée. Le catalogue public est maintenant accessible.' : 'Boutique retirée du catalogue public.');
+    }
+    setSaving(false);
+  }
+
+  async function toggleDemoCheckout() {
+    if (!state || !canManage || saving) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    const next = !state.demoCheckoutEnabled;
+    const { data, error: rpcError } = await supabase.rpc('pos_set_demo_checkout_enabled', {
+      p_organization_id: organizationId,
+      p_enabled: next,
+    });
+    if (rpcError) {
+      setError(rpcError.message);
+    } else {
+      const result = data as { demo_checkout_enabled?: boolean };
+      setState({ ...state, demoCheckoutEnabled: result.demo_checkout_enabled ?? next });
+      setMessage(next
+        ? 'Checkout de démonstration activé. Seuls les produits d’un même lot Populate sont commandables.'
+        : 'Checkout de démonstration désactivé. Les commandes démo ne peuvent plus être créées.');
     }
     setSaving(false);
   }
@@ -91,6 +114,28 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
         </div>
       ) : null}
       {!canManage ? <p className="mt-3 text-[11px] text-slate-500">Seuls Owner et Admin peuvent modifier la publication.</p> : null}
+
+      <div className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#2C3731]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold">Checkout de démonstration</h3>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#5F6C64] dark:text-[#A9B5AE]">
+              Autorise les commandes COD de test sur les produits d’un seul lot Populate. Les commandes, clients temporaires et mouvements de stock sont marqués par lot et nettoyables. Aucun paiement en ligne n’est déclenché. Désactivé par défaut.
+            </p>
+          </div>
+          <span className={state?.demoCheckoutEnabled
+            ? 'text-xs font-semibold text-amber-700 dark:text-amber-300'
+            : 'text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]'}>
+            {state?.demoCheckoutEnabled ? 'Mode test actif' : 'Désactivé'}
+          </span>
+        </div>
+        <button type="button" onClick={() => void toggleDemoCheckout()}
+          disabled={!canManage || saving || loading || !state?.enabled}
+          className="mt-3 min-h-[42px] w-full rounded-xl border border-[#D7D1C3] px-4 py-2.5 text-xs font-semibold text-[#1D3477] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2C3731] dark:text-blue-300 sm:w-auto">
+          {saving ? 'Enregistrement…' : state?.demoCheckoutEnabled ? 'Désactiver le checkout test' : 'Activer le checkout test'}
+        </button>
+        {!state?.enabled ? <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">Publiez d’abord la boutique pour activer ce mode.</p> : null}
+      </div>
       {message ? <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
       {error ? <p role="alert" className="mt-3 text-xs text-red-600">{error}</p> : null}
     </section>
