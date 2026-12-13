@@ -790,3 +790,30 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 - Les Advisors continuent à signaler 8 policies pour auth_rls_initplan après la migration. Les trois policies ciblées ont été réécrites, mais le scanner les signale encore ; considérer ce point non clôturé jusqu'à analyse du plan SQL/confirmation de l'effet réel. 126 index déclarés inutilisés ne sont pas supprimés en l'absence de charge représentative.
 - Alerte leaked-password protection désactivée : le flux d'authentification du projet est Google OAuth ; ce contrôle de mots de passe ne constitue pas un correctif applicable au parcours courant sans activation d'un fournisseur password.
 - CI et Pages doivent être revérifiés après les commits de synchronisation du fichier de migration.
+
+
+## Chantier DEMO-SCRAPER — progression du 13/12/2026
+
+**Statut : EN COURS — collecteur local ajouté ; interface, import serveur, nettoyage et recette réseau non réalisés.**
+
+- [x] Ajouter un collecteur CAD Algérie en Node.js sans dépendance supplémentaire.
+- [x] Limiter les URLs à HTTPS et aux hôtes CAD autorisés ; refuser les redirections externes.
+- [x] Respecter `robots.txt`, délai de crawl, timeout, taille maximale des pages et limite de collecte.
+- [x] Extraire les données structurées JSON-LD et les métadonnées publiques ; ne pas fabriquer SKU fabricant, GTIN, prix ou images.
+- [x] Générer un JSON de prévisualisation marqué démo, non public, sans stock et avec droits d'image non vérifiés.
+- [x] Ajouter tests du parseur et des contrôles d'URL.
+- [ ] Vérifier les tests sur un runner Node réel et corriger toute erreur révélée par CI.
+- [ ] Exécuter le scraper sur CAD Algérie ; vérifier le respect effectif des règles du site et la qualité des fiches.
+- [ ] Ajouter un écran Demo lazy-loaded dans le Backoffice, avec aperçu, filtres, doublons, progression, annulation et confirmation.
+- [ ] Ajouter une Edge Function d'import qui vérifie le JWT et le membership actif Owner/Admin ; aucun secret service-role dans le client.
+- [ ] Ajouter une RPC transactionnelle/idempotente, limitée à `products`, sans création de magasin, dépôt, caisse, catégorie ou stock.
+- [ ] Forcer `is_demo=true`, `is_public=false`, `is_active=false`, `initial_stock=0` pour les nouveaux produits.
+- [ ] Ajouter le nettoyage par organisation + lot + marqueurs démo stricts ; conserver et dépublier tout produit référencé par une donnée métier.
+- [ ] Tester cross-tenant, rôles refusés, doublons, replay, rollback et protection de toutes les FK.
+- [ ] Vérifier que le storefront n'expose jamais les produits de démo.
+- [ ] Publier les preuves CI et une recette staging avant clôture.
+
+Commits du collecteur :
+- `2148e5521f139144b3b7eefb6dc4112f63f9dcef` — script de découverte.
+- `7d76da55d3256830667c6974a106c2c5eb081374` — tests du parseur.
+- `5bc8d5cc500acab456f036958a7d7d6c3528462a` — commandes npm.
