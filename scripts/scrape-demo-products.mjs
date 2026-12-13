@@ -37,11 +37,17 @@ function plainText(html = '') {
 }
 
 function metaContent(html, key) {
-  const patternA = new RegExp("<meta[^>]+(?:property|name)=[\\\"']" + key + "[\\\"'][^>]+content=[\\\"']([^\\\"']*)[\\\"'][^>]*>", 'i');
-  const patternB = new RegExp("<meta[^>]+content=[\\\"']([^\\\"']*)[\\\"'][^>]+(?:property|name)=[\\\"']" + key + "[\\\"'][^>]*>", 'i');
-  return decodeEntities(html.match(patternA)?.[1] || html.match(patternB)?.[1] || '').trim();
+  for (const match of html.matchAll(/<meta\\b[^>]*>/gi)) {
+    const attributes = {};
+    for (const attribute of match[0].matchAll(/([a-z:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+      attributes[attribute[1].toLowerCase()] = attribute[2] ?? attribute[3] ?? '';
+    }
+    if ((attributes.property || attributes.name || '').toLowerCase() === key.toLowerCase()) {
+      return decodeEntities(attributes.content || '').trim();
+    }
+  }
+  return '';
 }
-
 function jsonLdObjects(html) {
   const found = [];
   for (const match of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
