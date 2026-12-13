@@ -147,6 +147,87 @@ export function parseProductPage(html, pageUrl) {
   };
 }
 
+
+function tagAttributes(tag) {
+  const attributes = {};
+  for (const match of tag.matchAll(/([a-z:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/gi)) {
+    attributes[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
+  }
+  return attributes;
+}
+
+function extractMbbImage(html, productName, sourceId, baseUrl) {
+  const candidates = [...html.matchAll(/<img\\b[^>]*>/gi)].map((match) => tagAttributes(match[0]));
+  const normalizedName = productName.toLocaleLowerCase();
+  const ranked = candidates.map((attributes) => {
+    const alt = String(attributes.alt || '').toLocaleLowerCase();
+    const score = alt.includes(normalizedName) ? 2 : alt.includes(sourceId.toLocaleLowerCase()) ? 1 : 0;
+    const raw = attributes['data-src'] || attributes.src || attributes.srcset?.split(',')[0]?.trim().split(/\\s+/)[0] || '';
+    const url = raw ? safeSourceUrl(raw, baseUrl) : null;
+    return { score, url };
+  }).filter((candidate) => candidate.url);
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked[0]?.url?.href || null;
+}
+
+export function parseMbbCataloguePage(html, pageUrl = SOURCES.mbb.startUrl) {
+  const url = safeSourceUrl(pageUrl);
+  const source = url ? sourceForUrl(url) : null;
+  if (!url || !source || source.label !== 'MBB Algérie' || url.pathname !== '/') {
+    throw new Error('mbb_catalogue_url_not_allowed');
+  }
+
+  const references = [...html.matchAll(/\\bRef(?:erence)?\\s*(?:<\\/?[^>]+>\\s*)*[:#]?\\s*([A-Z0-9][A-Z0-9-]{2,})/gi)];
+  const products = [];
+  const seen = new Set();
+
+  for (let index = 0; index < references.length; index += 1) {
+    const reference = String(references[index][1] || '').trim().toUpperCase();
+    if (!reference || seen.has(reference)) continue;
+    seen.add(reference);
+
+    const refOffset = references[index].index ?? 0;
+    const precedingHeadings = [...html.slice(0, refOffset).matchAll(/<h[1-6]\\b[^>]*>([\\s\\S]*?)<\\/h[1-6]>/gi)];
+    const productHeading = precedingHeadings.reverse().find((heading) => /MBB/i.test(plainText(heading[1])));
+    const nextReferenceOffset = references[index + 1]?.index ?? html.length;
+    const sectionStart = productHeading?.index ?? refOffset;
+    let sectionHtml = html.slice(sectionStart, nextReferenceOffset);
+    const otherProductsOffset = sectionHtml.search(/<h[1-6]\\b[^>]*>\\s*Other products/i);
+    if (otherProductsOffset >= 0) sectionHtml = sectionHtml.slice(0, otherProductsOffset);
+
+    const sectionText = plainText(sectionHtml);
+    const nameMatch = sectionText.match(/\\bName\\s+(.+?)(?=\\s+(?:Material|Operating Pressure|Color|Warranty|This product|Detailed specifications|View more specifications)\\b|$)/i);
+    const headingName = productHeading ? plainText(productHeading[1]) : '';
+    const name = String(nameMatch?.[1] || headingName).trim().replace(/\\s+/g, ' ');
+    if (name.length < 3) continue;
+
+    const sourceUrl = url.href.replace(/\\/$/, '/') + '#product-' + reference;
+    products.push({
+      source: source.label,
+      sourceUrl,
+      sourceId: reference,
+      name: name.slice(0, 240),
+      brand: 'MBB',
+      manufacturerReference: reference,
+      barcode: null,
+      description: sectionText.slice(0, 4000) || null,
+      imageUrl: extractMbbImage(sectionHtml, name, reference, url.href)
+        || extractMbbImage(html, name, reference, url.href),
+      sourcePrice: null,
+      sourceCurrency: null,
+      unit: 'pièce',
+      category: 'Plomberie / sanitaire',
+      isDemo: true,
+      isPublic: false,
+      initialStock: 0,
+      reuseRights: 'unverified',
+      importedAt: null
+    });
+  }
+
+  return products;
+}
+
 function extractLinks(html, baseUrl, source) {
   const links = new Set();
   for (const match of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>/gi)) {
@@ -237,6 +318,22 @@ export async function scrapeCatalogue({ source: sourceKey = 'cad', startUrl, lim
   if (!robotsResponse.ok) throw new Error('robots_unavailable_http_' + robotsResponse.status);
   const robotsText = await robotsResponse.text();
   if (!robotsAllows(robotsText, start.pathname)) throw new Error('robots_disallows_catalogue');
+
+  if (sourceKey === 'mbb') {
+    const page = await fetchText(start.href);
+    const discoveredProducts = parseMbbCataloguePage(page.html, page.finalUrl);
+    const products = discoveredProducts.slice(0, limit);
+    return {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      source: source.label,
+      sourceIndexUrl: start.href,
+      disclaimer: 'Discovery only. Price, barcode, image rights and product identity require human review before import.',
+      counts: { discovered: discoveredProducts.length, parsed: products.length, failed: 0 },
+      products,
+      errors: []
+    };
+  }
 
   const indexPages = [start.href];
   const visitedIndexPages = new Set();
