@@ -1,395 +1,255 @@
-# POS — Registre central des travaux restants
+# POS — Registre central consolidé des travaux
 
-> Dernière révision : 12 décembre 2026 (spécification UX caisse multi-paniers).
+> **Source unique de vérité pour l'état des chantiers : ce fichier.**
+> Dernière consolidation : 13 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
-> Branche autorisée : `main` uniquement.
-> Ce fichier est le document de reprise prioritaire pour toute IA ou développeur qui continue le projet. Le `docs/WORKLOG.md` conserve l'historique ; ce registre décrit l'état courant, les tâches ouvertes et les critères de clôture.
-> Règle : mettre à jour ce fichier dans le même commit que chaque chantier significatif. Ne jamais cocher une tâche sans preuve reproductible.
+> Branche autorisée : main uniquement.
+> HEAD vérifié avant consolidation : f52162b977d03888543322524b4ecfa330bfacf9.
+> Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
-## 0. Instructions obligatoires pour l'agent qui reprend
+## 0. Règles de reprise obligatoires
 
-1. Lire ce fichier, puis `docs/WORKLOG.md`, `README.md`, `docs/POS_CAISSE_TVA_INVENTAIRE.md`, les migrations Supabase et le code réellement présent sur `main`. Ce registre peut être ancien : vérifier les faits avant d'agir.
-2. Travailler directement sur `main`. Ne pas créer de branche ni de workspace fictif.
-3. Exécuter une séquence autonome : auditer → corriger la cause racine → ajouter/adapter tests → exécuter tests ciblés → exécuter toute la CI → contrôler les migrations distantes → documenter les preuves → commit → vérifier CI du commit → passer au chantier suivant.
-4. Après chaque commit, mettre à jour ce fichier : état, commit SHA, tests, CI, éventuels risques et prochaine action. Ne pas attendre une demande de l'utilisateur.
-5. Ne jamais prétendre qu'un chantier est terminé si seul le frontend a changé, si une mutation reste en mémoire React, si une RPC n'est pas transactionnelle, si les tests ne couvrent pas le scénario, ou si le build CI n'est pas vert.
-6. Ne jamais supprimer, écraser, réinitialiser ou réinterpréter les données métier existantes. Toute migration destructive est interdite sans stratégie de sauvegarde, compatibilité, vérification et rollback.
-7. Les tests sur matériel, appareils, OAuth réels ou comptes utilisateurs ne peuvent pas être inventés. Les marquer « bloqués — recette physique/externe requise », fournir la procédure exacte et terminer tout ce qui est testable automatiquement.
-8. En cas d'échec, diagnostiquer la cause racine, corriger, relancer. Ne pas masquer par `|| true`, tests désactivés, assertions affaiblies ou faux ACK.
-9. Toute mutation métier doit être autorisée côté serveur (RLS/RBAC), scoped à l'organisation et au dépôt, transactionnelle, idempotente si elle peut être rejouée et auditée.
-10. Respecter les règles d'architecture ci-dessous. Ne pas introduire SQLite, Firebase, Electron, un état React présenté comme persistant, ou une synchronisation réputée réussie sans ACK durable.
-11. Toute release distribuable (stable, beta, alpha, RC) doit être une GitHub Release contenant les binaires pertinents, notes de version et checksums. Un artefact CI seul n'est pas une release.
-12. Si un secret, une action humaine, une validation réglementaire ou un appareil est indispensable, avancer sur les parties indépendantes puis consigner précisément le blocage. Ne pas demander d'autorisation pour les opérations normales de développement, tests et corrections.
+1. Re-fetch main, relever le SHA exact, les commits récents, les fichiers modifiés et les workflows avant toute intervention. Le HEAD inscrit ici est un repère historique.
+2. Lire ce registre, md/AI_HANDOFF_POS.md, md/AI_CONTINUATION_MASTER_PLAN.md (architecture/décisions historiques), README et les migrations/code/tests concernés.
+3. Travailler directement sur main. Pas de branche, pas de workspace fictif, pas de données de production inventées.
+4. Pour chaque chantier : audit du code réel → cause racine → correction complète → tests ciblés → tests complets/build → vérification Supabase si concerné → documentation → commit → vérification CI du SHA.
+5. Mettre à jour ce registre dans le même commit que chaque changement significatif. Ne pas attendre une demande de l'utilisateur.
+6. Ne jamais cocher une tâche sur la seule présence d'un écran, d'une RPC, d'un test rollback ou d'un build.
+7. Ne jamais masquer une erreur avec || true, tests désactivés, assertions affaiblies ou faux ACK.
+8. Aucune opération destructive, reset, repair de migration ou écrasement de données sans preuve, sauvegarde, plan de compatibilité et validation explicite.
+9. Les opérations métier sont côté serveur, scoped organisation/magasin/dépôt, autorisées RLS/RBAC, transactionnelles, auditées et idempotentes si rejouables.
+10. Une synchronisation n'est acquittée qu'après commit durable du destinataire. Pas de last-write-wins pour ventes, paiements ou stock.
+11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
+12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
-## 1. État de la branche et preuves connues
+## 1. État vérifié du dépôt et du pipeline
 
-- Dernier commit connu au 12/12/2026 : `1ff98198ed6645cd07e9ca9780b971d513a46e96` — audit ACL SECURITY DEFINER, tri RLS et registre onboarding.
-- GitHub Pages du commit ci-dessus : succès, workflow `49006555080`.
-- CI `49006555041` sur le même SHA : encore `in_progress` au dernier contrôle. Recontrôler avant de conclure.
-- CI précédente `dfcb4098f8435d666ce0d54acfed7f29209aa086` : succès ; Pages également succès.
-- La CI verte valide les tâches exécutées par le pipeline, pas les installations réelles, OAuth Google, scanner HID physique, caméra sur appareils ou recette métier.
-- Commit VAT : `fbe5f226c9d596ebd917542cc4cd76d018e98bb8`; migration distante appliquée et tests transactionnels rollback vérifiés.
-- Commit UI caisse / aperçu TVA / total : `554dad71a7261e096a7bffb09da1e6f3ee9879e`.
-- Commit architecture/TVA documentation : `e1ae0857a3478bfb6a173adfa69e4dee5026a354`.
-- Commit préférences locales : `6fe2a1c93a71859a33c5b95e2d2e1b549a4d580f`.
-- Les SHA ci-dessus sont des points de repère ; toujours vérifier l'état actuel de `main` et les runs associés.
+- Dépôt : forslog/POS, branche par défaut main.
+- Dernier commit observé à cette consolidation : f52162b977d03888543322524b4ecfa330bfacf9.
+- Le commit précédent 725c2c5adca759a23b1bfd2e541866ebab5630f3 était le HEAD applicatif mentionné dans le dossier de passation.
+- Les workflows rapportés verts sur ce HEAD applicatif : Web, Android debug, Windows NSIS et GitHub Pages. Recontrôler leurs conclusions sur le HEAD actuel ; le commit documentaire ne prouve pas une nouvelle CI complète.
+- Aucune GitHub Release finale n'a été vérifiée.
+- Aucune recette navigateur authentifiée Populate, installation Windows vierge, recette Android physique ou OAuth réel n'est attestée par les builds CI.
 
-## 2. Décisions d'architecture non négociables
+## 2. Architecture et invariants non négociables
 
-- Web/PWA : React + Vite.
+- Web/PWA/e-commerce : React + TypeScript + Vite, Supabase Auth/PostgreSQL/RLS/Storage/Realtime.
 - Windows : Tauri 2 + Rust.
-- Android : Capacitor 8 + Google Sign-In natif.
-- Backend central : Supabase Auth, PostgreSQL, RLS, Storage, Realtime.
-- POS local : PostgreSQL local sur le poste hôte Windows. SQLite interdit.
-- Clients Windows/Android : API Rust authentifiée sur le LAN ; aucun accès SQL direct depuis les clients.
-- Web/PWA/e-commerce : Supabase PostgreSQL.
-- Supabase Realtime est une notification, pas un protocole de réplication.
-- Aucun secret service-role/SQL dans le frontend.
-- Aucune donnée métier de démonstration dans le bundle.
-- Aucune vente, opération de stock, clôture, remise ou remboursement ne doit être confirmée uniquement dans l'état React.
-- Une synchronisation n'est ACK qu'après commit durable distant.
-- Les montants financiers et le stock ne doivent pas utiliser une résolution « last write wins ».
-- Aucun basculement de serveur LAN sans autorité exclusive vérifiable (lease/epoch/fencing) et sauvegarde.
-- `main` uniquement.
-
-## 3. Priorités — à traiter dans cet ordre
-
-### P0 — Sécurité critique : rôle Owner système (non conforme à l'audit)
-
-**État : PARTIALLY_VALIDATED — frontière serveur appliquée et tests négatifs transactionnels passés ; validation positive du compte système et CI finale encore ouvertes.**
-
-Exigences :
-- L'identité Owner système est déterminée exclusivement côté serveur Supabase. L'adresse `forslog@gmail.com` ne doit jamais être codée dans le frontend, bundle, variables Vite publiques ou logique client.
-- Seul un compte authentifié dont le JWT porte exactement cette adresse, lié à son propre `sub`, et dont l'adresse est confirmée dans `auth.users`, obtient le statut Owner système. Ne pas faire confiance à `user_metadata` ou à une adresse fournie par le client.
-- Le Owner système accède à toutes les organisations sans membership conventionnel.
-- Un administrateur d'organisation ne peut ni créer, promouvoir, modifier, rétrograder ni supprimer un membership `owner` existant.
-- Les propriétaires d'organisations clientes existants restent inchangés.
-- Un Owner système n'est pas une adhésion organisationnelle synthétique.
-
-Constats audités :
-- `AuthGate.tsx` ne recherche que les memberships actifs et traite l'absence de membership comme `no_membership`.
-- L'écran actuel propose à tout utilisateur sans membership de créer une organisation et devenir `owner`.
-- `public.bootstrap_organization(...)` est SECURITY DEFINER et permet actuellement à un utilisateur authentifié de créer une organisation et s'insérer comme rôle `owner` (vérifie surtout le JWT subject). C'est incompatible avec les exigences Owner.
-- `private.has_org_role(...)` ne consulte que les memberships actifs ; aucun bypass Owner système.
-- Policies constatées : `members_delete_owner`, `members_insert_admin`, `members_select_self_or_admin`, `members_update_admin`, `organizations_select_member`, `organizations_update_admin`.
-- Au dernier audit, `forslog@gmail.com` n'était pas présent dans `auth.users`. Il faudra effectuer le premier login réel avant de valider le compte Owner ; ne pas créer une identité de remplacement.
-- Ne pas toucher aux memberships propriétaires actuels `connacri@gmail.com` et `la3youne.oran@gmail.com`.
-
-Travail :
-- [x] Premier audit des helpers, policies membership/organizations, bootstrap RPC, Edge Function, triggers et grants. Audit global des autres fonctions SECURITY DEFINER encore à terminer.
-- [x] Ajouter `private.is_system_owner()` SECURITY DEFINER, search_path vide, égalité exacte du claim JWT email, binding sub/auth.uid, correspondance `auth.users` et email confirmé.
-- [x] Faire évoluer `private.has_org_role` : bypass Owner système sans membership ; les memberships Owner d'organisations existantes conservent leur accès.
-- [x] Trigger BEFORE INSERT/UPDATE/DELETE protégeant tout membership `role='owner'` contre les modifications non Owner système ; protection supplémentaire de `organizations.owner_uid` et suppression d'organisation.
-- [x] Désactiver l'ancien `bootstrap_organization` (aucun utilisateur/service-role ne peut s'auto-attribuer Owner) ; ajouter `pos_create_organization` Owner-only, sans membership Owner conventionnel. Le parcours onboarding normal reste à construire.
-- [x] Premier tri des 199 policies : 166 s'appuient sur `has_org_role`, 42 sur `has_store_access`/`has_warehouse_access` (recouvrement possible) ; policies directes Owner/owner_uid auditées, trigger de protection présent. Aucun droit CREATE sur schema public pour anon/authenticated ; schema private non exposé à anon.\n- [ ] Terminer l'audit sémantique des 199 policies et des 14 policies sans référence textuelle à `has_org_role`/`has_store_access`. Exception `keepalive_anon_all` : policy ALL=true et grants larges, table contient 3 pings ; probablement endpoint de maintien en vie, mais appelant externe non identifié. Ne pas casser avant identification ; limiter les privilèges après preuve du contrat.
-- [x] Exposer la RPC `pos_is_system_owner()` ; son résultat sert uniquement au routage, les protections restent côté DB.
-- [x] AuthGate distingue `system_owner` sans fabriquer de membership ; premier écran plateforme listant les organisations et création Owner-only. Les fonctions d'administration plateforme restent à développer.
-- [x] Tests SQL rollback-only exécutés sur le projet cible : spoof user_metadata/JWT refusé, owner membership INSERT/UPDATE/DELETE refusés à un Owner d'organisation ordinaire, owner_uid non modifiable, bootstrap et création plateforme refusés à un non-Owner. Compte Owner absent : test positif automatiquement sauté.
-- [ ] Tests positifs : Owner confirmé accède à plusieurs organisations sans membership et ne modifie pas implicitement les rôles clients.
-- [x] Migration `20261212193000_system_owner_security_boundary.sql` appliquée ; fonctions/triggers présents, ACL bootstrap retirée, nombre de memberships Owner existants toujours 2 après tests rollback.
-- [x] Types DB, test SQL `supabase/tests/system_owner_security.sql`, AuthGate, Edge Function et registre mis à jour. CI finale de la dernière révision à confirmer.
-- [ ] Premier login réel du compte Owner puis recette d'accès transversal.
-
-Critères de sortie : tests négatifs/positifs passés, aucune fuite de l'adresse Owner dans le frontend compilé, RLS validée sur plusieurs organisations, migration versionnée et appliquée, CI verte. À ce stade, tests négatifs passés ; recherche GitHub du code frontend ne trouve aucune occurrence de l'adresse ; le compte réel n'existe pas encore dans auth.users. Restent bloqués : premier login/confirmation Owner, tests positifs réels, test cross-org avec JWT réel, recette dashboard et CI verte.
-
-### P1 — Caisse POS : parcours de vente et scanner
-
-**État : PARTIELLEMENT INTÉGRÉ ; recette et compléments ouverts.**
-
-Déjà présents (à revérifier sur HEAD) :
-- Catalogue et ticket côte à côte dans la caisse desktop.
-- Total à payer agrandi.
-- Champ scan/search qui reprend le focus après ajout d'article et certaines mises à jour du panier.
-- Navigation drawer desktop/tablette et barre basse mobile.
-- Résolution code brut, barcode/SKU, UUID produit, QR JSON et URL avec paramètres reconnus.
-- Caméra BarcodeDetector pour EAN/UPC/Code128/QR avec arrêt du flux à fermeture et déduplication.
-- Le ticket garde lignes, quantités, remise et paiement.
-
-Demandes et tâches restantes :
-- [ ] Auditer le composant caisse actuel et vérifier qu'il correspond à la demande : liste des articles scannés avec quantités/prix/remises/taxes, ticket visible à côté du catalogue, total dû très visible en desktop.
-- [ ] Garantir que le focus clavier reste dans le champ scanner lorsque la caisse est active après toutes les actions : ajout, suppression, quantité, remise, paiement annulé/terminé, dialogue fermé, changement de catégorie, retour caisse. Ne pas voler le focus lorsqu'un champ de saisie métier est volontairement actif.
-- [ ] Gérer proprement les scanners HID clavier avec suffixes Enter et Tab, timing inter-caractères, buffer, codes longs, caractères spéciaux et nettoyage du buffer.
-- [ ] Éviter double ajout lors de répétition scanner/caméra ; définir la déduplication sans bloquer deux scans légitimes successifs du même article.
-- [ ] Vérifier le comportement quand le produit est inconnu, inactif, hors organisation, ambigu, ou sans code ; message clair, aucun ajout silencieux.
-- [ ] Vérifier responsive desktop/tablette/mobile, tailles tactiles, scroll indépendant du catalogue et ticket, drawer, focus et accessibilité clavier.
-- [ ] Vérifier calcul total, remises, TVA multi-taux et arrondis avant paiement.
-- [ ] Tests unitaires/domaines, tests composants et tests d'intégration de caisse.
-- [ ] Recette matérielle scanner USB/Bluetooth HID et caméra Android/Windows ; consigner modèles, OS, navigateur, résultats.
-
-Critères de sortie : tests automatiques verts, pas de perte/double scan, focus prévisible, calcul de ticket cohérent, UI testée sur breakpoints. Le matériel reste bloquant uniquement pour la certification finale.
-
-### P1 — TVA configurable hiérarchique
-
-**État : PARTIALLY_VALIDATED — backend, UI globale/catégorie/article et tests transactionnels intégrés ; CI et recette navigateur restent à valider.**
-
-Implémentation connue :
-- Migration `supabase/migrations/20261212180000_hierarchical_vat_configuration.sql` appliquée.
-- `organizations.default_tax_bps` (défaut 1900), `categories.tax_bps` nullable, `products.tax_bps_override` nullable.
-- `products.tax_bps` reste la valeur effective/cache lue par la RPC de vente.
-- Héritage : override article > override catégorie > défaut organisation > 1900 bps.
-- Les taux produits préexistants ont été copiés dans les overrides pour préserver leur comportement. NULL = hériter ; 0 = exonération.
-- RPC `public.pos_set_tax_configuration(p_request jsonb)`, Owner/Admin, journal d'audit.
-- La finalisation vente fige le taux dans `sale_lines`.
-- Tests transactionnels rollback validés : catégorie 550 bps, global 550 bps, catégorie 0, article override 1900 bps. Ventes historiques préservées au contrôle effectué.
-- Preview TVA et total proéminent dans l'écran caisse, commit `554dad7`.
-
-Tâches restantes :
-- [x] Créer `TaxSettingsPanel.tsx` : configuration globale organisation, catégorie, article ; affichage du taux effectif et de sa source.
-- [x] Intégrer le panneau dans Backoffice Owner/Admin ; RPC vérifie le rôle côté serveur et accepte aussi l'Owner système vérifié.
-- [x] Produits chargés par pages de 30 ; catégories chargées avec limite 500 ; rechercher/faire évoluer la pagination catégorie si le volume réel dépasse cette limite.
-- [x] Sauvegarde via `pos_set_tax_configuration`, validation 0–100 %, feedback et audit. Le rafraîchissement recharge la page courante.
-- [x] Mettre à jour `src/lib/database.types.ts` pour les colonnes TVA et RPC.
-- [x] Corriger `private.recompute_org_product_tax` : version + 1 et updated_at pour produits hérités dont le taux effectif change ; migration catégorie archivée incluse.
-- [x] Remise ticket allouée au prorata des lignes, avec distribution déterministe des centimes restants ; TVA recalculée sur chaque montant TTC net remisé ; snapshot ligne et entête synchronisés avant insertion immuable.
-- [x] Tests transactionnels rollback exécutés : changement catégorie/global, archivage catégorie, incrément version, vente multi-taux avec remise répartie, somme des remises, total net et TVA ligne/entête. Restent tests exhaustifs quantité décimale, taux 0/max, concurrence et toutes variantes d'interface.
-- [ ] Vérifier les règles fiscales applicables à la juridiction cible avant d'imposer un taux par défaut réglementaire ; ne pas inventer de conformité.
-- [ ] Vérifier qu'une vente ancienne conserve ses snapshots même après changement de configuration.
-- [ ] Vérifier les permissions Admin/Manager/Cashier (aucune modification TVA par rôle non autorisé).
-
-Critères de sortie : UI complète, backend autoritatif, cache effectif cohérent/versionné, tests domaine/RPC/arrondis/remises passés, historique inchangé. Les tests SQL rollback sont passés sur Supabase ; build/typecheck du dernier commit et recette visuelle restent à confirmer.
-
-### P1 — Inventaire physique, mouvements et clôture annuelle
-
-**État : PARTIALLY_VALIDATED — RPC atomiques et interface intégrées sur `main`; durcissement des privilèges client appliqué sur Supabase. Recette métier rollback et CI finale encore à compléter.**
-
-Éléments connus :
-- Tables `stock_counts` et `stock_count_lines` présentes, vides lors du dernier audit.
-- `stock_movements` contient des mouvements ; ledger source de vérité.
-- `stock_balances` projection potentiellement vide/incomplète ; reconstruire depuis ledger après inspection, ne pas écraser arbitrairement.
-- Variantes produits présentes.
-
-Tâches :
-- [x] Réinspecter colonnes, contraintes, index, triggers, grants, RLS, scopes dépôt et données réelles avant migration (audit du 12/12/2026).\n- [x] Ajouter les RPC `pos_start_stock_count`, `pos_record_stock_count_line`, `pos_finalize_stock_count`, `pos_cancel_stock_count` avec verrouillage transactionnel du dépôt, snapshot ledger, idempotence, contrôle de lignes comptées, mouvements d'écart et audit.\n- [x] Ajouter l'interface `StockCountPanel` avec pagination 30 lignes, sélection dépôt, historique, saisie de comptage et finalisation/annulation par RPC.\n- [x] Restreindre les tables `stock_counts`, `stock_count_lines`, `stock_balances`, `stock_movements` à la lecture côté client ; toutes les écritures passent par les RPC SECURITY DEFINER. Migration `20261212205500_stock_ledger_client_privilege_hardening.sql` appliquée ; test de privilèges `supabase/tests/stock_ledger_privileges.sql` ajouté.\n- [x] Vérifier sur Supabase : `authenticated` conserve SELECT sur les 4 tables ; `anon` n'a plus de privilège sur ces tables ; aucun droit INSERT/UPDATE/DELETE/TRUNCATE/trigger client n'est conservé sur les tables critiques ; EXECUTE conservé sur les 4 RPC.
-- [ ] Définir workflow session de comptage : brouillon → comptage en cours → soumis → validé/annulé ; une seule session active par organisation/dépôt, sauf décision métier documentée.
-- [x] RPC start : idempotence/payload hash, verrou exclusif organisation+dépôt, snapshot depuis ledger, lignes base/variantes et utilisateur initiateur.
-- [x] RPC record line : quantité, opérateur, horodatage, note, validation et snapshot attendu immuable.
-- [x] RPC finalize : toutes lignes requises, contrôle ledger inchangé, verrou exclusif commun, mouvements immuables source stock_count, projection, audit et état final atomiques.
-- [x] RPC cancel idempotente et auditée, sans effacer lignes ni mouvements.
-- [x] Trigger bloque les mouvements pendant le comptage ; ventes et ajustements prennent un verrou partagé avant les lignes de balance ; start/finalize/cancel prennent le verrou exclusif.
-- [x] Idempotence de démarrage/finalisation/annulation, clé déterministe des mouvements et index unique NULLS NOT DISTINCT pour les identités base/variante.
-- [x] Reconstitution des projections manquantes depuis le ledger : 6 groupes de mouvements, 6 balances, 0 projection manquante, 0 écart quantité ; réservations existantes conservées.
-- [x] UI `StockCountPanel` par dépôt, historique, pagination 30 lignes, recherche, saisie comptée, écarts, progression, validation/annulation par rôle. Scan caméra/HID et édition note par ligne restent à ajouter.
-- [ ] Ajouter export rapport et historique auditable.
-- [ ] Définir méthode de valorisation, coût, devise et règles d'arrondi avant implémentation ; ne pas choisir une méthode comptable sans décision documentée.
-- [ ] Clôture annuelle : date de coupure, rapprochement, inventaire validé, valorisation, export, sauvegarde, verrouillage de période ; jamais reset/suppression du ledger.
-- [ ] Exécuter et compléter `supabase/tests/stock_count_workflow.sql` sur un fixture contrôlé ; le test actuel requiert un utilisateur confirmé non membre et doit couvrir aussi le refus d'accès, idempotence start, comptage partiel, retry, variantes et rollback.\n- [ ] Tests concurrence vente vs comptage, doubles validations, timeout/retry, variantes, produits non comptés, stock négatif et rollback.\n- [ ] Vérifier l'alignement du snapshot ledger et de `stock_balances` pour tous les produits/variantes ; les lignes de comptage actuelles prennent leur quantité attendue depuis le ledger.
-- [ ] Recette sur une organisation/dépôt de test isolé avant données réelles.
-
-Critères de sortie : cohérence ledger/projection, transactions atomiques, sessions immuables et auditables, RLS/RBAC, tests concurrence et reprise passés. Tests rollback exécutés sur Supabase : démarrage, blocage mouvement, saisie, finalisation, replay, annulation, ledger/balance ; test avec rôle SQL authenticated passé ; privilèges directs de stock retirés. CI web/typecheck du commit précédent passée ; CI native du HEAD à confirmer. Recette visuelle et concurrence multi-session réelle restent ouvertes. Le backend et l'UI sont présents mais le chantier reste partiellement validé jusqu'aux tests d'intégration et de concurrence, recette réelle et CI verte.
-
-### P1 — Authentification, onboarding et gestion des membres
-
-**État : PARTIALLY_VALIDATED — workflow SQL + UI intégrés ; CI native et recette utilisateur réelle restantes.**
-
-- [x] Supprimer le parcours self-service qui donnait automatiquement le rôle Owner à tout utilisateur sans membership ; aucun bootstrap libre n'est autorisé.
-- [x] Parcours d'accès : utilisateur authentifié sans membership → choisit une organisation active → demande pending ; aucune permission métier avant approbation.
-- [x] Tables Supabase `membership_requests` et `admin_notifications`, contraintes, index, RLS, grants lecture seule et Realtime sur notifications.
-- [x] RPC sécurisées : liste organisations rejoignables, demande idempotente, lecture demandes personnelles/admin, approbation/rejet, lecture notifications et marquage lu.
-- [x] L'admin doit être Owner/Admin de l'organisation ; le rôle est choisi côté serveur parmi admin/manager/cashier/courier. Toute tentative d'attribuer `owner` est rejetée ; le demandeur ne peut pas approuver sa propre demande.
-- [x] Notifications persistantes envoyées aux Owner/Admin actifs, notification au demandeur après décision, journalisation `audit_logs`.
-- [x] UI AuthGate de demande d'accès et affichage de statut ; UI Backoffice onglet Équipe pour consulter les demandes, attribuer le rôle, approuver/refuser, lire les notifications et recevoir les nouveaux événements Realtime.
-- [x] Suppression du formulaire d'ajout/modification membre qui ne modifiait que l'état React et affichait une fausse réussite ; le tableau membres est désormais lecture seule en attendant un workflow transactionnel complet.
-- [x] Owner système peut désigner le premier Admin d'une organisation créée, via RPC `pos_assign_organization_admin` strictement Owner-only ; compte cible doit exister dans Auth et email confirmé. Aucun membership Owner système synthétique n'est créé.
-- [x] Test rollback `supabase/tests/membership_request_workflow.sql` exécuté : membre d'une autre organisation autorisé à demander l'accès à une seconde, replay idempotent, notifications admin et demandeur, refus de self-approval, refus d'attribuer Owner, approbation manager, listes filtrées, marquage lu. Après rollback : 0 demande, 0 notification, memberships inchangés (2), audit inchangé (1).
-- [x] Test négatif `supabase/tests/system_owner_security.sql` étendu : Owner d'organisation ordinaire ne peut pas utiliser la RPC d'attribution Admin initial ; test exécuté sans exception.
-- [ ] Tests positifs avec vrai compte Owner système : attribution Admin initial, accès transversal, création org et parcours admin ; bloqué car `forslog@gmail.com` n'est pas encore provisionné/confirmé dans `auth.users`.
-- [ ] Clarifier le modèle de serial : l'historique confirme qu'il doit être stocké dans Supabase, mais l'utilisateur n'a pas encore confirmé s'il est global ou par organisation, ni s'il sert à l'accès organisationnel ou à l'enrôlement appareil. Ne pas coder une hypothèse. Ajouter rotation/révocation/expiration/limite d'utilisation et audit après décision.
-- [ ] Définir l'enrôlement appareil et l'association organisation/magasin/dépôt/caisse.
-- [ ] Recette navigateur et appareils réels, notification temps réel entre deux sessions, rôles et multi-organisation.
-- [ ] Valider CI complète sur HEAD (Web verte ; Android/Windows encore en cours au dernier contrôle).
-
-Critères de sortie : aucun auto-Owner, demandes pending durables, notification admin, approbation auditée, refus serveur des rôles interdits, CI complète et recette réelle.
-
-### P1 — Fonctions métier encore non persistées / e-commerce
-
-**État : INCOMPLET ; certains écrans sont masqués ou fail-closed pour éviter de fausses confirmations.**
-
-- [ ] Auditer `App.tsx`, tous les views, handlers et repositories ; dresser matrice lecture/écriture/persistance par module.
-- [ ] Raccordement transactionnel des fournisseurs, commandes d'achat, réceptions, retours/remboursements, commandes Web, transitions de commande/livraison, affectation livreur, COD, rapprochements, zones, membres, adresses client et paramètres boutique.
-- [ ] Pour chaque module : schéma/migration, RPC atomique, RLS, RBAC, idempotence, audit, erreurs, tests et UI.
-- [ ] Conserver le checkout fail-closed tant que RPC de commande Web n'existe pas ; ne pas simuler de confirmation.
-- [ ] Séparer storefront public et entrée POS/staff protégée ; vérifier le routage actuel dans `src/main.tsx` et `App.tsx`.
-- [ ] Ajouter un accès staff discret au POS sans protéger le storefront public par AuthGate.
-- [ ] Tests e-commerce : panier, disponibilité, prix/taxes, création commande, idempotence, paiement, stock réservé, annulation, livraison et COD.
-- [ ] Masquer/désactiver les fonctions qui ne sont pas réellement opérationnelles ; afficher clairement les états non disponibles.
-
-Critères de sortie : chaque mutation annoncée est réellement persistée, transactionnelle et testée ; aucune UI ne ment sur le statut d'une commande.
-
-### P1 — PostgreSQL local Windows et API Rust
-
-**État : MODÈLE DE BASE PRÉSENT ; SERVICE/CLIENTS LAN NON OPÉRATIONNELS.**
-
-Constats :
-- Runtime Rust actuel démarre PostgreSQL 18 mais n'installe pas encore le schéma métier complet.
-- PostgreSQL écoute actuellement `127.0.0.1`; Axum écoute `127.0.0.1:8765`.
-- API exposée connue : uniquement `GET /health`.
-- Pas de transport LAN authentifié ni de migrations métier locales complètes.
-
-Tâches :
-- [ ] Provisionner PostgreSQL local comme service Windows supporté, durcir ports et comptes.
-- [ ] Implémenter superviseur Rust : détection version, init, migration, health, sauvegarde/restauration, rotation, upgrade et récupération après arrêt brutal.
-- [ ] Définir stratégie de migrations locale reproductible, compatible avec Supabase et sans réutiliser aveuglément les migrations absentes.
-- [ ] Implémenter repositories PostgreSQL local et Web Supabase séparés derrière interfaces métier cohérentes.
-- [ ] Implémenter API Axum LAN : TLS ou mécanisme sécurisé documenté, identité appareil, session, RBAC, validation, transactions, audit, rate limit et tests.
-- [ ] Protéger secrets et certificats via DPAPI/stockage sécurisé ; ne jamais les mettre dans le fichier d'identité.
-- [ ] Ajouter clients Windows/Android via API Rust ; aucun accès direct SQL client.
-- [ ] Tests d'intégration PostgreSQL, installation Windows propre, upgrade, rollback, restauration et concurrence.
-
-Critères de sortie : installation native reproductible, données locales durables, API LAN sécurisée, tests de récupération et clients opérationnels.
-
-### P1 — Multipostes LAN, autorité et réplication Supabase
-
-**État : NON IMPLÉMENTÉ ; modèle de décision et identité locale initiale seulement.**
-
-- [ ] Vérifier CI du commit `b3dda09` et l'intégration effective de l'identité persistante au démarrage.
-- [ ] Enrôlement authentifié du cluster à l'organisation ; identités stables poste/serveur/cluster.
-- [ ] Découverte mDNS/DNS-SD avec annonces authentifiées ; ne jamais déduire une autorité de la seule découverte réseau.
-- [ ] Élection/transfert contrôlé d'hôte avec lease, epoch et fencing ; empêcher split-brain et écritures après perte de bail.
-- [ ] UI d'alerte lorsque deux serveurs candidats sont détectés pour la même organisation/cluster : identités, adresses, versions, statut, autorité et dernière preuve.
-- [ ] Workflow admin pour conserver l'hôte courant ou transfert contrôlé : sauvegarde, vérification cohérence, drainage écritures, révocation, promotion, audit et rollback avant bascule.
-- [ ] Si clusters divergents : bloquer fusion/rétrogradation automatique ; diagnostic et import/réconciliation contrôlée après sauvegarde.
-- [ ] Outbox durable dans la même transaction que chaque mutation métier.
-- [ ] IDs d'événements stables, idempotence, receipts, curseurs, retry/backoff, tombstones et ACK après commit Supabase confirmé.
-- [ ] Traitement des événements distants idempotent et scoped organisation/magasin.
-- [ ] État UI précis : local validé, en attente, synchronisé, conflit, erreur à reprendre. Ne jamais confondre en ligne et synchronisé.
-- [ ] Définir offline en cas de perte LAN pour les clients isolés : journal durable local par appareil et protocole de réconciliation. Tant que non implémenté, bloquer les transactions partagées isolées ou les laisser en brouillon non comptabilisé.
-- [ ] Tests : internet off/on, LAN off/on, hôte redémarré, client redémarré, double livraison, hors ordre, tombstone, conflit même ressource, panne pendant commit, split-brain, perte de lease, transfert.
-- [ ] Tests financiers/stock démontrant absence de double vente, double mouvement, perte ou ACK prématuré.
-
-Critères de sortie : réplication durable testée, autorité exclusive prouvée, reprise sans perte, clients multipostes opérationnels et tests de panne passés.
-
-### P2 — OAuth Google et recettes d'installation
-
-**État : INTÉGRATION CODE PRÉSENTE, VALIDATION COMPTE/MATÉRIEL EXTERNE RESTANTE.**
-
-- [ ] Vérifier les variables Google Cloud/OAuth et le fournisseur Google dans Supabase ; ne jamais exposer de secrets.
-- [ ] Vérifier client Web, Android package `dz.selsebil.pos`, SHA-1 debug/release et redirect URLs.
-- [ ] Test OAuth Windows réel : navigateur système, PKCE, protocole `pos://auth/callback`, échange code, retour app et session persistante.
-- [ ] Test Google Sign-In Android réel avec Google Play Services et APK signé.
-- [ ] Vérifier logout, token refresh, expiration, compte sans membership, pending et Owner système.
-- [ ] Installer Windows sur VM propre, upgrade depuis version précédente, désinstallation sans perte de données, réparation et restauration.
-- [ ] Installer APK sur appareils supportés ; vérifier permissions caméra, scanner, réseau et stockage.
-- [ ] Documenter les appareils/OS/version et résultats.
-
-Critères de sortie : tests réels documentés, aucune redirection cassée, aucun secret dans le client.
-
-### P2 — Alertes stock, notifications et WhatsApp
-
-**État : NON IMPLÉMENTÉ.**
-
-- [ ] Seuil stock bas configurable par produit et éventuellement dépôt.
-- [ ] États rupture/stock bas calculés depuis stock fiable, pas depuis état UI.
-- [ ] Notifications in-app persistantes, scoped, dédupliquées, lues/non lues et Realtime.
-- [ ] Interface administration pour préférences et destinataires.
-- [ ] WhatsApp : commencer par lien `wa.me` avec message prérempli déclenché par l'utilisateur si adapté.
-- [ ] Envoi automatique uniquement via WhatsApp Business Platform/Cloud API côté serveur ; secrets hors frontend, consentement, modèles/numéro validés.
-- [ ] Outbox d'envoi, déduplication, retry/backoff, journal d'envoi et ACK fournisseur.
-- [ ] Tests échec API, timeout, double retry, numéro invalide, absence de consentement et indisponibilité fournisseur.
-
-Critères de sortie : alertes fiables et dédupliquées ; statut d'envoi exact, jamais « envoyé » sans ACK fournisseur.
-
-### P2 — Baseline migrations et sécurité Supabase
-
-**État : AUDIT PARTIEL, BASELINE NON REPRODUCTIBLE.**
-
-- [ ] Récupérer les contenus exacts des migrations historiques enregistrées sur le projet distant. Sept migrations initiales étaient absentes du dépôt ; un autre audit récent mentionne huit fichiers absents : réconcilier précisément les versions avec `supabase migration list`.
-- [ ] Ne pas reconstruire les migrations historiques en prétendant qu'elles sont originales. Si contenus irrécupérables, documenter une baseline snapshot vérifiable, checksum, procédure de nouvel environnement et lien au schéma distant.
-- [ ] Auditer les 198 policies RLS, les policies Storage, les grants et toutes les fonctions SECURITY DEFINER.
-- [ ] Corriger les alertes `auth_rls_initplan` après vérification de plans et impact.
-- [ ] Examiner les policies multiples sur `devices`.
-- [ ] Vérifier les 4 tables techniques RLS sans policy (`cloud_outbox`, `mutation_receipts`, `schema_versions`, `sync_cursors`) et leurs grants/chemins serveur.
-- [x] Auditer les fonctions SECURITY DEFINER actuellement présentes (24 public/private) : search_path, propriétaire, ACL effective anon/authenticated/service_role ; corriger les ACL des fonctions internes. Les fonctions trigger et propagation TVA ne sont plus exécutables par anon/authenticated.\n- [ ] Auditer le contenu des 24 fonctions restantes (contrôles JWT, validation paramètres, scoping organisation/store/warehouse, privilèges indirects) et documenter les exceptions service_role.
-- [ ] Activer protection contre mots de passe compromis si disponible et approprié au projet, après analyse des effets Auth.
-- [ ] Ne pas supprimer les 133 index dits inutilisés sans mesures de charge, EXPLAIN et analyse des contraintes/écritures.
-- [ ] Générer/mettre à jour types DB depuis le schéma réellement appliqué et vérifier absence de drift.
-
-Critères de sortie : baseline reproductible documentée, audit des privilèges complet, tests RLS négatifs/positifs et migrations propres.
-
-### P2 — CI, packaging et GitHub Releases
-
-**État : PIPELINE PARTIELLEMENT VALIDÉ, RELEASE ABSENTE AU DERNIER AUDIT.**
-
-- [ ] Recontrôler CI et Pages sur HEAD ; corriger les échecs et relancer jusqu'au vert.
-- [ ] Vérifier que les jobs Web/typecheck/tests, Rust fmt/test, Windows NSIS, Android APK et Pages tournent tous depuis un commit unique.
-- [ ] Vérifier les variables Supabase obligatoires et le redirect Web `https://forslog.github.io/POS/` ; ne jamais afficher les valeurs.
-- [ ] Corriger warnings pertinents sans désactiver les contrôles.
-- [ ] Vérifier version cohérente entre package.json, Cargo/Tauri, Android et nom d'artefacts.
-- [ ] Générer APK/AAB selon pipeline et installateur Windows ; vérifier signatures/unsigned explicites.
-- [ ] Tester installation et lancement sur environnements propres.
-- [ ] Créer GitHub Release (stable/prerelease selon maturité) avec notes, APK/installer, checksums SHA-256 et limites connues.
-- [ ] Reproduire la procédure release pour toutes les versions distribuées.
-
-Critères de sortie : pipeline complet vert, binaires vérifiés, installateurs testés, release réelle publiée.
-
-### P3 — Préférences et performance UI
-
-**État : LANGUE/THÈME LOCAUX INTÉGRÉS, VALIDATION MULTI-PLATEFORME RESTANTE.**
-
-- [ ] Vérifier `pos.device-preferences.v1` : langue fr/ar/en et darkMode persistés par appareil local, sans synchronisation cloud.
-- [ ] Tests corrupt storage, unavailable storage, restart, switch language/theme.
-- [ ] Vérifier RTL arabe, navigation drawer, composants caisse et dialogues.
-- [ ] Auditer lazy lists/pagination et requêtes scoped ; éviter chargement complet de catalogues volumineux.
-- [ ] Auditer re-renders React, subscriptions Realtime, cleanup listeners/camera, virtualisation et mémoire.
-- [ ] Mesurer plutôt que supposer : profiler listes produits, clients, mouvements, commandes.
-- [ ] Vérifier accessibilité clavier/focus et breakpoints.
-
-Critères de sortie : tests persistants, RTL cohérent, listes volumineuses performantes, aucune fuite listener/caméra.
-
-## 4. Inventaire des modules à vérifier
-
-Pour chaque module, l'agent doit produire une matrice `UI → domaine → repository → RPC/API → DB → RLS/RBAC → audit → tests`.
-
-- Auth / onboarding / memberships / rôles.
-- Owner système / administration plateforme.
-- Organisations / magasins / dépôts / caisses / appareils.
-- Caisse / ventes / paiements / remises / TVA.
-- Produits / catégories / variantes / codes-barres / QR.
-- Clients / adresses.
-- Stock / mouvements / balances / inventaires.
-- Fournisseurs / achats / réceptions.
-- Commandes e-commerce / livraison / livreurs / COD.
-- Retours / remboursements.
-- Zones / paramètres boutique.
-- Notifications / WhatsApp.
-- Outbox / réplication / conflits.
-- Préférences locales / langue / thème.
-- Packaging Windows / Android / Web.
-
-Ne pas exposer un module dans la navigation comme opérationnel si une mutation n'est pas persistée ou si son backend est absent. Fail-closed et message explicite préférables à une fausse réussite.
-
-## 5. Définition de « terminé »
-
-Une tâche est `DONE` seulement si toutes les conditions applicables sont satisfaites :
-
-- Code final sur `main`, commit SHA documenté.
-- Tests unitaires/domaine ajoutés et passés.
-- Tests d'intégration/RPC/RLS pertinents passés.
-- Typecheck, lint, build et tests CI passés.
-- Migration SQL versionnée, appliquée sur projet cible, état distant vérifié, aucun drift non expliqué.
-- Pas de régression des données existantes ; vérification avant/après consignée.
-- Sécurité : cas autorisé et refusé testés.
-- UI responsive, états chargement/erreur/vide, focus et accessibilité vérifiés.
-- Tests matériels/externe consignés séparément ; si impossibles, chantier reste partiellement validé.
-- Documentation et ce registre mis à jour.
-- Aucune fausse promesse de persistance, synchronisation, livraison ou validation.
-
-États autorisés : `OPEN`, `IN_PROGRESS`, `BLOCKED_EXTERNAL`, `PARTIALLY_VALIDATED`, `DONE`. Ajouter une preuve datée à chaque changement d'état.
-
-## 6. Journal des mises à jour de ce registre
-
-| Date | Commit | Modification | Validation |
+- Android : Capacitor 8 et intégration Google Sign-In native.
+- POS local cible : PostgreSQL local Windows. SQLite interdit dans l'architecture cible.
+- Clients Windows/Android : API Rust LAN authentifiée ; aucun accès SQL direct depuis les clients.
+- Le storefront Web reste connecté à Supabase, jamais directement au PostgreSQL LAN.
+- Realtime est un mécanisme de notification, pas un protocole de réplication.
+- Aucun secret service-role/SQL dans le frontend, VITE_* ou bundle.
+- Aucune donnée métier simulée dans le bundle comme substitut à une persistance.
+- Ledger de stock et historiques financiers append-only ; correction par opérations compensatoires.
+- Une mutation critique ne doit pas afficher un succès avant confirmation durable du serveur.
+- Préférer pagination/lazy loading, requêtes limitées, filtres serveur et mises à jour React ciblées.
+
+## 3. Tableau de bord consolidé des chantiers
+
+Les statuts sont des états de suivi, pas une certification nouvelle. Les éléments notés « à revalider » doivent être confrontés au HEAD courant avant modification.
+
+| Priorité | Chantier | État consolidé | Prochaine preuve exigée |
 |---|---|---|---|
-| 2026-12-12 | 7cae0d6 / b0ef1ed | Création du registre central et lien depuis WORKLOG | fichiers relus sur main |
-| 2026-12-12 | 1ae761c / 523ae47 / 562afd9 / 01fde1a / a0dde13 / efcce79 / 94db60f | Frontière Owner système, AuthGate séparé, RPC/types, Edge Function et tests SQL rollback | migration appliquée ; tests négatifs passés ; test typecheck web réussi sur 94db60f ; Windows CI inachevée ; recette Owner réelle bloquée compte absent |
-| 2026-12-12 | ab22c17 / 526ea45 / c4c68af / 23a9139 / 9e8e928 / 58d09fd / a924a0b / 7caaffb / b60f453 / e34bddf / 50f2b7d / 6aecaf7 / a4df732 / 7586d72 / 6aecaf7 / a417ca7 | UI TVA hiérarchique, navigation mobile/tablette, version cache, propagation catégorie archivée, remise ticket répartie et TVA nette | migrations TVA appliquées ; tests SQL rollback passés ; CI finale du commit a417ca7 en attente |
+| P0 | Owner système, RLS, SECURITY DEFINER | Partiellement implémenté ; validation positive réelle et audit complet ouverts | JWT Owner réel, tests cross-tenant positifs/négatifs, audit fonctions/policies |
+| P1 | Populate et catalogue e-commerce | Implémentation SQL/UI avancée ; recette persistante réelle non attestée | Génération persistante, storefront, commandes, cleanup réel |
+| P1 | Caisse multi-paniers | Backend draft/vente atomique et UI intégrés ; autosave complet/concurrence/recette restant | Tests crash, concurrence, scanner physique, calculs |
+| P1 | TVA hiérarchique | Backend/RPC/UI et tests rollback rapportés ; recette exhaustive restante | Tests historiques, rôles, décimales, arrondis et UI |
+| P1 | Inventaire et ledger | RPC atomiques, UI et durcissement privilèges rapportés ; recette concurrence restante | Reconciliation ledger/balance, sessions et concurrence |
+| P1 | Fournisseurs/achats/réceptions | Présents dans Populate ; CRUD métier complet à vérifier | Flux métier persistant et autorisations |
+| P1 | Commandes Web/livraison/COD | Checkout et tracking intégrés en partie ; recette commerciale réelle incomplète | Boutique éligible, commande réelle de test, transitions et rapprochement |
+| P1 | Modules métier et persistance | Plusieurs écrans ; couverture end-to-end non démontrée | Matrice UI→RPC→DB→RLS→tests par module |
+| P1 | PostgreSQL local Windows + Rust API LAN | Architecture/runtime partiels ; service métier opérationnel non prouvé | Installation, migrations locales, API authentifiée, clients |
+| P1 | Multipostes LAN et réplication Supabase | Non implémenté comme protocole complet | Autorité exclusive, Outbox/Inbox, ACK durable, tests panne/split-brain |
+| P1 | Baseline migrations Supabase | Non reproductible au dernier audit | Baseline complète avec sources/checksums sans reset/repair |
+| P2 | OAuth Google et appareils | Code présent en partie ; recette réelle externe | Tests Windows/Android physiques, refresh et redirect |
+| P2 | Notifications/WhatsApp | Non implémenté ou partiel selon sous-module | Notifications persistantes et API officielle avec ACK |
+| P2 | Fusion organisations | Prévisualisation seulement ; fusion réelle non implémentée | Mapping complet, transaction et tests de conservation |
+| P2 | CI, packaging et Release | Builds CI rapportés ; release non vérifiée | CI complète sur SHA unique, installation et GitHub Release |
+| P3 | Performance, RTL, responsive | Fondations présentes ; audit/mesures restant | Profilage, lazy lists, RTL et appareils |
 
-## 7. Prochaine action immédiate
+## 4. Populate — état et exigences exactes
 
-1. Contrôler CI `49009446743` sur `94db60f` et corriger jusqu'au vert.
-2. Recontrôler CI du HEAD et corriger le typecheck/build s'il échoue ; valider visuellement le panneau TVA sur desktop/tablette/mobile.
-3. Continuer P1 inventaire physique et onboarding pending ; garder P0 Owner positif et audit SECURITY DEFINER en parallèle, bloqués uniquement pour la recette compte réel.
-4. Mettre à jour ce registre à chaque commit et passer automatiquement au chantier suivant tant qu'aucune dépendance externe indispensable ne bloque.
+### Décision produit
+Populate est le mécanisme officiel de génération de données de démonstration. Il remplace le chantier de scraping. Il ne dépend pas de CAD, Energical, MBB, d'un site tiers ou d'une API externe. L'ancien scraper n'est pas à réintroduire dans le parcours normal.
 
+Les produits Populate sont des articles synthétiques utilisables pour tester le storefront et les opérations comme des produits réels de test. Chaque donnée doit être rattachée à un lot identifiable (marqueur demo/batch). Les boutiques doivent être en environnement de recette contrôlé ; ne jamais activer le checkout démo sur une boutique qui reçoit des commandes réelles.
+
+### Implémentation rapportée
+- Bouton Backoffice Populate, réservé Owner/Admin et chargé en lazy loading.
+- Presets Petit (12 produits, 6 clients, 8 commandes), Standard (24, 12, 16), Complet (24, 20, 24).
+- Catégories, marques, produits, clients, commandes Web actives/livrées, stock, fournisseurs, achats, réceptions.
+- RPC transactionnelles, scope organisation/magasin/dépôt, idempotence, historique des lots.
+- Checkout de démonstration isolé, désactivé par défaut, réservé Owner/Admin et protégé contre paniers mixtes/multi-lots.
+- Cleanup conservant le ledger append-only : compensation de stock, archivage/dépublication des produits, protection des clients/fournisseurs/commandes référencés par opérations hors lot.
+- Tests SQL rollback-only couvrant presets, idempotence, RBAC, ACL anon, cohérence stock/ledger/réservations, achats/réceptions, checkout et nettoyage.
+
+### Migrations/versions connues à revalider
+Les fichiers et versions cités dans l'historique incluent :
+- 20261213130000_populate_demo_data.sql
+- 20261213131500_populate_cleanup_preserve_ledger.sql
+- 20261213132000_populate_cleanup_retry_status.sql
+- 20261213133000, 20261213134000, 20261213135000 (protections/alignements)
+- 20261213143000, 20261213144000, 20261213144500, 20261213145500 (fournisseurs/achats/compteurs/alignements)
+- 20261213150000, 20261213151500 (protections cleanup)
+- migration checkout démo version distante 20261213144313 selon l'audit précédent.
+Ne pas supposer que les timestamps distants sont identiques aux noms locaux ; vérifier supabase_migrations.schema_migrations et le contenu réel avant toute migration.
+
+### Recette encore ouverte
+- [ ] Vérifier le HEAD courant et les fichiers/migrations/RPC réellement présents.
+- [ ] Exécuter Populate persistant sur une organisation de recette déjà existante et autorisée ; ne pas créer d'organisation fictive.
+- [ ] Vérifier produits, prix, catégories, images, publication, disponibilité et stock dans Backoffice et storefront.
+- [ ] Vérifier commandes actives/livrées, réservations, sorties et mouvements.
+- [ ] Vérifier fournisseurs, bons d'achat, réceptions, coûts et soldes.
+- [ ] Tester checkout démo uniquement sur boutique de recette non annoncée, puis vérifier commande, tracking, stock et audit.
+- [ ] Nettoyer le lot et vérifier qu'aucun ledger immuable n'a été supprimé/modifié.
+- [ ] Vérifier qu'une référence opérationnelle hors lot bloque le cleanup.
+- [ ] Exécuter le même parcours sur navigateur, Windows Tauri et Android physique.
+- [ ] Désactiver le checkout démo après recette.
+- [ ] Traiter séparément les anciens lots DEMO-SCRAPE-* et les anciens seeds ; ne pas les confondre avec Populate.
+- [ ] Ne pas ajouter ventes POS/retours/achats financiers par insertion directe ; réutiliser exclusivement les RPC métier atomiques.
+
+**Règle de preuve :** un test rollback prouve le comportement dans la transaction, pas la persistance durable. Une CI verte ne prouve pas la recette UI ou physique.
+
+## 5. Sécurité Owner et Supabase
+
+Éléments rapportés comme présents : helper private.is_system_owner(), validation JWT/sub/auth.uid/email confirmé, protection memberships Owner et organizations.owner_uid, ancien bootstrap désactivé, RPC Owner-only, AuthGate sans membership synthétique, tests négatifs SQL rollback.
+
+À terminer :
+- [ ] Revalider migrations, fonctions, triggers, grants, AuthGate et Edge Functions sur HEAD.
+- [ ] Premier login réel et confirmation du compte Owner attendu ; ne pas créer de compte de substitution.
+- [ ] Tests positifs avec JWT Owner réel : accès multi-organisation et attribution du premier Admin.
+- [ ] Audit sémantique de toutes les policies RLS, Storage, Realtime et chemins cross-tenant.
+- [ ] Audit fonction par fonction de toutes les SECURITY DEFINER : search_path, owner, entrées, validations, scope, tables touchées et EXECUTE grants.
+- [ ] Examiner explicitement les RPC storefront accessibles à anon et vérifier qu'aucune donnée privée/coût/marge n'est exposée.
+- [ ] Recontrôler les tables techniques sans policy et leurs GRANTs ; ne pas ajouter de policy générique.
+- [ ] Activer la protection contre les mots de passe compromis via Auth settings si approprié, puis vérifier.
+- [ ] Conserver les memberships propriétaires clients existants ; aucune modification sans nécessité démontrée.
+
+Le dernier audit historique rapportait 68 tables publiques avec RLS, 204 policies, 44 fonctions SECURITY DEFINER et 71 entrées migrations distantes ; ces nombres sont des instantanés anciens et doivent être re-mesurés.
+
+## 6. Migrations, données et sauvegardes
+
+- [ ] Réconcilier versions/noms locaux et distants ; les audits précédents divergeaient sur les comptes exacts et les renommages.
+- [ ] Reconstituer une baseline reproductible depuis une source autorisée (db pull/dump), avec checksums et documentation.
+- [ ] Ne jamais fabriquer des migrations historiques vides, reset la production, lancer repair à l'aveugle ou renommer automatiquement des versions appliquées.
+- [ ] Construire une base de test vierge et vérifier l'application complète.
+- [ ] Définir rétention, chiffrement, RPO/RTO et accès sauvegardes.
+- [ ] Tester restauration réelle dans un environnement isolé et vérifier contraintes, séquences, fonctions, policies et volumes.
+
+## 7. Caisse, ventes, TVA et inventaire
+
+### Caisse
+- [ ] Vérifier disposition multi-paniers : liste paniers, catalogue/scanner, ticket et total clairement visibles.
+- [ ] Vérifier suspension/reprise, isolation des paniers, autosave de chaque mutation et reprise après crash.
+- [ ] Tester concurrence multi-caissiers, versioning, idempotence et finalisation atomique.
+- [ ] Tester scanner HID Enter/Tab, buffer, caractères, double scan et focus après toutes les actions.
+- [ ] Tester produits inconnus/inactifs/hors scope et états d'erreur.
+
+### TVA et reporting
+- [ ] Vérifier héritage organisation→catégorie→article, NULL=héritage, 0=exonération.
+- [ ] Tester snapshots historiques, rôles, taux limites, décimales, remises et arrondis.
+- [ ] Ne pas revendiquer de conformité fiscale algérienne sans validation compétente.
+- [ ] Bénéfice uniquement si coût d'achat réel connu ; aucun fallback arbitraire.
+- [ ] Distinguer stock disponible, commandes en cours et quantités achetées.
+- [ ] Les commandes annulées/rejetées sont exclues des ventes ; commandes Web comptabilisées comme ventes uniquement après l'état métier approprié ; éviter double comptage POS/Web.
+
+### Inventaire
+- [ ] Vérifier transitions brouillon/en cours/soumis/validé/annulé et unicité session active selon règle métier.
+- [ ] Tester concurrence vente/réception/comptage et verrous.
+- [ ] Reconstituer les projections depuis le ledger sans modifier celui-ci.
+- [ ] Finaliser rapport auditable, valorisation et clôture annuelle.
+
+## 8. Modules métier et fonctionnalités restantes
+
+Pour chaque module, établir et valider la chaîne : UI → domaine → repository → RPC/API transactionnelle → DB → RLS/RBAC → audit → tests.
+
+- [ ] Fournisseurs : CRUD complet, contacts, permissions.
+- [ ] Achats : création, validation, annulation contrôlée, historique.
+- [ ] Réceptions : partielles/complètes, écarts et mouvements stock.
+- [ ] Retours fournisseurs/avoirs.
+- [ ] Clients : adresses, historique et confidentialité.
+- [ ] Commandes Web : transitions, annulation, préparation et livraison.
+- [ ] Livraison : zones, frais, affectation et preuve.
+- [ ] COD : collecte, rapprochement, écarts et audit.
+- [ ] Membres : invitations, rôles, suspension/révocation.
+- [ ] Paramètres boutique et publication.
+- [ ] Fusion d'organisations : prévisualisation seulement ; fusion atomique non implémentée.
+- [ ] Notifications stock bas/rupture persistantes et temps réel.
+- [ ] WhatsApp via API officielle uniquement, consentement, file d'envoi, retry et ACK fournisseur.
+
+Masquer ou désactiver les actions non persistées. Ne jamais présenter un succès local React comme une opération terminée.
+
+## 9. Runtime Windows, Android et LAN multipostes
+
+### PostgreSQL local / Rust
+- [ ] Service PostgreSQL Windows installé/supervisé, init/migrations et récupération.
+- [ ] Superviseur Rust : health, sauvegarde/restauration, rotation, upgrade et crash recovery.
+- [ ] API Axum LAN authentifiée, TLS ou sécurité équivalente documentée, RBAC, audit, rate limit.
+- [ ] Identité appareil et secrets DPAPI/stockage OS ; aucun secret dans fichier d'identité.
+- [ ] Clients Windows/Android reliés à l'API ; aucun SQL direct.
+- [ ] Installation propre, upgrade, restauration, disque plein et perte Internet.
+
+### Multipostes / synchronisation
+- [ ] Identité stable cluster/poste et enrôlement.
+- [ ] PIN de 10 chiffres demandé par l'utilisateur pour joindre un nouveau poste, avec expiration, rate limit, usage contrôlé et audit.
+- [ ] Découverte mDNS/DNS-SD sans déduire l'autorité de la seule découverte.
+- [ ] Autorité exclusive lease/epoch/fencing, split-brain et transfert contrôlé.
+- [ ] Outbox transactionnelle + Inbox idempotente, curseurs, retry/backoff, tombstones.
+- [ ] ACK uniquement après commit durable Supabase ou pair.
+- [ ] Reprise après coupure LAN/Internet, crash, doublons, événements hors ordre et changement d'autorité.
+- [ ] Aucun LWW pour finance/stock ; tests prouvant absence de double vente/mouvement/perte.
+
+Le protocole complet n'est pas démontré comme livré au point de passation.
+
+## 10. OAuth, distribution, performance et recette
+
+- [ ] Google OAuth réel Windows/Android, PKCE/redirect, SHA-1, refresh, expiration, logout.
+- [ ] Installation Windows vierge, upgrade, désinstallation sans perte de données.
+- [ ] APK sur appareils Android physiques, caméra/scanner/réseau/permissions.
+- [ ] CI complète Web, TypeScript/tests, Rust fmt/test, NSIS, Android et Pages sur un SHA unique.
+- [ ] GitHub Release avec binaires, notes, limites connues et SHA-256.
+- [ ] Profilage listes volumineuses, lazy loading, pagination, re-renders et subscriptions.
+- [ ] RTL arabe, responsive desktop/tablette/mobile, focus/accessibilité et cleanup listeners/caméra.
+
+## 11. Critères de clôture
+
+Statuts autorisés :
+- OPEN : non commencé ou backlog.
+- IN_PROGRESS : travail actif, preuve partielle.
+- BLOCKED_EXTERNAL : action externe indispensable identifiée ; automatisable déjà terminé.
+- IMPLEMENTED_UNVERIFIED : code présent, recette/test manquant.
+- TESTED : tests automatisés pertinents passés, recette externe éventuellement restante.
+- DONE : critères complets prouvés, CI verte sur SHA, sécurité et persistance validées.
+
+Pour chaque chantier, consigner : périmètre/fichiers/migrations, cause racine, changements, commandes de tests exactes, résultats, statut base distante, URL CI/SHA, recette externe, commit, risques et prochaine action unique.
+
+## 12. Prochaine séquence d'exécution
+
+1. Re-fetch main et contrôler CI/Pages sur le HEAD actuel.
+2. Revalider le chantier Populate sur le code et la base, puis effectuer la recette persistante UI/storefront contrôlée.
+3. Terminer Owner système et audit sécurité avec compte réel lorsqu'il est disponible.
+4. Fermer les flux métier de vente, achats, réception, stock et commandes.
+5. Terminer caisse/inventaire et tests de concurrence.
+6. Construire PostgreSQL local/Rust puis LAN/synchronisation.
+7. Recette physique OAuth/Windows/Android, sauvegarde/restauration et release.
+8. Terminer fusion, notifications et WhatsApp.
+
+## 13. Format du rapport de session
+
+En français, fournir à chaque reprise :
+1. changements réels et fichiers ;
+2. commit SHA sur main ;
+3. tests exacts et résultats ;
+4. état CI/Pages sur ce SHA ;
+5. tâches réellement terminées avec preuves ;
+6. tâches ouvertes et blocages externes ;
+7. prochaine action.
+
+---
+
+## Journal historique (instantanés datés — ne pas interpréter comme l'état courant)
 
 ### Mise à jour sécurité inventaire — 12/12/2026
 
