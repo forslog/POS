@@ -912,3 +912,14 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - supabase/tests/populate_demo_data.sql étendu pour couvrir un inventaire mixte vide, un produit réel conservé, un mouvement manuel conservé, la compensation du stock et la confidentialité des métriques storefront. Test exécuté sur Supabase dans une transaction ROLLBACK : succès ([], aucune exception, aucune donnée de fixture persistante).
 - Les runs CI 49149199744 et Pages 49149199737 sur le commit intermédiaire ont été annulés par la migration de correction du motif. Le commit consolidé test+documentation qui suit doit être contrôlé dans GitHub Actions ; aucune CI verte n'est présumée.
 - **Recette restante :** recharger le Backoffice et vérifier l'affichage cleaned du lot dans l'interface. Le résultat serveur et les invariants DB sont vérifiés ; la recette UI navigateur n'est pas encore attestée.
+
+
+## Programme sécurité e-commerce et recette multiplateforme — audit initial (13/12/2026)
+
+- HEAD contrôlé : `d1f8e6cfc15db08492694ff0eebba2507cb8cc44` sur main. CI run `49149316815` et Pages run `49149316825` réussis ; cela ne remplace pas les recettes physiques.
+- Checkout : `pos_create_web_order` ne contrôle pas explicitement `public_storefront_enabled` au début, mais le trigger `private.guard_public_web_order` rejette toute nouvelle insertion web si le storefront est désactivé. Durcissement restant : vérifier le flag avant la branche idempotence/replay et avant toute mise à jour du client ; garder le trigger en défense en profondeur. Aucun DDL appliqué.
+- Mode recette : backend existant `demo_checkout_enabled` + `pos_set_demo_checkout_enabled` + `pos_create_demo_web_order`, batch-scoped, Owner/Admin, UID client synthétique, checkout standard bloqué pour produits démo. Recette manuelle et désactivation post-test restent ouvertes.
+- Baseline : 102 migrations distantes, 92 fichiers locaux, six préfixes dupliqués et un nom distant dupliqué. Aucune commande push/reset/repair ni DDL distante. Baseline BLOQUÉE jusqu'à export/snapshot et comparaison complète.
+- RLS : 69/69 tables publiques protégées ; six tables sans policy mais sans grants directs anon/authenticated. SECURITY DEFINER : 48 fonctions publiques, search_path configuré pour toutes, deux exécutables anon (RPC storefront), 43 exécutables authenticated. Revue sémantique des 43 fonctions encore ouverte.
+- Données : 85 produits démo, 48 avec batch explicite, 37 sans lineage de colonne, dont 28 SKU DEMO-SCRAPE. Deux lots Populate observés : un actif et un déjà nettoyé. Aucun nettoyage de legacy effectué ; les références ventes/inventaires/mouvements rendent la suppression globale dangereuse.
+- Rapport détaillé et plan : `docs/ECOMMERCE_SECURITY_RECOVERY.md`. Six chantiers restent ouverts selon les statuts de ce rapport. Aucun test Windows/Android physique n'est revendiqué.
