@@ -26,7 +26,7 @@ Repository secrets :
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Sans keystore, le pipeline peut générer un APK debug pour validation ; il ne s'agit pas d'un binaire de production distribuable.
+Le workflow de release exige les quatre secrets du keystore. Il construit un APK `release`, vérifie la signature avec `apksigner`, l'alignement avec `zipalign` et la taille maximale avant publication. Si un secret manque ou si la vérification échoue, la release est bloquée : aucun APK debug n'est publié comme binaire de production.
 
 ## Prérequis Google Android
 
