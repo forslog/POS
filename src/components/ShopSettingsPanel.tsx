@@ -21,12 +21,28 @@ export function ShopSettingsPanel({
   const [draft, setDraft] = useState<ShopBrandConfig>(shopConfig);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingLogoPath, setPendingLogoPath] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(shopConfig);
   }, [shopConfig]);
 
   const previewLogoSrc = resolveAssetUrl(draft.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl);
+
+  function managedLogoPath(url: string, organizationId: string): string | null {
+    const marker = '/storage/v1/object/public/product-images/';
+    const index = url.indexOf(marker);
+    if (index < 0) return null;
+    const path = url.slice(index + marker.length).split('?')[0];
+    return path.startsWith(`${organizationId}/brand/`) ? path : null;
+  }
+
+  async function removeManagedLogoPaths(paths: Array<string | null>) {
+    const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
+    if (!uniquePaths.length) return null;
+    const { error } = await supabase.storage.from('product-images').remove(uniquePaths);
+    return error?.message || null;
+  }
 
   async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -52,17 +68,18 @@ export function ShopSettingsPanel({
       const extension = file.type === 'image/jpeg' ? 'jpg'
         : file.type === 'image/png' ? 'png'
         : file.type === 'image/avif' ? 'avif' : 'webp';
-      const objectPath = `${actor.organizationId}/brand/logo.${extension}`;
+      const objectPath = `${actor.organizationId}/brand/${crypto.randomUUID()}.${extension}`;
       const { error } = await supabase.storage
         .from('product-images')
         .upload(objectPath, file, {
-          upsert: true,
           contentType: file.type,
           cacheControl: '0',
         });
       if (error) throw new Error(error.message);
       const { data } = supabase.storage.from('product-images').getPublicUrl(objectPath);
-      setDraft((prev) => ({ ...prev, logoUrl: `${data.publicUrl}?v=${Date.now()}` }));
+      if (pendingLogoPath) await removeManagedLogoPaths([pendingLogoPath]);
+      setPendingLogoPath(objectPath);
+      setDraft((prev) => ({ ...prev, logoUrl: data.publicUrl }));
       setStatusMsg({ type: 'ok', text: 'Logo envoyé au stockage public. Enregistrez la configuration pour le publier.' });
     } catch (err) {
       setStatusMsg({
@@ -83,9 +100,18 @@ export function ShopSettingsPanel({
     try {
       const sanitized = sanitizeShopConfig(draft, shopConfig, actor, new Date().toISOString());
       await onSaveShopConfig(sanitized);
+      const previousLogoPath = managedLogoPath(shopConfig.logoUrl, actor.organizationId);
+      const savedLogoPath = managedLogoPath(sanitized.logoUrl, actor.organizationId);
+      const cleanupError = await removeManagedLogoPaths([
+        previousLogoPath !== savedLogoPath ? previousLogoPath : null,
+        pendingLogoPath !== savedLogoPath ? pendingLogoPath : null,
+      ]);
+      setPendingLogoPath(null);
       setStatusMsg({
-        type: 'ok',
-        text: 'Configuration boutique enregistrée sur le serveur.',
+        type: cleanupError ? 'err' : 'ok',
+        text: cleanupError
+          ? 'Configuration enregistrée, mais le nettoyage de l’ancien logo a échoué.'
+          : 'Configuration boutique enregistrée sur le serveur.',
       });
     } catch (err) {
       setStatusMsg({
@@ -103,7 +129,17 @@ export function ShopSettingsPanel({
     setStatusMsg(null);
     try {
       await onResetShopConfig();
-      setStatusMsg({ type: 'ok', text: 'Configuration boutique réinitialisée sur le serveur.' });
+      const cleanupError = await removeManagedLogoPaths([
+        managedLogoPath(shopConfig.logoUrl, actor.organizationId),
+        pendingLogoPath,
+      ]);
+      setPendingLogoPath(null);
+      setStatusMsg({
+        type: cleanupError ? 'err' : 'ok',
+        text: cleanupError
+          ? 'Configuration réinitialisée, mais le nettoyage du logo a échoué.'
+          : 'Configuration boutique réinitialisée sur le serveur.',
+      });
     } catch (err) {
       setStatusMsg({
         type: 'err',
