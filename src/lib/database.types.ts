@@ -4812,17 +4812,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
-      pos_list_my_customer_account_admins: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          account_id: string
-          user_id: string
-          email: string
-          display_name: string
-          status: string
-          created_at: string
-        }[]
-      }
       pos_list_my_role_change_requests: {
         Args: Record<PropertyKey, never>
         Returns: {
