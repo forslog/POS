@@ -325,7 +325,7 @@ begin
   left join public.stock_balances sb on sb.organization_id=p.organization_id
     and sb.product_id=p.id and sb.warehouse_id=v_warehouse and sb.variant_id is null
   where p.organization_id=v_org
-    and (p.id=any((select product_ids from public.demo_population_batches where id=v_batch))
+    and (p.id in (select unnest(product_ids) from public.demo_population_batches where id=v_batch)
       or p.id=v_real_product);
 
   v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
