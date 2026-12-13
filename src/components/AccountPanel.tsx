@@ -16,8 +16,9 @@ interface RequestRow {
 
 const roles = ['admin', 'manager', 'cashier', 'courier'] as const;
 
-export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRefresh }: {
+export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOut, onRefresh }: {
   userEmail: string;
+  userId: string;
   memberships: Membership[];
   onClose: () => void;
   onSignOut: () => void;
@@ -35,13 +36,18 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
   const [cloudKey, setCloudKey] = useState('');
   const [cloudError, setCloudError] = useState('');
   const [showCloudSwitch, setShowCloudSwitch] = useState(false);
+  const [customerAccountIds, setCustomerAccountIds] = useState<string[]>([]);
+  const [selectedCustomerAccountId, setSelectedCustomerAccountId] = useState('');
+  const [additionalAdminEmail, setAdditionalAdminEmail] = useState('');
+  const [additionalAdminBusy, setAdditionalAdminBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [orgResult, requestResult] = await Promise.all([
+    const [orgResult, requestResult, accountResult] = await Promise.all([
       supabase.from('organizations').select('id,name').in('id', memberships.map((item) => item.organizationId)),
       supabase.rpc('pos_list_my_role_change_requests'),
+      supabase.from('customer_account_members').select('account_id').eq('user_id', userId).eq('status', 'active'),
     ]);
     if (orgResult.error) setError(orgResult.error.message);
     else setOrganizations(Object.fromEntries((orgResult.data || []).map((item) => [item.id, item.name])));
@@ -51,6 +57,23 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
   }, [memberships]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function addAccountAdmin() {
+    if (!selectedCustomerAccountId || !additionalAdminEmail.trim()) return;
+    setAdditionalAdminBusy(true);
+    setError('');
+    setFeedback('');
+    const { error: addError } = await supabase.rpc('pos_add_customer_account_admin_by_email', {
+      p_account_id: selectedCustomerAccountId,
+      p_admin_email: additionalAdminEmail.trim(),
+    });
+    if (addError) setError(addError.message);
+    else {
+      setFeedback('Administrateur du compte ajouté. Il dispose du rôle account_admin sur toutes les organisations du compte.');
+      setAdditionalAdminEmail('');
+    }
+    setAdditionalAdminBusy(false);
+  }
 
   async function submit(organizationId: string) {
     const role = selectedRoles[organizationId] || 'cashier';
@@ -119,6 +142,29 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
             );
           })}
         </section>
+
+        {customerAccountIds.length > 0 ? (
+          <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
+            <h3 className="text-sm font-semibold">Administrateurs du compte acheteur</h3>
+            <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
+              Un account_admin gère toutes les organisations rattachées au même compte. L’adresse doit déjà être confirmée dans Google/Supabase Auth.
+            </p>
+            {customerAccountIds.length > 1 ? (
+              <select value={selectedCustomerAccountId} onChange={(event) => setSelectedCustomerAccountId(event.target.value)}
+                className="mt-3 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-xs">
+                {customerAccountIds.map((id) => <option key={id} value={id}>Compte {id.slice(0, 8)}</option>)}
+              </select>
+            ) : null}
+            <input type="email" value={additionalAdminEmail} onChange={(event) => setAdditionalAdminEmail(event.target.value)}
+              placeholder="nouvel-admin@entreprise.dz"
+              className="mt-3 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
+            <button type="button" onClick={() => void addAccountAdmin()}
+              disabled={additionalAdminBusy || !additionalAdminEmail.includes('@')}
+              className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
+              {additionalAdminBusy ? 'Ajout sécurisé…' : 'Ajouter un account_admin'}
+            </button>
+          </section>
+        ) : null}
 
         {memberships.some((membership) => membership.role === 'owner' || membership.role === 'admin') ? (
           <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
