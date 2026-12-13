@@ -1267,3 +1267,12 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Tests Supabase rollback-only exécutés avec succès : `delivery_zone_persistence.sql` (insert/update, désactivation, doublons case-insensitive, droits, zones toute-wilaya et projection publique), `populate_demo_checkout.sql` (minimum refusé et livraison gratuite), `public_storefront_privacy.sql`, `public_storefront_metrics.sql`.
 - CI run `49179198774` sur le commit `4203d5a` : typecheck, tests métier et build Web PASS ; déploiement Pages `49179198925` PASS. Les jobs natifs Windows/Android de ce run ont été annulés par les pushes successifs. Une nouvelle validation complète est attendue après le dernier changement de formulaire « toute la wilaya ».
 - Recette réelle avec comptes Owner/Admin/Gérant et utilisateur non autorisé, puis commande navigateur publique de bout en bout, reste à faire. Aucun jeu de données métier permanent n'a été créé par les tests SQL.
+
+## Fiabilité Populate — 14/12/2026
+
+- Audit du flux de création/nettoyage : chaque clic produisait auparavant une nouvelle clé d'idempotence. En cas de timeout réseau après commit serveur, une relance pouvait donc créer une nouvelle demande au lieu de rejouer la transaction initiale.
+- PopulatePanel conserve maintenant la clé par organisation/magasin/preset dans sessionStorage jusqu'à confirmation du RPC. Le nettoyage conserve séparément sa clé par organisation/lot. Une erreur de transport ne renouvelle pas la clé ; si le stockage de session est bloqué, un cache mémoire maintient la même clé pendant la durée de vie du panneau.
+- Après création ou nettoyage confirmé, le panneau rafraîchit la liste des lots et appelle refreshWorkspace pour actualiser les produits, commandes, fournisseurs et stocks du Backoffice. Un échec de rafraîchissement local est signalé explicitement sans prétendre que la mutation serveur a échoué.
+- Commits sur main : bda2b8ce83368c7426af49f99ac7e06e4e6fab72 (idempotence + rafraîchissement) et c85e1782cf8115037015c6ff9b44c8aea7d99bb9 (fallback mémoire si sessionStorage indisponible).
+- Le job CI a été relancé par les commits COD concurrents sur main. La validation du code Populate doit être lue sur un run qui termine sur un SHA contenant ces commits ; aucune validation CI complète n'est revendiquée ici.
+- Limite restante : la recette navigateur réelle du clic Populate → catalogue public → nettoyage → catalogue actualisé reste à effectuer avec un compte Owner/Admin. Les tests SQL rollback-only ne remplacent pas cette recette.
