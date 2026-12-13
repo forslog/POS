@@ -4,7 +4,7 @@ begin;
 
 create temporary table checkout_replay_fixture on commit drop as
 select u.id::text customer_uid, u.email customer_email, o.id organization_id,
-       s.id store_id, z.regions[1] wilaya, null::uuid product_id
+       s.id store_id, z.regions[1] wilaya, coalesce(z.regions[2], 'Test') commune, null::uuid product_id
 from auth.users u
 cross join public.organizations o
 join public.stores s on s.organization_id=o.id and s.status='active' and s.deleted_at is null
@@ -45,7 +45,7 @@ begin
   req:=jsonb_build_object('organization_id',f.organization_id,'store_id',f.store_id,
     'idempotency_key',key,'tracking_token',token,'customer_name','Replay rollback test',
     'customer_email',f.customer_email,'customer_phone','0000000000','wilaya',f.wilaya,
-    'commune','Test','address_line','Rollback-only','fulfillment_mode','home_delivery',
+    'commune',f.commune,'address_line','Rollback-only','fulfillment_mode','home_delivery',
     'items',jsonb_build_array(jsonb_build_object('product_id',f.product_id,'quantity',1)));
   result:=public.pos_create_web_order(req);
   insert into pg_temp.checkout_replay_state values(f.organization_id,f.customer_uid,f.customer_email,req,(result->>'order_id')::uuid);
