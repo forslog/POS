@@ -73,6 +73,21 @@ function jsonLdObjects(html) {
   return found;
 }
 
+function extractTechnicalSpecs(html) {
+  const rows = [];
+  for (const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...match[1].matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)]
+      .map((cell) => plainText(cell[1])).filter(Boolean);
+    if (cells.length >= 2) rows.push(cells.slice(0, 3).join(': '));
+  }
+  for (const match of html.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)) {
+    const key = plainText(match[1]);
+    const value = plainText(match[2]);
+    if (key && value) rows.push(key + ': ' + value);
+  }
+  return [...new Set(rows)].slice(0, 40).join(' · ').slice(0, 2600);
+}
+
 function firstImage(value) {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return firstImage(value[0]);
@@ -91,7 +106,14 @@ export function parseProductPage(html, pageUrl) {
   const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
   const name = String(product?.name || metaContent(html, 'og:title') || plainText(h1)).trim();
   const bodyHtml = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
-  const description = String(product?.description || metaContent(html, 'og:description') || metaContent(html, 'description') || plainText(bodyHtml)).trim();
+  const technicalSpecs = extractTechnicalSpecs(bodyHtml);
+  const description = [
+    product?.description,
+    metaContent(html, 'og:description'),
+    metaContent(html, 'description'),
+    technicalSpecs,
+  ].filter((part, index, all) => typeof part === 'string' && part.trim() && all.indexOf(part) === index)
+    .join(' · ').trim() || plainText(bodyHtml);
   const image = safeSourceUrl(firstImage(product?.image) || metaContent(html, 'og:image'), url.href);
   const brandValue = product?.brand;
   const brand = typeof brandValue === 'string' ? brandValue : brandValue?.name || '';
