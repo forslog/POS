@@ -128,10 +128,14 @@ export function hasPermission(member: OrganizationMember | null, permission: Per
 }
 
 export function canAccessSpace(role: ActorRole, space: AppSpace): boolean {
+  // The public e-commerce storefront is available to every signed-in role.
+  // This does not grant staff permissions: operational spaces remain role-scoped.
+  if (space === 'storefront') return true;
+
   switch (role) {
     case 'guest':
     case 'customer':
-      return space === 'storefront' || space === 'client';
+      return space === 'client';
     case 'cashier':
       return space === 'pos';
     case 'courier':
