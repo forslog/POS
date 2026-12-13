@@ -376,15 +376,15 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
         storeId: store.id,
         courierUid: courier.authUserId,
         courierName: courier.displayName,
-        collections: [cod.collection],
-        handedOverMinor: cod.collection.amountMinor - 10_000,
+        collections: [onlineCod.collection],
+        handedOverMinor: onlineCod.collection.amountMinor - 10_000,
         verifiedBy: manager,
         nowIso: '2026-12-11T18:00:00Z',
       }),
     (err: unknown) => (err as { code?: string }).code === 'ERR_VARIANCE_JUSTIFICATION_REQUIRED',
   );
 
-  const pendingEvents = [placed.outboxEvent, cod.outboxEvent];
+  const pendingEvents = [placed.outboxEvent, onlineCod.outboxEvent];
   const flushed = flushOutboxBatch(pendingEvents, true);
   assert.deepEqual(flushed, pendingEvents);
   assert.equal(flushed.every((e) => e.status !== 'acked'), true);
