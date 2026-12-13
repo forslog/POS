@@ -300,6 +300,8 @@ export interface CodCollection {
   reconciled: boolean;
   reconciliationId?: string;
   collectedAt: string;
+  recipientName?: string;
+  signatureStoragePath?: string;
 }
 
 export interface CourierReconciliation {
