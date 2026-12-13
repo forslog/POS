@@ -771,6 +771,79 @@ export type Database = {
           },
         ]
       }
+      demo_population_batches: {
+        Row: {
+          batch_key: string
+          brand_ids: string[]
+          category_ids: string[]
+          cleaned_at: string | null
+          counts: NonNullable<Json>
+          created_at: string
+          created_by: string
+          customer_ids: string[]
+          id: string
+          order_ids: string[]
+          organization_id: string
+          product_ids: string[]
+          status: string
+          stock_balance_ids: string[]
+          stock_movement_ids: string[]
+          store_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_key: string
+          brand_ids?: string[]
+          category_ids?: string[]
+          cleaned_at?: string | null
+          counts?: NonNullable<Json>
+          created_at?: string
+          created_by: string
+          customer_ids?: string[]
+          id?: string
+          order_ids?: string[]
+          organization_id: string
+          product_ids?: string[]
+          status?: string
+          stock_balance_ids?: string[]
+          stock_movement_ids?: string[]
+          store_id: string
+        }
+        Update: {
+          batch_key?: string
+          brand_ids?: string[]
+          category_ids?: string[]
+          cleaned_at?: string | null
+          counts?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          customer_ids?: string[]
+          id?: string
+          order_ids?: string[]
+          organization_id?: string
+          product_ids?: string[]
+          status?: string
+          stock_balance_ids?: string[]
+          stock_movement_ids?: string[]
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "demo_population_batches_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "demo_population_batches_organization_id_store_id_fkey"
+            columns: ["organization_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       devices: {
         Row: {
           created_at: string
@@ -4317,6 +4390,7 @@ export type Database = {
       }
       pos_cancel_my_web_order: { Args: { p_order_id: string }; Returns: Json }
       pos_cancel_stock_count: { Args: { p_request: Json }; Returns: Json }
+      pos_cleanup_demo_population: { Args: { p_request: Json }; Returns: Json }
       pos_cleanup_demo_products: { Args: { p_request: Json }; Returns: Json }
       pos_close_register_session: {
         Args: {
@@ -4355,6 +4429,10 @@ export type Database = {
           p_register_session_id: string
           p_store_id: string
         }
+        Returns: Json
+      }
+      pos_list_demo_populations: {
+        Args: { p_organization_id: string }
         Returns: Json
       }
       pos_list_joinable_organizations: {
@@ -4423,6 +4501,7 @@ export type Database = {
         }
         Returns: Json
       }
+      pos_populate_demo_data: { Args: { p_request: Json }; Returns: Json }
       pos_preview_organization_merge: {
         Args: {
           p_source_organization_id: string
