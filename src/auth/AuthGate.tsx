@@ -457,20 +457,75 @@ export function AuthGate({ children }: { children: ReactNode }) {
             Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Aucun Owner organisationnel n’est créé.
           </p>
         </div>
-        <ul className="mt-3 space-y-2 max-h-64 overflow-auto">
+        <ul className="mt-3 space-y-2 max-h-80 overflow-auto">
           {platformOrganizations.map((organization) => (
             <li key={organization.id} className="rounded-lg bg-black/5 dark:bg-white/5 p-3">
-              <div className="font-medium text-sm">{organization.name}</div>
-              <div className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{organization.slug} · {organization.status}</div>
-              <button type="button" onClick={() => void handleAssignInitialAdmin(organization.id)}
-                disabled={!initialAdminEmail.trim() || adminAssignmentBusy === organization.id}
-                className="mt-2 min-h-[40px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] px-3 py-1.5 text-xs font-medium disabled:opacity-50">
-                {adminAssignmentBusy === organization.id ? 'Attribution…' : 'Attribuer Admin initial'}
-              </button>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-medium text-sm">{organization.name}</div>
+                  <div className="break-all text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{organization.slug} · {organization.status}</div>
+                </div>
+                <span className={organization.deleted_at ? 'rounded-full bg-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-700' : 'rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-semibold text-emerald-800'}>
+                  {organization.deleted_at ? 'Archivée' : 'Active'}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" onClick={() => void handleAssignInitialAdmin(organization.id)}
+                  disabled={Boolean(organization.deleted_at) || !initialAdminEmail.trim() || adminAssignmentBusy === organization.id}
+                  className="min-h-9 rounded-lg border px-3 py-1.5 text-xs disabled:opacity-40">
+                  {adminAssignmentBusy === organization.id ? 'Attribution…' : 'Attribuer Admin initial'}
+                </button>
+                {organization.deleted_at ? (
+                  <button type="button" onClick={() => void handleRestoreOrganization(organization)}
+                    disabled={organizationActionBusy === organization.id}
+                    className="min-h-9 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs text-emerald-800 disabled:opacity-50">
+                    {organizationActionBusy === organization.id ? 'Restauration…' : 'Restaurer'}
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => { setArchiveTarget({ id: organization.id, name: organization.name, slug: organization.slug }); setArchiveConfirmation(''); }}
+                    className="min-h-9 rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-700">
+                    Archiver
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
         {adminAssignmentMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{adminAssignmentMessage}</p> : null}
+        {organizationActionMessage ? <p role="status" className="mt-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{organizationActionMessage}</p> : null}
+        <div className="mt-4 border-t pt-4">
+          <h3 className="text-sm font-semibold">Prévisualiser une fusion</h3>
+          <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
+            Analyse en lecture seule des données de l’organisation source. La fusion effective reste verrouillée jusqu’à validation des mappings de toutes les relations et écritures financières.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select aria-label="Organisation source" value={mergeSourceId} onChange={(event) => { setMergeSourceId(event.target.value); setMergePreview(null); }}
+              className="min-h-10 min-w-0 rounded-lg border bg-transparent px-2 text-xs">
+              <option value="">Organisation source</option>
+              {platformOrganizations.filter((org) => !org.deleted_at).map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+            </select>
+            <select aria-label="Organisation cible" value={mergeTargetId} onChange={(event) => { setMergeTargetId(event.target.value); setMergePreview(null); }}
+              className="min-h-10 min-w-0 rounded-lg border bg-transparent px-2 text-xs">
+              <option value="">Organisation cible</option>
+              {platformOrganizations.filter((org) => !org.deleted_at).map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+            </select>
+          </div>
+          <button type="button" onClick={() => void handlePreviewOrganizationMerge()}
+            disabled={!mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId || organizationActionBusy === 'merge-preview'}
+            className="mt-2 min-h-10 w-full rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40">
+            {organizationActionBusy === 'merge-preview' ? 'Analyse…' : 'Analyser les dépendances'}
+          </button>
+          {mergePreview ? (
+            <div role="status" className="mt-3 rounded-lg border p-3 text-xs">
+              <div className="font-semibold">{mergePreview.can_merge ? 'Fusion possible' : 'Fusion bloquée — sécurité des données'}</div>
+              <p className="mt-1">Lignes source détectées : {mergePreview.source_rows ?? '—'}</p>
+              <ul className="mt-2 max-h-32 space-y-1 overflow-auto">
+                {(mergePreview.impact || []).map((item) => <li key={item.table} className="flex justify-between gap-3"><span>{item.table}</span><strong>{item.rows}</strong></li>)}
+              </ul>
+              {mergePreview.reason ? <p className="mt-2 text-[#5F6C64] dark:text-[#B6C1B9]">{mergePreview.reason}</p> : null}
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Créer une organisation</div>
@@ -482,6 +537,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </button>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
+      {archiveTarget ? (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="archive-organization-title"
+            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#354239] dark:bg-[#202923] sm:rounded-2xl">
+            <h2 id="archive-organization-title" className="text-lg font-semibold">Archiver l’organisation</h2>
+            <p className="mt-2 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
+              L’organisation sera retirée du site public et ses memberships suspendus. Les produits, commandes, ventes, stocks et journaux seront conservés. Cette opération est réversible par restauration.
+            </p>
+            <label htmlFor="archive-confirmation" className="mt-4 block text-xs font-medium">Saisir exactement le slug : {archiveTarget.slug}</label>
+            <input id="archive-confirmation" value={archiveConfirmation} onChange={(event) => setArchiveConfirmation(event.target.value)}
+              autoComplete="off" className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-3 text-sm" />
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setArchiveTarget(null)} className="min-h-11 rounded-lg border px-4 text-sm">Annuler</button>
+              <button type="button" onClick={() => void handleArchiveOrganization()}
+                disabled={archiveConfirmation.trim().toLowerCase() !== archiveTarget.slug.toLowerCase() || organizationActionBusy === archiveTarget.id}
+                className="min-h-11 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-40">
+                {organizationActionBusy === archiveTarget.id ? 'Archivage…' : 'Confirmer l’archivage'}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       <button onClick={() => void handleSignOut()} className="mt-5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
     </Panel>;
   }
