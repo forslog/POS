@@ -138,7 +138,7 @@ export function StorefrontView({
         delay: '',
       };
     }
-  }, [cart.length, zones, activeStore.id, wilaya, subtotalMinor, fulfillmentMode]);
+  }, [cart.length, zones, activeStore.id, wilaya, commune, subtotalMinor, fulfillmentMode]);
 
   const totalMinor = subtotalMinor + deliveryPreview.feeMinor;
 
