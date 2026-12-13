@@ -1,17 +1,17 @@
-# POS universel — React, Supabase, Rust/Tauri et Android
+# POS universel — architecture local-first, React, Rust/Tauri et Android
 
-Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. Supabase PostgreSQL/Auth/Storage/Realtime constitue obligatoirement le backend du site Web/PWA/e-commerce. Le POS local utilise un serveur PostgreSQL LAN, piloté par un service Rust sur le poste hôte Windows. Windows utilise Tauri 2 ; Android utilise Capacitor 8 avec Google Sign-In natif.
+Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. Le POS en magasin est conçu local-first : PostgreSQL embarqué sur le serveur local est l'autorité des opérations de caisse, stock, paiements et retours. Supabase est un service cloud optionnel de synchronisation, sauvegarde et réception des commandes distantes ; sa disponibilité ne doit pas conditionner les ventes locales. Windows utilise Tauri 2 ; Android utilise Capacitor 8.
 
-> **État de livraison :** les cibles Tauri/Android et les flux OAuth sont intégrés au dépôt et aux workflows. Ils doivent encore passer les builds natifs et les tests sur appareils réels avant d'être déclarés certifiés production. Les écrans métier ne doivent pas être ouverts tant que les repositories Supabase et les opérations transactionnelles ne sont pas terminés.
+> **État de livraison :** le socle PostgreSQL local, les migrations initiales, l'identité d'installation, le service de santé local et le traitement transactionnel COD sont en cours de construction. L'API Rust est actuellement limitée à 127.0.0.1 et à /health : aucune route métier ni authentification de session locale n'est encore exposée. Les ventes, stocks, paiements et retours ne sont donc pas encore déclarés opérationnels local-first. Les builds natifs et les tests sur appareils réels restent à certifier.
 
 ## Stack
 
 - React 19 + TypeScript + Vite 8.
-- Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime.
+- Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation.
 - Windows : Tauri 2, Rust stable, WebView2, installateur NSIS x64.
 - Android : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager.
 - Web : PWA et GitHub Pages.
-- SQLite est exclu. PostgreSQL local est la base durable du POS local monoposte/multiposte ; Supabase PostgreSQL est la base exclusive du site Web, même si le POS local est activé.
+- SQLite est exclu. PostgreSQL local est la base durable et l'autorité des opérations en magasin. Supabase n'est pas requis pour finaliser une vente locale déjà autorisée.
 
 ## Configuration
 
@@ -28,14 +28,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY est une clé publique. Le nom serveur SUPABASE_PUB
 
 Ne jamais placer de clé service_role, sb_secret, secret Google OAuth ou secret de signature dans une variable VITE_*.
 
-## Architecture POS local / Web
+## Architecture local-first / cloud
 
-- **Web/PWA/e-commerce** : toujours Supabase. Le site ne se connecte jamais au PostgreSQL du LAN.
-- **POS local** : PostgreSQL réel installé sur un poste hôte Windows, avec service API LAN écrit en Rust.
-- **Postes clients** : Windows et Android accèdent au serveur local par l'API Rust authentifiée ; aucun accès direct au port PostgreSQL depuis les clients.
-- **Monoposte** : même PostgreSQL local et même API Rust, en loopback.
-- **Multiposte** : le poste hôte autorise les clients LAN ; le moteur et le schéma restent identiques.
-- **Synchronisation locale → Supabase** : chantier distinct, idempotent et transactionnel. Elle ne bascule jamais le site Web sur la base locale.
+- **Caisse en magasin** : PostgreSQL local est la source de vérité. Une vente n'est confirmée dans l'interface qu'après commit local durable.
+- **Transaction métier** : vente, mouvements de stock, paiements, journal et événement outbox doivent être écrits dans une seule transaction PostgreSQL locale.
+- **Panne Internet / Supabase** : les ventes, encaissements, retours autorisés et clôtures locales doivent continuer sans attendre le cloud.
+- **Cloud par organisation** : chaque organisation peut configurer son propre projet Supabase ou désactiver la synchronisation cloud.
+- **Synchronisation** : outbox/inbox idempotentes, reprise après panne, détection des conflits et acquittement uniquement après persistance distante vérifiée.
+- **E-commerce** : les commandes distantes restent en attente jusqu'à acceptation et réservation par le POS local. Un stock affiché en ligne n'est pas une réservation ferme tant que le POS ne l'a pas confirmée.
+- **Android / LAN** : les terminaux Android doivent passer par une API locale authentifiée. Aucun client ne se connecte directement au port PostgreSQL.
+- **État technique actuel** : le runtime démarre PostgreSQL local et expose uniquement /health sur 127.0.0.1:8765. Le serveur n'écoute pas encore sur le LAN ; l'authentification locale, les routes métier, le protocole de pairing et la synchronisation ne sont pas encore livrés.
 - **SQLite** : interdit dans ce projet.
 
 ## Développement Web
