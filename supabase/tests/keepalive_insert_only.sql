@@ -5,9 +5,11 @@ declare
   v_policy record;
   v_trigger_security_definer boolean;
 begin
-  if not has_table_privilege('anon','public.keepalive_pings','INSERT')
-     or not has_table_privilege('authenticated','public.keepalive_pings','INSERT') then
-    raise exception 'keepalive_insert_privilege_missing';
+  if not has_table_privilege('anon','public.keepalive_pings','INSERT') then
+    raise exception 'keepalive_anon_insert_privilege_missing';
+  end if;
+  if has_table_privilege('authenticated','public.keepalive_pings','INSERT') then
+    raise exception 'authenticated_must_not_write_keepalive_directly';
   end if;
 
   if has_table_privilege('anon','public.keepalive_pings','SELECT')
