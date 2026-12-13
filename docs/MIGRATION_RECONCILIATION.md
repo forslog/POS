@@ -205,3 +205,8 @@ La revue du nouveau SQL laisse les corrections suivantes à préparer dans une m
 - `goods_receipt_lines` n'a pas de lineage démo propre ; si Populate crée des lignes de réception, ajouter un marqueur ou une référence explicite au lot parent et un test de nettoyage.
 
 Sécurité vérifiée sur les trois nouvelles RPC : propriétaires `postgres`, `SECURITY DEFINER`, `search_path` vide, exécution `authenticated=true`, `anon=false`. `goods_receipt_lines` a RLS activé, une policy SELECT scoped, SELECT accordé à authenticated, aucun droit direct INSERT/UPDATE/DELETE.
+
+
+### Test de régression checkout — exécution pré-correctif
+
+Le test `supabase/tests/checkout_storefront_disabled_replay.sql` a été exécuté sur la base live avant application du patch. Il échoue exactement sur l'assertion attendue `disabled_storefront_idempotency_replay_was_accepted` : après création d'une commande et désactivation du storefront dans la même transaction de test, le replay idempotent retourne encore la commande. La transaction a été rollbackée ; contrôles après exécution : zéro produit TEST-REPLAY, zéro commande de test, zéro client synthétique résiduel. Le test est donc une preuve de régression actuelle, pas un test vert. Il devra passer après application contrôlée du patch.
