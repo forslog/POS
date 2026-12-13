@@ -71,6 +71,8 @@ begin
   values('delivery-proofs',v_path,v_uid::uuid,jsonb_build_object('mimetype','image/png','size',100));
   v_valid := public.pos_record_cod_collection(v_order_id,v_amount,'Client test',v_order->>'delivery_otp',v_path,'sql-test',v_valid_key);
   if v_valid->>'ok'<>'true' or v_valid->>'replayed'<>'false'
+     or v_valid->'collection'->>'courier_uid'<>v_uid
+     or v_valid->'collection'->>'recorded_by_uid'<>v_uid
      or v_valid->'order'->>'payment_status'<>'partially_collected'
      or (v_valid->'order'->>'cod_collected_minor')::bigint<>v_amount then
     raise exception 'valid_cod_collection_not_persisted: %',v_valid;
