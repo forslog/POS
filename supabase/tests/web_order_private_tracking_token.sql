@@ -122,7 +122,7 @@ reset role;
 
 -- mutation_receipts is intentionally unavailable to authenticated clients.
 -- Inspect it only after returning to the privileged test runner role.
-do $
+do $$
 declare
   f record;
   v_receipt_has_plain_token boolean;
@@ -135,6 +135,6 @@ begin
     raise exception 'Raw tracking token leaked into mutation receipt';
   end if;
 end;
-$;
+$$;
 
 rollback;
