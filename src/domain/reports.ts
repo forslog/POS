@@ -247,6 +247,8 @@ export interface SalesMarginReport {
   cogsMinor: number;
   grossMarginMinor: number;
   marginPercent: number;
+  costDataComplete: boolean;
+  costMissingProducts: number;
   byMethod: {
     cashMinor: number;
     cardMinor: number;
@@ -255,7 +257,8 @@ export interface SalesMarginReport {
 }
 
 export function computeSalesMarginReport(sales: Sale[], products: Product[]): SalesMarginReport {
-  const costMap = new Map(products.map((p) => [p.id, p.costPriceMinor]));
+  const costMap = new Map(products.map((product) => [product.id, product.costPriceMinor]));
+  const missingCostProductIds = new Set<string>();
   let revenueTtcMinor = 0;
   let vatMinor = 0;
   let cogsMinor = 0;
@@ -271,14 +274,21 @@ export function computeSalesMarginReport(sales: Sale[], products: Product[]): Sa
     else mixedMinor += sale.totalMinor;
 
     for (const line of sale.lines) {
-      const unitCost = costMap.get(line.productId) ?? Math.round(line.unitPriceMinor * 0.7);
+      const unitCost = costMap.get(line.productId);
+      if (unitCost === undefined || unitCost <= 0) {
+        if (line.quantity > 0) missingCostProductIds.add(line.productId);
+        continue;
+      }
       cogsMinor += Math.round(unitCost * line.quantity);
     }
   }
 
   const revenueHtMinor = Math.max(0, revenueTtcMinor - vatMinor);
-  const grossMarginMinor = revenueHtMinor - cogsMinor;
-  const marginPercent = revenueHtMinor > 0 ? Number(((grossMarginMinor / revenueHtMinor) * 100).toFixed(1)) : 0;
+  const costDataComplete = missingCostProductIds.size === 0;
+  const grossMarginMinor = costDataComplete ? revenueHtMinor - cogsMinor : 0;
+  const marginPercent = costDataComplete && revenueHtMinor > 0
+    ? Number(((grossMarginMinor / revenueHtMinor) * 100).toFixed(1))
+    : 0;
 
   return {
     ticketCount: sales.length,
@@ -288,6 +298,8 @@ export function computeSalesMarginReport(sales: Sale[], products: Product[]): Sa
     cogsMinor,
     grossMarginMinor,
     marginPercent,
+    costDataComplete,
+    costMissingProducts: missingCostProductIds.size,
     byMethod: {
       cashMinor,
       cardMinor,
