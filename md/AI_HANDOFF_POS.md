@@ -83,3 +83,10 @@ Pour chaque intervention, inscrire dans docs/WORKLOG.md :
 8. prochaine action unique.
 
 Ne jamais annoncer une réussite non observée. Ne pas laisser une CI rouge sans analyser les logs et corriger la cause avant de clôturer.
+
+
+## System Owner global
+
+- Pas d'adresse e-mail ni d'UUID codé en dur. L'affectation est manuelle dans Supabase via `private.system_owners(user_id)` depuis le Dashboard/SQL Editor, à partir de l'UUID Auth choisi.
+- Fonction `private.is_system_owner()` : vérifie `auth.uid()` contre le registre privé + compte Auth confirmé/non supprimé. Les claims user_metadata sont ignorés.
+- Migration `20261213193000_system_owner_registry` appliquée à distance et versionnée dans le dépôt. Aucun compte Owner n'a été inséré automatiquement.
