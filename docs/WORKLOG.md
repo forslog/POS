@@ -1243,3 +1243,14 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Revue de `.github/workflows/release.yml` : la version fournie par `workflow_dispatch` était interpolée directement dans un script Bash via `\u0024{{ inputs.version }}`. Le flux utilise maintenant des variables d'environnement et valide strictement le format SemVer `vMAJOR.MINOR.PATCH[-prerelease]` avant de produire les artefacts. Les tags sont également validés.
 - Contrôle de cohérence documentaire : `docs/RELEASE_PIPELINE.md` indiquait encore qu'un APK debug pouvait être généré pour une release, alors que le workflow exige désormais un keystore et vérifie signature, alignement et taille. Le document précise maintenant que toute absence de secret ou échec de vérification bloque la publication.
 - Commits sur `main` : `f3abbd2` (workflow) et `b4ace9e` (documentation). La CI complète précédente reste PASS sur `913ab9a6`; les commits récents modifient le workflow de release et la documentation, et doivent être revus avant toute création de tag. Aucune release n'a été publiée.
+
+
+## Reprise par chantier — vérification configuration boutique (14/12/2026)
+
+- Vérification du code sur `main` : `ShopSettingsPanel` est bien monté dans l'onglet `store_config`; les callbacks `onSaveShopConfig` et `onResetShopConfig` appellent `pos_update_shop_brand_settings` et ne confirment le succès qu'après réponse serveur.
+- Vérification SQL du projet Supabase connecté : `pos_get_shop_brand_settings(uuid)` et `pos_update_shop_brand_settings(uuid,jsonb)` existent, sont `SECURITY DEFINER` avec `search_path` vide, et contrôlent l'identité authentifiée ainsi que le rôle Owner/Admin (Founder système autorisé).
+- La RPC d'écriture valide les champs autorisés, les longueurs, le type du drapeau logo et l'URL du logo, verrouille l'organisation, met à jour `organizations.settings.shop_brand` et écrit un événement dans `audit_logs`.
+- La RPC publique storefront ne renvoie que les champs de marque destinés au public (nom, slogan, logo, wilaya, commune, adresse, téléphone, email) ; les champs fiscaux et notes internes de ticket ne sont pas exposés dans le JSON public.
+- La configuration boutique est donc considérée implémentée côté code et base. La recette manuelle avec un vrai compte Owner puis un compte non autorisé reste à exécuter avant clôture fonctionnelle complète.
+- Chantier suivant engagé : zones et tarifs de livraison. L'écran Backoffice les affiche actuellement en lecture seule ; le handler local `handleUpsertZone` ne persiste rien et le callback n'est pas consommé par le formulaire. Le schéma actuel `delivery_zones` ne stocke que `name`, `country_code`, `regions`, `price_minor`, `is_active` ; les champs métier `freeThresholdMinor`, `minOrderMinor` et délai estimé ne sont pas persistés.
+- Aucun changement de données métier ni de schéma n'a été effectué pendant cet audit.
