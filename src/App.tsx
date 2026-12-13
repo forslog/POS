@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useOrganizationContext } from './auth/AuthGate';
 import { supabase } from './auth/supabase';
+import type { Json } from './lib/database.types';
 import { Moon, ShoppingBag, Sun, Wifi, WifiOff, BookOpen } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
@@ -157,6 +158,33 @@ function mapStockMovementRows(rows: Array<Record<string, unknown>>): StockMoveme
   }));
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mapShopBrandConfig(value: unknown, organizationName: string): ShopBrandConfig {
+  const root = isRecord(value) ? value : {};
+  const brand = isRecord(root.shop_brand) ? root.shop_brand : root;
+  const readText = (key: string, fallback = '') =>
+    typeof brand[key] === 'string' ? (brand[key] as string) : fallback;
+  return {
+    shopName: readText('shopName', organizationName).trim() || organizationName,
+    tagline: readText('tagline'),
+    logoUrl: readText('logoUrl'),
+    wilaya: readText('wilaya'),
+    commune: readText('commune'),
+    address: readText('address'),
+    phone: readText('phone'),
+    email: readText('email'),
+    nif: readText('nif'),
+    rc: readText('rc'),
+    receiptHeaderNote: readText('receiptHeaderNote'),
+    receiptFooterNote: readText('receiptFooterNote'),
+    showLogoOnReceipt: brand.showLogoOnReceipt === true,
+    updatedAt: readText('updatedAt'),
+  };
+}
+
 export default function App() {
   const { organizationId, user: authUser, membership, memberships, setOrganizationId } = useOrganizationContext();
   const roleKey: ActorRole = membership.role;
@@ -197,6 +225,7 @@ export default function App() {
   const [posMode, setPosMode] = useState<'grid' | 'tickets'>('grid');
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
+  const [shopOrganizationName, setShopOrganizationName] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -235,6 +264,8 @@ export default function App() {
     setBackofficeTab('dashboard');
     setCourierTab('active');
     setCart([]);
+    setShopConfig(DEFAULT_SHOP_CONFIG);
+    setShopOrganizationName('');
   }, [organizationId, membership.role]);
 
   useEffect(() => {
@@ -256,6 +287,7 @@ export default function App() {
         webOrdersResult,
         webOrderLinesResult,
         webTrackingEventsResult,
+        organizationSettingsResult,
       ] = await Promise.all([
         supabase.from('stores').select('id, organization_id, name, phone, address').eq('organization_id', organizationId).eq('status', 'active').is('deleted_at', null).order('name').range(0, 99),
         supabase.from('warehouses').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
@@ -271,19 +303,23 @@ export default function App() {
         supabase.from('web_orders').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('web_order_lines').select('*').eq('organization_id', organizationId).range(0, 999),
         supabase.from('web_order_tracking_events').select('*').eq('organization_id', organizationId).order('occurred_at').range(0, 1999),
+        supabase.from('organizations').select('name, settings').eq('id', organizationId).single(),
       ]);
 
       const failed = [
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
         suppliersResult.error, purchaseOrdersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
         sessionsResult.error, salesResult.error, webOrdersResult.error,
-        webOrderLinesResult.error, webTrackingEventsResult.error,
+        webOrderLinesResult.error, webTrackingEventsResult.error, organizationSettingsResult.error,
       ].find(Boolean);
       if (failed) {
         console.error('Supabase workspace read failed:', failed.message);
         return;
       }
       if (!active) return;
+
+      setShopOrganizationName(organizationSettingsResult.data.name);
+      setShopConfig(mapShopBrandConfig(organizationSettingsResult.data.settings, organizationSettingsResult.data.name));
 
       const warehouses = warehousesResult.data || [];
       const registers = registersResult.data || [];
@@ -797,6 +833,22 @@ export default function App() {
       payload,
     });
     setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
+  }
+
+  async function handleSaveShopConfig(next: ShopBrandConfig): Promise<void> {
+    const { data, error } = await supabase.rpc('pos_update_shop_brand_settings', {
+      p_organization_id: organizationId,
+      p_settings: next as unknown as Json,
+    });
+    if (error) throw new Error(error.message || 'Enregistrement de la boutique refusé.');
+    setShopConfig(mapShopBrandConfig(data, shopOrganizationName));
+  }
+
+  async function handleResetShopConfig(): Promise<void> {
+    await handleSaveShopConfig({
+      ...DEFAULT_SHOP_CONFIG,
+      shopName: shopOrganizationName,
+    });
   }
 
   async function handleCreateSupplier(payload: {
@@ -1575,8 +1627,8 @@ export default function App() {
             activeTab={backofficeTab}
             onTabChange={setBackofficeTab}
             shopConfig={shopConfig}
-            onSaveShopConfig={(next) => setShopConfig(next)}
-            onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
+            onSaveShopConfig={handleSaveShopConfig}
+            onResetShopConfig={handleResetShopConfig}
           />
         )}
 
