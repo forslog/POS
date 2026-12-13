@@ -81,6 +81,10 @@ begin
   where organization_id=v_org and firebase_uid=v_admin_b::text and role='admin' and is_active;
   if v_count<>1 then raise exception 'ACCOUNT_ADMIN_LOCAL_ADMIN_MEMBERSHIP_MISSING'; end if;
 
+  select count(*) into v_count from public.organization_members
+  where organization_id=v_org and firebase_uid=v_admin_a::text and role='admin' and is_active;
+  if v_count<>1 then raise exception 'ALL_ACCOUNT_ADMINS_NOT_PROVISIONED_IN_NEW_ORG'; end if;
+
   select count(*) into v_count from public.organizations where id=v_org and customer_account_id=v_account;
   if v_count<>1 then raise exception 'ACCOUNT_ORGANIZATION_RLS_VISIBILITY_FAILED'; end if;
 
