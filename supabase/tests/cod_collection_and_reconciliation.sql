@@ -47,7 +47,7 @@ begin
   v_order_id := (v_order->>'order_id')::uuid;
   update public.mutation_receipts
   set result=result-'delivery_otp'
-  where organization_id=v_org and idempotency_key=v_request->>'idempotency_key';
+  where organization_id=v_org and idempotency_key='demo:'||v_batch::text||':'||(v_request->>'idempotency_key');
   delete from private.web_order_delivery_secrets
   where organization_id=v_org and order_id=v_order_id;
   v_order := public.pos_create_demo_web_order(v_request);
