@@ -769,3 +769,19 @@ Le commit de test SQL a déclenché une nouvelle CI ; Web/TypeScript/tests domai
 ### Rectification du rapprochement migrations — table exhaustive
 
 Le rapprochement par nom exact ou suffixe révèle une nuance : 20 lignes distantes ont le nom local complet (timestamp inclus) stocké dans la colonne `name`, tandis que 41 lignes correspondent au suffixe local. Il reste 10 entrées distantes sans correspondance directe, dont un candidat de renommage possible vers `membership_requests_multi_org_scope`. Un nom distant `system_owner_initial_organization_admin_assignment` est présent sous deux versions. Le détail des 71 lignes est dans `docs/MIGRATION_RECONCILIATION.md`. Les 5 préfixes locaux dupliqués et l'unique fichier local non mappé sont explicités. La baseline n'est pas récupérable via le connecteur MCP seul : il faut un `db pull` ou dump autorisé, sans push/reset/repair.
+
+## 2026-12-13 — Clôture fonctionnelle du noyau DEMO-SCRAPER / métriques produit
+
+HEAD de travail avant la présente mise à jour : `9a8a8d3b15054a5d57c4f6d55b60838bd1d0e9a1` (les mises à jour documentaires sont commitées directement sur `main`).
+
+- Catalogue Supabase confirmé : 28 fiches `DEMO-SCRAPE-*` dans Plomberie (23 CAD, 5 Energical), descriptions/images source présentes, aucune fiche active/publique, prix/coût commerciaux à zéro, aucun mouvement/solde de stock non nul. Aucun nouvel import nécessaire pour les 23 CAD redécouverts ; idempotence conservée.
+- MBB : parseur mono-page ajouté, sourceId dérivé de la référence fabricant, URL de provenance `/#product-<REFERENCE>`. Validation source partagée entre UI et Edge Function, vérification indépendante du RPC privé. Tests de référence discordante.
+- Migration additive appliquée : version distante `20261213110129`, nom `demo_product_import_mbb_homepage_anchor_urls`; fichier local `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql`. Le runner MCP a attribué une version distante décalée de 129 secondes ; correspondance par suffixe et contenu vérifiée. Ne pas renommer/réparer automatiquement, baseline globale toujours non reproductible.
+- Edge Function `import-demo-products` déployée version 4, active, `verify_jwt=true`. Pas d'import authentifié de nouveaux produits pendant cette passe.
+- Tests SQL rollback-only exécutés avec succès : `demo_product_import.sql`, `public_storefront_metrics.sql`. Assertions storefront : stock dispo 9, commandes actives 4, achetés 5, aucune PII ni coût dans le payload public.
+- Dashboard : le rapport marge ne suppose plus un coût d'achat de 70 % ; marge non calculable si coûts manquants. Tests unitaires vérifient la disponibilité, les commandes actives, les achats livrés, la fréquence POS/Web et l'exclusion des commandes annulées.
+- Workflow scraper run `49101988334` : CAD 23/23, Energical HTTP 403, MBB `fetch failed`. Le workflow n'absorbe plus les erreurs réseau ; run en échec pour les sources bloquées, artefact CAD conservé. Ne pas contourner WAF/TLS/robots.
+- Les deux vitrines sont actuellement activées/listées publiquement (`public_storefront_enabled=true`) mais renvoient zéro produit chacune. Aucun flag de publication modifié ; les produits démo sont exclus.
+- CI run `49102015109` : TypeScript, tests domaine/scraper et build Web réussis ; Android réussi (APK debug 9,92 Mo) ; Windows NSIS en cours au dernier contrôle. Pages run `49102015112` réussi.
+
+**État : noyau fonctionnel du chantier 1 livré ; extension live MBB/Energical, droits de réutilisation et recette visuelle avec compte Owner/Admin restent bloqués par des prérequis externes.** Fournir un accès réseau/export/API explicitement autorisé pour poursuivre sans contourner les protections des sites.
