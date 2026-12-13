@@ -904,3 +904,15 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Le cleanup conserve les produits en base en statut archivé car le ledger stock est append-only ; il retire leur visibilité et compense le solde à zéro. Les références opérationnelles ultérieures protègent commandes/produits/clients.
 - Commits directs sur main : bd8a040, ad6d4c0, fdb4fe2, b5a5abd, 7de3772, 7bd2564, 2a66eee, c4c232e, 1a4186d, c1c9016, 13b0597, 9c8f0ce.
 - CI final du code en cours au dernier contrôle : run 49104508807 ; Pages 49104508798. Recette UI Owner/Admin et essais Windows/Android restent ouverts.
+
+
+
+## 2026-12-13 — Populate : durcissement final et retrait du scraper
+
+- Alignement des commandes web générées sur fulfillment_mode='home_delivery' via migration distante 20261213114012.
+- Protection du cleanup renforcée : clients référencés par carts conservés ; commandes conservées si leurs produits ont des références métier externes, afin de ne pas libérer des réservations encore légitimes. Migrations distantes 20261213114123 et 20261213114248.
+- Test SQL rollback-only étendu : idempotence, RBAC, ACL anon, cohérence stock/ledger/réservations, payload storefront, cleanup complet, protection d'un panier client puis convergence du cleanup partiel après suppression de la référence. Test exécuté avec succès.
+- Recette des presets Standard et Complet exécutée en rollback-only : 24 produits et 16/24 commandes, 12/20 clients ; nettoyage terminé et ledger préservé.
+- Vérification de persistance après tests : zéro lot de test dans demo_population_batches et zéro produit Populate persistant dans l'organisation POS.
+- Retrait du workflow de scraping, du script npm demo:scrape, des fichiers scripts/scrape-demo-products.mjs et .test.mjs, ainsi que de l'ancien panneau DemoProductImportPanel. Les documents associés sont explicitement archivés. Les fonctions SQL et Edge historiques restent uniquement pour traiter proprement les anciens lots DEMO-SCRAPE-* ; aucune dépendance du POS n'y fait appel.
+- CI Web/typecheck/tests/build : runs 49105416476 et 49105475040 verts. Les jobs natifs ont été annulés par les pushes successifs ; un run complet final reste nécessaire après stabilisation.
