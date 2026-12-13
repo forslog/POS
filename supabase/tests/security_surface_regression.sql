@@ -28,6 +28,16 @@ begin
   ) then
     raise exception 'unexpected_anon_security_definer_execution';
   end if;
+  if exists (
+    select 1 from pg_policies
+    where schemaname='public'
+      and roles @> array['anon']::name[]
+      and not (tablename='keepalive_pings' and policyname='keepalive_anon_insert'
+               and cmd='INSERT' and not (roles @> array['authenticated']::name[]))
+  ) then
+    raise exception 'unexpected_anon_public_table_policy';
+  end if;
+
 
   if exists (
     select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
