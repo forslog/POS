@@ -363,6 +363,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 <button type="button" onClick={onOpenAccount} className="mt-4 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white">Suivre ma commande</button>
               </section>
             ) : null}
+            {storefront.products.some((product) => product.is_demo) && !storefront.organization.demo_checkout_enabled ? (
+              <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+                Catalogue de démonstration : les produits sont visibles, mais la validation des commandes de test est désactivée par l’établissement.
+              </p>
+            ) : null}
             <div className="mt-6 grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
               <section className="min-w-0">
                 <div className="flex flex-col gap-3">
