@@ -371,7 +371,7 @@ test('Role space isolation dedicates each interface strictly to its target role'
   assert.equal(canAccessSpace('cashier', 'pos'), true);
   assert.equal(canAccessSpace('cashier', 'backoffice'), false);
   assert.equal(canAccessSpace('cashier', 'courier'), false);
-  assert.equal(canAccessSpace('cashier', 'storefront'), false);
+  assert.equal(canAccessSpace('cashier', 'storefront'), true);
 
   assert.equal(canAccessSpace('courier', 'courier'), true);
   assert.equal(canAccessSpace('courier', 'pos'), false);
@@ -912,4 +912,18 @@ test('parseValidSupabaseUrl rejects malformed or placeholder URLs and normalizes
   assert.equal(parseValidSupabaseUrl('not-a-url'), '');
   assert.equal(parseValidSupabaseUrl('"https://mevzxtxsctuxmogywwyw.supabase.co/"'), 'https://mevzxtxsctuxmogywwyw.supabase.co');
   assert.equal(parseValidSupabaseUrl('https://mevzxtxsctuxmogywwyw.supabase.co'), 'https://mevzxtxsctuxmogywwyw.supabase.co');
+});
+
+
+test('all establishment roles can switch to the e-commerce storefront', () => {
+  for (const role of ['owner', 'admin', 'manager', 'cashier', 'courier', 'customer', 'guest'] as const) {
+    assert.equal(canAccessSpace(role, 'storefront'), true, `${role} should access storefront`);
+  }
+});
+
+test('storefront access does not grant establishment operations to restricted roles', () => {
+  assert.equal(canAccessSpace('cashier', 'backoffice'), false);
+  assert.equal(canAccessSpace('courier', 'pos'), false);
+  assert.equal(canAccessSpace('customer', 'backoffice'), false);
+  assert.equal(canAccessSpace('guest', 'pos'), false);
 });

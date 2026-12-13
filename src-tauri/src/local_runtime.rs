@@ -218,8 +218,9 @@ async fn provision_application_role(admin_pool: &PgPool, application_password: &
         format!("GRANT CONNECT ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"),
         format!("REVOKE ALL ON SCHEMA public FROM {DATABASE_APP}"),
         format!("GRANT USAGE ON SCHEMA public TO {DATABASE_APP}"),
-        format!("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_APP}"),
-        format!("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_APP}"),
+        // Do not revoke table grants here: this runs on every startup, while
+        // SQLx migrations run only once. Table-level least-privilege grants are
+        // owned by versioned migrations and must survive subsequent restarts.
     ];
     for statement in grants {
         sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
@@ -309,7 +310,16 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             .await
             .context("Connexion d'administration PostgreSQL impossible")?;
 
+        // Create/update the restricted API role before migrations so migration
+        // grants are not accidentally revoked during role provisioning.
         provision_application_role(&admin_pool, &app_password).await?;
+
+        // Run versioned business migrations with the database owner. Migrations
+        // are tracked by SQLx and are safe to re-check on every application startup.
+        sqlx::migrate!("./migrations")
+            .run(&admin_pool)
+            .await
+            .context("Application des migrations PostgreSQL locales impossible")?;
         admin_pool.close().await;
 
         let pool = PgPoolOptions::new()
@@ -326,7 +336,7 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
         control
             .update(
                 "engine_ready",
-                "PostgreSQL local est prêt. Le schéma métier et les routes LAN restent à installer.",
+                "PostgreSQL local et son schéma versionné sont prêts. Les opérations métier restent à activer.",
                 Some(postgresql_version.clone()),
             )
             .await;
