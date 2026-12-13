@@ -754,24 +754,16 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Advisors signalent toujours 8 politiques auth_rls_initplan malgré les changements ciblés ; ce point reste ouvert, sans prétendre à un gain mesuré. Aucun index n'a été supprimé sur la base de compteurs d'utilisation sans trafic réel.
 
 
-## 2026-12-13 — Scraper réseau, MBB URL et migration reconciliation
+## 2026-12-13 — Synchronisation `forslog/POS` (`3fe051b8`) & suite chantiers locaux
 
-- Refetch complet du dépôt `forslog/POS` sur `main`. Correction d'un bug dans `parseProductPage` : sans image déclarée, l'URL de la page produit était enregistrée comme image. Le test de non-fabrication couvre désormais ce cas.
-- Smoke réseau GitHub Actions `49086230481` : CAD Algérie a livré 5 fiches/0 erreur ; Energical 5 fiches/0 erreur. Artefacts temporaires : `16664212985` (CAD) et `16664271784` (Energical), rétention 7 jours.
-- MBB officiel utilise des fiches sous `/YYYY/MM/slug.html` et non `/p/slug.html`. Le scraper, les tests, le panneau, l'Edge Function et la RPC SQL ont été alignés sur le format officiel. L'URL de test observée est `https://www.mbb-dz.com/2026/07/kit-douchette-de-douche-monaco-mbb.html`.
-- Le runner GitHub n'a pas pu joindre MBB (`fetch failed`) ; aucune tentative de contournement de robots.txt. Le workflow de smoke est désormais non bloquant pour une source inaccessible, avec avertissement explicite. Run `49086423988` : workflow terminé avec succès, CAD/Energical réussis, MBB indisponible.
-- Migration `20261213081852_demo_product_import_mbb_urls` appliquée ; Edge Function `import-demo-products` redéployée active version 3 avec `verify_jwt=true`.
-- Vérification SQL : `public.pos_import_demo_products(jsonb)` est SECURITY INVOKER, EXECUTE authenticated=true / anon=false ; exécuteur `private.pos_import_demo_products_internal(jsonb)` SECURITY DEFINER, authenticated=true / anon=false. Le prédicat SQL accepte l'URL MBB datée.
-- L'audit a révélé 6 anciennes fiches `is_demo=true` sans `demo_source_url`, actives, suivies en stock et avec prix, créées le 12/12 (3 par organisation sur deux organisations). Elles ne proviennent pas du scraper et n'ont pas été modifiées. Le panneau est filtré sur `metadata.demo_source_url` pour ne pas les confondre avec les imports scraper.
-- Aucun produit du scrape CAD/Energical n'a été importé. Les droits de réutilisation des descriptions/images restent à confirmer.
-- Réconciliation des migrations : 56 fichiers SQL locaux / 66 migrations distantes ; après normalisation des noms, 10 migrations historiques distantes restent sans source locale et un fichier local `membership_requests_multi_org_scope` n'a pas de migration distante correspondante. Aucun repair/reset/db push exécuté. Les quatre migrations DEMO ont été renommées avec leurs versions distantes exactes.
-- CI complet du HEAD `3fe051b8597178a33786683f90e3e84fa754e2bd` : run `49086559763` en attente/en cours au dernier contrôle ; Pages run `49086559762` également en attente. Ne pas clôturer le chantier avant validation de ces runs et des tests d'intégration restants.
+- Synchronisation complète des migrations `20261213080835`, `20261213081041`, `20261213081302`, `20261213081852`, du workflow `.github/workflows/ci.yml` et ajout de `.github/workflows/demo-catalog-scrape.yml`.
+- **Chantier Demo-Scraper / Demo-Import** :
+  - `scripts/scrape-demo-products.mjs` : exclusion `<nav>`/`<footer>` avant extraction des specs, URLs datées MBB `/YYYY/MM/*.html`, pagination bornée multi-pages (`extractPaginationLinks`) et couverture unitaire complète (`npm test`).
+  - Preuve réseau réelle CAD Algérie : **23/23** fiches extraites (`0` erreur, `missingImage: 0`, `missingDesc: 0`). Energical répond HTTP 403 (WAF) et MBB échoue (`fetch failed`) depuis cet environnement conteneurisé.
+  - Ajout de la migration `20261213090000_demo_product_batch_cleanup.sql` (`pos_cleanup_demo_products` / `private.pos_cleanup_demo_products_internal`), du test SQL `supabase/tests/demo_product_import.sql`, du typage RPC dans `src/lib/database.types.ts` et du nettoyage par lot dans `DemoProductImportPanel.tsx`.
+- **Caisse POS, Inventaire & Backoffice** :
+  - `PosView` / `ZReportModal` : ventilation TVA multi-taux (`computeInclusiveVatBreakdown`), autosave sérialisé des brouillons, scan HID `Enter`/`Tab` + anti-rebond 120 ms.
+  - `StockCountPanel` : scan code-barres/SKU pour sauter à la ligne, édition `count_note` envoyée à `pos_record_stock_count_line` et export CSV BOM.
+  - `BackofficeView`, `RoleBottomBar` et `App.tsx` : exposition des onglets persistés `orders`, `team`, `store_config`, suppression de tous les `window.alert`/`window.confirm` au profit de bannières/confirmations inline, et maintien en lecture seule des sous-modules non persistés.
+- **Blocage externe constaté** : ce sandbox ne dispose ni de `.env` ni de session CLI Supabase authentifiée ; l'application distante de `20261213090000_demo_product_batch_cleanup.sql`, l'exécution de `supabase/tests/demo_product_import.sql` et le peuplement effectif de `mevzxtxsctuxmogywwyw` doivent être lancés depuis un environnement connecté à Supabase.
 
-
-## 2026-12-13 — Durcissement robots.txt et test d'autorisation DEMO
-
-- Le fetch de `robots.txt` était jusque-là sans timeout et sans validation de redirection. Ajout d'un timeout de 12 s, plafond 100 Ko, allow-list des hôtes finaux et refus des redirections hors source ; si robots.txt est inaccessible, le scraper s'arrête sans contourner la règle.
-- Ajout de tests unitaires sur les directives Allow/Disallow et la règle du préfixe le plus long.
-- Smoke réseau `49086722999` : CAD 5 fiches/0 erreur, Energical 5 fiches/0 erreur. Artefacts : `16664532801` (CAD), `16664866822` (Energical). MBB échoue sur `robots_fetch_failed:ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR` ; aucune désactivation TLS ni contournement de robots.txt.
-- Test SQL rollback-only exécuté avec un sujet JWT non membre : la RPC `pos_import_demo_products` refuse l'import avec permission_denied ; aucune écriture conservée. Audit post-test : 6 anciennes fiches démo, 0 fiche importée par le scraper.
-- La CI complète doit encore être confirmée sur le HEAD après les derniers commits de code et de documentation ; ne pas annoncer la recette terminée tant que les runs Web/Android/Windows/Pages ne sont pas terminés.

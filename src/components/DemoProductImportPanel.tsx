@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileJson, PackagePlus, Upload } from 'lucide-react';
-import { supabase } from '../auth/supabase';
+import { AlertTriangle, CheckCircle2, FileJson, PackagePlus, Trash2, Upload } from 'lucide-react';
+import { supabase, supabaseConfigured } from '../auth/supabase';
 
 interface ScrapedDemoProduct {
   source: string;
@@ -71,12 +71,28 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
   const [records, setRecords] = useState<ScrapedDemoProduct[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [confirmCleanupTarget, setConfirmCleanupTarget] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [importedProducts, setImportedProducts] = useState<ImportedDemoProduct[]>([]);
+
+  async function refreshImportedProducts() {
+    if (!supabaseConfigured || !organizationId) return;
+    const { data, error } = await supabase.from('products')
+      .select('id, sku, name, category, created_at, is_active, is_public, metadata')
+      .eq('organization_id', organizationId)
+      .eq('is_demo', true)
+      .not('metadata->>demo_source_url', 'is', null)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .range(0, 99);
+    if (!error) setImportedProducts((data || []) as ImportedDemoProduct[]);
+  }
 
   useEffect(() => {
     let cancelled = false;
     async function loadImportedProducts() {
+      if (!supabaseConfigured || !organizationId) return;
       const { data, error } = await supabase.from('products')
         .select('id, sku, name, category, created_at, is_active, is_public, metadata')
         .eq('organization_id', organizationId)
@@ -87,7 +103,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
         .range(0, 99);
       if (!cancelled && !error) setImportedProducts((data || []) as ImportedDemoProduct[]);
     }
-    if (organizationId) void loadImportedProducts();
+    void loadImportedProducts();
     return () => { cancelled = true; };
   }, [organizationId]);
 
@@ -101,6 +117,23 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
     () => records.filter((record) => !duplicateUrls.has(record.sourceUrl)),
     [records, duplicateUrls],
   );
+
+  const importedBatches = useMemo(() => {
+    const batches = new Map<string, { batchId: string; count: number; latestAt: string; source: string }>();
+    for (const product of importedProducts) {
+      const batchId = typeof product.metadata?.demo_batch_id === 'string' ? product.metadata.demo_batch_id : '';
+      if (!batchId) continue;
+      const source = typeof product.metadata?.demo_source === 'string' ? product.metadata.demo_source : 'Source';
+      const existing = batches.get(batchId);
+      if (!existing) {
+        batches.set(batchId, { batchId, count: 1, latestAt: product.created_at, source });
+      } else {
+        existing.count += 1;
+        if (product.created_at > existing.latestAt) existing.latestAt = product.created_at;
+      }
+    }
+    return [...batches.values()].sort((a, b) => b.latestAt.localeCompare(a.latestAt));
+  }, [importedProducts]);
 
   async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -145,7 +178,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
   }
 
   async function importSelected() {
-    if (!canImport || !isOnline || busy || !organizationId || selected.size < 1 || selected.size > 50) return;
+    if (!supabaseConfigured || !canImport || !isOnline || busy || !organizationId || selected.size < 1 || selected.size > 50) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -158,15 +191,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
       if (!data?.ok || !data?.result) throw new Error(data?.error || 'Réponse serveur invalide.');
       const created = Number(data.result.created || 0);
       const skipped = Number(data.result.skipped || 0);
-      const { data: refreshed, error: refreshError } = await supabase.from('products')
-        .select('id, sku, name, category, created_at, is_active, is_public, metadata')
-        .eq('organization_id', organizationId)
-        .eq('is_demo', true)
-        .not('metadata->>demo_source_url', 'is', null)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false })
-        .range(0, 99);
-      if (!refreshError) setImportedProducts((refreshed || []) as ImportedDemoProduct[]);
+      await refreshImportedProducts();
       setFeedback({
         type: 'success',
         message: created + ' produit(s) démo créé(s), ' + skipped + ' ignoré(s). Aucun stock ni prix de vente créé.',
@@ -175,6 +200,33 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
       setFeedback({ type: 'error', message: error instanceof Error ? error.message : 'Import impossible.' });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function cleanupDemoBatch(target: string) {
+    if (!supabaseConfigured || !canImport || !isOnline || cleanupBusy || !organizationId) return;
+    setCleanupBusy(true);
+    setFeedback(null);
+    try {
+      const idempotencyKey = 'demo-cleanup:' + crypto.randomUUID();
+      const payload = target === '__ALL__'
+        ? { organization_id: organizationId, idempotency_key: idempotencyKey, cleanup_all_imported: true }
+        : { organization_id: organizationId, idempotency_key: idempotencyKey, batch_id: target };
+      const { data, error } = await supabase.rpc('pos_cleanup_demo_products', { p_request: payload });
+      if (error) throw new Error(error.message || 'Nettoyage transactionnel refusé.');
+      const result = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+      const deleted = Number(result.deleted || 0);
+      const protectedCount = Number(result.protected || 0);
+      setConfirmCleanupTarget(null);
+      await refreshImportedProducts();
+      setFeedback({
+        type: protectedCount > 0 ? 'info' : 'success',
+        message: `${deleted} fiche(s) démo supprimée(s), ${protectedCount} fiche(s) protégée(s) car référencée(s) par des opérations métier.`,
+      });
+    } catch (error) {
+      setFeedback({ type: 'error', message: error instanceof Error ? error.message : 'Nettoyage impossible.' });
+    } finally {
+      setCleanupBusy(false);
     }
   }
 
@@ -209,6 +261,12 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
           </div>
         </div>
 
+        {!supabaseConfigured ? (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            Backend Supabase non configuré dans cet environnement. La prévisualisation JSON locale reste utilisable, mais l’import et le nettoyage transactionnel sont désactivés.
+          </div>
+        ) : null}
+
         <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#A9B5AE] dark:border-[#46554B] bg-[#F9F7F2] dark:bg-[#111714] px-4 py-5 text-center hover:border-[#2F684E]">
           <Upload className="h-5 w-5 text-[#2F684E]" />
           <span className="text-sm font-semibold">Choisir le fichier demo-products.json</span>
@@ -217,7 +275,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
         </label>
         {fileName ? <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Fichier : {fileName}</p> : null}
         {!canImport ? (
-          <p className="text-xs text-amber-700 dark:text-amber-300">Accès en lecture seule : rôle Owner ou Admin requis pour importer.</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">Accès en lecture seule : rôle Owner ou Admin requis pour importer ou nettoyer un lot.</p>
         ) : null}
         {!isOnline ? (
           <p className="text-xs text-amber-700 dark:text-amber-300">Connexion Supabase requise. Aucun import hors ligne n’est autorisé.</p>
@@ -237,11 +295,89 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
       </div>
 
       {importedProducts.length > 0 ? (
-        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-semibold">Produits démo déjà importés ({importedProducts.length})</h3>
-            <span className="text-[10px] text-[#5F6C64] dark:text-[#94A199]">Privés · inactifs · stock nul</span>
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">Produits démo déjà importés ({importedProducts.length})</h3>
+              <p className="text-[11px] text-[#5F6C64] dark:text-[#94A199]">Privés · inactifs · stock nul · nettoyage protégé contre les FK métier</p>
+            </div>
+            {canImport && isOnline && supabaseConfigured ? (
+              confirmCleanupTarget === '__ALL__' ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={cleanupBusy}
+                    onClick={() => void cleanupDemoBatch('__ALL__')}
+                    className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                  >
+                    {cleanupBusy ? 'Nettoyage…' : 'Confirmer nettoyage total'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cleanupBusy}
+                    onClick={() => setConfirmCleanupTarget(null)}
+                    className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-semibold"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={cleanupBusy}
+                  onClick={() => setConfirmCleanupTarget('__ALL__')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 dark:border-rose-800 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Nettoyer les lots non référencés
+                </button>
+              )
+            ) : null}
           </div>
+
+          {importedBatches.length > 0 && canImport && isOnline && supabaseConfigured ? (
+            <div className="space-y-2 rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
+              <div className="text-[11px] font-semibold text-[#5F6C64] dark:text-[#94A199]">Lots importés par identifiant</div>
+              <div className="flex flex-wrap gap-2">
+                {importedBatches.map((batch) => (
+                  <div key={batch.batchId} className="flex items-center gap-2 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 text-[11px]">
+                    <span className="font-mono">{batch.batchId.slice(0, 20)}…</span>
+                    <span className="text-[#5F6C64] dark:text-[#94A199]">({batch.count} · {batch.source})</span>
+                    {confirmCleanupTarget === batch.batchId ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={cleanupBusy}
+                          onClick={() => void cleanupDemoBatch(batch.batchId)}
+                          className="rounded bg-rose-700 px-2 py-0.5 text-[10px] font-semibold text-white"
+                        >
+                          Confirmer
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cleanupBusy}
+                          onClick={() => setConfirmCleanupTarget(null)}
+                          className="rounded border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-0.5 text-[10px]"
+                        >
+                          Annuler
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={cleanupBusy}
+                        onClick={() => setConfirmCleanupTarget(batch.batchId)}
+                        className="text-rose-700 dark:text-rose-300 hover:underline font-semibold"
+                      >
+                        Supprimer lot
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <ul className="max-h-64 divide-y divide-[#EAE5D9] overflow-y-auto dark:divide-[#26302B]">
             {importedProducts.map((product) => (
               <li key={product.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
@@ -310,7 +446,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
               Aucun prix commercial, stock, image publique ou publication boutique n’est créé.
             </p>
             <button type="button" onClick={importSelected}
-              disabled={!canImport || !isOnline || busy || selected.size === 0}
+              disabled={!supabaseConfigured || !canImport || !isOnline || busy || selected.size === 0}
               className="inline-flex items-center gap-2 rounded-xl bg-[#1D2420] px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#2F684E]">
               <PackagePlus className="h-4 w-4" />
               {busy ? 'Import transactionnel…' : 'Importer ' + selected.size + ' produit(s) démo'}

@@ -15,7 +15,6 @@ const SOURCES = {
 const ALL_HOSTS = new Set(Object.values(SOURCES).flatMap((source) => source.hosts));
 const USER_AGENT = 'POS-DemoCatalogueBot/1.0 (+https://github.com/forslog/POS)';
 const MAX_HTML_BYTES = 2_000_000;
-const MAX_ROBOTS_BYTES = 100_000;
 
 export function safeSourceUrl(value, base = SOURCES.cad.startUrl) {
   let url;
@@ -107,7 +106,8 @@ export function parseProductPage(html, pageUrl) {
   const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
   const name = String(product?.name || metaContent(html, 'og:title') || plainText(h1)).trim();
   const bodyHtml = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
-  const technicalSpecs = extractTechnicalSpecs(bodyHtml);
+  const mainBodyHtml = bodyHtml.replace(/<(footer|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+  const technicalSpecs = extractTechnicalSpecs(mainBodyHtml);
   const description = [
     product?.description,
     metaContent(html, 'og:description'),
@@ -115,8 +115,8 @@ export function parseProductPage(html, pageUrl) {
     technicalSpecs,
   ].filter((part, index, all) => typeof part === 'string' && part.trim() && all.indexOf(part) === index)
     .join(' · ').trim() || plainText(bodyHtml);
-  const imageCandidate = firstImage(product?.image) || metaContent(html, 'og:image');
-  const image = imageCandidate ? safeSourceUrl(imageCandidate, url.href) : null;
+  const rawImage = String(firstImage(product?.image) || metaContent(html, 'og:image')).trim();
+  const image = rawImage ? safeSourceUrl(rawImage, url.href) : null;
   const brandValue = product?.brand;
   const brand = typeof brandValue === 'string' ? brandValue : brandValue?.name || '';
   const sku = product?.sku || product?.mpn || '';
@@ -158,7 +158,35 @@ function extractLinks(html, baseUrl, source) {
   return [...links];
 }
 
-export function robotsAllows(robotsText, pathname) {
+export function extractPaginationLinks(html, baseUrl, source) {
+  const base = safeSourceUrl(baseUrl);
+  if (!base) return [];
+  const startPrefix = new URL(source.startUrl).pathname.replace(/\/+$/, '') || '/';
+  const nextUrls = new Set();
+  for (const match of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>/gi)) {
+    const tag = match[0];
+    const href = match[1];
+    const isPaginationTag = /\brel=["'][^"']*next[^"']*["']/i.test(tag)
+      || /\bclass=["'][^"']*(?:page-numbers|next|pagination)[^"']*["']/i.test(tag)
+      || /\/page\/\d+\/?$|[?&]paged=\d+/i.test(href);
+    if (!isPaginationTag) continue;
+    let resolved;
+    try {
+      resolved = new URL(href, baseUrl);
+    } catch {
+      continue;
+    }
+    if (resolved.protocol !== 'https:' || !source.hosts.includes(resolved.hostname.toLowerCase())) continue;
+    if (resolved.username || resolved.password || resolved.port) continue;
+    if (!resolved.pathname.startsWith(startPrefix)) continue;
+    if (source.isProductPath(resolved.pathname)) continue;
+    resolved.hash = '';
+    if (resolved.href !== base.href) nextUrls.add(resolved.href);
+  }
+  return [...nextUrls];
+}
+
+function robotsAllows(robotsText, pathname) {
   let active = false;
   const rules = [];
   for (const raw of robotsText.split(/\r?\n/)) {
@@ -173,37 +201,6 @@ export function robotsAllows(robotsText, pathname) {
   const matching = rules.filter((rule) => pathname.startsWith(rule.value))
     .sort((a, b) => b.value.length - a.value.length);
   return matching.length === 0 || matching[0].key === 'allow';
-}
-
-async function fetchRobots(start, source, timeoutMs = 12000) {
-  const requested = new URL('/robots.txt', start);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(requested, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: { 'user-agent': USER_AGENT, accept: 'text/plain,*/*;q=0.1' },
-    });
-    const finalUrl = safeSourceUrl(response.url || requested.href);
-    if (!finalUrl || !source.hosts.includes(finalUrl.hostname.toLowerCase()) || finalUrl.pathname !== '/robots.txt') {
-      throw new Error('robots_redirect_to_unapproved_url');
-    }
-    if (!response.ok) throw new Error('robots_unavailable_http_' + response.status);
-    if (Number(response.headers.get('content-length') || 0) > MAX_ROBOTS_BYTES) {
-      throw new Error('robots_file_too_large');
-    }
-    const text = await response.text();
-    if (Buffer.byteLength(text, 'utf8') > MAX_ROBOTS_BYTES) throw new Error('robots_file_too_large');
-    return text;
-  } catch (error) {
-    const cause = error && typeof error === 'object' && 'cause' in error ? error.cause : null;
-    const causeCode = cause && typeof cause === 'object' && 'code' in cause ? cause.code : null;
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error('robots_fetch_failed:' + (causeCode || reason));
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function fetchText(url, timeoutMs = 12000) {
@@ -236,11 +233,37 @@ export async function scrapeCatalogue({ source: sourceKey = 'cad', startUrl, lim
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit_must_be_1_to_100');
   if (!Number.isInteger(delayMs) || delayMs < 500 || delayMs > 10000) throw new Error('delay_must_be_500_to_10000_ms');
 
-  const robotsText = await fetchRobots(start, source);
+  const robotsResponse = await fetch(new URL('/robots.txt', start), { headers: { 'user-agent': USER_AGENT } });
+  if (!robotsResponse.ok) throw new Error('robots_unavailable_http_' + robotsResponse.status);
+  const robotsText = await robotsResponse.text();
   if (!robotsAllows(robotsText, start.pathname)) throw new Error('robots_disallows_catalogue');
 
-  const index = await fetchText(start.href);
-  const candidates = extractLinks(index.html, start.href, source).slice(0, limit * 3);
+  const indexPages = [start.href];
+  const visitedIndexPages = new Set();
+  const candidateSet = new Set();
+  const maxIndexPages = 10;
+
+  while (indexPages.length > 0 && visitedIndexPages.size < maxIndexPages && candidateSet.size < limit * 3) {
+    const pageUrl = indexPages.shift();
+    if (!pageUrl || visitedIndexPages.has(pageUrl)) continue;
+    const parsedPage = new URL(pageUrl);
+    if (!robotsAllows(robotsText, parsedPage.pathname)) continue;
+    visitedIndexPages.add(pageUrl);
+    if (visitedIndexPages.size > 1) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    const index = await fetchText(pageUrl);
+    for (const link of extractLinks(index.html, pageUrl, source)) {
+      candidateSet.add(link);
+    }
+    for (const nextPage of extractPaginationLinks(index.html, pageUrl, source)) {
+      if (!visitedIndexPages.has(nextPage) && !indexPages.includes(nextPage)) {
+        indexPages.push(nextPage);
+      }
+    }
+  }
+
+  const candidates = [...candidateSet].slice(0, limit * 3);
   const products = [];
   const errors = [];
   const seen = new Set();

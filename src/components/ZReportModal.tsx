@@ -92,7 +92,7 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
               <span>{formatMoneyDzd(report.netHtMinor)}</span>
             </div>
             <div className="flex justify-between">
-              <span>TVA collectée (19%)</span>
+              <span>TVA collectée (taux effectifs)</span>
               <span>{formatMoneyDzd(report.vatMinor)}</span>
             </div>
             <div className="flex justify-between">

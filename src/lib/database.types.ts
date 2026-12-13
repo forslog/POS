@@ -4154,6 +4154,14 @@ export type Database = {
         Args: { p_request: Json }
         Returns: Json
       }
+      pos_import_demo_products: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
+      pos_cleanup_demo_products: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
       seed_demo_catalog: {
         Args: { p_actor_uid: string; p_organization_id: string }
         Returns: Json

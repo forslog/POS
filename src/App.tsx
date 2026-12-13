@@ -123,6 +123,7 @@ export default function App() {
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const updateNetworkState = () => setIsOnline(navigator.onLine);
@@ -858,7 +859,7 @@ export default function App() {
     });
     if (transitionError) {
       console.error('Web order transition failed:', transitionError.message);
-      window.alert(`Impossible de modifier la commande : ${transitionError.message}`);
+      setActionError(`Impossible de modifier la commande : ${transitionError.message}`);
       return;
     }
     setOrders((prev) => prev.map((order) => order.id === orderId ? {
@@ -886,7 +887,7 @@ export default function App() {
       p_courier_uid: courierUid,
     });
     if (assignmentError) {
-      window.alert(`Impossible d’affecter le livreur : ${assignmentError.message}`);
+      setActionError(`Impossible d’affecter le livreur : ${assignmentError.message}`);
       return;
     }
     setOrders((prev) =>
@@ -924,7 +925,7 @@ export default function App() {
       p_note: note || null,
     });
     if (deliveryError) {
-      window.alert(`Impossible de mettre à jour la livraison : ${deliveryError.message}`);
+      setActionError(`Impossible de mettre à jour la livraison : ${deliveryError.message}`);
       return;
     }
     setOrders((prev) =>
@@ -940,7 +941,7 @@ export default function App() {
       p_note: reason,
     });
     if (deliveryError) {
-      window.alert(`Impossible d’enregistrer l’échec de livraison : ${deliveryError.message}`);
+      setActionError(`Impossible d’enregistrer l’échec de livraison : ${deliveryError.message}`);
       return;
     }
     setOrders((prev) =>
@@ -1236,6 +1237,23 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1">
+        {actionError && (
+          <div
+            role="alert"
+            className="mx-auto mt-3 max-w-[1440px] px-4 sm:px-6"
+          >
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="shrink-0 rounded-lg border border-red-300 dark:border-red-800 px-2.5 py-1 text-[11px] font-semibold"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        )}
         <Suspense fallback={<div className="p-6 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">Chargement du module…</div>}>
         {space === 'storefront' && canAccessSpace(roleKey, 'storefront') && (
           <StorefrontView
@@ -1354,7 +1372,7 @@ export default function App() {
             }
             onProcessReturn={handleProcessReturn}
             activeTab={backofficeTab}
-            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports', 'tax', 'inventory'].includes(tab) ? tab : 'dashboard')}
+            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard')}
             shopConfig={shopConfig}
             onSaveShopConfig={(next) => setShopConfig(next)}
             onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
@@ -1416,7 +1434,7 @@ export default function App() {
         onSelectBackofficeTab={(tab) => {
           if (canAccessSpace(roleKey, 'backoffice')) {
             setSpace('backoffice');
-            setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports'].includes(tab) ? tab : 'dashboard');
+            setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard');
           }
         }}
       />

@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, ClipboardList, LoaderCircle, RefreshCw, XCircle } from 'lucide-react';
-import { supabase } from '../auth/supabase';
-import type { StaffRole } from '../domain/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ClipboardList, Download, LoaderCircle, RefreshCw, ScanBarcode, XCircle } from 'lucide-react';
+import { supabase, supabaseConfigured } from '../auth/supabase';
+import { generateCsvContent } from '../domain/reports';
+import { resolveProductFromScan } from '../domain/rules';
+import type { Product, StaffRole } from '../domain/types';
 
 interface StockCountPanelProps {
   organizationId: string;
   role: StaffRole;
+  products?: Product[];
 }
 
 interface WarehouseOption {
@@ -42,7 +45,19 @@ interface StockCountLine {
 
 const PAGE_SIZE = 30;
 
-export function StockCountPanel({ organizationId, role }: StockCountPanelProps) {
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function StockCountPanel({ organizationId, role, products = [] }: StockCountPanelProps) {
   const canManage = role === 'owner' || role === 'admin' || role === 'manager';
   const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const [warehouseId, setWarehouseId] = useState('');
@@ -50,19 +65,28 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   const [selectedCountId, setSelectedCountId] = useState('');
   const [lines, setLines] = useState<StockCountLine[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
   const [search, setSearch] = useState('');
+  const [scanInput, setScanInput] = useState('');
+  const [highlightedLineId, setHighlightedLineId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [lineCount, setLineCount] = useState(0);
   const [countedCount, setCountedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [savingLine, setSavingLine] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const qtyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
+    if (!supabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     setWarehouseId('');
     setSelectedCountId('');
@@ -84,7 +108,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }, [organizationId]);
 
   useEffect(() => {
-    if (!warehouseId) return;
+    if (!supabaseConfigured || !warehouseId) return;
     let active = true;
     setLoading(true);
     setError('');
@@ -111,10 +135,11 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }, [organizationId, warehouseId, refreshKey]);
 
   useEffect(() => {
-    if (!selectedCountId) {
+    if (!supabaseConfigured || !selectedCountId) {
       setLines([]);
       setLineCount(0);
       setCountedCount(0);
+      if (!supabaseConfigured) setLoading(false);
       return;
     }
     let active = true;
@@ -147,6 +172,13 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
             line.counted_quantity === null ? '' : String(line.counted_quantity),
           ])),
         }));
+        setNoteDrafts((current) => ({
+          ...current,
+          ...Object.fromEntries(next.map((line) => [
+            line.id,
+            line.count_note ?? '',
+          ])),
+        }));
       }
       setLoading(false);
     });
@@ -166,7 +198,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }, [lines, search]);
 
   async function startCount() {
-    if (!canManage || !warehouseId) return;
+    if (!supabaseConfigured || !canManage || !warehouseId) return;
     setBusy(true);
     setError('');
     setFeedback('');
@@ -195,12 +227,13 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }
 
   async function saveLine(line: StockCountLine) {
-    if (!canManage || selectedCount?.status !== 'in_progress') return;
+    if (!supabaseConfigured || !canManage || selectedCount?.status !== 'in_progress') return;
     const value = (drafts[line.id] ?? '').trim().replace(',', '.');
     if (!value || !Number.isFinite(Number(value)) || Number(value) < 0) {
       setError('Saisissez une quantité comptée valide, supérieure ou égale à zéro.');
       return;
     }
+    const cleanNote = (noteDrafts[line.id] ?? '').trim().slice(0, 500) || null;
     setSavingLine(line.id);
     setError('');
     setFeedback('');
@@ -211,14 +244,15 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           stock_count_id: selectedCountId,
           line_id: line.id,
           counted_quantity: Number(value),
+          count_note: cleanNote,
         },
       });
       if (rpcError) throw new Error(rpcError.message);
       setLines((current) => current.map((item) => item.id === line.id
-        ? { ...item, counted_quantity: Number(value) }
+        ? { ...item, counted_quantity: Number(value), count_note: cleanNote }
         : item));
       setCountedCount((count) => line.counted_quantity === null ? count + 1 : count);
-      setFeedback('Quantité enregistrée.');
+      setFeedback('Quantité et note enregistrées.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Enregistrement de la quantité impossible.');
     } finally {
@@ -227,7 +261,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }
 
   async function finalizeCount() {
-    if (!canManage || !selectedCountId) return;
+    if (!supabaseConfigured || !canManage || !selectedCountId) return;
     setBusy(true);
     setError('');
     setFeedback('');
@@ -247,7 +281,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
   }
 
   async function cancelCount() {
-    if (!canManage || !selectedCountId) return;
+    if (!supabaseConfigured || !canManage || !selectedCountId) return;
     setBusy(true);
     setError('');
     setFeedback('');
@@ -265,6 +299,92 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
     }
   }
 
+  async function handleQuickScan(rawInput: string) {
+    const code = rawInput.trim();
+    if (!code || !selectedCountId) return;
+    setError('');
+    setFeedback('');
+
+    const matchedProduct = products.length > 0 ? resolveProductFromScan(products, code) : null;
+    const matchedProductId = matchedProduct ? matchedProduct.id : null;
+    const normalized = code.toLocaleLowerCase();
+    const localMatch = lines.find((line) =>
+      (matchedProductId && line.product_id === matchedProductId) ||
+      (line.product_sku_snapshot || '').toLocaleLowerCase() === normalized ||
+      (line.variant_sku_snapshot || '').toLocaleLowerCase() === normalized,
+    );
+
+    if (localMatch) {
+      setSearch('');
+      setHighlightedLineId(localMatch.id);
+      setScanInput('');
+      setFeedback(`Article trouvé : ${localMatch.product_name_snapshot || localMatch.product_sku_snapshot}. Saisissez la quantité comptée.`);
+      requestAnimationFrame(() => {
+        const input = qtyInputRefs.current[localMatch.id];
+        input?.focus();
+        input?.select();
+      });
+      return;
+    }
+
+    if (supabaseConfigured && matchedProductId) {
+      const { data: remoteMatch } = await supabase.from('stock_count_lines')
+        .select('id,product_name_snapshot,product_sku_snapshot')
+        .eq('organization_id', organizationId)
+        .eq('stock_count_id', selectedCountId)
+        .eq('product_id', matchedProductId)
+        .limit(1);
+      if (remoteMatch && remoteMatch.length > 0) {
+        const label = remoteMatch[0].product_name_snapshot || remoteMatch[0].product_sku_snapshot || code;
+        setFeedback(`"${label}" figure dans cet inventaire sur une autre page. Utilisez Suivant/Précédent pour y accéder.`);
+        setScanInput('');
+        return;
+      }
+    }
+
+    setError(`Aucun article correspondant à "${code}" sur cette session d’inventaire.`);
+  }
+
+  async function exportCsv() {
+    if (!selectedCount) return;
+    setExporting(true);
+    setError('');
+    try {
+      let allLines = lines;
+      if (supabaseConfigured && lineCount > lines.length) {
+        const { data, error: fetchError } = await supabase.from('stock_count_lines')
+          .select('id,product_id,variant_id,expected_quantity,counted_quantity,count_note,product_sku_snapshot,product_name_snapshot,variant_sku_snapshot,variant_name_snapshot,unit_snapshot')
+          .eq('organization_id', organizationId)
+          .eq('stock_count_id', selectedCount.id)
+          .order('product_name_snapshot')
+          .range(0, 4999);
+        if (fetchError) throw new Error(fetchError.message);
+        allLines = (data || []) as StockCountLine[];
+      }
+      const csv = generateCsvContent(
+        ['Comptage', 'Statut', 'SKU', 'Produit', 'Variante', 'Unité', 'Attendu', 'Compté', 'Écart', 'Note'],
+        allLines.map((line) => [
+          selectedCount.count_number,
+          selectedCount.status,
+          line.variant_sku_snapshot || line.product_sku_snapshot || line.product_id,
+          line.product_name_snapshot || '',
+          line.variant_name_snapshot || '',
+          line.unit_snapshot || '',
+          line.expected_quantity,
+          line.counted_quantity === null ? '' : line.counted_quantity,
+          line.counted_quantity === null ? '' : line.counted_quantity - line.expected_quantity,
+          line.count_note || '',
+        ]),
+      );
+      downloadCsv(`${selectedCount.count_number}.csv`, csv);
+      setFeedback(`Export CSV généré (${allLines.length} ligne(s)).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Export CSV impossible.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const isEditable = canManage && selectedCount?.status === 'in_progress';
 
   return (
@@ -277,10 +397,16 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           </p>
         </div>
         <button type="button" onClick={() => setRefreshKey((value) => value + 1)}
-          disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs disabled:opacity-50">
+          disabled={loading || !supabaseConfigured} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs disabled:opacity-50">
           <RefreshCw className="h-3.5 w-3.5" /> Actualiser
         </button>
       </header>
+
+      {!supabaseConfigured ? (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Backend Supabase non configuré dans cet environnement. Les opérations d’inventaire nécessitent une connexion Supabase active.
+        </p>
+      ) : null}
 
       {error ? <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
       {feedback ? <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">{feedback}</p> : null}
@@ -303,7 +429,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           <label htmlFor="stock-count-notes" className="mt-3 block text-xs font-medium">Note (facultatif)</label>
           <input id="stock-count-notes" value={notes} onChange={(event) => setNotes(event.target.value)}
             maxLength={2000} placeholder="Inventaire de fin de journée…" className="mt-1 w-full rounded-lg border bg-transparent p-3 text-sm" />
-          <button type="button" onClick={() => void startCount()} disabled={!canManage || !warehouseId || busy || loading}
+          <button type="button" onClick={() => void startCount()} disabled={!supabaseConfigured || !canManage || !warehouseId || busy || loading}
             className="mt-3 rounded-lg bg-[#2F684E] px-4 py-3 text-sm font-medium text-white disabled:opacity-50">
             {busy ? 'Démarrage…' : 'Démarrer le comptage'}
           </button>
@@ -315,7 +441,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           <h3 className="font-semibold">Historique des comptages</h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {history.map((count) => (
-              <button key={count.id} type="button" onClick={() => { setSelectedCountId(count.id); setPage(0); }}
+              <button key={count.id} type="button" onClick={() => { setSelectedCountId(count.id); setPage(0); setHighlightedLineId(null); }}
                 className={`rounded-lg border px-3 py-2 text-xs ${selectedCountId === count.id ? 'border-[#2F684E] bg-[#2F684E]/10' : ''}`}>
                 {count.count_number} · {count.status}
               </button>
@@ -333,19 +459,25 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
                 État : {selectedCount.status} · {countedCount}/{lineCount} lignes comptées
               </p>
             </div>
-            {isEditable ? (
-              <div className="flex gap-2">
-                <button type="button" onClick={() => void cancelCount()} disabled={busy}
-                  className="inline-flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-xs text-red-700 disabled:opacity-50">
-                  <XCircle className="h-4 w-4" /> Annuler
-                </button>
-                <button type="button" onClick={() => void finalizeCount()} disabled={busy || loading || lineCount===0 || countedCount!==lineCount}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-medium text-white disabled:opacity-50">
-                  {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  Valider l’inventaire
-                </button>
-              </div>
-            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void exportCsv()} disabled={exporting || lineCount === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-50">
+                <Download className="h-3.5 w-3.5" /> {exporting ? 'Export…' : 'Export CSV'}
+              </button>
+              {isEditable ? (
+                <>
+                  <button type="button" onClick={() => void cancelCount()} disabled={busy}
+                    className="inline-flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-xs text-red-700 disabled:opacity-50">
+                    <XCircle className="h-4 w-4" /> Annuler
+                  </button>
+                  <button type="button" onClick={() => void finalizeCount()} disabled={busy || loading || lineCount===0 || countedCount!==lineCount}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-medium text-white disabled:opacity-50">
+                    {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    Valider l’inventaire
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
 
           {isEditable ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
@@ -353,16 +485,44 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
           </p> : null}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <input value={search} onChange={(event) => setSearch(event.target.value)}
-              placeholder="Rechercher un article…" aria-label="Rechercher un article"
-              className="w-full sm:w-72 rounded-lg border bg-transparent px-3 py-2 text-sm" />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <input value={search} onChange={(event) => setSearch(event.target.value)}
+                placeholder="Filtrer cette page…" aria-label="Filtrer les articles"
+                className="w-full sm:w-56 rounded-lg border bg-transparent px-3 py-2 text-sm" />
+              <div className="relative flex-1 sm:w-64">
+                <ScanBarcode className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F6C64]" />
+                <input
+                  value={scanInput}
+                  onChange={(event) => setScanInput(event.target.value.toUpperCase())}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === 'Tab') {
+                      if (scanInput.trim()) {
+                        event.preventDefault();
+                        void handleQuickScan(scanInput);
+                      }
+                    }
+                  }}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Scanner code-barres / SKU (Entrée)"
+                  aria-label="Scanner un article pour inventaire"
+                  className="w-full rounded-lg border bg-transparent pl-8 pr-3 py-2 font-mono-tabular text-sm uppercase"
+                />
+              </div>
+            </div>
             <span className="text-xs text-[#5F6C64]">Page {page + 1} · {lineCount} lignes</span>
           </div>
 
           {loading ? <p className="mt-4 text-sm">Chargement des lignes…</p> : (
             <div className="mt-3 divide-y divide-[#E8E3D8] dark:divide-[#2C3731]">
               {filteredLines.map((line) => (
-                <div key={line.id} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_120px_120px_auto] md:items-center">
+                <div
+                  key={line.id}
+                  className={`grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_96px_96px_auto] md:items-center ${
+                    highlightedLineId === line.id ? 'rounded-xl bg-[#2F684E]/10 px-2' : ''
+                  }`}
+                >
                   <div className="min-w-0">
                     <div className="text-sm font-medium">{line.product_name_snapshot || line.product_sku_snapshot || line.product_id}
                       {line.variant_name_snapshot ? ` · ${line.variant_name_snapshot}` : ''}
@@ -370,7 +530,7 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
                     <div className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
                       {line.product_sku_snapshot}{line.variant_sku_snapshot ? ` / ${line.variant_sku_snapshot}` : ''} · Attendu : {line.expected_quantity} {line.unit_snapshot || ''}
                     </div>
-                    {line.count_note ? <div className="mt-1 text-xs text-[#5F6C64]">{line.count_note}</div> : null}
+                    {!isEditable && line.count_note ? <div className="mt-1 text-xs text-[#5F6C64]">{line.count_note}</div> : null}
                   </div>
                   <div className="text-xs">
                     <span className="text-[#5F6C64]">Compté : </span>
@@ -381,11 +541,28 @@ export function StockCountPanel({ organizationId, role }: StockCountPanelProps) 
                     <strong>{line.counted_quantity === null ? '—' : line.counted_quantity - line.expected_quantity}</strong>
                   </div>
                   {isEditable ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label className="sr-only" htmlFor={`stock-count-line-${line.id}`}>Quantité comptée</label>
-                      <input id={`stock-count-line-${line.id}`} type="number" min="0" step="0.001"
-                        value={drafts[line.id] ?? ''} onChange={(event) => setDrafts((current) => ({ ...current, [line.id]: event.target.value }))}
-                        className="w-28 rounded-lg border bg-transparent px-2 py-2 text-right text-sm" />
+                      <input
+                        ref={(el) => { qtyInputRefs.current[line.id] = el; }}
+                        id={`stock-count-line-${line.id}`}
+                        type="number"
+                        min="0"
+                        step="0.001"
+                        value={drafts[line.id] ?? ''}
+                        onChange={(event) => setDrafts((current) => ({ ...current, [line.id]: event.target.value }))}
+                        className="w-24 rounded-lg border bg-transparent px-2 py-2 text-right text-sm font-mono-tabular"
+                      />
+                      <label className="sr-only" htmlFor={`stock-count-note-${line.id}`}>Note de comptage</label>
+                      <input
+                        id={`stock-count-note-${line.id}`}
+                        type="text"
+                        maxLength={500}
+                        placeholder="Note (optionnel)"
+                        value={noteDrafts[line.id] ?? ''}
+                        onChange={(event) => setNoteDrafts((current) => ({ ...current, [line.id]: event.target.value }))}
+                        className="w-40 rounded-lg border bg-transparent px-2 py-2 text-xs"
+                      />
                       <button type="button" onClick={() => void saveLine(line)} disabled={savingLine===line.id}
                         aria-label="Enregistrer quantité" className="rounded-lg border p-2 disabled:opacity-50">
                         {savingLine===line.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}

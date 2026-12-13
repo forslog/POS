@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { supabase } from './auth/supabase';
+import { supabase, supabaseConfigured } from './auth/supabase';
 
 interface PublicStore {
   id: string;
@@ -81,6 +81,13 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
 
   useEffect(() => {
     let active = true;
+    if (!supabaseConfigured) {
+      setListings([]);
+      setStorefront(null);
+      setLoading(false);
+      setError('');
+      return () => { active = false; };
+    }
     setLoading(true);
     setError('');
     if (slug) {
@@ -112,7 +119,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setEmail(session?.user.email || '');
-      setCustomerName(typeof session?.user.user_metadata?.full_name === 'string' ? session.user.user_metadata.full_name : '');
+      setCustomerName(typeof session?.user.user_metadata?.full_name === 'string' ? session?.user.user_metadata.full_name : '');
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, [slug]);
@@ -156,6 +163,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   async function placeOrder(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    if (!supabaseConfigured) {
+      setError('Connexion Supabase non configurée dans cet environnement.');
+      return;
+    }
     if (!email) {
       setError('Connectez-vous à votre compte client avant de confirmer la commande.');
       onOpenAccount();
@@ -340,8 +351,17 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 </article>
               ))}
             </section>
-            {!listings.length && !loading ? <p className="mt-8 text-center text-sm text-slate-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
+            {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-slate-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
           </>
+        ) : null}
+        {!supabaseConfigured ? (
+          <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+            <h2 className="font-semibold">Configuration Supabase requise</h2>
+            <p className="mt-1">
+              Définissez <code className="font-mono">VITE_SUPABASE_URL</code> et{' '}
+              <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code> pour charger les boutiques publiées et passer commande.
+            </p>
+          </section>
         ) : null}
         {loading ? <p className="py-12 text-center text-sm text-slate-500">Chargement du catalogue…</p> : null}
         {error ? <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p> : null}

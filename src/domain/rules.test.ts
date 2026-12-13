@@ -6,6 +6,7 @@ import {
   attemptMutateFinalizedSale,
   calculateDeliveryFee,
   canAccessSpace,
+  computeInclusiveVatBreakdown,
   computeStockBalance,
   createReturnRequest,
   finalizePosSale,
@@ -17,6 +18,7 @@ import {
   recordCodCollection,
   removeCustomerAddress,
   sanitizeShopConfig,
+  shouldIgnoreDuplicateScanBurst,
   upsertDeliveryZone,
   upsertOrganizationMember,
 } from './rules';
@@ -671,4 +673,40 @@ test('Scanner resolves plain barcodes, SKUs, QR JSON and URL payloads without gu
 
   const duplicate = { ...TEST_PRODUCTS[1], id: 'duplicate-product', barcode: product.barcode };
   assert.equal(resolveProductFromScan([...TEST_PRODUCTS, duplicate], product.barcode), null);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, `  ${product.barcode}  `), product);
+  assert.equal(resolveProductFromScan(TEST_PRODUCTS, `https://pos.example/item?product_id=${encodeURIComponent(product.id)}`), product);
+});
+
+test('Multi-rate inclusive VAT breakdown prorates discounts deterministically and handles 0% and decimal quantities', () => {
+  const res = computeInclusiveVatBreakdown(
+    [
+      { id: 'b-9', unitPriceMinor: 10_900, quantity: 1, taxBps: 900 },
+      { id: 'a-19', unitPriceMinor: 11_900, quantity: 1.5, taxBps: 1900 },
+      { id: 'c-0', unitPriceMinor: 5_000, quantity: 2, taxBps: 0 },
+    ],
+    2_500,
+  );
+  // Gross: 17850 + 10900 + 10000 = 38750, total = 36250
+  assert.equal(res.subtotalMinor, 38_750);
+  assert.equal(res.appliedDiscountMinor, 2_500);
+  assert.equal(res.totalMinor, 36_250);
+  assert.ok(res.taxMinor > 0 && res.taxMinor < res.totalMinor);
+
+  const zeroCart = computeInclusiveVatBreakdown([], 500);
+  assert.deepEqual(zeroCart, { subtotalMinor: 0, appliedDiscountMinor: 0, totalMinor: 0, taxMinor: 0 });
+
+  const fullDiscount = computeInclusiveVatBreakdown(
+    [{ id: 'p1', unitPriceMinor: 11_900, quantity: 1, taxBps: 1900 }],
+    99_999,
+  );
+  assert.deepEqual(fullDiscount, { subtotalMinor: 11_900, appliedDiscountMinor: 11_900, totalMinor: 0, taxMinor: 0 });
+});
+
+test('HID rapid scan deduplication blocks sub-120ms hardware bounce while allowing deliberate repeat scans', () => {
+  const first = { code: '6130001000011', atMs: 1000 };
+  assert.equal(shouldIgnoreDuplicateScanBurst(first, '6130001000011', 1050), true);
+  assert.equal(shouldIgnoreDuplicateScanBurst(first, ' 6130001000011 ', 1119), true);
+  assert.equal(shouldIgnoreDuplicateScanBurst(first, '6130001000011', 1120), false);
+  assert.equal(shouldIgnoreDuplicateScanBurst(first, '6130001000028', 1010), false);
+  assert.equal(shouldIgnoreDuplicateScanBurst(null, '6130001000011', 1000), false);
 });

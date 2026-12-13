@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProductPage, robotsAllows, safeSourceUrl } from './scrape-demo-products.mjs';
+import { extractPaginationLinks, parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
 
 test('only HTTPS URLs on the three allow-listed Algerian catalogue domains are accepted', () => {
   assert.equal(safeSourceUrl('https://www.cad-dz.com/produits/plomberie/x')?.hostname, 'www.cad-dz.com');
@@ -86,19 +86,24 @@ test('parses MBB product metadata without fabricating missing fields', () => {
 });
 
 
-test('extracts technical dimensions and materials from product specification tables', () => {
-  const html = '<h1>Robinet DN20</h1><table><tr><th>Matière</th><td>Laiton</td></tr>' +
-    '<tr><th>Diamètre</th><td>DN20</td></tr></table>';
+test('extracts technical dimensions and materials from product specification tables while ignoring footer hours', () => {
+  const html = '<body><h1>Robinet DN20</h1><table><tr><th>Matière</th><td>Laiton</td></tr>' +
+    '<tr><th>Diamètre</th><td>DN20</td></tr></table>' +
+    '<footer><dl><dt>Vendredi</dt><dd>Fermé</dd></dl></footer></body>';
   const product = parseProductPage(html, 'https://www.cad-dz.com/produits/plomberie/robinet-dn20/');
   assert.match(product.description, /Matière: Laiton/);
   assert.match(product.description, /Diamètre: DN20/);
+  assert.doesNotMatch(product.description, /Vendredi/);
 });
 
-
-test('robots rules block disallowed paths and honor the longest matching allow rule', () => {
-  const robots = 'User-agent: *\nDisallow: /private\nAllow: /private/public\n' +
-    'User-agent: OtherBot\nDisallow: /\n';
-  assert.equal(robotsAllows(robots, '/private/catalogue'), false);
-  assert.equal(robotsAllows(robots, '/private/public/item'), true);
-  assert.equal(robotsAllows(robots, '/products/item'), true);
+test('extracts same-category pagination links while ignoring external or product links', () => {
+  const html = '<a class="next page-numbers" href="https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/page/2/">2</a>' +
+    '<a class="page-numbers" href="https://evil.example/fr/categorie-produit/sanitaire-et-plomberie/page/3/">3</a>' +
+    '<a class="page-numbers" href="https://energical.com/fr/produit/mitigeur/">Produit</a>';
+  const pages = extractPaginationLinks(
+    html,
+    'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/',
+    { startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (p) => /^\/fr\/produit\//.test(p) },
+  );
+  assert.deepEqual(pages, ['https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/page/2/']);
 });

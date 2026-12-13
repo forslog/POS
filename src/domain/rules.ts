@@ -213,6 +213,62 @@ export function resolveProductFromScan(products: Product[], rawValue: string): P
   return matches.size === 1 ? [...matches.values()][0] : null;
 }
 
+export function shouldIgnoreDuplicateScanBurst(
+  lastScan: { code: string; atMs: number } | null,
+  nextCode: string,
+  nowMs: number,
+  windowMs = 120,
+): boolean {
+  const normalized = nextCode.trim().toLocaleLowerCase();
+  if (!normalized || !lastScan) return false;
+  const elapsed = nowMs - lastScan.atMs;
+  return lastScan.code === normalized && elapsed >= 0 && elapsed < windowMs;
+}
+
+export function computeInclusiveVatBreakdown(
+  items: { id: string; unitPriceMinor: number; quantity: number; taxBps: number }[],
+  discountMinor: number,
+): {
+  subtotalMinor: number;
+  appliedDiscountMinor: number;
+  totalMinor: number;
+  taxMinor: number;
+} {
+  const lines = items
+    .map((item) => ({
+      id: item.id,
+      gross: Math.max(0, Math.round(item.unitPriceMinor * item.quantity)),
+      taxBps: item.taxBps,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  const subtotalMinor = lines.reduce((sum, line) => sum + line.gross, 0);
+  const clampedDiscount = Math.max(0, Math.round(discountMinor));
+  const appliedDiscountMinor = Math.min(clampedDiscount, subtotalMinor);
+  const totalMinor = Math.max(0, subtotalMinor - appliedDiscountMinor);
+
+  if (subtotalMinor <= 0) {
+    return { subtotalMinor: 0, appliedDiscountMinor: 0, totalMinor: 0, taxMinor: 0 };
+  }
+
+  const baseDiscounts = lines.map((line) => Math.floor((appliedDiscountMinor * line.gross) / subtotalMinor));
+  const remainder = appliedDiscountMinor - baseDiscounts.reduce((sum, value) => sum + value, 0);
+
+  const taxMinor = lines.reduce((sum, line, index) => {
+    const lineDiscount = baseDiscounts[index] + (index < remainder ? 1 : 0);
+    const net = Math.max(0, line.gross - lineDiscount);
+    const rate = Math.max(0, Math.min(10000, line.taxBps));
+    return sum + Math.round((net * rate) / (10000 + rate));
+  }, 0);
+
+  return {
+    subtotalMinor,
+    appliedDiscountMinor,
+    totalMinor,
+    taxMinor,
+  };
+}
+
 export function resolveAssetUrl(path?: string): string | undefined {
   if (!path) return undefined;
   if (path.startsWith('data:') || path.startsWith('http://') || path.startsWith('https://')) {

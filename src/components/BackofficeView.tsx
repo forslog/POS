@@ -30,7 +30,6 @@ import {
 } from '../domain/reports';
 import { computeStockBalance, formatMoneyDzd, hasPermission } from '../domain/rules';
 import { DEFAULT_ORGANIZATION_QUOTAS, DEFAULT_SHOP_CONFIG } from '../domain/defaults';
-import { ShopSettingsPanel } from './ShopSettingsPanel';
 import { ZReportModal } from './ZReportModal';
 import type { Translations } from '../domain/i18n';
 import type {
@@ -202,15 +201,11 @@ export function BackofficeView({
   onReceivePurchaseOrder,
   onOrderTransition,
   onAssignCourier,
-  onReconcileCourier,
-  onUpsertZone,
   onInitiatePosReturn,
   onProcessReturn,
   activeTab,
   onTabChange,
   shopConfig,
-  onSaveShopConfig,
-  onResetShopConfig,
 }: BackofficeViewProps) {
   const [internalTab, setInternalTab] = useState<BackofficeTab>('dashboard');
   const tab = activeTab ?? internalTab;
@@ -225,21 +220,8 @@ export function BackofficeView({
   const [stockProdId, setStockProdId] = useState(products[0]?.id || '');
   const [stockQty, setStockQty] = useState('10');
   const [stockSaving, setStockSaving] = useState(false);
-  const [handedOverDzd, setHandedOverDzd] = useState('');
-  const [recJustification, setRecJustification] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [activeZReport, setActiveZReport] = useState<SessionZReport | null>(null);
-
-  // Delivery Zone editor state
-  const [zoneFormOpen, setZoneFormOpen] = useState(false);
-  const [editingZoneId, setEditingZoneId] = useState<string | undefined>(undefined);
-  const [zoneWilaya, setZoneWilaya] = useState('');
-  const [zoneCommune, setZoneCommune] = useState('Toutes communes');
-  const [zoneFeeDzd, setZoneFeeDzd] = useState('500');
-  const [zoneFreeDzd, setZoneFreeDzd] = useState('20000');
-  const [zoneMinDzd, setZoneMinDzd] = useState('1000');
-  const [zoneDelay, setZoneDelay] = useState('24–48 h');
-  const [zoneActive, setZoneActive] = useState(true);
 
   // Quick POS return creator state
   const [posRetOpen, setPosRetOpen] = useState(false);
@@ -286,10 +268,6 @@ export function BackofficeView({
     () => activeMembersList.filter((m) => m.role === 'courier' && m.isActive),
     [activeMembersList],
   );
-  const [selectedCourierUid, setSelectedCourierUid] = useState(couriers[0]?.authUserId || '');
-  const resolvedCourierUid = couriers.some((c) => c.authUserId === selectedCourierUid)
-    ? selectedCourierUid
-    : couriers[0]?.authUserId || '';
 
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const lowStockCount = useMemo(
@@ -313,16 +291,21 @@ export function BackofficeView({
       // Keep the module inaccessible rather than persisting mutations in React state only.
       allowed: false,
     },
-    { id: 'orders', label: 'Commandes & COD', icon: Truck, allowed: false },
+    {
+      id: 'orders',
+      label: 'Commandes Web',
+      icon: Truck,
+      allowed: hasPermission(actor, 'orders.accept') || hasPermission(actor, 'orders.prepare') || hasPermission(actor, 'deliveries.assign'),
+    },
     { id: 'returns', label: 'Ventes & Retours', icon: RotateCcw, allowed: false },
     { id: 'reports', label: 'Rapports & Exports', icon: BarChart3, allowed: hasPermission(actor, 'sales.view_all') },
-    { id: 'team', label: 'Équipe & Quotas', icon: Shield, allowed: false },
+    { id: 'team', label: 'Équipe & Demandes', icon: Shield, allowed: actor.role === 'owner' || actor.role === 'admin' },
     { id: 'sync', label: `Sync & Outbox (${pendingOutboxCount})`, icon: RefreshCw, allowed: false },
     {
       id: 'store_config',
-      label: 'Boutique & Logo',
+      label: 'Boutique publique',
       icon: StoreIcon,
-      allowed: false,
+      allowed: actor.role === 'owner' || actor.role === 'admin',
     },
     {
       id: 'integrations',
@@ -331,12 +314,6 @@ export function BackofficeView({
       allowed: false,
     },
   ];
-
-  const pendingCourierCollections = useMemo(
-    () => collections.filter((c) => !c.reconciled && (!resolvedCourierUid || c.courierUid === resolvedCourierUid)),
-    [collections, resolvedCourierUid],
-  );
-  const expectedCourierMinor = pendingCourierCollections.reduce((s, c) => s + c.amountMinor, 0);
 
   function openCreateProductModal() {
     setEditingProduct(null);
@@ -993,287 +970,114 @@ export function BackofficeView({
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
                 <h2 className="text-lg font-semibold">Commandes e-commerce &amp; affectation livreur</h2>
-                <div className="space-y-3">
-                  {orders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-4 flex flex-wrap items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono-tabular font-semibold">{ord.orderNumber}</span>
-                          <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                            {ord.customerName} · {ord.wilaya} ({ord.commune})
-                          </span>
+                {orders.length === 0 ? (
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Aucune commande e-commerce enregistrée pour ce magasin.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {orders.map((ord) => (
+                      <div
+                        key={ord.id}
+                        className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-4 flex flex-wrap items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono-tabular font-semibold">{ord.orderNumber}</span>
+                            <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                              {ord.customerName} · {ord.wilaya} ({ord.commune})
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                            Commande : <strong>{ord.orderStatus}</strong> · Livraison : <strong>{ord.deliveryStatus}</strong> · Paiement : <strong>{ord.paymentStatus}</strong>
+                          </div>
                         </div>
-                        <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                          Commande : <strong>{ord.orderStatus}</strong> · Livraison : <strong>{ord.deliveryStatus}</strong> · Paiement : <strong>{ord.paymentStatus}</strong>
-                        </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-tabular font-semibold text-sm mr-2">
-                          {formatMoneyDzd(ord.totalMinor)}
-                        </span>
-                        {ord.orderStatus === 'placed' && hasPermission(actor, 'orders.accept') && (
-                          <button
-                            type="button"
-                            onClick={() => onOrderTransition(ord.id, 'accepted', 'Commande acceptée par le magasin')}
-                            className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
-                          >
-                            Accepter
-                          </button>
-                        )}
-                        {ord.orderStatus === 'accepted' && hasPermission(actor, 'orders.prepare') && (
-                          <button
-                            type="button"
-                            onClick={() => onOrderTransition(ord.id, 'preparing', 'Préparation colis en cours')}
-                            className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
-                          >
-                            Préparer
-                          </button>
-                        )}
-                        {ord.orderStatus === 'preparing' && (
-                          <button
-                            type="button"
-                            onClick={() => onOrderTransition(ord.id, 'ready_for_dispatch', 'Prête pour remise au livreur')}
-                            className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
-                          >
-                            Prête expédition
-                          </button>
-                        )}
-                        {ord.fulfillmentMode === 'home_delivery' &&
-                          !ord.assignedCourierUid &&
-                          ['accepted', 'preparing', 'ready_for_dispatch'].includes(ord.orderStatus) &&
-                          hasPermission(actor, 'deliveries.assign') && (
-                            <select
-                              aria-label={`Affecter un livreur à ${ord.orderNumber}`}
-                              defaultValue=""
-                              onChange={(e) => {
-                                if (e.target.value) onAssignCourier(ord.id, e.target.value);
-                              }}
-                              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 text-xs"
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-tabular font-semibold text-sm mr-2">
+                            {formatMoneyDzd(ord.totalMinor)}
+                          </span>
+                          {ord.orderStatus === 'placed' && hasPermission(actor, 'orders.accept') && (
+                            <button
+                              type="button"
+                              onClick={() => onOrderTransition(ord.id, 'accepted', 'Commande acceptée par le magasin')}
+                              className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
                             >
-                              <option value="">Affecter livreur…</option>
-                              {couriers.map((c) => (
-                                <option key={c.authUserId} value={c.authUserId}>
-                                  {c.displayName}
-                                </option>
-                              ))}
-                            </select>
+                              Accepter
+                            </button>
                           )}
+                          {ord.orderStatus === 'accepted' && hasPermission(actor, 'orders.prepare') && (
+                            <button
+                              type="button"
+                              onClick={() => onOrderTransition(ord.id, 'preparing', 'Préparation colis en cours')}
+                              className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Préparer
+                            </button>
+                          )}
+                          {ord.orderStatus === 'preparing' && hasPermission(actor, 'orders.prepare') && (
+                            <button
+                              type="button"
+                              onClick={() => onOrderTransition(ord.id, 'ready_for_dispatch', 'Prête pour remise au livreur')}
+                              className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                            >
+                              Prête expédition
+                            </button>
+                          )}
+                          {ord.fulfillmentMode === 'home_delivery' &&
+                            !ord.assignedCourierUid &&
+                            ['accepted', 'preparing', 'ready_for_dispatch'].includes(ord.orderStatus) &&
+                            hasPermission(actor, 'deliveries.assign') && (
+                              <select
+                                aria-label={`Affecter un livreur à ${ord.orderNumber}`}
+                                defaultValue=""
+                                onChange={(e) => {
+                                  if (e.target.value) onAssignCourier(ord.id, e.target.value);
+                                }}
+                                className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 text-xs"
+                              >
+                                <option value="">Affecter livreur…</option>
+                                {couriers.map((c) => (
+                                  <option key={c.authUserId} value={c.authUserId}>
+                                    {c.displayName}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* COD Reconciliation & Delivery Zones */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold">Rapprochement caisse livreur (COD)</h3>
-                    {couriers.length > 0 && (
-                      <select
-                        aria-label="Livreur à rapprocher"
-                        value={resolvedCourierUid}
-                        onChange={(e) => setSelectedCourierUid(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1 text-xs"
-                      >
-                        {couriers.map((c) => (
-                          <option key={c.authUserId} value={c.authUserId}>
-                            {c.displayName}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                      Lecture seule
+                    </span>
                   </div>
-                  <div className="text-sm">
-                    Total encaissé non rapproché :{' '}
-                    <strong className="font-mono-tabular">{formatMoneyDzd(expectedCourierMinor)}</strong>
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Le rapprochement transactionnel COD côté serveur n’est pas encore raccordé à une RPC Supabase. Aucun encaissement ne peut être clôturé depuis l’interface tant que la persistance serveur n’est pas activée.
+                  </p>
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    Encaissements enregistrés : <strong className="font-mono-tabular">{collections.length}</strong> · Rapprochements archivés :{' '}
+                    <strong className="font-mono-tabular">{reconciliations.length}</strong>
                   </div>
-                  {pendingCourierCollections.length > 0 && resolvedCourierUid && hasPermission(actor, 'cod.reconcile') ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        try {
-                          onReconcileCourier(
-                            resolvedCourierUid,
-                            Math.round((Number(handedOverDzd) || 0) * 100),
-                            recJustification,
-                          );
-                          setHandedOverDzd('');
-                          setRecJustification('');
-                          setFeedback('Rapprochement COD enregistré.');
-                        } catch (err) {
-                          setFeedback(err instanceof Error ? err.message : 'Erreur rapprochement.');
-                        }
-                      }}
-                      className="space-y-3"
-                    >
-                      <input
-                        type="number"
-                        required
-                        placeholder="Espèces remises (DZD)"
-                        value={handedOverDzd}
-                        onChange={(e) => setHandedOverDzd(e.target.value)}
-                        className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
-                      />
-                      <input
-                        placeholder="Justification (obligatoire si écart)"
-                        value={recJustification}
-                        onChange={(e) => setRecJustification(e.target.value)}
-                        className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
-                      />
-                      <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
-                        Valider remise caisse
-                      </button>
-                    </form>
-                  ) : (
-                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      Aucun encaissement en attente pour ce livreur ({reconciliations.length} rapprochement(s) archivé(s)).
-                    </p>
-                  )}
-
-                  {reconciliations.length > 0 && (
-                    <div className="pt-3 border-t border-[#E2DDD0] dark:border-[#26302B] space-y-2">
-                      <div className="text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]">
-                        Historique des remises validées
-                      </div>
-                      <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
-                        {reconciliations.slice(0, 5).map((rec) => (
-                          <li key={rec.id} className="py-2 flex items-center justify-between gap-2">
-                            <div>
-                              <span className="font-semibold">{rec.courierName}</span>
-                              {rec.justification ? ` · ${rec.justification}` : ''}
-                            </div>
-                            <span
-                              className={`font-mono-tabular font-semibold ${
-                                rec.varianceMinor !== 0 ? 'text-amber-700 dark:text-amber-400' : 'text-[#2F684E]'
-                              }`}
-                            >
-                              {formatMoneyDzd(rec.handedOverMinor)} (écart {formatMoneyDzd(rec.varianceMinor)})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </div>
 
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold">Zones &amp; tarifs de livraison</h3>
-                    {hasPermission(actor, 'deliveries.manage_zones') && onUpsertZone && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingZoneId(undefined);
-                          setZoneWilaya('');
-                          setZoneCommune('Toutes communes');
-                          setZoneFeeDzd('500');
-                          setZoneFreeDzd('20000');
-                          setZoneMinDzd('1000');
-                          setZoneDelay('24–48 h');
-                          setZoneActive(true);
-                          setZoneFormOpen(!zoneFormOpen);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#2F684E] px-2.5 py-1 text-xs font-semibold text-white"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>{zoneFormOpen ? 'Fermer' : 'Nouvelle zone'}</span>
-                      </button>
-                    )}
+                    <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                      Lecture seule
+                    </span>
                   </div>
-
-                  {zoneFormOpen && onUpsertZone && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        try {
-                          onUpsertZone({
-                            zoneId: editingZoneId,
-                            wilaya: zoneWilaya,
-                            commune: zoneCommune,
-                            feeMinor: Math.round((Number(zoneFeeDzd) || 0) * 100),
-                            freeThresholdMinor: zoneFreeDzd.trim()
-                              ? Math.round((Number(zoneFreeDzd) || 0) * 100)
-                              : null,
-                            minOrderMinor: Math.round((Number(zoneMinDzd) || 0) * 100),
-                            estimatedDelayLabel: zoneDelay,
-                            isActive: zoneActive,
-                          });
-                          setZoneFormOpen(false);
-                          setEditingZoneId(undefined);
-                          setFeedback(`Zone "${zoneWilaya}" enregistrée.`);
-                        } catch (err) {
-                          setFeedback(err instanceof Error ? err.message : 'Erreur zone.');
-                        }
-                      }}
-                      className="grid grid-cols-2 gap-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 border border-[#E2DDD0] dark:border-[#26302B] text-xs"
-                    >
-                      <input
-                        required
-                        placeholder="Wilaya *"
-                        value={zoneWilaya}
-                        onChange={(e) => setZoneWilaya(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      />
-                      <input
-                        required
-                        placeholder="Commune(s) *"
-                        value={zoneCommune}
-                        onChange={(e) => setZoneCommune(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        required
-                        placeholder="Tarif DZD"
-                        value={zoneFeeDzd}
-                        onChange={(e) => setZoneFeeDzd(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="Gratuit dès DZD (optionnel)"
-                        value={zoneFreeDzd}
-                        onChange={(e) => setZoneFreeDzd(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="Min commande DZD"
-                        value={zoneMinDzd}
-                        onChange={(e) => setZoneMinDzd(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5 font-mono-tabular"
-                      />
-                      <input
-                        placeholder="Délai estimé (ex: 24–48 h)"
-                        value={zoneDelay}
-                        onChange={(e) => setZoneDelay(e.target.value)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
-                      />
-                      <label className="col-span-2 flex items-center justify-between gap-2 pt-1">
-                        <span className="inline-flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            checked={zoneActive}
-                            onChange={(e) => setZoneActive(e.target.checked)}
-                            className="accent-[#2F684E]"
-                          />
-                          Zone active sur la boutique
-                        </span>
-                        <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-1.5 font-semibold text-white">
-                          {editingZoneId ? 'Mettre à jour' : 'Enregistrer'}
-                        </button>
-                      </label>
-                    </form>
-                  )}
-
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                    L’édition des zones et tarifs de livraison est désactivée tant qu’une RPC transactionnelle Supabase dédiée n’est pas déployée.
+                  </p>
                   <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
                     {zones
                       .filter((z) => z.storeId === activeStore.id)
@@ -1289,26 +1093,6 @@ export function BackofficeView({
                               {z.minOrderMinor > 0 ? ` · min ${formatMoneyDzd(z.minOrderMinor)}` : ''}
                             </div>
                           </div>
-                          {hasPermission(actor, 'deliveries.manage_zones') && onUpsertZone && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingZoneId(z.id);
-                                setZoneWilaya(z.wilaya);
-                                setZoneCommune(z.commune);
-                                setZoneFeeDzd(String(z.feeMinor / 100));
-                                setZoneFreeDzd(z.freeThresholdMinor !== null ? String(z.freeThresholdMinor / 100) : '');
-                                setZoneMinDzd(String(z.minOrderMinor / 100));
-                                setZoneDelay(z.estimatedDelayLabel);
-                                setZoneActive(z.isActive);
-                                setZoneFormOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-1 text-[11px] hover:border-[#2F684E] shrink-0"
-                            >
-                              <Pencil className="h-3 w-3" />
-                              Éditer
-                            </button>
-                          )}
                         </li>
                       ))}
                   </ul>
@@ -1762,20 +1546,43 @@ export function BackofficeView({
           )}
 
           {tab === 'store_config' && (
-            <>
+            <div className="space-y-6">
               <StorefrontPublicationPanel organizationId={activeStore.organizationId} role={actor.role} />
-              <ShopSettingsPanel
-                actor={actor}
-                shopConfig={shopConfig ?? DEFAULT_SHOP_CONFIG}
-                onSaveShopConfig={(next) => onSaveShopConfig?.(next)}
-                onResetShopConfig={() => onResetShopConfig?.()}
-              />
-            </>
+              <section className="rounded-2xl border border-[#D7D1C3] bg-white p-5 dark:border-[#2C3731] dark:bg-[#161C19] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-semibold">Identité visuelle &amp; mentions de boutique</h3>
+                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      La personnalisation du logo, du slogan et des mentions légales reste en lecture seule tant qu’une RPC de configuration boutique n’est pas raccordée à Supabase.
+                    </p>
+                  </div>
+                  <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    Lecture seule
+                  </span>
+                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs pt-1">
+                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
+                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Nom affiché</dt>
+                    <dd className="mt-0.5 font-semibold">{(shopConfig ?? DEFAULT_SHOP_CONFIG).shopName}</dd>
+                  </div>
+                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
+                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Wilaya &amp; enseigne</dt>
+                    <dd className="mt-0.5 font-semibold">
+                      {(shopConfig ?? DEFAULT_SHOP_CONFIG).wilaya} · {(shopConfig ?? DEFAULT_SHOP_CONFIG).tagline}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
+                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Contact public</dt>
+                    <dd className="mt-0.5 font-semibold">{(shopConfig ?? DEFAULT_SHOP_CONFIG).phone}</dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
           )}
 
           {tab === 'integrations' && <IntegrationsAdminPanel t={t} actor={actor} />}
           {tab === 'tax' && <TaxSettingsPanel organizationId={activeStore.organizationId} role={actor.role} />}
-          {tab === 'inventory' && <StockCountPanel organizationId={activeStore.organizationId} role={actor.role} />}
+          {tab === 'inventory' && <StockCountPanel organizationId={activeStore.organizationId} role={actor.role} products={products} />}
         </main>
       </div>
 

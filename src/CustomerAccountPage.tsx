@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from './auth/supabase';
+import { supabase, supabaseConfigured } from './auth/supabase';
 
 interface OrderLine {
   name: string;
@@ -49,9 +49,15 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [orderActionBusy, setOrderActionBusy] = useState('');
+  const [confirmCancelId, setConfirmCancelId] = useState('');
   const [error, setError] = useState('');
 
   const loadOrders = useCallback(async () => {
+    if (!supabaseConfigured) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     const { data, error: rpcError } = await supabase.rpc('pos_list_my_web_orders');
@@ -62,6 +68,10 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     let active = true;
+    if (!supabaseConfigured) {
+      setLoading(false);
+      return () => { active = false; };
+    }
     void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError) setError(sessionError.message);
@@ -82,7 +92,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }, [loadOrders]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!supabaseConfigured || !userId) return;
     const channel = supabase.channel(`customer-orders:${userId}`)
       .on('postgres_changes', {
         event: '*',
@@ -95,6 +105,10 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }, [userId, loadOrders]);
 
   async function signIn() {
+    if (!supabaseConfigured) {
+      setError('Connexion Supabase non configurée dans cet environnement.');
+      return;
+    }
     setBusy(true);
     setError('');
     const redirect = new URL(window.location.href);
@@ -110,8 +124,12 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }
 
   async function signInWithEmail() {
+    if (!supabaseConfigured) {
+      setError('Connexion Supabase non configurée dans cet environnement.');
+      return;
+    }
     const address = emailInput.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(address)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
       setError('Adresse e-mail invalide.');
       return;
     }
@@ -130,8 +148,8 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }
 
   async function cancelOrder(orderId: string) {
-    if (!window.confirm('Annuler cette commande ? Le stock sera réintégré si elle n’a pas encore été prise en charge.')) return;
     setOrderActionBusy(orderId);
+    setConfirmCancelId('');
     setError('');
     const { error: cancelError } = await supabase.rpc('pos_cancel_my_web_order', { p_order_id: orderId });
     if (cancelError) setError(cancelError.message);
@@ -162,7 +180,11 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
           <h1 className="text-2xl font-bold">Mon compte client</h1>
           <p className="mt-2 text-sm text-slate-600">Connectez-vous pour retrouver vos commandes associées à ce compte.</p>
-          {!email ? (
+          {!supabaseConfigured ? (
+            <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Configuration Supabase requise (<code className="font-mono">VITE_SUPABASE_URL</code> et <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code>) pour accéder au compte client.
+            </div>
+          ) : !email ? (
             <>
             <form onSubmit={(event) => { event.preventDefault(); void signInWithEmail(); }} className="mt-6 space-y-3">
               <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-600">Adresse e-mail</label>
@@ -198,10 +220,23 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                         <div><p className="font-semibold">{order.order_number}</p><p className="text-xs text-slate-500">{new Date(order.created_at).toLocaleString('fr-DZ')}</p></div>
                         <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1D3477]">{order.delivery_status.replaceAll('_', ' ')}</span>
                         {order.status === 'placed' && order.delivery_status === 'not_scheduled' ? (
-                          <button type="button" onClick={() => void cancelOrder(order.id)} disabled={orderActionBusy === order.id}
-                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
-                            {orderActionBusy === order.id ? 'Annulation…' : 'Annuler'}
-                          </button>
+                          confirmCancelId === order.id ? (
+                            <div className="flex items-center gap-2">
+                              <button type="button" onClick={() => void cancelOrder(order.id)} disabled={orderActionBusy === order.id}
+                                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                                {orderActionBusy === order.id ? 'Annulation…' : 'Confirmer'}
+                              </button>
+                              <button type="button" onClick={() => setConfirmCancelId('')}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600">
+                                Garder
+                              </button>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={() => setConfirmCancelId(order.id)} disabled={orderActionBusy === order.id}
+                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
+                              Annuler
+                            </button>
+                          )
                         ) : null}
                       </div>
                       <ul className="mt-3 space-y-1 text-sm text-slate-600">

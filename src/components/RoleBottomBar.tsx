@@ -9,10 +9,11 @@ import {
   Lock,
   MoreHorizontal,
   Menu,
-  Percent,
   PackageSearch,
+  Percent,
   ReceiptText,
   ScanBarcode,
+  Shield,
   ShoppingBag,
   Store,
   Truck,
@@ -307,14 +308,87 @@ export function RoleBottomBar({
     );
   }
 
-  if (demoImportEnabled && (roleKey === 'owner' || roleKey === 'admin')) {
+  if (roleKey === 'manager') {
     overflowItems.push({
-      id: 'bo-demo-import',
-      label: 'Import produits démo',
-      icon: PackageSearch,
-      active: space === 'backoffice' && backofficeTab === 'demo_import',
-      onSelect: () => onSelectBackofficeTab('demo_import'),
+      id: 'bo-orders',
+      label: 'Commandes Web',
+      icon: Truck,
+      active: space === 'backoffice' && backofficeTab === 'orders',
+      onSelect: () => onSelectBackofficeTab('orders'),
     });
+  } else if (roleKey === 'admin') {
+    overflowItems.push(
+      {
+        id: 'bo-orders',
+        label: 'Commandes Web',
+        icon: Truck,
+        active: space === 'backoffice' && backofficeTab === 'orders',
+        onSelect: () => onSelectBackofficeTab('orders'),
+      },
+      {
+        id: 'bo-team',
+        label: 'Équipe & Demandes',
+        icon: Shield,
+        active: space === 'backoffice' && backofficeTab === 'team',
+        onSelect: () => onSelectBackofficeTab('team'),
+      },
+      {
+        id: 'bo-store-config',
+        label: 'Boutique publique',
+        icon: Store,
+        active: space === 'backoffice' && backofficeTab === 'store_config',
+        onSelect: () => onSelectBackofficeTab('store_config'),
+      },
+      {
+        id: 'space-pos',
+        label: 'Caisse POS',
+        icon: ReceiptText,
+        active: space === 'pos',
+        onSelect: () => onSelectSpace('pos'),
+      },
+    );
+    if (demoImportEnabled) {
+      overflowItems.push({
+        id: 'bo-demo-import',
+        label: 'Import produits démo',
+        icon: PackageSearch,
+        active: space === 'backoffice' && backofficeTab === 'demo_import',
+        onSelect: () => onSelectBackofficeTab('demo_import'),
+      });
+    }
+  } else if (roleKey === 'owner') {
+    overflowItems.push(
+      {
+        id: 'bo-orders',
+        label: 'Commandes Web',
+        icon: Truck,
+        active: space === 'backoffice' && backofficeTab === 'orders',
+        onSelect: () => onSelectBackofficeTab('orders'),
+      },
+      {
+        id: 'bo-team',
+        label: 'Équipe & Demandes',
+        icon: Shield,
+        active: space === 'backoffice' && backofficeTab === 'team',
+        onSelect: () => onSelectBackofficeTab('team'),
+      },
+      {
+        id: 'bo-store-config',
+        label: 'Boutique publique',
+        icon: Store,
+        active: space === 'backoffice' && backofficeTab === 'store_config',
+        onSelect: () => onSelectBackofficeTab('store_config'),
+      },
+    );
+    if (demoImportEnabled) {
+      overflowItems.push({
+        id: 'bo-demo-import',
+        label: 'Import produits démo',
+        icon: PackageSearch,
+        active: space === 'backoffice' && backofficeTab === 'demo_import',
+        onSelect: () => onSelectBackofficeTab('demo_import'),
+      });
+    }
   }
 
   overflowItems.push({
