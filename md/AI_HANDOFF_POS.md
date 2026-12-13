@@ -58,7 +58,7 @@ Migrations concernées : 20261213170721, 20261213170809, 20261213170828, 2026121
 - forslog@gmail.com est absent de auth.users du projet ; le vrai JWT Owner positif n'a pas été testé. Ne pas créer de compte substitut ni modifier des memberships existants.
 - auth_leaked_password_protection reste à activer dans Supabase Dashboard > Authentication > Settings > Password Security.
 - La recette navigateur avec deux sessions réelles non-Owner reste requise.
-- La revue sémantique fonction par fonction des 43 RPC SECURITY DEFINER et l'audit Storage/Realtime restent à terminer.
+- La revue sémantique fonction par fonction des 43 RPC SECURITY DEFINER reste à terminer. L'audit SQL Storage/Realtime est fait ; restent les essais navigateur d'upload/download et de non-fuite des subscriptions.
 - Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté ; les migrations applicatives doivent continuer à être exécutées par postgres.
 
 ## 5. Décisions produit à respecter
