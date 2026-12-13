@@ -1,3 +1,5 @@
+> État courant : consulter en priorité la section « État vérifié après reprise du chantier 1 » en fin de document. Elle remplace les snapshots historiques antérieurs lorsque les états de publication, les compteurs de migration ou les exécutions CI ont évolué.
+
 # POS — Registre central des travaux restants
 
 > Dernière révision : 13 décembre 2026 (spécification UX caisse multi-paniers).
@@ -968,17 +970,17 @@ Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet au
 
 ## Vérifications complémentaires du 13/12/2026
 
-- Schéma distant : 68 tables publiques, 68 avec RLS, 204 policies, 44 fonctions SECURITY DEFINER, 71 lignes d'historique migration.
+- Schéma distant : 68 tables publiques, 68 avec RLS, 204 policies, 44 fonctions SECURITY DEFINER, 72 lignes d'historique migration.
 - Cinq tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` (ne pas ajouter de policy large ; contrôler GRANTs et RPC).
 - Types `src/lib/database.types.ts` régénérés depuis la base réelle et commité ; 68 tables / 45 fonctions typées.
-- Baseline migration toujours bloquante : 61 fichiers locaux / 71 entrées distantes, 10 noms historiques sans fichier source, 5 timestamps dupliqués. Besoin d'un `db pull` contrôlé ou d'un dump autorisé. Ne pas appliquer l'ancien fichier `supabase/legacy/0001_initial_schema.sql`.
+- Baseline migration toujours bloquante : 62 fichiers locaux / 72 entrées distantes, 10 noms historiques sans fichier source, 5 timestamps dupliqués. Besoin d'un `db pull` contrôlé ou d'un dump autorisé. Ne pas appliquer l'ancien fichier `supabase/legacy/0001_initial_schema.sql`.
 - Security Advisor : 2 RPC publiques catalogue SECURITY DEFINER (intentionnelles à confirmer), 40 fonctions métier SECURITY DEFINER exécutables par authenticated, 8 alertes initplan, leaked-password protection désactivée. Revue individuelle nécessaire.
 - CI du commit types : Web et Android réussis ; Windows et Pages non terminés au dernier relevé.
 
 
 ## Migration reconciliation — état détaillé
 
-Le nombre de 10 entrées distantes sans correspondance directe se décompose en 9 sources absentes et 1 candidat de renommage possible (non prouvé). Vingt lignes distantes stockent le nom du fichier local complet, timestamp inclus, alors que leur version est différente. Un même nom distant apparaît sous deux versions. Le fichier local `20261212213000_membership_requests_multi_org_scope.sql` est le seul sans correspondance exacte. Consulter `docs/MIGRATION_RECONCILIATION.md` pour les 71 lignes et la procédure de récupération. Baseline toujours bloquante.
+Le nombre de 10 entrées distantes sans correspondance directe se décompose en 9 sources absentes et 1 candidat de renommage possible (non prouvé). Vingt lignes distantes stockent le nom du fichier local complet, timestamp inclus, alors que leur version est différente. Un même nom distant apparaît sous deux versions. Le fichier local `20261212213000_membership_requests_multi_org_scope.sql` est le seul sans correspondance exacte. Consulter `docs/MIGRATION_RECONCILIATION.md` pour les 72 lignes et la procédure de récupération. Baseline toujours bloquante.
 
 ## État vérifié après reprise du chantier 1 — 13/12/2026
 
