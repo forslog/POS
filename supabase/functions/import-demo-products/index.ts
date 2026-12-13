@@ -57,7 +57,7 @@ Deno.serve(async (req: Request) => {
       const allowedSourceUrl =
         /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(sourceUrl) ||
         /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(sourceUrl) ||
-        /^https:\/\/(www\.)?mbb-dz\.com\/p\/[^?#\s]*\.html$/i.test(sourceUrl);
+        /^https:\/\/(www\.)?mbb-dz\.com\/\d{4}\/\d{2}\/[^?#\s]*\.html$/i.test(sourceUrl);
       if (!allowedSourceUrl || name.length < 3 || name.length > 240) {
         throw new Error("Invalid source URL or product name");
       }
