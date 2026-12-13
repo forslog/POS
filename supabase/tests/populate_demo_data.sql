@@ -205,12 +205,8 @@ begin
   end if;
   if exists(select 1 from public.suppliers s
       where s.organization_id=v_org and s.id in (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch) and s.is_active=true)
-    or (select count(*) from public.purchase_orders po where po.organization_id=v_org and po.id=any(
-      select purchase_order_ids from public.demo_population_batches where id=v_batch
-    ))<>3
-    or (select count(*) from public.goods_receipts gr where gr.organization_id=v_org and gr.id=any(
-      select goods_receipt_ids from public.demo_population_batches where id=v_batch
-    ))<>3 then
+    or (select count(*) from public.purchase_orders po where po.organization_id=v_org and po.id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch))<>3
+    or (select count(*) from public.goods_receipts gr where gr.organization_id=v_org and gr.id in (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch))<>3 then
     raise exception 'populate_cleanup_supplier_purchase_audit_not_preserved';
   end if;
 
