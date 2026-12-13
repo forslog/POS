@@ -23,6 +23,15 @@ Le dépôt contient désormais un runtime PostgreSQL 18 embarqué dans l'applica
 
 **Conséquence :** le moteur PostgreSQL local est un socle technique réel, mais le POS local n'est pas encore opérationnel pour encaisser des ventes. La route de santé ne doit jamais être interprétée comme une disponibilité métier.
 
+## Portée réelle par plateforme
+
+- **Windows desktop (Tauri)** : c'est la seule cible qui démarre actuellement le runtime PostgreSQL embarqué depuis `src-tauri/src/lib.rs`. Le pipeline Windows compile l'application et produit un installateur NSIS.
+- **Android (Capacitor 8)** : l'APK CI est construit avec Capacitor/Gradle à partir du frontend Web. Ce workflow ne compile pas le crate Tauri/Rust et ne démarre donc pas `postgresql_embedded`, Axum ou la base PostgreSQL locale. L'APK Android actuel n'est pas encore un terminal POS local-first connecté au serveur LAN.
+- **Web/PWA** : aucun runtime PostgreSQL local n'est démarré dans le navigateur ; les parcours Web utilisent les services cloud autorisés.
+- **iOS** : aucune cible ni recette n'est déclarée livrée.
+
+Il faut conserver cette distinction dans les notes de version : « APK Android généré » signifie que le conteneur Capacitor est compilé, pas que le client Android LAN/local-first est fonctionnel.
+
 ## Runtime actuellement implémenté
 
 Au démarrage Tauri, `run_local_runtime` :
