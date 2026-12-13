@@ -132,7 +132,7 @@ interface BackofficeViewProps {
     unitCostMinor: number;
     note?: string;
   }) => Promise<void>;
-  onReceivePurchaseOrder: (poId: string) => Promise<void>;
+  onReceivePurchaseOrder: (poId: string, items?: Array<{ purchaseOrderLineId: string; quantity: number }>) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
@@ -262,6 +262,7 @@ export function BackofficeView({
   const [poQty, setPoQty] = useState('15');
   const [poUnitCostDzd, setPoUnitCostDzd] = useState('800');
   const [poNote, setPoNote] = useState('');
+  const [receiveQtyByLine, setReceiveQtyByLine] = useState<Record<string, string>>({});
 
   const couriers = useMemo(
     () => activeMembersList.filter((m) => m.role === 'courier' && m.isActive),
@@ -1155,7 +1156,17 @@ export function BackofficeView({
                           <td className="py-3 pr-3 font-mono-tabular font-semibold">{po.poNumber}</td>
                           <td className="py-3 pr-3">{po.supplierName}</td>
                           <td className="py-3 pr-3">
-                            {po.lines.map((l) => `${l.quantity}× ${l.snapshotSku}`).join(', ')}
+                            {po.lines.map((line) => {
+                              const received = line.receivedQuantity || 0;
+                              return (
+                                <div key={line.id || line.productId}>
+                                  {line.quantity}× {line.snapshotSku}
+                                  <span className="ml-1 text-[#5F6C64] dark:text-[#94A199]">
+                                    ({received} reçu{received > 1 ? 's' : ''})
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </td>
                           <td className="py-3 pr-3 font-semibold">{po.status}</td>
                           <td className="py-3 pr-3 text-right font-mono-tabular">
@@ -1163,20 +1174,51 @@ export function BackofficeView({
                           </td>
                           <td className="py-3 text-right">
                             {po.status !== 'received' && po.status !== 'cancelled' ? (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    await onReceivePurchaseOrder(po.id);
-                                    setFeedback(`Bon ${po.poNumber} réceptionné : stock et ledger mis à jour.`);
-                                  } catch (err) {
-                                    setFeedback(err instanceof Error ? err.message : 'Erreur réception.');
-                                  }
-                                }}
-                                className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E]"
-                              >
-                                Réceptionner en stock
-                              </button>
+                              <div className="min-w-[190px] space-y-2">
+                                {po.lines.map((line) => {
+                                  const lineId = line.id || '';
+                                  const remaining = Math.max(0, line.quantity - (line.receivedQuantity || 0));
+                                  const quantityValue = receiveQtyByLine[lineId] ?? String(remaining);
+                                  return (
+                                    <div key={line.id || line.productId} className="flex items-center gap-2">
+                                      <input
+                                        aria-label={`Quantité reçue pour ${line.snapshotSku}`}
+                                        type="number"
+                                        min="0.001"
+                                        max={remaining}
+                                        step="0.001"
+                                        value={quantityValue}
+                                        disabled={!lineId || remaining <= 0}
+                                        onChange={(event) => setReceiveQtyByLine((prev) => ({
+                                          ...prev,
+                                          [lineId]: event.target.value,
+                                        }))}
+                                        className="w-20 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2 py-1.5 text-xs font-mono-tabular"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={!lineId || remaining <= 0 || !Number.isFinite(Number(quantityValue))
+                                          || Number(quantityValue) <= 0 || Number(quantityValue) > remaining}
+                                        onClick={async () => {
+                                          try {
+                                            await onReceivePurchaseOrder(po.id, [{
+                                              purchaseOrderLineId: lineId,
+                                              quantity: Number(quantityValue),
+                                            }]);
+                                            setReceiveQtyByLine((prev) => ({ ...prev, [lineId]: '' }));
+                                            setFeedback(`Réception de ${line.snapshotSku} enregistrée. Stock et ledger actualisés.`);
+                                          } catch (err) {
+                                            setFeedback(err instanceof Error ? err.message : 'Erreur réception.');
+                                          }
+                                        }}
+                                        className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40"
+                                      >
+                                        Recevoir
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             ) : (
                               <span className="text-[#2F684E] dark:text-[#7EC49E] font-medium">
                                 Reçu ({po.receivedAt ? new Date(po.receivedAt).toLocaleDateString('fr-FR') : 'OK'})
