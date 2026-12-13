@@ -5,13 +5,16 @@ begin;
 
 create temporary table receipt_rpc_fixture on commit drop as
 select o.id organization_id,m.firebase_uid customer_uid,s.id store_id,
-       w.id warehouse_id,p.id product_id,o.currency
+       w.id warehouse_id,p.id product_id,o.currency,
+       coalesce(sb.quantity_on_hand,0) initial_stock
 from public.organizations o
 join public.organization_members m on m.organization_id=o.id
   and m.is_active and m.status='active' and m.role in ('owner','admin')
 join public.stores s on s.organization_id=o.id and s.status='active' and s.deleted_at is null
 join public.warehouses w on w.organization_id=o.id and w.store_id=s.id and w.status='active'
 join public.products p on p.organization_id=o.id and p.is_active and p.deleted_at is null
+left join public.stock_balances sb on sb.organization_id=o.id
+  and sb.warehouse_id=w.id and sb.product_id=p.id and sb.variant_id is null
 where o.status='active' and o.deleted_at is null
 order by o.created_at,m.created_at,s.created_at,w.created_at,p.created_at
 limit 1;
@@ -57,11 +60,8 @@ begin
   perform set_config('request.jwt.claims',
     jsonb_build_object('sub',f.customer_uid,'role','authenticated')::text,true);
 
-  select coalesce(b.quantity_on_hand,0) into v_initial_stock
-  from (select 1) seed
-  left join public.stock_balances b on b.organization_id=f.organization_id
-    and b.warehouse_id=f.warehouse_id and b.product_id=f.product_id
-    and b.variant_id is null;
+  -- Read the baseline before SET ROLE authenticated; stock projections are scoped by RLS.
+  v_initial_stock := f.initial_stock;
 
   v_supplier := public.pos_create_supplier(jsonb_build_object(
     'organization_id',f.organization_id,
