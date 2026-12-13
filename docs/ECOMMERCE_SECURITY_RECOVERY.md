@@ -80,10 +80,10 @@ Résultats de catalogue :
 - 69/69 tables du schéma public ont RLS activé ;
 - 6 tables RLS n'ont aucune policy : `cloud_outbox`, `demo_population_batches`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` ;
 - ces six tables n'accordent aucun SELECT/INSERT/UPDATE/DELETE direct à `anon` ou `authenticated` ;
-- 48 fonctions SECURITY DEFINER publiques ;
+- 51 fonctions SECURITY DEFINER publiques ;
 - 0 fonction SECURITY DEFINER sans configuration `search_path` ;
 - 2 fonctions SECURITY DEFINER exécutables par `anon` : `pos_get_public_storefront(text)` et `pos_list_public_storefronts()` ;
-- 43 fonctions SECURITY DEFINER exécutables par `authenticated`.
+- 46 fonctions SECURITY DEFINER exécutables par `authenticated`.
 
 Les six tables sans policy ne sont pas une vulnérabilité avérée avec les grants actuels. Maintenir le refus d'accès direct et documenter explicitement les RPC qui les utilisent.
 
@@ -160,3 +160,17 @@ Points de durcissement détectés dans le SQL déjà appliqué : absence de cont
 
 
 Le test de régression checkout a ensuite été exécuté contre le code live pré-correctif. Il échoue sur l'assertion précise `disabled_storefront_idempotency_replay_was_accepted`, ce qui confirme le contournement par replay. La transaction de test a été annulée et les vérifications post-run confirment qu'aucun produit, commande ou client de test n'a persisté. Le test doit devenir vert après application contrôlée du patch.
+
+
+## Mise à jour sécurité / RLS — 13 décembre 2026
+
+Après application distante de la migration achats, le catalogue contient 70 tables publiques, toutes avec RLS activé. Six tables restent sans policy mais aucun privilège direct anon/authenticated n'est accordé sur ces tables. Le catalogue compte 51 fonctions SECURITY DEFINER publiques, toutes configurées avec `search_path`; 2 sont exécutables par anon (les deux RPC storefront publiques attendues) et 46 par authenticated.
+
+Tests SQL réussis sur la base live :
+- `security_surface_regression.sql` : RLS, search_path, grants API, politiques anon, privilèges par défaut et fonctions identity-guard.
+- `security_definer_internal_acl.sql` : fonctions trigger/internal non exposées aux rôles API.
+- `stock_ledger_privileges.sql` : privilèges du ledger et des projections stock.
+
+`tenant_isolation.sql` n'a pas pu être validé car le projet ne fournit pas deux utilisateurs Auth confirmés actifs dans deux organisations distinctes ; le test s'arrête sur son prérequis. Prévoir un environnement de test dédié avec deux identités et deux tenants.
+
+Les Security Issues Supabase signalent également la protection des mots de passe compromis désactivée. Aucun changement Auth n'a été fait ; vérifier d'abord si le flux mot de passe est activé, car le projet utilise notamment Google Sign-In.
