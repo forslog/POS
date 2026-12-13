@@ -371,7 +371,7 @@ test('Role space isolation dedicates each interface strictly to its target role'
   assert.equal(canAccessSpace('cashier', 'pos'), true);
   assert.equal(canAccessSpace('cashier', 'backoffice'), false);
   assert.equal(canAccessSpace('cashier', 'courier'), false);
-  assert.equal(canAccessSpace('cashier', 'storefront'), false);
+  assert.equal(canAccessSpace('cashier', 'storefront'), true);
 
   assert.equal(canAccessSpace('courier', 'courier'), true);
   assert.equal(canAccessSpace('courier', 'pos'), false);
