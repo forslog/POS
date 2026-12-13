@@ -73,13 +73,18 @@ Les références fabricant, GTIN candidat, marque, prix source, devise, URL d'im
 
 ### Migrations appliquées au projet Supabase
 
-Projet : mevzxtxsctuxmogywwyw.
+Projet : `mevzxtxsctuxmogywwyw` (PostgreSQL 17.12, région `eu-west-1`).
 
-- 20261213010000_demo_product_batch_import — RPC transactionnelle d'import.
-- 20261213011000_demo_product_import_private_executor — exécuteur privilégié déplacé dans private, wrapper public invoker.
-- 20261213012000_demo_product_import_sources — allow-list CAD/Energical/MBB.
+Migrations distantes vérifiées :
+- `20261213080835_demo_product_batch_import` — RPC transactionnelle d'import.
+- `20261213081041_demo_product_import_private_executor` — exécuteur privilégié dans `private`, wrapper public invoker.
+- `20261213081302_demo_product_import_sources` — allow-list CAD/Energical/MBB.
+- `20261213081852_demo_product_import_mbb_urls` — validation du format des URL MBB.
+- `20261213083703_demo_product_batch_cleanup` — nettoyage transactionnel par organisation/lot, idempotence, audit et protection des références métier.
+- `20261213083704_public_storefront_product_metrics` — métriques de stock/commandes/achats sur la RPC publique, sans PII/coûts.
+- `20261213083738_revoke_anon_sale_line_access` — révocation de tous les privilèges directs du rôle anon sur le ledger interne `sale_lines`.
 
-Vérification SQL effectuée : wrapper public SECURITY INVOKER, exécutable par authenticated, non exécutable par anon. L'exécuteur privé est accessible uniquement aux utilisateurs authentifiés et revérifie le rôle dans le corps. L'Advisor de sécurité retrouve 37 fonctions SECURITY DEFINER publiques authentifiées (état antérieur : 37) et ne signale pas cette nouvelle RPC publique comme SECURITY DEFINER.
+Vérification SQL : wrapper public `pos_import_demo_products(jsonb)` SECURITY INVOKER, non exécutable par anon ; l'exécuteur privé revérifie `auth.uid()`, membership actif et rôle Owner/Admin. Les trois dernières migrations ont été appliquées via le projet Supabase et leurs versions distantes exactes ont été recopiées dans les noms de fichiers locaux.
 
 ## Séparation et protection des données
 
@@ -88,18 +93,28 @@ Vérification SQL effectuée : wrapper public SECURITY INVOKER, exécutable par 
 - Aucune écriture dans les tables de vente, achat, commande, stock ou mouvements.
 - Les produits sont inactifs et non publics ; le storefront public ne doit pas les retourner.
 - Les images ne sont pas réhébergées. Les URLs sont des métadonnées de provenance et les photos affichées dans l'aperçu sont chargées directement depuis le domaine source.
-- Aucun nettoyage de lot n'est encore implémenté. Ne pas supprimer manuellement par préfixe SKU. Le futur nettoyage devra vérifier toutes les FK et conserver toute fiche référencée par une donnée métier.
+- Nettoyage transactionnel implémenté : `pos_cleanup_demo_products(p_request)` supprime uniquement les produits démo importés correspondant à l'organisation + lot/IDs explicitement demandés. Il conserve les fiches référencées dans ventes, commandes web, achats, mouvements, inventaires, réservations, paniers et brouillons ; il vérifie aussi les soldes non nuls. Ne jamais supprimer manuellement par préfixe SKU.
+
+## Exécution réelle — 13/12/2026
+
+- Workflow GitHub Actions `49088105491` : CAD Algérie = 23 fiches découvertes, 23 parsées, 0 erreur. MBB = `fetch failed` (aucun résultat). Energical était encore en cours au dernier contrôle ; une exécution précédente avait reçu HTTP 403/WAF.
+- Import distant via RPC Owner/Admin dans l'organisation **Plomberie** (`dc233370-8176-41cb-9b09-ff23a21bc8b0`) : lot `demo-import:20261213-cad-23-v1`, 23 produits créés, 0 ignoré.
+- Vérification post-import : 23 produits `DEMO-SCRAPE-*`, tous `is_demo=true`, `is_active=false`, `is_public=false`, `unit_price_minor=0`, `cost_price_minor=0`, aucun mouvement de stock. L'organisation distincte `POS` n'a pas été modifiée.
+- Les URL image sont uniquement des métadonnées de provenance. Aucun média n'est réhébergé ; les droits de réutilisation restent non confirmés.
+- Les tests rollback-only `demo_product_import.sql` et `public_storefront_metrics.sql` ont été exécutés sans exception après correction du test SQL et révocation du SELECT anon sur `sale_lines`. Le test storefront saute toutefois les assertions payload faute de boutique publique active.
 
 ## Travaux encore ouverts
 
-1. Exécuter le scraper depuis un runner réseau pour CAD et Energical ; vérifier le nombre de fiches, les liens, la pagination, les caractéristiques et les données extraites.
-2. Confirmer le chemin réel des fiches MBB et vérifier son robots.txt avant de valider l'adaptateur MBB.
+1. Finaliser et consigner le résultat du job Energical du workflow `49088105491` ; aucun contournement de WAF.
+2. Confirmer les chemins réels des fiches MBB et vérifier robots.txt avant de valider l'adaptateur.
 3. Confirmer les conditions d'utilisation et les droits d'extraction/réutilisation des données et images auprès des trois sources.
-4. Vérifier la CI après les derniers commits : typecheck, tests scraper, build production sans flag, build staging avec flag.
-5. Ajouter un nettoyage transactionnel par organisation + lot + is_demo=true, qui refuse ou conserve les produits référencés dans les ventes, commandes, achats, paniers, mouvements et inventaires.
-6. Ajouter les tests d'intégration de l'Edge Function/RPC : non authentifié, rôle interdit, cross-tenant, doublon, replay, rollback et protection FK.
-7. Recette staging avec un lot réel avant de considérer le chantier terminé.
+4. Vérifier la CI du HEAD courant : typecheck, tests domaine/scraper, build production sans flag et build staging avec flag.
+5. Ajouter une fixture SQL storefront rollback-only qui vérifie le contenu réel de la RPC (stock, commandes en cours, achetés, absence de PII/coûts) avec magasin, zone, produit et solde temporaires.
+6. Étendre l'extraction CAD des références/dimensions de tableaux en variantes structurées ; les 23 fiches importées sont des pages produit, pas 23 variantes.
+7. Ajouter/valider les tests d'intégration Edge Function/RPC : non authentifié, rôle interdit, cross-tenant, doublon, replay, rollback et protection FK.
+8. Recette staging visuelle desktop/mobile avec `VITE_ENABLE_DEMO_IMPORT=true`, puis tester preview, sélection, import et cleanup par lot.
+9. Garder les 23 produits démo inactifs/non publics jusqu'à validation commerciale ; ne pas activer les boutiques `Plomberie` ou `POS` automatiquement.
 
 ## Statut
 
-**EN COURS.** Le scraper multi-source, l'aperçu Backoffice et l'import sécurisé ont été ajoutés. Les migrations sont appliquées et l'Edge Function est active. Aucun nouveau produit n'a encore été importé et aucun scrape réseau réel n'a été exécuté depuis ce runner. Le nettoyage par lot et la recette complète restent à faire.
+**EN COURS.** Le scrape CAD, l'import de 23 fiches, le cleanup transactionnel et les migrations métriques sont exécutés sur le projet distant. Le scraper multi-source, la conformité des sources, les variantes structurées, la recette UI et la validation CI complète restent ouverts.
