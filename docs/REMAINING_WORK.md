@@ -934,7 +934,7 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 
 | Domaine | État constaté | Action suivante |
 |---|---|---|
-| Supabase connexion | <badge>Rétablie</badge> Projet `mevzxtxsctuxmogywwyw` ACTIVE_HEALTHY | Continuer les vérifications sur ce projet uniquement |
+| Supabase connexion | Rétablie Projet `mevzxtxsctuxmogywwyw` ACTIVE_HEALTHY | Continuer les vérifications sur ce projet uniquement |
 | Historique migrations | 71 distantes ; dernière `20261213090241_restore_archived_organization_memberships` | Fichier local réaligné sur le timestamp distant par renommage, sans réapplication |
 | SECURITY DEFINER anon | 2 RPC storefront publiques attendues ; aucune autre fonction publique anon exécutable | Tester le payload public et maintenir l'absence de PII/coûts |
 | SECURITY DEFINER authenticated | 40 RPC ; contrôles de rôle/scope observés sur les fonctions examinées | Terminer la revue individuelle + tests cross-tenant ; pas de révocation en masse |
@@ -945,3 +945,13 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 | Release | Pas de release vérifiée dans ce contrôle | Attendre CI complète + recette fonctionnelle + artefacts/checksums |
 
 Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet audit. Les chantiers métier déjà listés ci-dessous restent ouverts jusqu'à preuve de recette réelle.
+
+
+## Compléments d'audit — 13/12/2026
+
+- **Migration drift :** 61 fichiers SQL locaux / 71 migrations distantes ; 10 noms distants sans fichier local, 1 nom local non reconnu à distance, 5 timestamps locaux dupliqués. Stopper les nouvelles migrations de production jusqu'à reconstruction d'une baseline fiable. Aucun reset.
+- **SQL tests :** 13 scripts exécutés sans exception (ACL internes, tenant isolation, tests System Owner négatifs, storefront metrics, import démo, privilèges stock, paniers, vente atomique, membership, caisse, stock count, TVA). Le test tracking token est corrigé mais reste à réexécuter ; le premier essai a échoué sur l'accès de test à `mutation_receipts`, pas sur une fuite démontrée.
+- **Catalogue :** Plomberie = 28 scraper démo inactifs + 3 anciens seed démo actifs ; POS = 3 anciens seed démo actifs. Tous non publics. Les deux storefronts restent désactivés.
+- **Rôles :** séparation client / personnel présente dans `src/main.tsx`, `AuthGate` et `CustomerAccountPage`; la recette navigateur/OTP réelle reste à faire.
+- **Auth :** `forslog@gmail.com` absent de `auth.users`; recette positive System Owner bloquée. Leaked Password Protection reste désactivée.
+- **CI :** Web réussi ; Android/Windows en cours au dernier relevé. Aucune release vérifiée.

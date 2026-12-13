@@ -705,3 +705,49 @@ Règle de reprise : refetcher main avant toute modification ; ne pas se baser su
 7. PostgreSQL local Windows + API Rust/LAN, OAuth physique, notifications, baseline migrations et release signée/validée restent ouverts.
 
 **Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet audit.**
+
+
+## Compléments validés — audit approfondi du 13/12/2026
+
+### Réconciliation migrations — blocage important
+Comparaison effectuée par version et nom entre le dépôt et `supabase_migrations.schema_migrations` :
+- 61 fichiers SQL locaux contre 71 versions appliquées à distance.
+- 10 noms de migrations distants n'ont aucun fichier local correspondant : `lock_down_admin_rpc_and_helpers`, `membership_requests_allow_multi_org_and_validate_decision`, `pending_membership_requests_and_admin_notifications`, `pos_compat_returns_expenses_and_bootstrap`, `pos_core_schema_and_storage`, `pos_integrity_bootstrap_and_privileges`, `pos_multi_cart_drafts`, `pos_public_catalog_and_scoped_access`, `pos_store_scoped_rls_storefront_and_realtime`, `pos_updated_at_and_ledger_immutability`.
+- Le nom local `membership_requests_multi_org_scope` n'apparaît pas sous ce nom dans l'historique distant.
+- Cinq versions locales sont dupliquées : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`.
+- Plusieurs migrations locales et distantes semblent correspondre fonctionnellement mais portent des versions différentes. Le réalignement de `restore_archived_organization_memberships` à `20261213090241` ne résout donc qu'un seul écart.
+
+**Décision :** ne pas exécuter `db reset`, ne pas supprimer les migrations locales et ne pas fabriquer de fichiers SQL vides. Il faut reconstituer une baseline reproductible depuis une source complète et vérifier les checksums/objets SQL avant d'autoriser toute nouvelle migration de production.
+
+### État exact du catalogue de démonstration
+- Organisation Plomberie : 31 produits `is_demo=true` : 28 produits du scraper CAD/Energical (tous inactifs, non publics, prix/coût à zéro) + 3 anciens produits seed de démonstration (actifs, non publics, avec prix/coût de démonstration).
+- Organisation POS : 3 anciens produits seed de démonstration (actifs, non publics).
+- Aucun produit public dans les deux organisations ; les deux boutiques ont `public_storefront_enabled=false`.
+- Aucun produit/organisation n'a été modifié durant les tests. La tentative de fixture tracking s'est terminée par rollback ; contrôle post-test : aucun SKU `TEST-TRACK-%`, boutiques toujours désactivées.
+
+### Tests SQL distants
+Exécutés sans exception :
+- `security_definer_internal_acl.sql`
+- `tenant_isolation.sql` (2 utilisateurs Auth confirmés, 2 organisations distinctes)
+- `system_owner_security.sql` (tests négatifs ; le test positif System Owner est ignoré car l'identité attendue n'est pas provisionnée)
+- `public_storefront_metrics.sql`
+- `demo_product_import.sql`
+- `stock_ledger_privileges.sql`
+- `cart_draft_idempotency.sql`
+- `cart_draft_multi_ticket.sql`
+- `cart_draft_sale_atomicity.sql`
+- `membership_request_workflow.sql`
+- `register_unfinished_cart_guard.sql`
+- `stock_count_workflow.sql`
+- `tax_configuration.sql`
+
+Le test `web_order_private_tracking_token.sql` a d'abord exposé un défaut de son propre script : il tentait de lire `mutation_receipts` sous `authenticated`, alors que cette table est intentionnellement inaccessible à ce rôle. Le script a été corrigé : fixture storefront temporaire et produit non-demo dans une transaction rollback-only, puis assertion sur `mutation_receipts` après `RESET ROLE`. Sa réexécution n'a pas été autorisée par les contrôles de sécurité de l'outil ; ce test reste donc **non validé**.
+
+### Parcours rôles / e-commerce — inspection du code
+- Le routeur racine expose le catalogue public et le compte client séparément des routes staff.
+- Les clients utilisent `CustomerAccountPage` (OTP/magic link, commandes, suivi et annulation), tandis que `AuthGate` charge exclusivement les rôles du personnel (`owner/admin/manager/cashier/courier`).
+- Un utilisateur sans membership actif qui ouvre l'espace staff reçoit le flux de demande d'accès ; il peut revenir à la boutique publique. La séparation client/personnel est présente dans le routage et les types.
+- La commande publique exige une session client ; le bouton de checkout redirige vers le compte client lorsqu'elle manque.
+
+### CI / publication
+Le commit de test SQL a déclenché une nouvelle CI ; Web/TypeScript/tests domaine/build web sont réussis, Android et Windows étaient encore en cours au dernier relevé. Pages était en cours. Aucune GitHub Release ni aucun artefact de livraison n'a été constaté.

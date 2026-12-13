@@ -846,3 +846,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Advisor Auth : protection contre mots de passe compromis désactivée, action manuelle requise dans Auth settings.
 - Diagnostic du job Android `151010065627` : Gradle échoue à résoudre plusieurs dépendances après HTTP 429 Maven Central. Rerun du job isolé déclenché pour vérifier un incident transitoire.
 - Aucune donnée métier ni aucun privilège SQL modifié pendant l'audit.
+
+
+## 2026-12-13 — Compléments d'audit et tests SQL
+
+- Comparaison migrations dépôt/Supabase : 61 fichiers locaux vs 71 versions distantes ; 10 noms distants sans fichier local, 1 nom local divergent et 5 timestamps dupliqués. Une seule migration (restore memberships) a été réalignée ; le reste exige une baseline contrôlée, sans reset ni migrations factices.
+- Tests SQL réussis sans exception : security_definer_internal_acl, tenant_isolation, system_owner_security (négatifs ; positif ignoré faute de compte système), public_storefront_metrics, demo_product_import, stock_ledger_privileges, cart_draft_idempotency, cart_draft_multi_ticket, cart_draft_sale_atomicity, membership_request_workflow, register_unfinished_cart_guard, stock_count_workflow et tax_configuration.
+- Le test web_order_private_tracking_token a révélé un défaut dans le test : lecture de mutation_receipts sous authenticated. Script corrigé pour utiliser une fixture temporaire rollback-only et vérifier le reçu après RESET ROLE ; réexécution bloquée par les contrôles de sécurité de l'outil, donc non validée.
+- Données réelles : Plomberie 28 produits scraper démo inactifs/non publics + 3 produits seed démo actifs/non publics ; POS 3 produits seed démo actifs/non publics. Aucune boutique publiée, aucun produit test persistant.
+- Inspection routage : client e-commerce séparé du flux staff ; OTP et historique client présents ; recette réelle navigateur/OTP toujours requise.
+- CI Web réussi ; Android et Windows encore en cours au dernier relevé. Aucune GitHub Release ni aucun artefact final.
