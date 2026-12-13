@@ -23,12 +23,8 @@ interface PublicProduct {
   unit: string;
   unit_price_minor: number;
   tax_bps: number;
-  track_stock?: boolean;
-  allow_negative_stock?: boolean;
-  available_stock?: number;
-  stock_by_store?: Record<string, number>;
-  active_order_qty?: number;
-  purchased_qty?: number;
+  is_available: boolean;
+  availability_by_store?: Record<string, boolean>;
   is_demo?: boolean;
   demo_population_batch_id?: string | null;
   metadata?: { image_url?: string };
@@ -153,7 +149,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       const matchesSearch = !q || [product.name, product.sku, product.category || '', product.description || '']
         .some((value) => value.toLocaleLowerCase().includes(q));
       const matchesCategory = selectedCategory === 'Tous' || (product.category || 'Sans catégorie') === selectedCategory;
-      const unavailable = isProductOrderBlocked(product, 1);
+      const unavailable = isProductOrderBlocked(product);
       const matchesAvailability = availabilityFilter === 'all' ||
         (availabilityFilter === 'available' && !unavailable) ||
         (availabilityFilter === 'unavailable' && unavailable);
@@ -169,32 +165,22 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const shippingMinor = deliveryZone?.price_minor ?? 0;
   const totalMinor = subtotalMinor + shippingMinor;
 
-  function getProductStock(product: PublicProduct): number | null {
-    if (product.track_stock === false || product.allow_negative_stock) return null;
-    if (selectedStore && product.stock_by_store) {
-      if (!Object.prototype.hasOwnProperty.call(product.stock_by_store, selectedStore)) return 0;
-      const storeStock = Number(product.stock_by_store[selectedStore]);
-      if (Number.isFinite(storeStock)) return Math.max(0, storeStock);
+  function isProductAvailable(product: PublicProduct): boolean {
+    if (selectedStore && product.availability_by_store) {
+      return product.availability_by_store[selectedStore] === true;
     }
-    if (product.available_stock !== undefined && product.available_stock !== null) {
-      const globalStock = Number(product.available_stock);
-      if (Number.isFinite(globalStock)) return Math.max(0, globalStock);
-    }
-    return null;
+    return product.is_available === true;
   }
 
-  function isProductOrderBlocked(product: PublicProduct, targetQuantity: number): boolean {
-    if (product.track_stock === false || product.allow_negative_stock) return false;
-    const stock = getProductStock(product);
-    if (stock === null) return false;
-    return stock <= 0 || targetQuantity > stock;
+  function isProductOrderBlocked(product: PublicProduct): boolean {
+    return !isProductAvailable(product);
   }
 
   function addToCart(product: PublicProduct) {
     setCart((current) => {
       const existing = current.find((line) => line.productId === product.id);
       const nextQty = (existing?.quantity ?? 0) + 1;
-      if (isProductOrderBlocked(product, nextQty)) return current;
+      if (isProductOrderBlocked(product)) return current;
       return existing
         ? current.map((line) => line.productId === product.id ? { ...line, quantity: nextQty } : line)
         : [...current, { productId: product.id, quantity: 1 }];
@@ -205,7 +191,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   function updateQuantity(product: PublicProduct, quantity: number) {
     setCart((current) => {
       if (quantity <= 0) return current.filter((line) => line.productId !== product.id);
-      if (isProductOrderBlocked(product, quantity)) return current;
+      if (isProductOrderBlocked(product)) return current;
       return current.map((line) => line.productId === product.id ? { ...line, quantity } : line);
     });
   }
@@ -396,12 +382,8 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 ) : storefront.stores[0] ? <p className="mt-3 text-sm text-slate-500">{storefront.stores[0].name}</p> : null}
                 <div className="mt-5 grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
                   {products.map((product) => {
-                    const stock = getProductStock(product);
                     const inCartQty = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
-                    const outOfStock = isProductOrderBlocked(product, 1);
-                    const cartAtLimit = isProductOrderBlocked(product, inCartQty + 1);
-                    const activeOrdersQty = Number(product.active_order_qty ?? 0);
-                    const purchasedQty = Number(product.purchased_qty ?? 0);
+                    const outOfStock = isProductOrderBlocked(product);
                     const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
                       <article key={product.id} className={`flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 transition-opacity ${outOfStock ? 'opacity-60 grayscale' : ''}`}>
@@ -425,28 +407,24 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                           <p className="mt-1 truncate text-xs text-slate-500">
                             {[product.category, product.sku].filter(Boolean).join(' · ')}
                           </p>
-                          <dl className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-600">
+                          <dl className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
                             <div className="flex items-center justify-between gap-2">
-                              <dt>Stock dispo</dt>
-                              <dd className={`font-semibold ${outOfStock ? 'text-red-700' : stock !== null && stock <= 5 ? 'text-amber-700' : 'text-emerald-800'}`}>
-                                {stock === null ? 'Disponible' : outOfStock ? 'Indisponible (0)' : `${stock} ${product.unit}`}
+                              <dt>Disponibilité</dt>
+                              <dd className={`font-semibold ${outOfStock ? 'text-red-700' : 'text-emerald-800'}`}>
+                                {outOfStock ? 'Indisponible' : 'En stock'}
                               </dd>
                             </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <dt>En cours · Acheté</dt>
-                              <dd className="font-medium text-slate-800">{activeOrdersQty} · {purchasedQty}</dd>
-                            </div>
-                          </dl>
+                          </dl>>
                         </div>
                         <div>
                           <p className="mt-3 text-base font-bold tabular-nums text-[#1D3477]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
                           <button
                             type="button"
-                            disabled={outOfStock || cartAtLimit}
+                            disabled={outOfStock}
                             onClick={() => addToCart(product)}
                             className="mt-3 min-h-[42px] w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                           >
-                            {outOfStock ? 'Rupture de stock' : cartAtLimit ? 'Maximum en stock' : inCartQty > 0 ? `Ajouter (${inCartQty})` : 'Ajouter au panier'}
+                            {outOfStock ? 'Rupture de stock' : inCartQty > 0 ? `Ajouter (${inCartQty})` : 'Ajouter au panier'}
                           </button>
                         </div>
                       </article>
@@ -460,7 +438,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 {cartItems.length ? (
                   <ul className="mt-4 space-y-3">
                     {cartItems.map((line) => {
-                      const canIncrement = !isProductOrderBlocked(line.product, line.quantity + 1);
+                      const canIncrement = !isProductOrderBlocked(line.product);
                       return (
                         <li key={line.product.id} className="border-b border-slate-100 pb-3">
                           <div className="flex justify-between gap-3 text-sm"><span className="min-w-0 font-medium">{line.product.name}</span><span className="shrink-0 tabular-nums">{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
