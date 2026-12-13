@@ -743,3 +743,12 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Audit Supabase : aucune donnée customer/commande réelle à date ; RPC client protégées pour les utilisateurs authentifiés et scoping par identité. La recette réelle demeure bloquée par l'absence de comptes/commandes et de boutique publiée.
 - CI/Pages du commit correctif : `49044019241` / `49044019195`, en cours au moment du relevé.
 - Aucun binaire de production signé ni version taguée n'étant disponible, aucun artefact debug n'a été publié comme Release.
+
+
+## 2026-12-13 — Audit RLS / privilèges
+
+- Application de `20261213001257_optimize_rls_identity_lookups` sur le projet Supabase POS et miroir du fichier SQL dans `supabase/migrations` avec le timestamp exact renvoyé par Supabase.
+- Policies réécrites : demande de changement de rôle, lecture des lignes de commande web et lecture des événements de tracking. Test d'isolation SQL rollback exécuté sans exception.
+- Les cinq tables sans policy RLS ont été vérifiées comme server-only : aucun SELECT/INSERT anon/authenticated, accès service_role seulement.
+- Aucune fonction SECURITY DEFINER n'est exécutable par anon hors les deux RPC publiques storefront intentionnelles. Les 37 fonctions authentifiées restent autorisées car les appels sont requis par les workflows et doivent être vérifiés individuellement, sans révocation globale.
+- Advisors signalent toujours 8 politiques auth_rls_initplan malgré les changements ciblés ; ce point reste ouvert, sans prétendre à un gain mesuré. Aucun index n'a été supprimé sur la base de compteurs d'utilisation sans trafic réel.
