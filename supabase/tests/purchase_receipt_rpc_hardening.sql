@@ -236,7 +236,7 @@ begin
   begin
     perform public.pos_receive_purchase_order(req);
     raise exception 'TEST_DID_NOT_REJECT_OVER_RECEIPT';
-  exception when others then if sqlerrm<>'goods_receipt_quantity_invalid' then raise; end if; end;
+  exception when others then if sqlerrm not like 'goods_receipt_quantity_invalid:%' then raise; end if; end;
 
   req:=jsonb_build_object('organization_id',f.organization_id,'purchase_order_id',s.purchase_order_id,
     'idempotency_key',v_key||'-partial',
