@@ -53,7 +53,11 @@ function isScrapedProduct(value: unknown): value is ScrapedDemoProduct {
     && item.name.trim().length >= 3
     && item.name.length <= 240
     && typeof item.sourceUrl === 'string'
-    && /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(item.sourceUrl);
+    && (
+      /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(item.sourceUrl) ||
+      /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(item.sourceUrl) ||
+      /^https:\/\/(www\.)?mbb-dz\.com\/p\/[^?#\s]*\.html$/i.test(item.sourceUrl)
+    );
 }
 
 export function DemoProductImportPanel({ organizationId, canImport, isOnline }: DemoProductImportPanelProps) {
