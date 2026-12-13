@@ -1051,7 +1051,7 @@ export function PosView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div className={`min-w-0 ${mobilePane === 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-2' : 'hidden lg:block lg:col-span-2'}`}>
+          <div className={`min-w-0 ${mobilePane === 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-12 lg:order-3' : 'hidden lg:block lg:col-span-12 lg:order-3'}`}>
             <section className="h-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3 space-y-3">
               <div className="space-y-1">
                 <h2 className="text-sm font-semibold">Tickets de caisse</h2>
@@ -1132,8 +1132,8 @@ export function PosView({
               )}
             </section>
           </div>
-          {/* Center: Fast Product Grid */}
-          <div className={`min-w-0 space-y-3 ${mobilePane !== 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-6' : 'hidden lg:block lg:col-span-6'} ${mobilePane === 'cart' ? 'hidden md:block' : ''}`}>
+          {/* Right: Product search and quick add — checkout stays in the main left pane */}
+          <div className={`min-w-0 space-y-3 ${mobilePane !== 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-4 lg:order-2' : 'hidden lg:block lg:col-span-4 lg:order-2'} ${mobilePane === 'cart' ? 'hidden md:block' : ''}`}>
             <div className="flex flex-col gap-2">
               <div className="flex flex-1 gap-2">
                 <div className="relative flex-1 min-w-0">
@@ -1210,8 +1210,8 @@ export function PosView({
             </div>
           </div>
 
-          {/* Right: Always-Visible Ticket / Cart Panel */}
-          <aside className={`min-w-0 md:col-span-5 lg:col-span-4 md:sticky md:top-20 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-5 flex-col justify-between space-y-4 ${mobilePane === 'cart' ? 'flex' : 'hidden md:flex'}`}>
+          {/* Main: Active cart and payment panel */}
+          <aside className={`min-w-0 md:col-span-5 lg:col-span-8 lg:order-1 md:sticky md:top-20 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-5 flex-col justify-between space-y-4 ${mobilePane === 'cart' ? 'flex' : 'hidden md:flex'}`}>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
