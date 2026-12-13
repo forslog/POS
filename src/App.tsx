@@ -803,6 +803,7 @@ export default function App() {
       discountMinor: 0,
       deliveryFeeMinor: Number(result.shipping_minor || 0),
       totalMinor: Number(result.total_minor || 0),
+      codCollectedMinor: 0,
       currency: 'DZD',
       lines: cart.map((item) => ({
         id: `${result.order_id}:${item.product.id}`,
