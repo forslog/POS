@@ -347,7 +347,11 @@ begin
     or (select quantity_on_hand from public.stock_balances where organization_id=v_org
       and warehouse_id=v_warehouse and product_id=v_product and id in (
         select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch
-      ))<>0 then
+      ))<>0
+    or exists(select 1 from public.stock_balances b
+      where b.organization_id=v_org
+        and b.id in (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch)
+        and (b.quantity_on_hand<>0 or b.quantity_reserved<>0)) then
     raise exception 'populate_cleanup_empty_count_manual_adjustment_regression_failed';
   end if;
   if (v_cleanup->>'archived_products')::int<>12
