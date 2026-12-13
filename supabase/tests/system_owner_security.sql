@@ -9,8 +9,10 @@ declare
   v_owner record;
   v_org_id uuid;
   v_blocked boolean;
+  v_actor_active boolean;
 begin
-  select u.id, u.email, m.id as membership_id, m.organization_id
+  select u.id, u.email, m.id as membership_id, m.organization_id,
+         (m.status = 'active' and m.is_active = true) as membership_active
     into v_actor
   from auth.users u
   join public.organization_members m on m.firebase_uid = u.id::text
@@ -34,8 +36,12 @@ begin
   if private.is_system_owner() then
     raise exception 'FAIL: user_metadata spoof granted system Owner';
   end if;
-  if not private.has_org_role(v_actor.organization_id, array['owner']) then
-    raise exception 'FAIL: existing organization owner lost organization access';
+  if v_actor.membership_active then
+    if not private.has_org_role(v_actor.organization_id, array['owner']) then
+      raise exception 'FAIL: active organization owner lost organization access';
+    end if;
+  elsif private.has_org_role(v_actor.organization_id, array['owner']) then
+    raise exception 'FAIL: suspended organization owner retained organization access';
   end if;
 
   v_blocked := false;
