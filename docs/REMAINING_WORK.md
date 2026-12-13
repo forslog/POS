@@ -778,3 +778,15 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 ### Distribution
 - Le run CI produit un artefact `android-debug-apk` (9,9 MB) et `windows-nsis-installer` (8,9 MB). Aucun binaire signé de production ni tag de version n'a été validé ; aucune GitHub Release n'est créée à partir de ces seuls artefacts de build.
 - Le dépôt ne contient actuellement aucune GitHub Release publiée.
+
+
+## Audit RLS et privilèges — 13/12/2026
+
+- Migration appliquée sur Supabase POS : `20261213001257_optimize_rls_identity_lookups`. Fichier local correspondant : `supabase/migrations/20261213001257_optimize_rls_identity_lookups.sql`.
+- Les policies SELECT sur `membership_role_change_requests`, `web_order_lines` et `web_order_tracking_events` utilisent maintenant des sous-requêtes scalaires pour les appels d'identité/autorisation. Aucun enregistrement métier n'a été modifié.
+- Test `supabase/tests/tenant_isolation.sql` réexécuté après migration : aucune exception, transaction rollbackée. Comme précédemment, ce test utilise les deux membres Owner disponibles ; il ne remplace pas la recette avec deux utilisateurs non-Owner.
+- Les 5 tables RLS sans policy (`cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`) ont été vérifiées : aucun privilège SELECT/INSERT pour `anon` ou `authenticated`, privilèges réservés à `service_role`. Elles sont donc server-only par conception, et l'alerte Advisor est informative dans ce cas.
+- Audit des fonctions SECURITY DEFINER : 37 exécutables par authenticated, toutes avec ACL restreinte à authenticated/service_role et contrôles métier internes à approfondir fonction par fonction ; aucune fonction SECURITY DEFINER n'est exécutable par anon, sauf les deux RPC storefront publiques voulues (`pos_get_public_storefront`, `pos_list_public_storefronts`). Ne pas révoquer en masse : cela casserait les appels POS.
+- Les Advisors continuent à signaler 8 policies pour auth_rls_initplan après la migration. Les trois policies ciblées ont été réécrites, mais le scanner les signale encore ; considérer ce point non clôturé jusqu'à analyse du plan SQL/confirmation de l'effet réel. 126 index déclarés inutilisés ne sont pas supprimés en l'absence de charge représentative.
+- Alerte leaked-password protection désactivée : le flux d'authentification du projet est Google OAuth ; ce contrôle de mots de passe ne constitue pas un correctif applicable au parcours courant sans activation d'un fournisseur password.
+- CI et Pages doivent être revérifiés après les commits de synchronisation du fichier de migration.
