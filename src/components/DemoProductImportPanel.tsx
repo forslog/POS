@@ -1,0 +1,248 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, FileJson, PackagePlus, Upload } from 'lucide-react';
+import { supabase } from '../auth/supabase';
+
+interface ScrapedDemoProduct {
+  source: string;
+  sourceUrl: string;
+  sourceId: string;
+  name: string;
+  brand: string | null;
+  manufacturerReference: string | null;
+  barcode: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  sourcePrice: number | null;
+  sourceCurrency: string | null;
+  category: string;
+  unit: string;
+  isDemo: boolean;
+  isPublic: boolean;
+}
+
+interface DemoScrapeFile {
+  schemaVersion: number;
+  source: string;
+  generatedAt: string;
+  products: ScrapedDemoProduct[];
+}
+
+interface DemoProductImportPanelProps {
+  organizationId: string;
+  canImport: boolean;
+  isOnline: boolean;
+}
+
+function isScrapedProduct(value: unknown): value is ScrapedDemoProduct {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return item.isDemo === true
+    && item.isPublic === false
+    && typeof item.name === 'string'
+    && item.name.trim().length >= 3
+    && item.name.length <= 240
+    && typeof item.sourceUrl === 'string'
+    && /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(item.sourceUrl);
+}
+
+export function DemoProductImportPanel({ organizationId, canImport, isOnline }: DemoProductImportPanelProps) {
+  const [fileName, setFileName] = useState('');
+  const [records, setRecords] = useState<ScrapedDemoProduct[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  const duplicateUrls = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const record of records) counts.set(record.sourceUrl, (counts.get(record.sourceUrl) || 0) + 1);
+    return new Set([...counts].filter(([, count]) => count > 1).map(([url]) => url));
+  }, [records]);
+
+  const selectable = useMemo(
+    () => records.filter((record) => !duplicateUrls.has(record.sourceUrl)),
+    [records, duplicateUrls],
+  );
+
+  async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setFeedback(null);
+    try {
+      if (file.size > 2_000_000) throw new Error('Fichier trop volumineux (maximum 2 Mo).');
+      const parsed = JSON.parse(await file.text()) as Partial<DemoScrapeFile>;
+      if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.products)) {
+        throw new Error('Format JSON non reconnu. Utilisez le fichier généré par le scraper POS.');
+      }
+      if (parsed.products.length > 100) throw new Error('Le fichier dépasse la limite de 100 fiches.');
+      if (!parsed.products.every(isScrapedProduct)) {
+        throw new Error('Certaines fiches sont invalides ou ne proviennent pas de la source autorisée.');
+      }
+      const unique = parsed.products.filter((item, index, all) =>
+        all.findIndex((candidate) => candidate.sourceUrl === item.sourceUrl) === index);
+      setRecords(unique);
+      setSelected(new Set(unique.slice(0, 50).map((item) => item.sourceUrl)));
+      setFileName(file.name);
+      setFeedback({
+        type: 'info',
+        message: unique.length + ' fiche(s) chargée(s). Sélectionnez au maximum 50 produits pour un lot.',
+      });
+    } catch (error) {
+      setRecords([]);
+      setSelected(new Set());
+      setFileName('');
+      setFeedback({ type: 'error', message: error instanceof Error ? error.message : 'Fichier invalide.' });
+    } finally {
+      event.target.value = '';
+    }
+  }
+
+  function toggle(sourceUrl: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(sourceUrl)) next.delete(sourceUrl);
+      else if (next.size < 50) next.add(sourceUrl);
+      return next;
+    });
+  }
+
+  async function importSelected() {
+    if (!canImport || !isOnline || busy || !organizationId || selected.size < 1 || selected.size > 50) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const products = records.filter((record) => selected.has(record.sourceUrl));
+      const idempotencyKey = 'demo-import:' + crypto.randomUUID();
+      const { data, error } = await supabase.functions.invoke('import-demo-products', {
+        body: { organizationId, idempotencyKey, products },
+      });
+      if (error) throw new Error(error.message || 'Échec de l’import sécurisé.');
+      if (!data?.ok || !data?.result) throw new Error(data?.error || 'Réponse serveur invalide.');
+      const created = Number(data.result.created || 0);
+      const skipped = Number(data.result.skipped || 0);
+      setFeedback({
+        type: 'success',
+        message: created + ' produit(s) démo créé(s), ' + skipped + ' ignoré(s). Aucun stock ni prix de vente créé.',
+      });
+    } catch (error) {
+      setFeedback({ type: 'error', message: error instanceof Error ? error.message : 'Import impossible.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-5">
+      <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-3">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-[#F3EFE5] dark:bg-[#202A24] p-2.5">
+            <FileJson className="h-5 w-5 text-[#2F684E] dark:text-[#7EC49E]" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">Catalogue de démonstration — plomberie & sanitaire</h2>
+            <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#A9B5AE]">
+              Chargez le JSON généré par le scraper. Les fiches sont prévisualisées avant toute écriture en base.
+              L’import est réservé au propriétaire ou à l’administrateur de l’établissement.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3 text-xs">
+          <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
+            <div className="text-[#5F6C64] dark:text-[#94A199]">Prix de vente</div>
+            <div className="mt-1 font-semibold">0 DZD</div>
+          </div>
+          <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
+            <div className="text-[#5F6C64] dark:text-[#94A199]">Stock initial</div>
+            <div className="mt-1 font-semibold">0 — aucun mouvement</div>
+          </div>
+          <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
+            <div className="text-[#5F6C64] dark:text-[#94A199]">Visibilité commerciale</div>
+            <div className="mt-1 font-semibold">Inactif · non publié</div>
+          </div>
+        </div>
+
+        <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#A9B5AE] dark:border-[#46554B] bg-[#F9F7F2] dark:bg-[#111714] px-4 py-5 text-center hover:border-[#2F684E]">
+          <Upload className="h-5 w-5 text-[#2F684E]" />
+          <span className="text-sm font-semibold">Choisir le fichier demo-products.json</span>
+          <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">JSON du scraper POS · maximum 2 Mo</span>
+          <input type="file" accept=".json,application/json" className="sr-only" onChange={handleFile} />
+        </label>
+        {fileName ? <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Fichier : {fileName}</p> : null}
+        {!canImport ? (
+          <p className="text-xs text-amber-700 dark:text-amber-300">Accès en lecture seule : rôle Owner ou Admin requis pour importer.</p>
+        ) : null}
+        {!isOnline ? (
+          <p className="text-xs text-amber-700 dark:text-amber-300">Connexion Supabase requise. Aucun import hors ligne n’est autorisé.</p>
+        ) : null}
+        {feedback ? (
+          <div role="status" className={'flex items-start gap-2 rounded-xl p-3 text-xs ' + (
+            feedback.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200'
+              : feedback.type === 'error'
+                ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200'
+                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+          )}>
+            {feedback.type === 'error' ? <AlertTriangle className="h-4 w-4 shrink-0" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
+            <span>{feedback.message}</span>
+          </div>
+        ) : null}
+      </div>
+
+      {records.length > 0 ? (
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">Prévisualisation ({records.length})</h3>
+              <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{selected.size} sélectionné(s) · limite 50 par lot</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setSelected(new Set(selectable.slice(0, 50).map((item) => item.sourceUrl)))}
+                className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-semibold">Sélectionner 50 max.</button>
+              <button type="button" onClick={() => setSelected(new Set())}
+                className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-semibold">Tout désélectionner</button>
+            </div>
+          </div>
+          <ul className="max-h-[480px] divide-y divide-[#EAE5D9] overflow-y-auto dark:divide-[#26302B]">
+            {records.map((record) => {
+              const checked = selected.has(record.sourceUrl);
+              const duplicate = duplicateUrls.has(record.sourceUrl);
+              return (
+                <li key={record.sourceUrl} className="flex items-start gap-3 py-3">
+                  <input type="checkbox" checked={checked} disabled={duplicate || (!checked && selected.size >= 50)}
+                    onChange={() => toggle(record.sourceUrl)} className="mt-1 h-4 w-4 accent-[#2F684E]" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">{record.name}</span>
+                      {record.brand ? <span className="rounded-md bg-[#F3EFE5] dark:bg-[#202A24] px-2 py-0.5 text-[10px]">{record.brand}</span> : null}
+                      {duplicate ? <span className="text-[10px] text-amber-700">URL dupliquée</span> : null}
+                    </div>
+                    <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      Réf. {record.manufacturerReference || 'non renseignée'} · GTIN {record.barcode || 'non renseigné'}
+                    </p>
+                    <p className="mt-1 truncate text-[10px] text-[#5F6C64] dark:text-[#94A199]">{record.sourceUrl}</p>
+                    <p className="mt-1 text-[10px] text-[#5F6C64] dark:text-[#94A199]">
+                      Prix source : {record.sourcePrice === null ? 'non renseigné' : record.sourcePrice.toLocaleString('fr-FR') + ' ' + (record.sourceCurrency || '')}
+                      {' · '}Droits image : non vérifiés
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE5D9] pt-4 dark:border-[#26302B]">
+            <p className="max-w-xl text-[11px] leading-5 text-[#5F6C64] dark:text-[#94A199]">
+              Les références fabricant, codes-barres, prix source et URL d’image sont archivés comme métadonnées non vérifiées.
+              Aucun prix commercial, stock, image publique ou publication boutique n’est créé.
+            </p>
+            <button type="button" onClick={importSelected}
+              disabled={!canImport || !isOnline || busy || selected.size === 0}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#1D2420] px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#2F684E]">
+              <PackagePlus className="h-4 w-4" />
+              {busy ? 'Import transactionnel…' : 'Importer ' + selected.size + ' produit(s) démo'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
