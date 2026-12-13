@@ -6,6 +6,38 @@
 
 begin;
 
+-- Create a confirmed, non-system-owner Auth principal in the second active
+-- organization. It exists only inside this transaction and is rolled back.
+do $auth_fixture$
+declare
+  v_org uuid;
+  v_user uuid := gen_random_uuid();
+begin
+  select o.id into v_org
+  from public.organizations o
+  where o.status='active' and o.deleted_at is null
+  order by o.id desc limit 1;
+  if v_org is null then raise exception 'TENANT_TEST_REQUIRES_TWO_ACTIVE_ORGANIZATIONS'; end if;
+
+  insert into auth.users(
+    id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,
+    created_at,updated_at,is_sso_user,is_anonymous
+  ) values(
+    v_user,'authenticated','authenticated',
+    'tenant-isolation-'||v_user::text||'@example.invalid',now(),
+    '{"provider":"email","providers":["email"]}'::jsonb,'{}'::jsonb,
+    now(),now(),false,false
+  );
+
+  insert into public.organization_members(
+    organization_id,firebase_uid,email,display_name,role,status,is_active,joined_at
+  ) values(
+    v_org,v_user::text,'tenant-isolation-'||v_user::text||'@example.invalid',
+    'Rollback tenant isolation user','admin','active',true,now()
+  );
+end;
+$auth_fixture$;
+
 do $init$
 declare
   v_a record;
@@ -21,6 +53,7 @@ begin
   where m.is_active = true
     and m.status = 'active'
     and u.email_confirmed_at is not null
+    and not exists (select 1 from private.system_owners so where so.user_id=u.id)
   order by o.id, m.firebase_uid
   limit 1;
 
@@ -40,6 +73,7 @@ begin
     and u.email_confirmed_at is not null
     and o.id <> v_a.organization_id
     and m.firebase_uid <> v_a.uid
+    and not exists (select 1 from private.system_owners so where so.user_id=u.id)
   order by o.id, m.firebase_uid
   limit 1;
 
