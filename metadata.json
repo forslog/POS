@@ -1,6 +1,8 @@
 {
-  "name": "Maison Selsebil — POS, E-Commerce & Gestion",
-  "description": "Plateforme unifiée de caisse POS multi-postes, gestion commerciale, livraison COD et e-commerce avec architecture offline-first, Firebase Auth et Supabase.",
+  "name": "POS — Gestion commerciale",
+  "description": "Plateforme universelle de point de vente et de gestion commerciale multi-établissements, configurable selon l’activité de chaque entreprise.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
