@@ -887,3 +887,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Cleanup étendu pour supprimer le client temporaire via lineage explicite, autoriser uniquement l'événement initial `order_placed` et compenser les mouvements de stock sans supprimer le ledger.
 - Test rollback-only `supabase/tests/populate_demo_checkout.sql` exécuté deux fois sur Supabase avec succès après correction du cleanup.
 - UI storefront, Backoffice et types Supabase mis à jour. Recette manuelle Owner/Admin et validation CI/natifs restent à confirmer.
+
+
+## System Owner : sélection manuelle Supabase (13/12/2026)
+
+- Correction de conception : aucun e-mail, nom de compte ou UUID de compte Owner n'est codé en dur dans l'application ou dans la fonction d'autorisation.
+- Registre privé `private.system_owners` créé sur Supabase. La fonction `private.is_system_owner()` valide `auth.uid()` et l'existence de cet UUID dans le registre, ainsi que l'état Auth confirmé/non supprimé. Les claims `user_metadata` ne donnent aucun privilège.
+- Le registre n'accorde aucun accès direct à `anon`, `authenticated` ou `service_role`. Seul un opérateur Supabase autorisé le modifie depuis le Dashboard/SQL Editor.
+- Sélection initiale d'un compte : dans le SQL Editor, sélectionner le compte Auth souhaité par son UUID (visible dans Authentication > Users), puis insérer cet UUID dans `private.system_owners(user_id)`. Pour remplacer l'Owner, supprimer l'ancienne ligne et insérer la nouvelle dans une transaction. Ne pas utiliser une adresse e-mail comme identité persistante.
+- Migration distante `20261213193000_system_owner_registry` appliquée. Le test `supabase/tests/system_owner_security.sql` est désormais indépendant de toute adresse fixe et vérifie le refus d'un faux flag `user_metadata` ainsi que l'Owner sélectionné, s'il existe.
+- Aucun compte n'a été sélectionné ni ajouté automatiquement au registre. La sélection effective reste une opération manuelle de l'administrateur Supabase.
