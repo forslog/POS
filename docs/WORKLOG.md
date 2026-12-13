@@ -792,3 +792,12 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - CI run `49088348688` et Pages run `49088348721` sur le commit `f36216b` étaient en cours au dernier contrôle. Ne pas annoncer de validation finale avant les conclusions.
 - Mise à jour de la source de vérité inter-IA `md/AI_CONTINUATION_MASTER_PLAN.md`, du registre `docs/REMAINING_WORK.md` et du présent journal. Les tâches de variants, droits, Energical/MBB, recette vitrine, Owner, achats, LAN, OAuth et Release restent ouvertes.
 
+
+
+## 2026-12-13 — Test d'intégration SQL complet des métriques vitrine
+
+- Extension de `supabase/tests/public_storefront_metrics.sql` : fixture rollback-only avec une organisation/magasin/entrepôt/zone existants, un produit public temporaire non-démo, un solde de 12 unités dont 3 réservées, une commande ouverte de 4 unités, une commande livrée de 2 unités et une vente POS de 3 unités.
+- Assertions réelles sur la RPC publique exécutée avec le rôle `anon` : `available_stock=9`, `stock_by_store=9`, `active_order_qty=4`, `purchased_qty=5` (3 POS + 2 livrées), aucune donnée personnelle ni coût d'achat.
+- Test exécuté sur Supabase distant `mevzxtxsctuxmogywwyw` sans exception ; `ROLLBACK` garantit qu'aucune organisation, boutique, produit, commande, vente ou stock fixture ne persiste.
+- Commit du test : `16ff425b2b1f270165995d81689274721825c174`.
+- La boutique publique réelle reste désactivée ; le test ne change aucun réglage commercial persistant.
