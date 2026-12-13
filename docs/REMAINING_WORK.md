@@ -792,34 +792,46 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 - CI et Pages doivent être revérifiés après les commits de synchronisation du fichier de migration.
 
 
-## Chantier DEMO-SCRAPER — progression du 13/12/2026
+## Chantier DEMO-SCRAPER / DEMO-IMPORT — progression du 13/12/2026
 
-**Statut : EN COURS — collecteur local ajouté ; interface, import serveur, nettoyage et recette réseau non réalisés.**
+**Statut : EN COURS.** Scraper multi-source, UI lazy-loaded et import sécurisé livrés ; migrations appliquées et Edge Function active. Aucun scrape réseau réel ni import de produits n'a été exécuté. Nettoyage de lot et recette complète restent ouverts.
 
-- [x] Ajouter un collecteur CAD Algérie en Node.js sans dépendance supplémentaire.
-- [x] Limiter les URLs à HTTPS et aux hôtes CAD autorisés ; refuser les redirections externes.
-- [x] Respecter `robots.txt`, délai de crawl, timeout, taille maximale des pages et limite de collecte.
-- [x] Extraire les données structurées JSON-LD et les métadonnées publiques ; ne pas fabriquer SKU fabricant, GTIN, prix ou images.
-- [x] Générer un JSON de prévisualisation marqué démo, non public, sans stock et avec droits d'image non vérifiés.
-- [x] Ajouter tests du parseur et des contrôles d'URL.
-- [ ] Vérifier les tests sur un runner Node réel et corriger toute erreur révélée par CI.
-- [ ] Exécuter le scraper sur CAD Algérie ; vérifier le respect effectif des règles du site et la qualité des fiches.
-- [ ] Ajouter un écran Demo lazy-loaded dans le Backoffice, avec aperçu, filtres, doublons, progression, annulation et confirmation.
-- [ ] Ajouter une Edge Function d'import qui vérifie le JWT et le membership actif Owner/Admin ; aucun secret service-role dans le client.
-- [ ] Ajouter une RPC transactionnelle/idempotente, limitée à `products`, sans création de magasin, dépôt, caisse, catégorie ou stock.
-- [ ] Forcer `is_demo=true`, `is_public=false`, `is_active=false`, `initial_stock=0` pour les nouveaux produits.
-- [ ] Ajouter le nettoyage par organisation + lot + marqueurs démo stricts ; conserver et dépublier tout produit référencé par une donnée métier.
-- [ ] Tester cross-tenant, rôles refusés, doublons, replay, rollback et protection de toutes les FK.
-- [ ] Vérifier que le storefront n'expose jamais les produits de démo.
-- [ ] Publier les preuves CI et une recette staging avant clôture.
+### Livré et vérifié côté code
+- [x] Scraper Node.js avec sources CAD Algérie, Energical et MBB.
+- [x] Allow-list HTTPS, refus des ports/credentials/hôtes inconnus et des redirections inter-domaines.
+- [x] Contrôle robots.txt, timeout, limite 100 fiches, délai de crawl et taille HTML maximale.
+- [x] Extraction JSON-LD, meta, SKU/référence, marque, GTIN candidat, prix source, image URL et spécifications HTML.
+- [x] Champs absents conservés à null ; aucun GTIN, SKU fabricant ou prix inventé.
+- [x] Prévisualisation JSON, marque/source/provenance et photos distantes lazy-loaded dans le panneau.
+- [x] Module Backoffice lazy-loaded et opt-in via VITE_ENABLE_DEMO_IMPORT=true ; accès Owner/Admin uniquement.
+- [x] Edge Function import-demo-products déployée, verify_jwt=true, version 2.
+- [x] RPC d'import atomique/idempotente ; wrapper public SECURITY INVOKER, exécuteur SECURITY DEFINER dans private ; contrôle JWT/uid/membership Owner/Admin.
+- [x] Import limité à products : is_demo=true, is_active=false, is_public=false, track_stock=false, allow_offline_sale=false, prix commercial nul, aucun stock/mouvement.
+- [x] Sources autorisées dans scraper, Edge Function et RPC : CAD, Energical, MBB.
+- [x] Migrations 20261213010000, 20261213011000 et 20261213012000 appliquées sur Supabase POS.
+- [x] Contrôle ACL : public.pos_import_demo_products est SECURITY INVOKER, exécutable authenticated, non exécutable anon.
+- [x] Advisor : 37 fonctions SECURITY DEFINER accessibles authenticated, inchangé par rapport au comptage précédent ; la nouvelle RPC publique n'est pas listée comme SECURITY DEFINER.
+- [x] Aucune donnée réelle, aucun produit préexistant, aucune vente ou mouvement modifié.
 
-Commits du collecteur :
-- `2148e5521f139144b3b7eefb6dc4112f63f9dcef` — script de découverte.
-- `7d76da55d3256830667c6974a106c2c5eb081374` — tests du parseur.
-- `5bc8d5cc500acab456f036958a7d7d6c3528462a` — commandes npm.
+### Validation CI
+- Run 49085930856 (commit 96ebe54432e5b2e13bc8ee019a3af46948308a48) : typecheck et tests domaine/scraper réussis ; build Web en cours au dernier contrôle.
+- Run 49085968233 (commit documentation 4dedf6daeda4f67613e2486fc35c815b4b0225ea) : en attente au dernier contrôle.
+- Ne pas considérer le build complet validé avant la conclusion du run CI sur le dernier commit.
 
+### Travaux restants
+- [ ] Exécuter CAD et Energical depuis un runner réseau ; contrôler les fiches extraites, la pagination et les caractéristiques réelles.
+- [ ] Confirmer le vrai chemin des fiches MBB et son robots.txt ; adaptateur MBB non validé sur le réseau.
+- [ ] Confirmer les conditions de réutilisation des données et photos auprès des trois sources ; aucune image n'est réhébergée.
+- [ ] Tester le build production sans flag et vérifier que le chunk Demo est absent ; tester le build staging avec VITE_ENABLE_DEMO_IMPORT=true.
+- [ ] Ajouter un nettoyage atomique par organisation + batch + is_demo=true, avec contrôle de toutes les FK ; conserver toute fiche référencée dans les ventes, commandes, achats, paniers, stock et inventaires.
+- [ ] Ajouter tests d'intégration Edge/RPC : non-auth, rôle interdit, cross-tenant, replay, payload conflict, doublon, rollback et références métier.
+- [ ] Vérifier explicitement que le storefront public ne retourne aucune fiche is_demo.
+- [ ] Recette staging sur un lot réel, puis seulement après validation envisager import production.
 
-### CI scraper — mise à jour
-- Run initial `49084857651` : échec du typecheck sur le parseur meta du scraper ; erreur reproduite à partir des logs GitHub Actions.
-- Correction appliquée : commit `29fbb064b3691b80caaca3dd57fd5eb8ab9ba267`.
-- Run CI correctif `49084961401` et Pages `49084961451` : en attente au dernier contrôle. La validation reste ouverte.
+### Commits principaux
+- Scraper initial : 2148e5521f139144b3b7eefb6dc4112f63f9dcef.
+- UI preview : 968e8a604aca06c7d3f0f7259ca5bef069b434fb.
+- RPC/import server : 1899dded52d46bec00d61d3d16c7dc3691ca828e et 958fae960fd2fb1407a524912f10d2c9fcaae37.
+- Hardening invoker/private : 9d09503f3ef173ee69d1dc0b42640a760334cfb1 puis migration corrective appliquée.
+- Sources multi-catalogue : 848effbd516311ce287814c1337578a030aab4d2, migration 20261213012000.
+- Documentation consolidée : 4dedf6daeda4f67613e2486fc35c815b4b0225ea.
