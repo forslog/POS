@@ -5,7 +5,7 @@ export interface IdempotencyStorage {
 }
 
 interface PendingEntry {
-  fingerprint: string;
+  fingerprintHash: string;
   key: string;
   createdAt: number;
 }
@@ -30,6 +30,19 @@ function storageKey(scope: string): string {
   return `pos:pending-idempotency:v1:${scope}`;
 }
 
+async function hashFingerprint(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), (part) => part.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Non-cryptographic fallback is used only when Web Crypto is unavailable.
+  let hash = 2166136261;
+  for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
+  return `fallback-${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function readEntry(
   key: string,
   storage: IdempotencyStorage | null,
@@ -40,7 +53,7 @@ function readEntry(
       if (raw) {
         const value = JSON.parse(raw) as Partial<PendingEntry>;
         if (
-          typeof value.fingerprint === 'string' &&
+          typeof value.fingerprintHash === 'string' &&
           typeof value.key === 'string' &&
           typeof value.createdAt === 'number'
         ) {
@@ -57,25 +70,28 @@ function readEntry(
 
 /**
  * Returns the same key for an unresolved operation across retries and reloads.
+ * Only a SHA-256 fingerprint is persisted; raw supplier/customer data and
+ * request payloads are never written to localStorage.
+ *
  * A different payload in the same scope is blocked until the previous operation
- * is confirmed or explicitly completed, preventing a second mutation after an
- * ambiguous network failure.
+ * is confirmed, preventing a second mutation after an ambiguous network failure.
  */
-export function getPendingIdempotencyKey(
+export async function getPendingIdempotencyKey(
   scope: string,
   fingerprint: string,
   options: IdempotencyOptions = {},
-): string {
+): Promise<string> {
   if (!scope.trim() || !fingerprint) {
     throw new Error('Une portée et une empreinte sont requises pour l’idempotence.');
   }
 
+  const fingerprintHash = await hashFingerprint(fingerprint);
   const key = storageKey(scope);
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const existing = readEntry(key, storage);
 
   if (existing) {
-    if (existing.fingerprint !== fingerprint) {
+    if (existing.fingerprintHash !== fingerprintHash) {
       throw new Error(
         'Une opération précédente n’est pas encore confirmée. Réessayez exactement la même opération avant de modifier la demande.',
       );
@@ -83,9 +99,9 @@ export function getPendingIdempotencyKey(
     return existing.key;
   }
 
-  const createId = options.createId ?? (() => crypto.randomUUID());
+  const createId = options.createId ?? (() => globalThis.crypto.randomUUID());
   const entry: PendingEntry = {
-    fingerprint,
+    fingerprintHash,
     key: `${scope}:${createId()}`,
     createdAt: (options.now ?? Date.now)(),
   };
@@ -102,16 +118,17 @@ export function getPendingIdempotencyKey(
 }
 
 /** Clears an operation only after its server mutation and required refresh succeed. */
-export function completePendingIdempotencyKey(
+export async function completePendingIdempotencyKey(
   scope: string,
   fingerprint: string,
   options: Pick<IdempotencyOptions, 'storage'> = {},
-): void {
+): Promise<void> {
+  const fingerprintHash = await hashFingerprint(fingerprint);
   const key = storageKey(scope);
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const existing = readEntry(key, storage);
 
-  if (!existing || existing.fingerprint !== fingerprint) return;
+  if (!existing || existing.fingerprintHash !== fingerprintHash) return;
 
   memoryEntries.delete(key);
   if (storage) {
@@ -124,10 +141,10 @@ export function completePendingIdempotencyKey(
 }
 
 /** Clears a key after a definitive server rejection (SQLSTATE/PostgREST response). */
-export function rejectPendingIdempotencyKey(
+export async function rejectPendingIdempotencyKey(
   scope: string,
   fingerprint: string,
   options: Pick<IdempotencyOptions, 'storage'> = {},
-): void {
-  completePendingIdempotencyKey(scope, fingerprint, options);
+): Promise<void> {
+  await completePendingIdempotencyKey(scope, fingerprint, options);
 }
