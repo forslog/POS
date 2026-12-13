@@ -36,6 +36,11 @@ test('reuses the same key across retries and reconstructed app state', async () 
 
   assert.equal(retry, first);
   assert.equal(first, 'receipt:org:po:request-1');
+  const persisted = storage.getItem('pos:pending-idempotency:v1:receipt:org:po');
+  assert.ok(persisted);
+  const storedEntry = JSON.parse(persisted);
+  assert.match(storedEntry.fingerprintHash, /^[a-f0-9]{64}$/);
+  assert.equal(persisted.includes('{"qty":2}'), false);
 });
 
 test('blocks a different payload while the previous operation is unresolved', async () => {
