@@ -87,7 +87,7 @@ from public.demo_population_batches b where g.id=any(b.goods_receipt_ids);
 update public.web_orders o set is_demo=true, demo_population_batch_id=b.id
 from public.demo_population_batches b where o.id=any(b.order_ids);
 update public.web_order_lines l set is_demo=true, demo_population_batch_id=b.id
-from public.demo_population_batches b where l.order_ids @> array[l.order_id] and l.order_id=any(b.order_ids);
+from public.demo_population_batches b where l.order_id=any(b.order_ids);
 update public.purchase_order_lines l set is_demo=true, demo_population_batch_id=b.id
 from public.demo_population_batches b where l.purchase_order_id=any(b.purchase_order_ids);
 update public.stock_balances s set is_demo=true, demo_population_batch_id=b.id
