@@ -1,4 +1,4 @@
-import { lazy, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Boxes,
@@ -263,6 +263,20 @@ export function BackofficeView({
   const [poUnitCostDzd, setPoUnitCostDzd] = useState('800');
   const [poNote, setPoNote] = useState('');
   const [receiveQtyByLine, setReceiveQtyByLine] = useState<Record<string, string>>({});
+  const [purchasingSaving, setPurchasingSaving] = useState(false);
+  const [receivingLineIds, setReceivingLineIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (suppliers.length > 0 && !suppliers.some((supplier) => supplier.id === poSupplierId)) {
+      setPoSupplierId(suppliers[0].id);
+    }
+  }, [suppliers, poSupplierId]);
+
+  useEffect(() => {
+    if (products.length > 0 && !products.some((product) => product.id === poProductId)) {
+      setPoProductId(products[0].id);
+    }
+  }, [products, poProductId]);
 
   const couriers = useMemo(
     () => activeMembersList.filter((m) => m.role === 'courier' && m.isActive),
@@ -950,6 +964,8 @@ export function BackofficeView({
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
+                      if (purchasingSaving) return;
+                      setPurchasingSaving(true);
                       try {
                         await onCreateSupplier({
                           name: supName,
@@ -968,6 +984,8 @@ export function BackofficeView({
                         setFeedback('Fournisseur enregistré dans la base de données.');
                       } catch (err) {
                         setFeedback(err instanceof Error ? err.message : 'Échec de création du fournisseur.');
+                      } finally {
+                        setPurchasingSaving(false);
                       }
                     }}
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B]"
@@ -1014,8 +1032,8 @@ export function BackofficeView({
                         onChange={(e) => setSupNif(e.target.value)}
                         className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs font-mono-tabular"
                       />
-                      <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white">
-                        Ajouter
+                      <button type="submit" disabled={purchasingSaving} className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                        {purchasingSaving ? 'Enregistrement…' : 'Ajouter'}
                       </button>
                     </div>
                   </form>
@@ -1047,6 +1065,8 @@ export function BackofficeView({
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    if (purchasingSaving) return;
+                    setPurchasingSaving(true);
                     try {
                       await onCreatePurchaseOrder({
                         supplierId: poSupplierId,
@@ -1059,6 +1079,8 @@ export function BackofficeView({
                       setFeedback('Bon de commande enregistré dans la base de données.');
                     } catch (err) {
                       setFeedback(err instanceof Error ? err.message : 'Échec de création du bon de commande.');
+                    } finally {
+                      setPurchasingSaving(false);
                     }
                   }}
                   className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
@@ -1129,10 +1151,11 @@ export function BackofficeView({
                   </div>
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                    disabled={purchasingSaving || !poSupplierId || !poProductId}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     <FilePlus2 className="h-3.5 w-3.5" />
-                    <span>Créer bon</span>
+                    <span>{purchasingSaving ? 'Création…' : 'Créer bon'}</span>
                   </button>
                 </form>
 
@@ -1195,9 +1218,12 @@ export function BackofficeView({
                                       />
                                       <button
                                         type="button"
-                                        disabled={!lineId || remaining <= 0 || !Number.isFinite(Number(quantityValue))
+                                        disabled={!lineId || remaining <= 0 || receivingLineIds.has(lineId)
+                                          || !Number.isFinite(Number(quantityValue))
                                           || Number(quantityValue) <= 0 || Number(quantityValue) > remaining}
                                         onClick={async () => {
+                                          if (!lineId || receivingLineIds.has(lineId)) return;
+                                          setReceivingLineIds((current) => new Set(current).add(lineId));
                                           try {
                                             await onReceivePurchaseOrder(po.id, [{
                                               purchaseOrderLineId: lineId,
@@ -1207,11 +1233,17 @@ export function BackofficeView({
                                             setFeedback(`Réception de ${line.snapshotSku} enregistrée. Stock et ledger actualisés.`);
                                           } catch (err) {
                                             setFeedback(err instanceof Error ? err.message : 'Erreur réception.');
+                                          } finally {
+                                            setReceivingLineIds((current) => {
+                                              const next = new Set(current);
+                                              next.delete(lineId);
+                                              return next;
+                                            });
                                           }
                                         }}
                                         className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40"
                                       >
-                                        Recevoir
+                                        {receivingLineIds.has(lineId) ? 'Réception…' : 'Recevoir'}
                                       </button>
                                     </div>
                                   );
