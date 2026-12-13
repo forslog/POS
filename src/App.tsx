@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useOrganizationContext } from './auth/AuthGate';
 import { supabase } from './auth/supabase';
 import type { Json } from './lib/database.types';
@@ -276,6 +276,10 @@ export default function App() {
   const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [workspaceRefreshToken, setWorkspaceRefreshToken] = useState(0);
+  const refreshWorkspace = useCallback(async () => {
+    setWorkspaceRefreshToken((current) => current + 1);
+  }, []);
 
   useEffect(() => {
     setStoreId('');
@@ -567,7 +571,7 @@ export default function App() {
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [organizationId]);
+  }, [organizationId, workspaceRefreshToken]);
 
   useEffect(() => {
     try {
@@ -1647,6 +1651,7 @@ export default function App() {
             outbox={outbox}
             auditLogs={auditLogs}
             isOnline={isOnline}
+            onDataChanged={refreshWorkspace}
             onAddStockMovement={handleAddStockMovement}
             onCreateProduct={handleCreateProduct}
             onUpdateProduct={handleUpdateProduct}
