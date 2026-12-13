@@ -1573,7 +1573,7 @@ export default function App() {
             }
             onProcessReturn={handleProcessReturn}
             activeTab={backofficeTab}
-            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'suppliers', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard')}
+            onTabChange={setBackofficeTab}
             shopConfig={shopConfig}
             onSaveShopConfig={(next) => setShopConfig(next)}
             onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
@@ -1634,7 +1634,7 @@ export default function App() {
         onSelectBackofficeTab={(tab) => {
           if (canAccessSpace(roleKey, 'backoffice')) {
             setSpace('backoffice');
-            setBackofficeTab(['dashboard', 'catalog', 'suppliers', 'populate', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard');
+            setBackofficeTab(tab);
           }
         }}
       />
