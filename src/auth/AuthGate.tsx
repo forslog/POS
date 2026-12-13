@@ -118,6 +118,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [platformError, setPlatformError] = useState('');
   const [archiveTarget, setArchiveTarget] = useState<{ id: string; name: string; slug: string } | null>(null);
   const [archiveConfirmation, setArchiveConfirmation] = useState('');
+  const [restoreTarget, setRestoreTarget] = useState<{ id: string; name: string; slug: string } | null>(null);
+  const [restoreConfirmation, setRestoreConfirmation] = useState('');
   const [organizationActionBusy, setOrganizationActionBusy] = useState('');
   const [organizationActionMessage, setOrganizationActionMessage] = useState('');
   const [mergeSourceId, setMergeSourceId] = useState('');
@@ -401,17 +403,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setOrganizationActionBusy('');
   }
 
-  async function handleRestoreOrganization(organization: { id: string; slug: string }) {
-    if (!window.confirm(`Restaurer l’organisation ${organization.slug} ? Les memberships et leurs états antérieurs seront restaurés depuis l’instantané d’archivage.`)) return;
-    setOrganizationActionBusy(organization.id);
+  async function handleRestoreOrganization() {
+    if (!restoreTarget || restoreConfirmation.trim().toLowerCase() !== restoreTarget.slug.toLowerCase()) return;
+    setOrganizationActionBusy(restoreTarget.id);
     setPlatformError('');
     const { error: actionError } = await supabase.rpc('pos_restore_organization', {
-      p_organization_id: organization.id,
-      p_confirmation_slug: organization.slug,
+      p_organization_id: restoreTarget.id,
+      p_confirmation_slug: restoreConfirmation.trim(),
     });
     if (actionError) setPlatformError(actionError.message);
     else {
-      setOrganizationActionMessage(`Organisation ${organization.slug} restaurée avec l’état antérieur de ses memberships.`);
+      setOrganizationActionMessage(`Organisation ${restoreTarget.slug} restaurée avec l’état antérieur de ses memberships.`);
+      setRestoreTarget(null);
+      setRestoreConfirmation('');
       await refreshPlatformOrganizations();
     }
     setOrganizationActionBusy('');
@@ -476,7 +480,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   {adminAssignmentBusy === organization.id ? 'Attribution…' : 'Attribuer Admin initial'}
                 </button>
                 {organization.deleted_at ? (
-                  <button type="button" onClick={() => void handleRestoreOrganization(organization)}
+                  <button type="button" onClick={() => { setRestoreTarget({ id: organization.id, name: organization.name, slug: organization.slug }); setRestoreConfirmation(''); }}
                     disabled={organizationActionBusy === organization.id}
                     className="min-h-9 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs text-emerald-800 disabled:opacity-50">
                     {organizationActionBusy === organization.id ? 'Restauration…' : 'Restaurer'}
@@ -537,6 +541,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </button>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
+      {restoreTarget ? (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="restore-organization-title"
+            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#354239] dark:bg-[#202923] sm:rounded-2xl">
+            <h2 id="restore-organization-title" className="text-lg font-semibold">Restaurer l’organisation</h2>
+            <p className="mt-2 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
+              L’organisation sera réactivée et les memberships retrouveront les statuts et rôles enregistrés avant l’archivage.
+            </p>
+            <label htmlFor="restore-confirmation" className="mt-4 block text-xs font-medium">Saisir exactement le slug : {restoreTarget.slug}</label>
+            <input id="restore-confirmation" value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)}
+              autoComplete="off" className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-3 text-sm" />
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setRestoreTarget(null)} className="min-h-11 rounded-lg border px-4 text-sm">Annuler</button>
+              <button type="button" onClick={() => void handleRestoreOrganization()}
+                disabled={restoreConfirmation.trim().toLowerCase() !== restoreTarget.slug.toLowerCase() || organizationActionBusy === restoreTarget.id}
+                className="min-h-11 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-40">
+                {organizationActionBusy === restoreTarget.id ? 'Restauration…' : 'Confirmer la restauration'}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {archiveTarget ? (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="archive-organization-title"
