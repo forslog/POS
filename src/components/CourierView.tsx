@@ -148,6 +148,11 @@ export function CourierView({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     setHasSignature(false);
+    if (selectedOrder) {
+      const storageKey = `pos:cod:${actor.organizationId}:${actor.id}:${selectedOrder.id}`;
+      clearCodIdempotencyKey(storageKey);
+      setCollectionIdempotencyKey(getCodIdempotencyKey(storageKey));
+    }
   }
 
   // Dedicated strictly to courier's assigned deliveries
