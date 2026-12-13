@@ -907,3 +907,5 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 8. Gestion des promotions, prix B2B et paliers de quantité avec snapshots historiques.
 9. Analyse des retours, motifs de non-livraison et taux de conversion panier -> commande.
 10. Alertes de seuils et notifications persistantes/realtime, sans dépendance à des APIs non officielles.
+
+- [ ] Tester avec System Owner l'archivage/restauration et vérifier que le snapshot des memberships restitue exactement les rôles et statuts antérieurs.
