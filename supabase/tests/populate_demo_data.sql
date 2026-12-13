@@ -105,7 +105,7 @@ begin
     into v_suppliers,v_purchase_orders,v_goods_receipts
   from public.demo_population_batches where id=v_batch;
   select count(*) into v_purchase_lines from public.purchase_order_lines l
-  where l.organization_id=v_org and l.purchase_order_idin (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch);
+  where l.organization_id=v_org and l.purchase_order_id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch);
   select count(*) into v_purchase_movements from public.stock_movements m
   where m.organization_id=v_org and m.source_type='demo_purchase_receipt'
     and m.source_id=any(select goods_receipt_ids from public.demo_population_batches where id=v_batch);
