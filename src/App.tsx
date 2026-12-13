@@ -321,7 +321,7 @@ export default function App() {
       if (organizationSettingsResult.error || !organizationSettingsResult.data) {
         setShopOrganizationName('');
         setShopConfig(DEFAULT_SHOP_CONFIG);
-        if (organizationSettingsResult.error && membership.role !== 'customer' && membership.role !== 'guest') {
+        if (organizationSettingsResult.error) {
           console.warn('Shop brand settings unavailable:', organizationSettingsResult.error.message);
         }
       } else {
