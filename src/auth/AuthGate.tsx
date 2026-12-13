@@ -12,6 +12,7 @@ import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 export interface Membership {
   id: string;
   organizationId: string;
+  organizationName: string;
   authUserId: string;
   displayName: string;
   email: string;
@@ -27,6 +28,7 @@ export interface OrganizationContextValue {
   organizationId: string;
   membership: Membership;
   memberships: Membership[];
+  setOrganizationId: (organizationId: string) => void;
 }
 
 const OrganizationContext = createContext<OrganizationContextValue | null>(null);
@@ -60,9 +62,10 @@ async function requestSession(user: User): Promise<Membership[]> {
     throw new Error(`Impossible de charger les autorisations Supabase : ${error.message}`);
   }
 
-  return (data || []).map((membership) => ({
+  const memberships = (data || []).map((membership) => ({
     id: membership.id,
     organizationId: membership.organization_id,
+    organizationName: '',
     authUserId: membership.firebase_uid,
     displayName: membership.display_name || '',
     email: membership.email || '',
@@ -72,6 +75,13 @@ async function requestSession(user: User): Promise<Membership[]> {
     isActive: membership.is_active,
     storeIds: [],
   }));
+  const organizationIds = [...new Set(memberships.map((item) => item.organizationId))];
+  if (!organizationIds.length) return memberships;
+  const { data: organizations, error: organizationsError } = await supabase
+    .from('organizations').select('id,name').in('id', organizationIds);
+  if (organizationsError) throw new Error(`Impossible de charger les organisations du compte : ${organizationsError.message}`);
+  const names = new Map((organizations || []).map((item) => [item.id, item.name]));
+  return memberships.map((item) => ({ ...item, organizationName: names.get(item.organizationId) || item.organizationId }));
 }
 
 function Panel({ children }: { children: ReactNode }) {
@@ -110,6 +120,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     supabaseConfigured ? { status: 'loading' } : { status: 'configuration_error' },
   );
   const [busy, setBusy] = useState(false);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [accountOrganizationName, setAccountOrganizationName] = useState('');
   const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
@@ -190,6 +201,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
       });
     }
   }, []);
+
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    const available = state.memberships;
+    let stored = '';
+    try { stored = localStorage.getItem('pos.active-organization.v1') || ''; } catch { /* storage optional */ }
+    const selected = available.some((item) => item.organizationId === stored)
+      ? stored
+      : available[0]?.organizationId || '';
+    setSelectedOrganizationId(selected);
+  }, [state]);
+
+  useEffect(() => {
+    if (state.status !== 'ready' || !state.memberships.some((item) => item.organizationId === selectedOrganizationId)) return;
+    try { localStorage.setItem('pos.active-organization.v1', selectedOrganizationId); } catch { /* storage optional */ }
+  }, [state, selectedOrganizationId]);
 
   useEffect(() => {
     if (state.status !== 'system_owner') return;
@@ -654,12 +681,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (state.status === 'ready') {
-    const membership = state.memberships[0];
+    const membership = state.memberships.find((item) => item.organizationId === selectedOrganizationId) || state.memberships[0];
     const context: OrganizationContextValue = {
       user: state.user,
       organizationId: membership.organizationId,
       membership,
       memberships: state.memberships,
+      setOrganizationId: setSelectedOrganizationId,
     };
     if (hasOperationalStore) {
       return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
