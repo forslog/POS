@@ -231,6 +231,29 @@ test('Returns cannot exceed sold quantity and restock only after resellable insp
   assert.equal(restocked.restockMovements[0].delta, 2);
 });
 
+test('delivery zone rules match the selected commune and enforce thresholds', () => {
+  const store = TEST_STORES[0];
+  const hydraZone = {
+    ...TEST_ZONES[0],
+    id: 'zone-hydra-test',
+    wilaya: 'Alger',
+    commune: 'Hydra',
+    feeMinor: 50_000,
+    minOrderMinor: 100_000,
+    freeThresholdMinor: 200_000,
+  };
+  assert.equal(calculateDeliveryFee([hydraZone], store.id, 'Alger', 150_000, 'home_delivery', 'Hydra').feeMinor, 50_000);
+  assert.equal(calculateDeliveryFee([hydraZone], store.id, 'Alger', 200_000, 'home_delivery', 'Hydra').feeMinor, 0);
+  assert.throws(
+    () => calculateDeliveryFee([hydraZone], store.id, 'Alger', 150_000, 'home_delivery', 'Bab El Oued'),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_ZONE_UNAVAILABLE',
+  );
+  assert.throws(
+    () => calculateDeliveryFee([hydraZone], store.id, 'Alger', 99_999, 'home_delivery', 'Hydra'),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_MIN_ORDER_NOT_MET',
+  );
+});
+
 test('E-commerce COD order delivery, idempotent collection, reconciliation variance, and offline outbox flush', () => {
   const courier = TEST_MEMBERS.find((m) => m.role === 'courier')!;
   const manager = TEST_MEMBERS.find((m) => m.role === 'manager')!;
