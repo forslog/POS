@@ -3,6 +3,34 @@ import { CheckCircle2, Eraser, MapPin, PenTool, Phone, Truck, XCircle } from 'lu
 import { formatMoneyDzd } from '../domain/rules';
 import type { CodCollection, DeliveryStatus, OrganizationMember, WebOrder } from '../domain/types';
 
+
+const codIdempotencyFallback = new Map<string, string>();
+
+function getCodIdempotencyKey(storageKey: string): string {
+  const fallback = codIdempotencyFallback.get(storageKey);
+  if (fallback) return fallback;
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    window.sessionStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    const created = crypto.randomUUID();
+    codIdempotencyFallback.set(storageKey, created);
+    return created;
+  }
+}
+
+function clearCodIdempotencyKey(storageKey: string): void {
+  codIdempotencyFallback.delete(storageKey);
+  try {
+    window.sessionStorage.removeItem(storageKey);
+  } catch {
+    // Session storage may be unavailable in hardened browser contexts.
+  }
+}
+
 export type CourierFilterTab = 'active' | 'delivered' | 'failed' | 'summary';
 
 interface CourierViewProps {
@@ -205,6 +233,7 @@ export function CourierView({
     setIsSubmittingCod(true);
     try {
       const signatureDataUrl = canvasRef.current.toDataURL('image/png');
+      const idempotencyStorageKey = `pos:cod:${actor.organizationId}:${actor.id}:${selectedOrder.id}`;
       await onRecordCodCollection({
         orderId: selectedOrder.id,
         amountMinor: minor,
@@ -213,6 +242,7 @@ export function CourierView({
         signatureDataUrl,
         idempotencyKey: collectionIdempotencyKey,
       });
+      clearCodIdempotencyKey(idempotencyStorageKey);
       setSelectedOrder(null);
       setRecipientName('');
       setOtpInput('');
@@ -432,7 +462,7 @@ export function CourierView({
                           const collected = Math.max(ord.codCollectedMinor || 0, collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0));
                           setAmountDzd(String(Math.max(0, ord.totalMinor - collected) / 100));
                           setOtpInput('');
-                          setCollectionIdempotencyKey(crypto.randomUUID());
+                          setCollectionIdempotencyKey(getCodIdempotencyKey(`pos:cod:${actor.organizationId}:${actor.id}:${ord.id}`));
                         }}
                         className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
                       >
