@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { isAllowedDemoProductSource } from "../_shared/demo-product-source.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,12 +56,7 @@ Deno.serve(async (req: Request) => {
       const sourceUrl = typeof value.sourceUrl === "string" ? value.sourceUrl : "";
       const name = typeof value.name === "string" ? value.name.trim() : "";
       const sourceId = typeof value.sourceId === "string" ? value.sourceId.slice(0, 160).trim() : "";
-      const mbbAnchor = sourceUrl.match(/^https:\/\/(www\.)?mbb-dz\.com\/#product-([A-Z0-9-]+)$/i);
-      const allowedSourceUrl =
-        /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(sourceUrl) ||
-        /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(sourceUrl) ||
-        /^https:\/\/(www\.)?mbb-dz\.com\/\d{4}\/\d{2}\/[^?#\s]*\.html$/i.test(sourceUrl) ||
-        Boolean(mbbAnchor && sourceId && sourceId.toUpperCase() === mbbAnchor[2].toUpperCase());
+      const allowedSourceUrl = isAllowedDemoProductSource(sourceUrl, sourceId);
       if (!allowedSourceUrl || name.length < 3 || name.length > 240) {
         throw new Error("Invalid source URL or product name");
       }
