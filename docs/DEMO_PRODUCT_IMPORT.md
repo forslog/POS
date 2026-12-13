@@ -1,3 +1,9 @@
+# ARCHIVÉ — remplacé par Populate
+
+Ce document décrit l'ancien import de produits depuis des catalogues externes. Il n'est plus le parcours de démonstration à développer ou exécuter. Le parcours courant est le bouton Backoffice « Populate », qui génère localement dans PostgreSQL les produits, stocks, clients et commandes fictifs. Consulter la section « État prioritaire — chantier Populate » dans docs/REMAINING_WORK.md et le dernier bloc Populate dans md/AI_CONTINUATION_MASTER_PLAN.md. Conserver uniquement les instructions de nettoyage des anciens lots DEMO-SCRAPE-* si leur audit est nécessaire.
+
+---
+
 # Import de produits de démonstration — plomberie & sanitaire
 
 ## Objectif
