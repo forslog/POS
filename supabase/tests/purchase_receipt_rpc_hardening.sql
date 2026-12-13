@@ -114,6 +114,13 @@ begin
   if (v_po->'line'->>'variant_id')::uuid is distinct from f.variant_id then
     raise exception 'PURCHASE_ORDER_VARIANT_NOT_PRESERVED';
   end if;
+  select description_snapshot,sku_snapshot into v_snapshot_name,v_snapshot_sku
+  from public.purchase_order_lines
+  where organization_id=f.organization_id and id=v_line_id;
+  if v_snapshot_name<>'Rollback audit variant'
+     or v_snapshot_sku not like 'AUDIT-VARIANT-%' then
+    raise exception 'PURCHASE_ORDER_VARIANT_SNAPSHOT_NOT_PRESERVED';
+  end if;
   select currency into v_currency from public.purchase_orders
   where organization_id=f.organization_id and id=(v_po->>'purchase_order_id')::uuid;
   if v_currency<>'EUR' then raise exception 'PURCHASE_ORDER_CURRENCY_MISMATCH:%',v_currency; end if;
@@ -156,7 +163,7 @@ do $$
 declare
   f record; s record; req jsonb; result jsonb; replay jsonb; final_result jsonb;
   v_key text:='receipt-hardening-'||txid_current()::text;
-  v_count integer; v_received numeric; v_currency text;
+  v_count integer; v_received numeric; v_currency text; v_snapshot_name text; v_snapshot_sku text;
 begin
   select * into f from pg_temp.receipt_hardening_fixture;
   select * into s from pg_temp.receipt_hardening_state;
