@@ -612,24 +612,31 @@ export function computeProductDemandProfitAnalytics(
     });
   }
 
-  const validWebOrders = orders.filter((order) => order.orderStatus !== 'cancelled' && order.orderStatus !== 'rejected');
+  const validWebOrders = orders.filter((order) =>
+    order.orderStatus !== 'draft' && order.orderStatus !== 'cancelled' && order.orderStatus !== 'rejected',
+  );
   for (const order of validWebOrders) {
+    const delivered = isWebOrderDelivered(order);
     const seenProducts = new Set<string>();
     for (const line of order.lines) {
       const acc = accumulators.get(line.productId);
       const product = productMap.get(line.productId);
       if (!acc || !product) continue;
 
-      const lineTtc = Math.max(0, line.lineTotalMinor);
-      const taxBps = Math.max(0, product.taxBps);
-      const lineTax = Math.round((lineTtc * taxBps) / (10000 + taxBps));
-      const lineHt = Math.max(0, lineTtc - lineTax);
-      const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
+      // Open orders contribute to demand frequency, but not to realized purchases,
+      // revenue, COGS or profit until delivery/completion is confirmed.
+      if (delivered) {
+        const lineTtc = Math.max(0, line.lineTotalMinor);
+        const taxBps = Math.max(0, product.taxBps);
+        const lineTax = Math.round((lineTtc * taxBps) / (10000 + taxBps));
+        const lineHt = Math.max(0, lineTtc - lineTax);
+        const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
 
-      acc.unitsPurchased += line.quantity;
-      acc.revenueTtcMinor += lineTtc;
-      acc.revenueHtMinor += lineHt;
-      acc.cogsMinor += Math.round(unitCost * line.quantity);
+        acc.unitsPurchased += line.quantity;
+        acc.revenueTtcMinor += lineTtc;
+        acc.revenueHtMinor += lineHt;
+        acc.cogsMinor += Math.round(unitCost * line.quantity);
+      }
       if (!seenProducts.has(line.productId)) {
         acc.webOrderFrequency += 1;
         seenProducts.add(line.productId);
