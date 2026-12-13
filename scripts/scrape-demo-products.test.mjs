@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
 
-test('only HTTPS URLs on the approved CAD domain are accepted', () => {
+test('only HTTPS URLs on the three allow-listed Algerian catalogue domains are accepted', () => {
   assert.equal(safeSourceUrl('https://www.cad-dz.com/produits/plomberie/x')?.hostname, 'www.cad-dz.com');
+  assert.equal(safeSourceUrl('https://energical.com/fr/produit/mitigeur-douche/')?.hostname, 'energical.com');
+  assert.equal(safeSourceUrl('https://www.mbb-dz.com/p/kit-douchette.html')?.hostname, 'www.mbb-dz.com');
   assert.equal(safeSourceUrl('http://www.cad-dz.com/produits/plomberie/x'), null);
   assert.equal(safeSourceUrl('https://evil.example/produits/plomberie/x'), null);
   assert.equal(safeSourceUrl('https://www.cad-dz.com.evil.example/produits/plomberie/x'), null);
@@ -47,4 +49,38 @@ test('does not fabricate missing manufacturer reference, barcode, price or image
 
 test('rejects product pages outside the allow-listed source domain', () => {
   assert.throws(() => parseProductPage('<h1>Produit</h1>', 'https://example.com/product/1'), /source_url_not_allowed/);
+});
+
+
+test('parses Energical WooCommerce product identity, reference and DZD price', () => {
+  const html = '<script type="application/ld+json">' + JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: 'Mitigeur Douche Confort',
+    description: 'Corps en laiton, manette en alliage de zinc, garantie 5 ans.',
+    sku: 'WMC4C00C00',
+    brand: { '@type': 'Brand', name: 'ENERGICAL' },
+    image: 'https://energical.com/wp-content/uploads/mitigeur-confort.jpg',
+    offers: { '@type': 'Offer', price: '9600', priceCurrency: 'DZD' }
+  }) + '</script>';
+  const product = parseProductPage(html, 'https://energical.com/fr/produit/mitigeur-douche-confort/');
+  assert.equal(product.source, 'Energical');
+  assert.equal(product.name, 'Mitigeur Douche Confort');
+  assert.equal(product.brand, 'ENERGICAL');
+  assert.equal(product.manufacturerReference, 'WMC4C00C00');
+  assert.equal(product.sourcePrice, 9600);
+  assert.equal(product.sourceCurrency, 'DZD');
+});
+
+test('parses MBB product metadata without fabricating missing fields', () => {
+  const html = '<meta property="og:title" content="KIT DOUCHETTE DE DOUCHE PORTO MBB">' +
+    '<meta property="og:description" content="Kit douchette de douche.">' +
+    '<meta property="og:image" content="https://www.mbb-dz.com/images/porto.jpg">';
+  const product = parseProductPage(html, 'https://www.mbb-dz.com/p/kit-douchette-porto.html');
+  assert.equal(product.source, 'MBB Algérie');
+  assert.equal(product.name, 'KIT DOUCHETTE DE DOUCHE PORTO MBB');
+  assert.equal(product.description, 'Kit douchette de douche.');
+  assert.equal(product.imageUrl, 'https://www.mbb-dz.com/images/porto.jpg');
+  assert.equal(product.sourcePrice, null);
+  assert.equal(product.manufacturerReference, null);
 });
