@@ -1113,10 +1113,98 @@ export type Database = {
           },
         ]
       }
+      goods_receipt_lines: {
+        Row: {
+          created_at: string
+          demo_population_batch_id: string | null
+          goods_receipt_id: string
+          id: string
+          is_demo: boolean
+          organization_id: string
+          product_id: string
+          purchase_order_line_id: string
+          quantity_received: number
+          unit_cost_minor: number
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          demo_population_batch_id?: string | null
+          goods_receipt_id: string
+          id?: string
+          is_demo?: boolean
+          organization_id: string
+          product_id: string
+          purchase_order_line_id: string
+          quantity_received: number
+          unit_cost_minor: number
+          variant_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          demo_population_batch_id?: string | null
+          goods_receipt_id?: string
+          id?: string
+          is_demo?: boolean
+          organization_id?: string
+          product_id?: string
+          purchase_order_line_id?: string
+          quantity_received?: number
+          unit_cost_minor?: number
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goods_receipt_lines_demo_batch_fk"
+            columns: ["demo_population_batch_id"]
+            isOneToOne: false
+            referencedRelation: "demo_population_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_receipt_fk"
+            columns: ["organization_id", "goods_receipt_id"]
+            isOneToOne: false
+            referencedRelation: "goods_receipts"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_po_line_fk"
+            columns: ["organization_id", "purchase_order_line_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_lines"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_product_fk"
+            columns: ["organization_id", "product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_variant_fk"
+            columns: ["organization_id", "variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       goods_receipts: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           id: string
+          is_demo: boolean
           organization_id: string
           purchase_order_id: string
           receipt_number: string
@@ -1129,7 +1217,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           organization_id: string
           purchase_order_id: string
           receipt_number: string
@@ -1141,7 +1231,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           organization_id?: string
           purchase_order_id?: string
           receipt_number?: string
@@ -2354,6 +2446,7 @@ export type Database = {
           order_number: string
           ordered_at: string | null
           organization_id: string
+          notes: string | null
           status: string
           store_id: string | null
           subtotal_minor: number
@@ -2373,6 +2466,7 @@ export type Database = {
           order_number: string
           ordered_at?: string | null
           organization_id: string
+          notes?: string | null
           status?: string
           store_id?: string | null
           subtotal_minor?: number
@@ -2391,6 +2485,7 @@ export type Database = {
           order_number?: string
           ordered_at?: string | null
           organization_id?: string
+          notes?: string | null
           status?: string
           store_id?: string | null
           subtotal_minor?: number
@@ -3763,6 +3858,7 @@ export type Database = {
         Row: {
           address: NonNullable<Json>
           code: string | null
+          contact_name: string
           created_at: string
           email: string | null
           id: string
@@ -3773,11 +3869,13 @@ export type Database = {
           phone: string | null
           tax_number: string | null
           updated_at: string
+          wilaya: string
         }
         ComputedFields: never
         Insert: {
           address?: NonNullable<Json>
           code?: string | null
+          contact_name?: string
           created_at?: string
           email?: string | null
           id?: string
@@ -3788,6 +3886,7 @@ export type Database = {
           phone?: string | null
           tax_number?: string | null
           updated_at?: string
+          wilaya?: string
         }
         Update: {
           address?: NonNullable<Json>
