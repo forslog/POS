@@ -4,11 +4,11 @@ import {
   Boxes,
   CheckCircle2,
   ClipboardList,
+  Database,
   LayoutDashboard,
   Info,
   Lock,
   MoreHorizontal,
-  PackageSearch,
   Percent,
   ReceiptText,
   ScanBarcode,
@@ -52,7 +52,6 @@ interface RoleBottomBarProps {
   };
   backofficeTab: BackofficeTab;
   pendingOutboxCount: number;
-  demoImportEnabled?: boolean;
   onSelectSpace: (space: AppSpace) => void;
   onOpenCart: () => void;
   onPosAction: (action: PosBottomAction) => void;
@@ -71,7 +70,6 @@ export function RoleBottomBar({
   courierCounts,
   backofficeTab,
   pendingOutboxCount,
-  demoImportEnabled = false,
   onSelectSpace,
   onOpenCart,
   onPosAction,
@@ -332,15 +330,13 @@ export function RoleBottomBar({
         onSelect: () => onSelectSpace('pos'),
       },
     );
-    if (demoImportEnabled) {
-      overflowItems.push({
-        id: 'bo-demo-import',
-        label: 'Import produits démo',
-        icon: PackageSearch,
-        active: space === 'backoffice' && backofficeTab === 'demo_import',
-        onSelect: () => onSelectBackofficeTab('demo_import'),
-      });
-    }
+    overflowItems.push({
+      id: 'bo-populate',
+      label: 'Populate',
+      icon: Database,
+      active: space === 'backoffice' && backofficeTab === 'populate',
+      onSelect: () => onSelectBackofficeTab('populate'),
+    });
   } else if (roleKey === 'owner') {
     overflowItems.push(
       {
@@ -379,15 +375,13 @@ export function RoleBottomBar({
         onSelect: () => onSelectBackofficeTab('store_config'),
       },
     );
-    if (demoImportEnabled) {
-      overflowItems.push({
-        id: 'bo-demo-import',
-        label: 'Import produits démo',
-        icon: PackageSearch,
-        active: space === 'backoffice' && backofficeTab === 'demo_import',
-        onSelect: () => onSelectBackofficeTab('demo_import'),
-      });
-    }
+    overflowItems.push({
+      id: 'bo-populate',
+      label: 'Populate',
+      icon: Database,
+      active: space === 'backoffice' && backofficeTab === 'populate',
+      onSelect: () => onSelectBackofficeTab('populate'),
+    });
   }
 
   overflowItems.push({
