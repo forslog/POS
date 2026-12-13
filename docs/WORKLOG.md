@@ -69,6 +69,27 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 | P2 | CI, packaging et Release | Builds CI rapportés ; release non vérifiée | CI complète sur SHA unique, installation et GitHub Release |
 | P3 | Performance, RTL, responsive | Fondations présentes ; audit/mesures restant | Profilage, lazy lists, RTL et appareils |
 
+
+
+## 3.3. Fournisseurs, achats et réceptions — première tranche livrée (13/12/2026)
+
+- Migration appliquée à Supabase : `20261213200000_persistent_supplier_purchase_receipts`.
+- Ajouts schéma : `suppliers.contact_name`, `suppliers.wilaya`, `purchase_orders.notes`, table `goods_receipt_lines` avec clés étrangères et index, RLS SELECT limité au dépôt accessible. Aucun droit d'écriture directe n'est donné à authenticated/anon sur les lignes de réception.
+- RPC SECURITY DEFINER exposées uniquement à authenticated : `pos_create_supplier(jsonb)`, `pos_create_purchase_order(jsonb)`, `pos_receive_purchase_order(jsonb)`. Chaque fonction fixe `search_path=''`, valide l'identité/les rôles, l'organisation, le magasin/dépôt et l'état métier, puis journalise l'opération. Les trois RPC utilisent `mutation_receipts` + advisory lock pour l'idempotence.
+- Fournisseur : code généré serveur, contact, téléphone, e-mail, wilaya et NIF conservés dans PostgreSQL.
+- Bon de commande : numéro serveur unique, fournisseur, magasin, dépôt, article snapshot, quantité, coût, TVA issue de l'article, total et note. Création et ligne sont atomiques.
+- Réception : support des réceptions partielles ou complètes, verrouillage du bon et des lignes, création d'un reçu et de ses lignes, incrément de `quantity_received`, mise à jour de la projection de stock et écriture append-only dans `stock_movements` dans la même transaction. Un mouvement est lié au bon et reçoit sa propre clé d'idempotence. Le garde-fou `stock_count_in_progress` reste actif et n'est pas contourné.
+- Frontend raccordé : les fournisseurs et bons sont maintenant relus depuis Supabase au chargement ; les formulaires attendent la réponse RPC et n'affichent plus de succès sur simple `setState`. La réception rafraîchit également les mouvements de stock. Le type `partially_received` et les signatures RPC sont ajoutés aux types applicatifs.
+- Test SQL rollback-only : `supabase/tests/persistent_supplier_purchase_receipts.sql`. Il vérifie les droits anon/authenticated, la création/relecture idempotente d'un fournisseur et d'un bon, une réception partielle, son replay, la réception finale, les lignes de reçu, le delta de stock et le ledger. Exécuté sur Supabase sans erreur ; la transaction est annulée à la fin. Aucun enregistrement de test ne doit persister.
+- CI du commit `d1a2657e503b6a0f01e291b91d980b64bf509baf` : en attente au moment de cette note. Le premier run a échoué uniquement parce que les trois nouvelles RPC manquaient dans `src/lib/database.types.ts` ; les types ont été ajoutés ensuite. Le nouveau run doit être vérifié avant validation de la tranche.
+
+### Points encore ouverts sur cette tranche
+- [ ] CI TypeScript, tests domaine, build Web, APK Android, build Windows et Pages verte sur le dernier commit.
+- [ ] Vérifier l'affichage et le rechargement réel via navigateur avec un compte admin, sans écrire de fournisseur/achat de test persistant dans les données de production.
+- [ ] Ajouter une interface de réception partielle avec saisie des quantités par ligne (la RPC la prend déjà en charge ; le bouton actuel réceptionne le solde restant).
+- [ ] CRUD fournisseur (modification/désactivation) et édition/annulation contrôlée des bons restent à développer.
+- [ ] Tests négatifs cross-tenant, rôle cashier, magasin hors scope, dépôt hors scope, quantité invalide, double réception concurrente et comptage actif.
+
 ## 3.1. Audit critique P0 — état vérifié le 13/12/2026
 
 ### Périmètre et état de la base distante
