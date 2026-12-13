@@ -113,9 +113,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
   const [adminAssignmentBusy, setAdminAssignmentBusy] = useState('');
   const [adminAssignmentMessage, setAdminAssignmentMessage] = useState('');
-  const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string }>>([]);
+  const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string; deleted_at: string | null }>>([]);
   const [platformLoading, setPlatformLoading] = useState(false);
   const [platformError, setPlatformError] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<{ id: string; name: string; slug: string } | null>(null);
+  const [archiveConfirmation, setArchiveConfirmation] = useState('');
+  const [organizationActionBusy, setOrganizationActionBusy] = useState('');
+  const [organizationActionMessage, setOrganizationActionMessage] = useState('');
+  const [mergeSourceId, setMergeSourceId] = useState('');
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [mergePreview, setMergePreview] = useState<{ source_rows?: number; can_merge?: boolean; status?: string; reason?: string; impact?: Array<{ table: string; rows: number }> } | null>(null);
   const [error, setError] = useState('');
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedMessage, setSeedMessage] = useState('');
@@ -170,7 +177,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setPlatformLoading(true);
     setPlatformError('');
     void supabase.from('organizations')
-      .select('id, name, slug, status, created_at')
+      .select('id, name, slug, status, created_at, deleted_at')
       .order('created_at', { ascending: false })
       .then(({ data, error: queryError }) => {
         if (!active) return;
@@ -365,6 +372,63 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setInitialAdminEmail('');
     }
     setAdminAssignmentBusy('');
+  }
+
+  async function refreshPlatformOrganizations() {
+    const { data, error: queryError } = await supabase.from('organizations')
+      .select('id, name, slug, status, created_at, deleted_at')
+      .order('created_at', { ascending: false });
+    if (queryError) setPlatformError(queryError.message);
+    else setPlatformOrganizations(data || []);
+  }
+
+  async function handleArchiveOrganization() {
+    if (!archiveTarget || archiveConfirmation.trim().toLowerCase() !== archiveTarget.slug.toLowerCase()) return;
+    setOrganizationActionBusy(archiveTarget.id);
+    setOrganizationActionMessage('');
+    setPlatformError('');
+    const { data, error: actionError } = await supabase.rpc('pos_archive_organization', {
+      p_organization_id: archiveTarget.id,
+      p_confirmation_slug: archiveConfirmation.trim(),
+    });
+    if (actionError) setPlatformError(actionError.message);
+    else {
+      setOrganizationActionMessage(`Organisation ${archiveTarget.name} archivée. Les données métier et financières sont conservées.`);
+      setArchiveTarget(null);
+      setArchiveConfirmation('');
+      await refreshPlatformOrganizations();
+    }
+    setOrganizationActionBusy('');
+  }
+
+  async function handleRestoreOrganization(organization: { id: string; slug: string }) {
+    if (!window.confirm(`Restaurer l’organisation ${organization.slug} ? Les memberships resteront suspendus jusqu’à leur réactivation.`)) return;
+    setOrganizationActionBusy(organization.id);
+    setPlatformError('');
+    const { error: actionError } = await supabase.rpc('pos_restore_organization', {
+      p_organization_id: organization.id,
+      p_confirmation_slug: organization.slug,
+    });
+    if (actionError) setPlatformError(actionError.message);
+    else {
+      setOrganizationActionMessage(`Organisation ${organization.slug} restaurée. Réactivez explicitement ses memberships.`);
+      await refreshPlatformOrganizations();
+    }
+    setOrganizationActionBusy('');
+  }
+
+  async function handlePreviewOrganizationMerge() {
+    if (!mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId) return;
+    setOrganizationActionBusy('merge-preview');
+    setMergePreview(null);
+    setPlatformError('');
+    const { data, error: actionError } = await supabase.rpc('pos_preview_organization_merge', {
+      p_source_organization_id: mergeSourceId,
+      p_target_organization_id: mergeTargetId,
+    });
+    if (actionError) setPlatformError(actionError.message);
+    else setMergePreview(data as typeof mergePreview);
+    setOrganizationActionBusy('');
   }
 
   async function handleSignOut() {
