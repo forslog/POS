@@ -585,12 +585,12 @@ export function BackofficeView({
                     <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{sales.length} ticket(s) immuable(s)</div>
                   </div>
                   <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Bénéfice brut estimé (POS + Web)</div>
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Bénéfice brut calculé (coût d’achat renseigné)</div>
                     <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
                       {formatMoneyDzd(demandProfitAnalytics.totalProfitMinor)}
                     </div>
                     <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      {demandProfitAnalytics.totalUnitsPurchased} unité(s) · {demandProfitAnalytics.totalOrdersCount} commande(s)
+                      {demandProfitAnalytics.totalUnitsPurchased} unité(s) · {demandProfitAnalytics.totalOrdersCount} commande(s) · {demandProfitAnalytics.costMissingProducts} article(s) sans coût d’achat
                     </div>
                   </div>
                   <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
@@ -745,7 +745,7 @@ export function BackofficeView({
                             <td className="py-2.5 pr-4 text-right font-mono-tabular font-medium">{row.unitsPurchased}</td>
                             <td className="py-2.5 pr-4 text-right font-mono-tabular">{formatMoneyDzd(row.revenueHtMinor)}</td>
                             <td className="py-2.5 text-right font-mono-tabular font-semibold text-[#2F684E] dark:text-[#7EC49E]">
-                              {formatMoneyDzd(row.profitMinor)} <span className="text-[11px] font-normal text-[#5F6C64] dark:text-[#94A199]">({row.marginPercent}%)</span>
+                              {row.costDataComplete ? <>{formatMoneyDzd(row.profitMinor)} <span className="text-[11px] font-normal text-[#5F6C64] dark:text-[#94A199]">({row.marginPercent}%)</span></> : <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Coût d’achat manquant</span>}
                             </td>
                           </tr>
                         ))}
