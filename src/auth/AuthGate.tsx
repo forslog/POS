@@ -39,6 +39,28 @@ export function useOrganizationContext(): OrganizationContextValue {
   return context;
 }
 
+interface PlatformCustomerAccount {
+  account_id: string;
+  account_name: string;
+  account_status: 'active' | 'suspended' | 'cancelled';
+  account_created_at: string;
+  license_id: string | null;
+  license_status: 'active' | 'suspended' | 'expired' | null;
+  max_organizations: number | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  organization_count: number;
+  admin_count: number;
+}
+
+interface CustomerAccountLicenseDraft {
+  maxOrganizations: string;
+  licenseStatus: 'active' | 'suspended' | 'expired';
+  accountStatus: 'active' | 'suspended' | 'cancelled';
+  startsAt: string;
+  expiresAt: string;
+}
+
 type AuthState =
   | { status: 'configuration_error' }
   | { status: 'loading' }
@@ -135,6 +157,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string; deleted_at: string | null }>>([]);
   const [platformLoading, setPlatformLoading] = useState(false);
   const [platformError, setPlatformError] = useState('');
+  const [platformAccounts, setPlatformAccounts] = useState<PlatformCustomerAccount[]>([]);
+  const [licenseDrafts, setLicenseDrafts] = useState<Record<string, CustomerAccountLicenseDraft>>({});
+  const [licenseBusy, setLicenseBusy] = useState('');
+  const [licenseMessage, setLicenseMessage] = useState('');
   const [archiveTarget, setArchiveTarget] = useState<{ id: string; name: string; slug: string } | null>(null);
   const [archiveConfirmation, setArchiveConfirmation] = useState('');
   const [restoreTarget, setRestoreTarget] = useState<{ id: string; name: string; slug: string } | null>(null);
@@ -228,19 +254,33 @@ export function AuthGate({ children }: { children: ReactNode }) {
     let active = true;
     setPlatformLoading(true);
     setPlatformError('');
-    void supabase.from('organizations')
-      .select('id, name, slug, status, created_at, deleted_at')
-      .order('created_at', { ascending: false })
-      .then(({ data, error: queryError }) => {
-        if (!active) return;
-        if (queryError) setPlatformError(queryError.message);
-        else setPlatformOrganizations(data || []);
-        setPlatformLoading(false);
-      }, (cause: unknown) => {
-        if (!active) return;
-        setPlatformError(cause instanceof Error ? cause.message : 'Chargement des organisations impossible.');
-        setPlatformLoading(false);
-      });
+    void Promise.all([
+      supabase.from('organizations')
+        .select('id, name, slug, status, created_at, deleted_at')
+        .order('created_at', { ascending: false }),
+      supabase.rpc('pos_list_customer_accounts_for_founder'),
+    ]).then(([organizationResult, accountResult]) => {
+      if (!active) return;
+      if (organizationResult.error) setPlatformError(organizationResult.error.message);
+      else setPlatformOrganizations(organizationResult.data || []);
+      if (accountResult.error) setPlatformError((current) => current || accountResult.error.message);
+      else {
+        const accounts = (accountResult.data || []) as unknown as PlatformCustomerAccount[];
+        setPlatformAccounts(accounts);
+        setLicenseDrafts(Object.fromEntries(accounts.map((account) => [account.account_id, {
+          maxOrganizations: String(account.max_organizations ?? 1),
+          licenseStatus: account.license_status || 'active',
+          accountStatus: account.account_status,
+          startsAt: account.starts_at ? account.starts_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+          expiresAt: account.expires_at ? account.expires_at.slice(0, 10) : '',
+        }])));
+      }
+      setPlatformLoading(false);
+    }, (cause: unknown) => {
+      if (!active) return;
+      setPlatformError(cause instanceof Error ? cause.message : 'Chargement de la console plateforme impossible.');
+      setPlatformLoading(false);
+    });
     return () => { active = false; };
   }, [state.status]);
 
@@ -433,6 +473,56 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function refreshPlatformAccounts() {
+    const { data, error: listError } = await supabase.rpc('pos_list_customer_accounts_for_founder');
+    if (listError) throw new Error(listError.message);
+    const accounts = (data || []) as unknown as PlatformCustomerAccount[];
+    setPlatformAccounts(accounts);
+    setLicenseDrafts(Object.fromEntries(accounts.map((account) => [account.account_id, {
+      maxOrganizations: String(account.max_organizations ?? 1),
+      licenseStatus: account.license_status || 'active',
+      accountStatus: account.account_status,
+      startsAt: account.starts_at ? account.starts_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      expiresAt: account.expires_at ? account.expires_at.slice(0, 10) : '',
+    }])));
+  }
+
+  async function handleUpdateCustomerAccountLicense(accountId: string) {
+    const draft = licenseDrafts[accountId];
+    if (!draft) return;
+    const quota = Number(draft.maxOrganizations);
+    if (!Number.isInteger(quota) || quota < 1 || quota > 10000 || !draft.startsAt) {
+      setPlatformError('Quota ou date de début de licence invalide.');
+      return;
+    }
+    const startsAt = new Date(`${draft.startsAt}T00:00:00.000Z`).toISOString();
+    const expiresAt = draft.expiresAt ? new Date(`${draft.expiresAt}T00:00:00.000Z`).toISOString() : null;
+    if (expiresAt && new Date(expiresAt).getTime() <= new Date(startsAt).getTime()) {
+      setPlatformError('La date d’expiration doit être postérieure à la date de début.');
+      return;
+    }
+    setLicenseBusy(accountId);
+    setPlatformError('');
+    setLicenseMessage('');
+    try {
+      const { error: updateError } = await supabase.rpc('pos_manage_customer_account_license', {
+        p_account_id: accountId,
+        p_max_organizations: quota,
+        p_license_status: draft.licenseStatus,
+        p_starts_at: startsAt,
+        p_expires_at: expiresAt,
+        p_account_status: draft.accountStatus,
+      });
+      if (updateError) throw new Error(updateError.message);
+      await refreshPlatformAccounts();
+      setLicenseMessage('Licence et état du compte mis à jour. Le quota a été vérifié côté serveur.');
+    } catch (cause) {
+      setPlatformError(cause instanceof Error ? cause.message : 'Mise à jour de la licence impossible.');
+    } finally {
+      setLicenseBusy('');
+    }
+  }
+
   async function handleCreateCustomerAccount() {
     if (state.status !== 'system_owner') return;
     const name = customerAccountName.trim();
@@ -456,6 +546,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setCustomerAccountName('');
       setCustomerAccountAdminEmail('');
       setCustomerAccountQuota('1');
+      await refreshPlatformAccounts();
     } catch (cause) {
       setPlatformError(cause instanceof Error ? cause.message : 'Création du compte acheteur impossible.');
     } finally {
@@ -576,6 +667,70 @@ export function AuthGate({ children }: { children: ReactNode }) {
           {customerAccountBusy ? 'Création sécurisée…' : 'Créer le compte acheteur'}
         </button>
         {customerAccountMessage ? <p className="mt-2 text-xs text-emerald-700">{customerAccountMessage}</p> : null}
+      </div>
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+        <div className="font-medium text-sm">Comptes acheteurs et licences ({platformAccounts.length})</div>
+        <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Renouveler, suspendre ou réactiver une licence. Le quota ne peut pas passer sous le nombre d’organisations déjà rattachées, archivées comprises.</p>
+        {platformAccounts.length === 0 ? <p className="mt-2 text-xs">Aucun compte acheteur enregistré.</p> : null}
+        <ul className="mt-3 space-y-3 max-h-[32rem] overflow-auto">
+          {platformAccounts.map((account) => {
+            const draft = licenseDrafts[account.account_id];
+            if (!draft) return null;
+            return (
+              <li key={account.account_id} className="rounded-lg bg-black/5 dark:bg-white/5 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm">{account.account_name}</div>
+                    <div className="break-all text-[10px] text-[#5F6C64] dark:text-[#B6C1B9]">{account.account_id}</div>
+                    <div className="mt-1 text-xs">{account.organization_count} organisation(s) · {account.admin_count} account_admin</div>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase">{account.account_status} · {account.license_status || 'sans licence'}</span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <label className="text-[11px]">Quota organisations
+                    <input type="number" min="1" max="10000" step="1" value={draft.maxOrganizations}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxOrganizations: event.target.value } }))}
+                      className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                  </label>
+                  <label className="text-[11px]">État du compte
+                    <select value={draft.accountStatus}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, accountStatus: event.target.value as CustomerAccountLicenseDraft['accountStatus'] } }))}
+                      className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs">
+                      <option value="active">Actif</option>
+                      <option value="suspended">Suspendu</option>
+                      <option value="cancelled">Annulé</option>
+                    </select>
+                  </label>
+                  <label className="text-[11px]">État de la licence
+                    <select value={draft.licenseStatus}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, licenseStatus: event.target.value as CustomerAccountLicenseDraft['licenseStatus'] } }))}
+                      className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs">
+                      <option value="active">Active</option>
+                      <option value="suspended">Suspendue</option>
+                      <option value="expired">Expirée</option>
+                    </select>
+                  </label>
+                  <label className="text-[11px]">Début
+                    <input type="date" value={draft.startsAt}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, startsAt: event.target.value } }))}
+                      className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                  </label>
+                  <label className="text-[11px] col-span-2">Expiration (vide = sans échéance)
+                    <input type="date" value={draft.expiresAt}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, expiresAt: event.target.value } }))}
+                      className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                  </label>
+                </div>
+                <button type="button" onClick={() => void handleUpdateCustomerAccountLicense(account.account_id)}
+                  disabled={licenseBusy === account.account_id}
+                  className="mt-3 min-h-9 w-full rounded-lg border px-3 text-xs font-semibold disabled:opacity-50">
+                  {licenseBusy === account.account_id ? 'Enregistrement…' : 'Enregistrer / renouveler la licence'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {licenseMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{licenseMessage}</p> : null}
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
