@@ -4,7 +4,7 @@
 > Dépôt : https://github.com/forslog/POS  
 > Branche de travail : **main uniquement**  
 > Dernier HEAD vérifié lors de la rédaction : 725c2c5adca759a23b1bfd2e541866ebab5630f3  
-> Document de reprise opérationnelle. Il complète les registres existants et ne remplace pas l'historique.
+ > Document de reprise opérationnelle. Le suivi actif est exclusivement dans docs/WORKLOG.md ; docs/REMAINING_WORK.md est un pointeur de compatibilité et AI_CONTINUATION_MASTER_PLAN.md une archive d'architecture. Ce document donne les règles d'exécution pour les IA.
 
 ## 1. Mission de l'agent qui reprend
 
