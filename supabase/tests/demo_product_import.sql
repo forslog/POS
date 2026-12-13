@@ -105,8 +105,9 @@ begin
         'brand', 'CONFORT'
       ),
       jsonb_build_object(
-        'sourceUrl', 'https://www.mbb-dz.com/2026/07/kit-douchette-rollback.html',
+        'sourceUrl', 'https://www.mbb-dz.com/#product-MK0221',
         'name', 'Kit Douchette MBB Rollback',
+        'sourceId', 'MK0221',
         'imageUrl', 'https://www.mbb-dz.com/images/kit.jpg'
       )
     )
@@ -130,8 +131,9 @@ begin
         'brand', 'CONFORT'
       ),
       jsonb_build_object(
-        'sourceUrl', 'https://www.mbb-dz.com/2026/07/kit-douchette-rollback.html',
+        'sourceUrl', 'https://www.mbb-dz.com/#product-MK0221',
         'name', 'Kit Douchette MBB Rollback',
+        'sourceId', 'MK0221',
         'imageUrl', 'https://www.mbb-dz.com/images/kit.jpg'
       )
     )
@@ -175,6 +177,25 @@ begin
     raise exception 'disallowed_demo_source_not_rejected';
   end if;
 
+  -- 5b) MBB homepage anchors must match their manufacturer reference.
+  v_blocked := false;
+  begin
+    perform public.pos_import_demo_products(jsonb_build_object(
+      'organization_id', v_org_a,
+      'idempotency_key', 'demo-import:' || gen_random_uuid()::text,
+      'products', jsonb_build_array(jsonb_build_object(
+        'sourceUrl', 'https://www.mbb-dz.com/#product-MK0222',
+        'sourceId', 'MK0221',
+        'name', 'MBB anchor mismatch'
+      ))
+    ));
+  exception when sqlstate '22023' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'mismatched_mbb_source_id_not_rejected';
+  end if;
+
   -- 6) Public storefront must not expose imported demo products.
   v_storefront := public.pos_get_public_storefront(v_slug);
   if exists (
@@ -196,7 +217,7 @@ begin
   from public.products
   where organization_id = v_org_a
     and metadata->>'demo_batch_id' = v_batch_key
-    and metadata->>'demo_source_url' = 'https://www.mbb-dz.com/2026/07/kit-douchette-rollback.html';
+    and metadata->>'demo_source_url' = 'https://www.mbb-dz.com/#product-MK0221';
 
   select id into v_warehouse
   from public.warehouses
