@@ -4,7 +4,7 @@
 begin;
 
 -- SECURITY DEFINER ownership, empty search_path and least-privilege EXECUTE ACLs.
-do $
+do $security$
 declare v_total integer; v_invalid integer;
 begin
   select count(*),count(*) filter (
@@ -20,7 +20,7 @@ begin
   if v_total<>3 or v_invalid<>0 then
     raise exception 'PURCHASING_CHECKOUT_SECURITY_SURFACE_INVALID: total %, invalid %',v_total,v_invalid;
   end if;
-end $;
+end $security$;
 
 create temporary table receipt_hardening_fixture on commit drop as
 select o.id organization_id, m.firebase_uid actor_uid, s.id store_id,
