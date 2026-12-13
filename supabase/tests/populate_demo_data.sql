@@ -123,6 +123,25 @@ begin
       v_public_products,v_active_qty,v_purchased_qty;
   end if;
 
+  -- A user without an organization membership must not be able to populate.
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',gen_random_uuid()::text,'role','authenticated')::text,true);
+  begin
+    perform public.pos_populate_demo_data(jsonb_build_object(
+      'organization_id',v_org,'store_id',v_store,'preset','small',
+      'idempotency_key','populate-unauthorized-test-20261213'
+    ));
+    raise exception 'populate_unauthorized_call_was_accepted';
+  exception when insufficient_privilege then
+    null;
+  end;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_uid,'role','authenticated')::text,true);
+
+  if has_function_privilege('anon','public.pos_populate_demo_data(jsonb)','EXECUTE')
+    or has_function_privilege('anon','public.pos_cleanup_demo_population(jsonb)','EXECUTE')
+    or has_function_privilege('anon','public.pos_list_demo_populations(uuid)','EXECUTE') then
+    raise exception 'populate_anon_execute_grant_detected';
+  end if;
+
   v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
     'organization_id',v_org,
     'batch_id',v_batch,
