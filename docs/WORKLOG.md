@@ -912,3 +912,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - supabase/tests/populate_demo_data.sql étendu pour couvrir un inventaire mixte vide, un produit réel conservé, un mouvement manuel conservé, la compensation du stock et la confidentialité des métriques storefront. Test exécuté sur Supabase dans une transaction ROLLBACK : succès ([], aucune exception, aucune donnée de fixture persistante).
 - Les runs CI 49149199744 et Pages 49149199737 sur le commit intermédiaire ont été annulés par la migration de correction du motif. Le commit consolidé test+documentation qui suit doit être contrôlé dans GitHub Actions ; aucune CI verte n'est présumée.
 - **Recette restante :** recharger le Backoffice et vérifier l'affichage cleaned du lot dans l'interface. Le résultat serveur et les invariants DB sont vérifiés ; la recette UI navigateur n'est pas encore attestée.
+
+
+## Suite — contrôle checkout replay et inventaire migrations actualisé (13/12/2026)
+
+- Refetch main : HEAD avant ces changements `fd6f046913f42c54f2cfc58ed238cdfd42984ba5`. Arbre SQL : 92 fichiers de migration locaux et 20 scripts SQL de test.
+- Inventaire distant rafraîchi : 102 migrations, 92 sources locales, 10 sources distantes absentes, 1 fichier local sans correspondance, six préfixes locaux dupliqués, aucune version distante dupliquée. Le nom `system_owner_initial_organization_admin_assignment` existe deux fois sous des versions distinctes. Détail dans `docs/MIGRATION_RECONCILIATION.md`.
+- Défaut checkout précisé : le trigger bloque une nouvelle insertion quand le storefront est désactivé, mais le replay `mutation_receipts` précède tout contrôle explicite de `public_storefront_enabled`. Un client authentifié qui possède le token et la clé d'idempotence peut donc récupérer la réponse d'une commande précédente après désactivation.
+- Patch exact de la fonction live préparé hors migrations : `supabase/patches/checkout_storefront_replay_guard.sql`. Il ajoute le contrôle après chargement de l'organisation, avant verrou/replay. Non appliqué.
+- Test rollback-only ajouté : `supabase/tests/checkout_storefront_disabled_replay.sql`. Attendu : échec sur le code live actuel, succès après patch. Non exécuté à ce stade.
+- Aucun DDL exécuté, aucune migration distante modifiée, aucun nettoyage de données. La conversion du patch en migration additive attend la baseline reproductible.
