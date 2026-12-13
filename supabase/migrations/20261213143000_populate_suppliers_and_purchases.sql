@@ -388,7 +388,8 @@ begin
 
   v_result := jsonb_build_object('batch_id',v_batch,'batch_key',v_key,'preset',v_preset,
     'counts',jsonb_build_object('products',v_product_count,'categories',cardinality(v_category_ids),
-      'brands',cardinality(v_brand_ids),'customers',v_customer_count,'orders',v_order_count,
+      'brands',cardinality(v_brand_ids),'suppliers',cardinality(v_supplier_ids),'purchase_orders',cardinality(v_purchase_order_ids),
+      'goods_receipts',cardinality(v_goods_receipt_ids),'customers',v_customer_count,'orders',v_order_count,
       'active_orders',floor(v_order_count*0.75),'delivered_orders',v_order_count-floor(v_order_count*0.75)),
     'stock_movements',cardinality(v_movement_ids),'transactional',true);
   insert into public.audit_logs(organization_id,store_id,actor_uid,action,entity_type,entity_id,after_data)
