@@ -1393,7 +1393,7 @@ export function BackofficeView({
                           ...(members || []).filter((member) => member.isActive && member.role === 'courier').map((member) => member.authUserId),
                           ...collections.filter((item) => !item.reconciled && item.storeId === activeStore.id).map((item) => item.courierUid),
                         ])).map((courierUid) => {
-                          const member = members.find((item) => item.authUserId === courierUid);
+                          const member = members?.find((item) => item.authUserId === courierUid);
                           const collection = collections.find((item) => item.courierUid === courierUid);
                           return <option key={courierUid} value={courierUid}>{member?.displayName || collection?.courierName || courierUid}</option>;
                         })}
