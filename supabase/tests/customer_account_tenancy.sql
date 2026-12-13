@@ -79,7 +79,10 @@ begin
   select count(*) into v_count from public.organizations where id=v_org and customer_account_id=v_account;
   if v_count<>1 then raise exception 'ACCOUNT_ORGANIZATION_RLS_VISIBILITY_FAILED'; end if;
 
-  -- Quota of one organization must reject the second creation.
+  -- Archiving the first organization must not free its purchased seat.
+  update public.organizations set deleted_at=now() where id=v_org;
+
+  -- Quota of one organization must reject the second creation, even when the first is archived.
   v_blocked := false;
   begin
     perform public.pos_create_account_organization(v_account,'Quota overflow organization');
