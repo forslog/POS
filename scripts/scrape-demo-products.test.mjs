@@ -96,8 +96,8 @@ test('extracts technical dimensions and materials from product specification tab
 
 
 test('robots rules block disallowed paths and honor the longest matching allow rule', () => {
-  const robots = 'User-agent: *\\nDisallow: /private\\nAllow: /private/public\\n' +
-    'User-agent: OtherBot\\nDisallow: /\\n';
+  const robots = 'User-agent: *\nDisallow: /private\nAllow: /private/public\n' +
+    'User-agent: OtherBot\nDisallow: /\n';
   assert.equal(robotsAllows(robots, '/private/catalogue'), false);
   assert.equal(robotsAllows(robots, '/private/public/item'), true);
   assert.equal(robotsAllows(robots, '/products/item'), true);
