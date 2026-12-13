@@ -1068,3 +1068,12 @@ Migrations additives appliquées sur Supabase :
 - `20261213145500_populate_customer_cart_guard.sql` — conserve la protection des clients référencés par un panier.
 
 **Limites restantes :** la recette SQL est verte. La CI complète du HEAD stabilisé, la recette UI avec Owner/Admin et les essais réels Windows/Android restent à vérifier ; ne pas les déclarer terminés sur la seule base du test SQL.
+
+
+## Dernier durcissement du nettoyage Populate — 13/12/2026
+
+- [x] Le nettoyage rapporte explicitement les fournisseurs protégés par des bons d'achat hors lot ; il ne désactive jamais un fournisseur réutilisé par une opération d'approvisionnement non démo.
+- [x] Le nettoyage conserve également une commande e-commerce démo si un produit de ses lignes a été réutilisé dans une vente, un achat hors lot, un inventaire, une réservation, un panier ou un mouvement/solde externe. La réservation associée n'est donc pas libérée par suppression de commande.
+- [x] Migrations additives appliquées : `20261213150000_populate_cleanup_protected_supplier_count` et `20261213151500_populate_order_product_reference_guard`.
+- [x] Le test SQL rollback-only `supabase/tests/populate_demo_data.sql` a été rejoué après ces protections et passe. Les contrôles post-test confirment zéro lot, zéro produit et zéro fournisseur Populate persistants.
+- [ ] CI complète sur le HEAD stabilisé après ces deux derniers correctifs ; la recette UI authentifiée Owner/Admin et les essais réels Windows/Android restent également à réaliser.
