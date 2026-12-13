@@ -309,15 +309,16 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             .await
             .context("Connexion d'administration PostgreSQL impossible")?;
 
-        // Run versioned business migrations with the database owner before
-        // provisioning the restricted application role. Migrations are tracked
-        // by SQLx and are safe to re-check on every application startup.
+        // Create/update the restricted API role before migrations so migration
+        // grants are not accidentally revoked during role provisioning.
+        provision_application_role(&admin_pool, &app_password).await?;
+
+        // Run versioned business migrations with the database owner. Migrations
+        // are tracked by SQLx and are safe to re-check on every application startup.
         sqlx::migrate!("./migrations")
             .run(&admin_pool)
             .await
             .context("Application des migrations PostgreSQL locales impossible")?;
-
-        provision_application_role(&admin_pool, &app_password).await?;
         admin_pool.close().await;
 
         let pool = PgPoolOptions::new()
