@@ -3,6 +3,25 @@
 
 begin;
 
+-- SECURITY DEFINER ownership, empty search_path and least-privilege EXECUTE ACLs.
+do $
+declare v_total integer; v_invalid integer;
+begin
+  select count(*),count(*) filter (
+    where not p.prosecdef
+       or pg_get_userbyid(p.proowner)<>'postgres'
+       or not coalesce(p.proconfig,array[]::text[]) @> array['search_path=""']::text[]
+       or not has_function_privilege('authenticated',p.oid,'EXECUTE')
+       or has_function_privilege('anon',p.oid,'EXECUTE')
+  ) into v_total,v_invalid
+  from pg_proc p
+  where p.pronamespace='public'::regnamespace
+    and p.proname in ('pos_create_web_order','pos_create_purchase_order','pos_receive_purchase_order');
+  if v_total<>3 or v_invalid<>0 then
+    raise exception 'PURCHASING_CHECKOUT_SECURITY_SURFACE_INVALID: total %, invalid %',v_total,v_invalid;
+  end if;
+end $;
+
 create temporary table receipt_hardening_fixture on commit drop as
 select o.id organization_id, m.firebase_uid actor_uid, s.id store_id,
        w.id warehouse_id, p.id product_id, o.currency original_currency,
