@@ -125,6 +125,10 @@ begin
     if not private.is_system_owner() then
       raise exception 'FAIL: manually selected system Owner JWT was not recognized';
     end if;
+    -- Legacy organization memberships may still exist from before the system-owner
+    -- registry was introduced. Remove them only inside this rollback-only test to
+    -- prove that global Founder access does not depend on any organization membership.
+    delete from public.organization_members where firebase_uid = v_owner.id::text;
     select id into v_org_id from public.organizations order by created_at limit 1;
     if v_org_id is not null and not private.has_org_role(v_org_id, null) then
       raise exception 'FAIL: system Owner did not receive cross-organization authorization';
