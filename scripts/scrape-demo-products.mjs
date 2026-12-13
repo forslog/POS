@@ -8,9 +8,9 @@ import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const SOURCES = {
-  cad: { label: 'CAD Algérie', startUrl: 'https://www.cad-dz.com/produits/plomberie/', hosts: ['www.cad-dz.com', 'cad-dz.com'], isProductPath: (path) => /^\\/produits\\/plomberie\\/.+/.test(path) && path !== '/produits/plomberie/' },
-  energical: { label: 'Energical', startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (path) => /^\\/fr\\/produit\\/[^/]+\\/?$/.test(path) },
-  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\\/p\\/[^/]+\\.html$/i.test(path) },
+  cad: { label: 'CAD Algérie', startUrl: 'https://www.cad-dz.com/produits/plomberie/', hosts: ['www.cad-dz.com', 'cad-dz.com'], isProductPath: (path) => /^\/produits\/plomberie\/.+/.test(path) && path !== '/produits/plomberie/' },
+  energical: { label: 'Energical', startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (path) => /^\/fr\/produit\/[^/]+\/?$/.test(path) },
+  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\/p\/[^/]+\.html$/i.test(path) },
 };
 const ALL_HOSTS = new Set(Object.values(SOURCES).flatMap((source) => source.hosts));
 const USER_AGENT = 'POS-DemoCatalogueBot/1.0 (+https://github.com/forslog/POS)';
@@ -45,9 +45,9 @@ function plainText(html = '') {
 }
 
 function metaContent(html, key) {
-  for (const match of html.matchAll(/<meta\\b[^>]*>/gi)) {
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
     const attributes = {};
-    for (const attribute of match[0].matchAll(/([a-z:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const attribute of match[0].matchAll(/([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
       attributes[attribute[1].toLowerCase()] = attribute[2] ?? attribute[3] ?? '';
     }
     if ((attributes.property || attributes.name || '').toLowerCase() === key.toLowerCase()) {
@@ -90,7 +90,7 @@ export function parseProductPage(html, pageUrl) {
     (Array.isArray(item['@type']) && item['@type'].includes('Product'))) || null;
   const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
   const name = String(product?.name || metaContent(html, 'og:title') || plainText(h1)).trim();
-  const bodyHtml = html.match(/<body\\b[^>]*>([\\s\\S]*?)<\\/body>/i)?.[1] || html;
+  const bodyHtml = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] || html;
   const description = String(product?.description || metaContent(html, 'og:description') || metaContent(html, 'description') || plainText(bodyHtml)).trim();
   const image = safeSourceUrl(firstImage(product?.image) || metaContent(html, 'og:image'), url.href);
   const brandValue = product?.brand;
@@ -127,7 +127,7 @@ function extractLinks(html, baseUrl, source) {
   const links = new Set();
   for (const match of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>/gi)) {
     const url = safeSourceUrl(match[1], baseUrl);
-    if (url && /^\/produits\/plomberie(?:\/|$)/.test(url.pathname) && url.pathname !== '/produits/plomberie/') {
+    if (url && source.hosts.includes(url.hostname.toLowerCase()) && source.isProductPath(url.pathname)) {
       links.add(url.href);
     }
   }
@@ -152,6 +152,7 @@ function robotsAllows(robotsText, pathname) {
 }
 
 async function fetchText(url, timeoutMs = 12000) {
+  const requested = new URL(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -161,7 +162,7 @@ async function fetchText(url, timeoutMs = 12000) {
       headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' }
     });
     const finalUrl = safeSourceUrl(response.url || url);
-    if (!finalUrl) throw new Error('redirect_to_unapproved_host');
+    if (!finalUrl || finalUrl.hostname.toLowerCase() !== requested.hostname.toLowerCase()) throw new Error('redirect_to_unapproved_host');
     if (!response.ok) throw new Error('http_' + response.status);
     const type = response.headers.get('content-type') || '';
     if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) throw new Error('not_html');
