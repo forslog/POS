@@ -68,3 +68,19 @@ Tests rollback-only passés sur le projet réel : provisioning par Founder et e-
 CI du commit `363d87a` a révélé un typecheck rouge dû aux types Supabase non régénérés. Les types ont été régénérés directement depuis le schéma distant et commités. Le CI sur le HEAD plus récent doit être vérifié avant de déclarer le chantier vert.
 
 La baseline historique reste incomplète (10 sources SQL distantes manquantes). Les données de test n'ont pas été supprimées ; Auth/Google OAuth et la configuration du projet restent préservés.
+
+
+## Addendum — état actualisé après poursuite du chantier (13/12/2026)
+
+Le présent addendum remplace les nombres et états antérieurs lorsqu'ils divergent du relevé ci-dessous.
+
+- Historique Supabase : **115 migrations** ; dépôt : **106 fichiers SQL locaux**. Dix sources historiques restent non récupérées. Voir `docs/MIGRATION_RECONCILIATION.md` pour la liste exacte et les deux fichiers locaux non appariés.
+- Le modèle compte acheteur est désormais appliqué en base et utilisé par AuthGate / AccountPanel : gestion Founder des comptes et licences, quota, compte suspendu/annulé, ajout d'account_admin, provisioning des admins sur les nouvelles organisations. Le test `customer_account_license_lifecycle.sql` a été exécuté avec succès en transaction rollback-only.
+- Le champ d'expiration d'une licence est nullable en base. Le type TypeScript de `pos_manage_customer_account_license.p_expires_at` a été corrigé en `string | null` (commit `db7a69f`) pour permettre les licences sans expiration.
+- Les RPC `pos_create_web_order` et `pos_receive_purchase_order` ont été renforcées : contrôle de boutique avant replay d'idempotence ; contrôle d'autorisation de réception avant verrouillage du bon ; devise de l'organisation ; variante et lignée Populate des lignes reçues. Voir migrations `20261213213356` et `20261213213740`.
+- Quatre index FK supplémentaires sont appliqués et vérifiés : lignée de batch Populate et références produit/variante des lignes de réception.
+- Contrôle SECURITY DEFINER : 59 fonctions dans `public`, aucune sans `search_path` fixé ; seules les deux fonctions de lecture storefront sont ouvertes à `anon`. 54 fonctions restent exécutables par `authenticated` et nécessitent un audit fonctionnel continu, sans révocation globale aveugle.
+- Tests SQL rollback-only vérifiés pendant la reprise : isolation tenant, compte acheteur, licences, Owner, achat/réception, checkout, privacy storefront, démo checkout, Populate, stock count, suivi privé, keepalive. Le test multi-paniers est SKIP faute de fixtures actives ; il ne constitue pas une validation positive du scénario.
+- CI : un run sur le commit `db7a69f` a validé typecheck, tests métier et builds Web root/Pages, puis a été annulé avant la fin des jobs natifs par un nouveau push documentaire. Le run du HEAD documentaire courant doit confirmer Android et Windows ; aucun APK/EXE ni release n'est déclaré.
+- La baseline n'est toujours pas reproductible : dix sources historiques manquent et aucun replay complet sur base jetable n'a été réalisé. Le reset autorisé des données Auth/métier/Storage n'a pas été exécuté. La configuration Supabase et Google OAuth reste préservée.
+- Blocage externe restant : la protection Auth contre les mots de passe compromis doit être activée dans les paramètres du projet ; elle n'est pas activable par les migrations SQL.
