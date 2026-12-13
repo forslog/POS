@@ -8,7 +8,7 @@ declare
   v_invalid_key text:=gen_random_uuid()::text; v_valid_key text:=gen_random_uuid()::text;
   v_over_key text:=gen_random_uuid()::text; v_reconcile_key text:=gen_random_uuid()::text;
   v_total bigint; v_amount bigint; v_handed bigint; v_order_id uuid; v_path text;
-  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text;
+  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text; v_receipt_updates integer;
 begin
   select o.id,s.id,m.firebase_uid,z.regions[1],coalesce(z.regions[2],'Ain El Turk')
   into v_org,v_store,v_uid,v_wilaya,v_commune
@@ -48,6 +48,8 @@ begin
   update public.mutation_receipts
   set result=result-'delivery_otp'
   where organization_id=v_org and idempotency_key='demo:'||v_batch::text||':'||(v_request->>'idempotency_key');
+  get diagnostics v_receipt_updates = row_count;
+  if v_receipt_updates<>1 then raise exception 'legacy_receipt_not_found: %', 'demo:'||v_batch::text||':'||(v_request->>'idempotency_key'); end if;
   delete from private.web_order_delivery_secrets
   where organization_id=v_org and order_id=v_order_id;
   v_order := public.pos_create_demo_web_order(v_request);
