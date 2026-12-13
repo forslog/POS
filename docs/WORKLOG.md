@@ -1289,3 +1289,10 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Le premier pipeline après la persistance de la clé COD a détecté deux erreurs TypeScript : accès non gardé à la liste optionnelle `members` dans le rapprochement, et inférence trop étroite du type UUID de `useState` après élargissement de la clé récupérée depuis sessionStorage.
 - Corrections : `members?.find(...)` et `useState<string>(...)`. Aucun contournement du compilateur ni assouplissement des contrôles. Commits : `6b0571a31fb22b790332e88ab4a563b9f07e37d5`, `91968783fc5aaad169585ca547abe5992c07f394`.
 - Les runs intermédiaires ont été annulés par les commits successifs. Le pipeline sur le HEAD `9196878` est en attente ; validation finale à relever sur ce SHA ou un descendant contenant les deux corrections.
+
+## Test de rejeu COD historique — correction et preuve live — 14/12/2026
+
+- L'extension du test COD avait ciblé la mauvaise clé dans `mutation_receipts` : le checkout standard ajoute le préfixe `web:` à la clé de démonstration. Le test supprime maintenant le champ OTP avec la clé complète `web:demo:<batch>:<key>`, puis vérifie qu'un rejeu historique réémet un OTP et persiste son hash privé.
+- L'assertion de confidentialité du bucket référence explicitement `storage.buckets.public` via un alias qualifié.
+- `supabase/tests/cod_collection_and_reconciliation.sql` a été exécuté sur le projet Supabase connecté après correction : PASS, transaction rollback-only. Les scénarios incluent OTP invalide/valide, rejeu de collecte, sur-encaissement, rapprochement idempotent et refus des permissions non autorisées.
+- Commit du test : `fd99ebb2220670bc07d811956ff1d3fef21d5e02`. Le pipeline CI du HEAD doit encore être vérifié après les derniers commits.
