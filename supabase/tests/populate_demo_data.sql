@@ -108,7 +108,7 @@ begin
   where l.organization_id=v_org and l.purchase_order_id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch);
   select count(*) into v_purchase_movements from public.stock_movements m
   where m.organization_id=v_org and m.source_type='demo_purchase_receipt'
-    and m.source_id=any(select goods_receipt_ids from public.demo_population_batches where id=v_batch);
+    and m.source_id in (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch);
   if v_suppliers<>3 or v_purchase_orders<>3 or v_goods_receipts<>3
     or v_purchase_lines<>12 or v_purchase_movements<>12 then
     raise exception 'populate_supplier_purchase_fixture_invalid suppliers=% orders=% receipts=% lines=% movements=%',
