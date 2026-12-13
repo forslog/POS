@@ -30,8 +30,8 @@ jobs:
       - name: TypeScript typecheck (lint)
         run: npm run lint
 
-      - name: Run domain unit tests
-        run: npx tsx --test src/domain/*.test.ts
+      - name: Run domain and scraper unit tests
+        run: npm test
 
       - name: Build production Web bundle (root & Pages subpath)
         env:
@@ -42,6 +42,9 @@ jobs:
           test -n "$VITE_SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing"; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing"; exit 1; }
           npm run build
+          if grep -R -q 'Produits démo déjà importés' dist/assets; then echo 'Demo import code leaked into default production build'; exit 1; fi
+          VITE_ENABLE_DEMO_IMPORT=true npm run build -- --outDir dist-demo
+          grep -R -q 'Produits démo déjà importés' dist-demo/assets || { echo 'Opt-in demo module missing from staging build'; exit 1; }
           VITE_BASE_PATH=/POS/ npm run build
 
   build-windows-tauri:
