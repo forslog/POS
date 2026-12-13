@@ -19,7 +19,7 @@ serde = { version = "1", features = ["derive"] }
 anyhow = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "time", "fs"] }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "migrate", "macros", "uuid"] }
 uuid = { version = "1", features = ["v4"] }
 postgresql_embedded = { version = "0.22", features = ["tokio"] }
 tauri-plugin-deep-link = "2"
