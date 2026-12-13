@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileJson, PackagePlus, Upload } from 'lucide-react';
 import { supabase } from '../auth/supabase';
 
@@ -27,6 +27,17 @@ interface DemoScrapeFile {
   products: ScrapedDemoProduct[];
 }
 
+interface ImportedDemoProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string | null;
+  created_at: string;
+  is_active: boolean;
+  is_public: boolean;
+  metadata: Record<string, unknown> | null;
+}
+
 interface DemoProductImportPanelProps {
   organizationId: string;
   canImport: boolean;
@@ -51,6 +62,23 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [importedProducts, setImportedProducts] = useState<ImportedDemoProduct[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadImportedProducts() {
+      const { data, error } = await supabase.from('products')
+        .select('id, sku, name, category, created_at, is_active, is_public, metadata')
+        .eq('organization_id', organizationId)
+        .eq('is_demo', true)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .range(0, 99);
+      if (!cancelled && !error) setImportedProducts((data || []) as ImportedDemoProduct[]);
+    }
+    if (organizationId) void loadImportedProducts();
+    return () => { cancelled = true; };
+  }, [organizationId]);
 
   const duplicateUrls = useMemo(() => {
     const counts = new Map<string, number>();
@@ -119,6 +147,14 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
       if (!data?.ok || !data?.result) throw new Error(data?.error || 'Réponse serveur invalide.');
       const created = Number(data.result.created || 0);
       const skipped = Number(data.result.skipped || 0);
+      const { data: refreshed, error: refreshError } = await supabase.from('products')
+        .select('id, sku, name, category, created_at, is_active, is_public, metadata')
+        .eq('organization_id', organizationId)
+        .eq('is_demo', true)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .range(0, 99);
+      if (!refreshError) setImportedProducts((refreshed || []) as ImportedDemoProduct[]);
       setFeedback({
         type: 'success',
         message: created + ' produit(s) démo créé(s), ' + skipped + ' ignoré(s). Aucun stock ni prix de vente créé.',
@@ -187,6 +223,26 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
           </div>
         ) : null}
       </div>
+
+      {importedProducts.length > 0 ? (
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-semibold">Produits démo déjà importés ({importedProducts.length})</h3>
+            <span className="text-[10px] text-[#5F6C64] dark:text-[#94A199]">Privés · inactifs · stock nul</span>
+          </div>
+          <ul className="max-h-64 divide-y divide-[#EAE5D9] overflow-y-auto dark:divide-[#26302B]">
+            {importedProducts.map((product) => (
+              <li key={product.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <div className="font-semibold">{product.name}</div>
+                  <div className="mt-1 text-[10px] text-[#5F6C64] dark:text-[#94A199]">{product.sku} · {product.category || 'Plomberie / sanitaire'}</div>
+                </div>
+                <span className="shrink-0 rounded-md bg-[#F3EFE5] dark:bg-[#202A24] px-2 py-1 text-[10px]">Non activé</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {records.length > 0 ? (
         <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
