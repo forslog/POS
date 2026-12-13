@@ -8,7 +8,7 @@ on:
   pull_request:
     branches: [main, master, architecture/local-first-core]
   push:
-    branches: [main, master]
+    branches: [main, master, architecture/local-first-core]
 
 jobs:
   validate:
