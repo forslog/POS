@@ -1162,3 +1162,14 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Suppression des en-têtes CORS permissifs et de la dépendance `tower-http/cors`. L'API ne publie plus d'autorisation cross-origin pour les sites web ouverts dans le navigateur.
 - Cette réduction de surface ne remplace pas l'authentification : avant toute route métier ou écoute LAN, il faudra une session Rust vérifiée, une autorisation tenant/store, une protection CSRF/origin appropriée et des tests de sécurité.
 - Modification poussée sur `main` : `ed329e6` (runtime) et `f86dd03` (dépendance). CI à suivre sur le HEAD courant ; aucune route de vente ou de paiement n'a été exposée.
+
+
+## Optimisation FK et correction du typage des licences (13/12/2026)
+
+- Security Definer : introspection SQL de toutes les fonctions `SECURITY DEFINER` du schéma `public` : 59 fonctions, 0 sans `search_path` fixé. Seules les deux RPC de lecture du catalogue public sont exécutables par `anon`, ce qui est intentionnel pour le storefront. 54 RPC sont exécutables par `authenticated` et doivent rester auditées par rôle/tenant ; le nombre seul n'est pas une vulnérabilité.
+- Performance : quatre FK étaient dépourvues d'index couvrant leur préfixe exact : `demo_population_batches(organization_id,store_id)`, `goods_receipt_lines(demo_population_batch_id)`, `goods_receipt_lines(organization_id,product_id)`, `goods_receipt_lines(organization_id,variant_id)`.
+- Migration `20261213215000_index_demo_and_receipt_foreign_keys.sql` appliquée et vérifiée en base ; les quatre index existent avec les colonnes dans l'ordre exact des FK.
+- Le Security Advisor continue de signaler 8 policies `auth_rls_initplan`. L'introspection de leurs expressions montre que les appels directs `auth.uid()` / `auth.jwt()` sont déjà enveloppés dans `SELECT` dans ces policies. Aucun changement de policy n'a été fait sans cause prouvée ; l'avertissement semble venir des fonctions de helper imbriquées ou de l'analyse statique.
+- CI a identifié une erreur TS sur `p_expires_at` dans `pos_manage_customer_account_license` : la fonction accepte explicitement NULL pour une licence sans date d'expiration, mais le type client généré ne l'autorisait pas. Le type a été corrigé en `string | null` sur `main` (commit `db7a69f`). Le workflow CI sur ce SHA est en cours ; les runs précédents ont échoué sur ce seul diagnostic de typecheck, donc ne sont pas verts.
+- `customer_account_license_lifecycle.sql` exécuté sur le projet connecté, transaction rollback-only : PASS. Aucun changement de données persistant.
+- La protection des mots de passe compromis doit être activée dans les paramètres Auth du projet (hors SQL et hors outils connectés disponibles). Ne pas prétendre qu'elle est activée.
