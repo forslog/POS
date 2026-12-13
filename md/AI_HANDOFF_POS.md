@@ -55,7 +55,7 @@ Le 13/12/2026, le durcissement suivant a été appliqué sur le projet Supabase 
 Migrations concernées : 20261213170721, 20261213170809, 20261213170828, 20261213171051, 20261213171224, 20261213171338, 20261213172216. Le RPC standard pos_create_web_order refuse désormais les produits démo sans le contexte du wrapper pos_create_demo_web_order ; le test positif et négatif est rollbacké. Le détail et les limites sont dans docs/WORKLOG.md et docs/SECURITY_TENANT_MATRIX.md.
 
 **P0 n'est pas déclaré DONE :**
-- forslog@gmail.com est absent de auth.users du projet ; le vrai JWT Owner positif n'a pas été testé. Ne pas créer de compte substitut ni modifier des memberships existants.
+- `connacri@gmail.com` est le compte Owner confirmé dans `auth.users`. `private.is_system_owner()` a été corrigée par la migration 20261213190000 ; test transactionnel JWT simulé positif passé. Reste à valider une session navigateur fraîche.
 - auth_leaked_password_protection reste à activer dans Supabase Dashboard > Authentication > Settings > Password Security.
 - La recette navigateur avec deux sessions réelles non-Owner reste requise.
 - La revue sémantique fonction par fonction des 43 RPC SECURITY DEFINER reste à terminer. L'audit SQL Storage/Realtime est fait ; restent les essais navigateur d'upload/download et de non-fuite des subscriptions.
