@@ -531,7 +531,8 @@ begin
     foreach v_product in array v_row.customer_ids loop
       if exists(select 1 from public.sales s where s.organization_id=v_org and s.customer_id=v_product)
         or exists(select 1 from public.web_orders o where o.organization_id=v_org and o.customer_id=v_product)
-        or exists(select 1 from public.customer_addresses a where a.organization_id=v_org and a.customer_id=v_product) then
+        or exists(select 1 from public.customer_addresses a where a.organization_id=v_org and a.customer_id=v_product)
+        or exists(select 1 from public.carts c where c.organization_id=v_org and c.customer_id=v_product) then
         v_protected_customers:=v_protected_customers+1;
       else
         delete from public.customers where organization_id=v_org and id=v_product
