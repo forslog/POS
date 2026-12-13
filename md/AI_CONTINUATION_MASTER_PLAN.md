@@ -668,3 +668,8 @@ Règle de reprise : refetcher main avant toute modification ; ne pas se baser su
 7. Publier une GitHub Release seulement après validation des artefacts et de la recette, avec checksums et notes ; aucune release n'existe à ce jour.
 
 **Règle de sécurité :** aucun changement de privilèges ou de fonction SECURITY DEFINER ne doit être effectué sur la seule base d'un avertissement Advisor agrégé. Toute modification exige l'inventaire de la définition, des appelants, des GRANTs, des tests anon/authenticated et d'isolation inter-tenant.
+
+
+### Complément de contrôle des privilèges — 13/12/2026
+- Contrôle SQL effectif des cinq tables RLS sans policy (`cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`) : les seuls GRANTs explicites observés sont attribués à `service_role`. Aucun GRANT direct `anon`, `authenticated` ou `PUBLIC` trouvé. Ce sous-contrôle est clos ; conserver les tables sans policy et ne pas ajouter de policy client sans besoin métier démontré.
+- Le reste de l'audit des fonctions SECURITY DEFINER demeure ouvert : examiner les 40 fonctions authenticated une par une et les deux RPC storefront anon selon leur contrat public minimal.
