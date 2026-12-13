@@ -953,3 +953,5 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Le test a été corrigé pour comparer la projection stock à la somme du ledger, car le stock_balances absent est initialisé par le trigger `stock_balances_initialize_from_ledger`. Ce comportement a été validé ; pas de double comptage.
 - Corrections futures à préparer sans modifier la migration appliquée : statut actif organisation dans PO/réception, validation stricte des lignes, devise issue de l'organisation, prise en charge variant_id, lineage démo des goods_receipt_lines.
 - Le correctif checkout replay reste non appliqué et son test n'est pas encore exécuté. Baseline toujours bloquée ; aucun historique distant réparé.
+
+- Test checkout exécuté pré-correctif : `checkout_storefront_disabled_replay.sql` échoue sur l'assertion exacte `disabled_storefront_idempotency_replay_was_accepted`, confirmant que le replay contourne la désactivation. Transaction rollbackée et contrôles post-run à zéro produit/commande/client de test. Le patch reste non appliqué.
