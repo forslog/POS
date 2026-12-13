@@ -136,7 +136,7 @@ begin
   if not (select relrowsecurity from pg_class where oid='public.courier_reconciliations'::regclass) then
     raise exception 'courier_reconciliations_rls_must_be_enabled';
   end if;
-  if (select public from storage.buckets where id='delivery-proofs') is distinct from false then
+  if (select b.public from storage.buckets b where b.id='delivery-proofs') is distinct from false then
     raise exception 'delivery_proofs_bucket_must_be_private';
   end if;
 end;
