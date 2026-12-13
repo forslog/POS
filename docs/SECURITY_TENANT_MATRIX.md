@@ -1,4 +1,92 @@
-# Matrice de sécurité multi-organisation — 12/12/2026
+# Matrice de sécurité multi-organisation — état courant 13/12/2026
+
+> Source active de suivi : [docs/WORKLOG.md](WORKLOG.md), section P0.
+> Projet contrôlé par le connecteur Supabase POS. Aucun reset, aucun repair de migration et aucune suppression de données métier.
+
+## Résumé de sécurité vérifié
+
+| Contrôle | Résultat |
+|---|---:|
+| Tables physiques dans public | 69 |
+| Tables publiques avec RLS | 69/69 |
+| Policies RLS publiques après durcissement | 200 |
+| Tables publiques RLS sans policy | 6 |
+| Fonctions SECURITY DEFINER publiques | 48 |
+| SECURITY DEFINER sans search_path | 0 |
+| Fonctions publiques exécutables par anon | 2 (storefront uniquement) |
+| Tables public avec privilèges directs anon | 1 (INSERT heartbeat uniquement) |
+| Tables public avec DML/droits dangereux authenticated | 0 |
+| Policies publiques permissives true restantes | 1 (SELECT permissions authenticated) |
+
+Les 6 tables publiques sans policy sont `cloud_outbox`, `demo_population_batches`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions` et `sync_cursors`. Elles n'ont aucun grant direct anon/authenticated. La table privée `private.demo_population_ledger_refs` n'a pas de policy non plus et n'est pas exposée aux rôles API.
+
+## Correctifs appliqués sur la base distante
+
+### 1. Storefront public
+Le RPC `pos_get_public_storefront(text)` n'expose plus les quantités exactes par magasin, les commandes en cours, les volumes achetés, les règles internes de stock ou les coûts. Il retourne `is_available` et `availability_by_store` en booléens. Le frontend affiche uniquement En stock / Indisponible. Le contrôle de quantité reste côté RPC checkout/finalisation.
+
+### 2. Heartbeat
+`keepalive_pings` est limité à un INSERT anon avec identifiant positif, format ISO, timestamp récent et policy restrictive. Aucun SELECT/UPDATE/DELETE/TRUNCATE n'est possible pour anon. Le trigger de rétention est SECURITY DEFINER, `search_path = ''`, et non exécutable directement par les rôles API. Le rôle authenticated n'a pas de droit d'écriture heartbeat.
+
+### 3. Privilèges de tables et fonctions
+- Tous les grants directs anon sur les tables public ont été révoqués ; seul INSERT keepalive est réaccordé.
+- authenticated conserve SELECT soumis à RLS, mais aucun DML, TRUNCATE, TRIGGER, REFERENCES ou MAINTAIN direct sur les tables public.
+- Les mutations passent par les RPC transactionnelles et leurs contrôles de tenant/rôle.
+- Les seules fonctions publiques exécutables par anon sont `pos_get_public_storefront(text)` et `pos_list_public_storefronts()`.
+- Les default privileges du rôle applicatif postgres dans public ne donnent plus de tables à anon, ni de DML à authenticated, ni EXECUTE sur les nouvelles fonctions à anon/authenticated.
+- Les 10 fonctions SECURITY DEFINER sensibles qui utilisaient un search_path non vide ont été passées à `search_path = ''`. Les 48 fonctions SECURITY DEFINER publiques ont toutes un search_path explicite.
+- Les policies anon de lecture directe brands/categories/product_prices/products ont été supprimées ; le storefront passe uniquement par les RPC publiques.
+
+Le rôle connecté postgres ne peut pas modifier les default privileges du rôle plateforme `supabase_admin`. Les migrations applicatives doivent rester exécutées par postgres ; ne pas créer de tables applicatives sous supabase_admin.
+
+## Migrations distantes et fichiers locaux correspondants
+
+- `20261213170721_public_storefront_inventory_privacy.sql`
+- `20261213170809_critical_security_boundary_hardening.sql`
+- `20261213170828_keepalive_policy_timestamp_compat.sql`
+- `20261213171051_public_api_table_privilege_hardening.sql`
+- `20261213171224_authenticated_rpc_only_table_writes.sql`
+- `20261213171338_remove_dead_public_catalog_policies.sql`
+
+Les six versions ont été confirmées dans `list_migrations`. Les fichiers correspondants sont versionnés sous `supabase/migrations`.
+
+## Tests exécutés contre la base distante
+
+Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés contre le projet Supabase connecté :
+
+- `supabase/tests/public_storefront_privacy.sql` — PASS
+- `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
+- `supabase/tests/security_surface_regression.sql` — PASS
+- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive ne peut pas être validée faute de compte Owner réel
+- `supabase/tests/tenant_isolation.sql` — PASS, claims JWT simulés dans transactions rollbackées
+- `supabase/tests/security_definer_internal_acl.sql` — PASS
+- `supabase/tests/stock_ledger_privileges.sql` — PASS
+
+Les tests ne conservent aucune ligne de test.
+
+## Policies sans helper de rôle : justification
+
+Après suppression des quatre policies anon de catalogue, les deux policies publiques sans helper tenant sont :
+- `keepalive_anon_insert` : anon uniquement, INSERT contrôlé par expression et fraîcheur de timestamp.
+- `permissions_read_authenticated` : SELECT authentifié du référentiel global de permissions.
+
+Les autres policies publiques font appel aux helpers de rôle, de magasin ou d'entrepôt, ou à des conditions explicites d'identité/commande publique. Cette classification est une vérification de surface, pas une revue sémantique exhaustive de chaque expression.
+
+## Blocages et limites P0
+
+1. `forslog@gmail.com` est absent de `auth.users` du projet contrôlé. Il faut créer/confirmer ce compte par le parcours Auth réel puis valider un vrai JWT Owner. Aucun compte substitut n'a été créé.
+2. L'advisor Supabase signale `auth_leaked_password_protection`. Le connecteur disponible ne permet pas de modifier ce réglage Auth. L'activer dans Dashboard > Authentication > Settings > Password Security.
+3. Le test inter-tenant existant utilise des claims simulés ; il faut une recette navigateur avec deux sessions réelles non-Owner.
+4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
+5. Storage/Realtime et les default privileges du rôle plateforme supabase_admin restent hors de la portée modifiable du rôle postgres connecté.
+
+**Conclusion :** la surface de privilèges publics est durcie et les tests SQL ciblés passent. Le chantier P0 n'est pas marqué DONE tant que le compte Owner réel, la configuration Auth et la validation navigateur/semantique ne sont pas terminés.
+
+---
+
+## Archive — état historique du 12/12/2026
+
+Les chiffres et conclusions ci-dessous sont conservés pour traçabilité ; ils ont été supersédés par l'audit courant ci-dessus.
 
 ## Périmètre et méthode
 
