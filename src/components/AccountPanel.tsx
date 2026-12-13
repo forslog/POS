@@ -202,6 +202,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                 <li key={admin.user_id} className="rounded-lg border border-[#E2DDD0] px-3 py-2 dark:border-[#354239]">
                   <span className="block text-xs font-medium">{admin.display_name || admin.email}</span>
                   <span className="block break-all text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{admin.email}</span>
+                  <span className="mt-1 block text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">{admin.status === 'active' ? 'Actif' : 'Inactif'}</span>
                 </li>
               ))}
             </ul>
