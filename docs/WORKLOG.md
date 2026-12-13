@@ -1211,3 +1211,10 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Correction de `src/auth/AuthGate.tsx` : séparation des memberships courier (accès aux commandes explicitement assignées) et des memberships staff ; vérification des magasins actifs sur l'ensemble des organisations staff via un filtre `IN`. Les memberships restent tous présents dans le contexte et aucun scope magasin n'est inventé.
 - Contrôle Supabase en lecture seule : la table `member_store_scopes` existe, mais aucune ligne de scope n'est actuellement provisionnée. La correction n'interprète donc pas une liste vide comme une autorisation globale et ne change pas les permissions serveur/RLS.
 - Tests ciblés : à confirmer par le workflow CI du commit ; aucune validation navigateur multi-comptes n'a été exécutée.
+
+## Validation native Windows — correctif UUID SQLx (13/12/2026)
+
+- Le pipeline du commit `a8d8fdd` confirme : typecheck TypeScript, tests domaine, build Web root/Pages et build APK Android réussis ; la compilation/tests Rust Windows échouent.
+- Cause isolée dans `src-tauri/Cargo.toml` : le code COD et le runtime lient des `uuid::Uuid` aux requêtes PostgreSQL SQLx, mais la feature `uuid` de SQLx n'était pas activée.
+- Correctif ciblé : activation de la feature SQLx `uuid`. Aucun changement de logique métier ni exposition d'endpoint.
+- Validation attendue : relancer l'ensemble du pipeline sur `main`; ne pas considérer la correction validée avant succès des tests Rust Windows et de l'installateur natif.
