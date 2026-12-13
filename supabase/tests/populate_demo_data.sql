@@ -155,7 +155,13 @@ begin
       and (not e.is_demo or e.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.order_status_history h
       where h.order_id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
-      and (not h.is_demo or h.demo_population_batch_id is distinct from v_batch)) then
+      and (not h.is_demo or h.demo_population_batch_id is distinct from v_batch))
+    or exists(select 1 from public.audit_logs a
+      where a.entity_type='demo_population_batch' and a.entity_id=v_batch
+      and (not a.is_demo or a.demo_population_batch_id is distinct from v_batch))
+    or exists(select 1 from public.mutation_receipts m
+      where m.entity_type='demo_population_batch' and m.entity_id=v_batch
+      and (not m.is_demo or m.demo_population_batch_id is distinct from v_batch)) then
     raise exception 'populate_demo_lineage_incomplete for batch %',v_batch;
   end if;
 
