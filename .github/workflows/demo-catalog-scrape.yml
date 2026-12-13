@@ -1,0 +1,63 @@
+name: Demo catalogue — network smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Catalogue source to test
+        required: true
+        type: choice
+        options:
+          - all
+          - cad
+          - energical
+          - mbb
+        default: all
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-catalog-scrape.yml'
+      - 'scripts/scrape-demo-products.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-catalog-scrape-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scrape-smoke:
+    name: Smoke test ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [cad, energical, mbb]
+    if: github.event_name == 'push' || inputs.source == 'all' || inputs.source == matrix.source
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run bounded catalogue discovery
+        run: |
+          mkdir -p artifacts
+          node scripts/scrape-demo-products.mjs \
+            --source "${{ matrix.source }}" \
+            --limit 5 \
+            --delay-ms 1000 \
+            --out "artifacts/${{ matrix.source }}-smoke.json"
+
+      - name: Upload discovery JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-catalog-${{ matrix.source }}-${{ github.run_id }}
+          path: artifacts/${{ matrix.source }}-smoke.json
+          if-no-files-found: warn
+          retention-days: 7
