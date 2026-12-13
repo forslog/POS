@@ -157,3 +157,6 @@ La migration `20261213200000_persistent_supplier_purchase_receipts.sql` est bien
 Le test `supabase/tests/purchase_receipt_rpc_workflow.sql` a passé sur Supabase en transaction rollback-only. Il couvre la création/relecture idempotente d'un fournisseur et d'un PO, deux réceptions partielles et leur effet sur le ledger/projection. Après rollback, aucun enregistrement de test ne subsiste.
 
 Points de durcissement détectés dans le SQL déjà appliqué : absence de contrôle explicite organisation active/non supprimée dans les RPC création PO et réception ; absence de validation stricte des lignes de réception (IDs inconnus/doublons ignorés) ; devise DZD codée en dur ; dimension variant_id non conservée dans la ligne de réception et ignorée lors de la création du PO ; lineage démo des lignes de réception à préciser si Populate les utilise. Ne pas modifier cette migration historique ; préparer une migration additive après baseline.
+
+
+Le test de régression checkout a ensuite été exécuté contre le code live pré-correctif. Il échoue sur l'assertion précise `disabled_storefront_idempotency_replay_was_accepted`, ce qui confirme le contournement par replay. La transaction de test a été annulée et les vérifications post-run confirment qu'aucun produit, commande ou client de test n'a persisté. Le test doit devenir vert après application contrôlée du patch.
