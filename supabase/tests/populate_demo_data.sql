@@ -121,30 +121,30 @@ begin
   end if;
 
   -- Every generated entity and dependent row must carry the same explicit lineage.
-  if exists(select 1 from public.categories c where c.idin (select unnest(category_ids) from public.demo_population_batches where id=v_batch)
+  if exists(select 1 from public.categories c where c.id in (select unnest(category_ids) from public.demo_population_batches where id=v_batch)
       and (not c.is_demo or c.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.brands b where b.idin (select unnest(brand_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.brands b where b.id in (select unnest(brand_ids) from public.demo_population_batches where id=v_batch)
       and (not b.is_demo or b.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.products p where p.idin (select unnest(product_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.products p where p.id in (select unnest(product_ids) from public.demo_population_batches where id=v_batch)
       and (not p.is_demo or p.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.customers c where c.idin (select unnest(customer_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.customers c where c.id in (select unnest(customer_ids) from public.demo_population_batches where id=v_batch)
       and (not c.is_demo or c.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.suppliers s where s.idin (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.suppliers s where s.id in (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch)
       and (not s.is_demo or s.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.purchase_orders p where p.idin (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.purchase_orders p where p.id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch)
       and (not p.is_demo or p.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.goods_receipts g where g.idin (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.goods_receipts g where g.id in (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch)
       and (not g.is_demo or g.demo_population_batch_id is distinct from v_batch))
-    or exists(select 1 from public.web_orders o where o.idin (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
+    or exists(select 1 from public.web_orders o where o.id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
       and (not o.is_demo or o.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.web_order_lines l join public.web_orders o on o.id=l.order_id
-      where o.idin (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
+      where o.id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
       and (not l.is_demo or l.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.purchase_order_lines l
       where l.purchase_order_id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch)
       and (not l.is_demo or l.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.stock_balances s
-      where s.idin (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch)
+      where s.id in (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch)
       and (not s.is_demo or s.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.stock_movements m
       where ((m.source_type='demo_populate' and m.source_id=v_batch)
