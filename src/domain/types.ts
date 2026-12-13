@@ -302,6 +302,7 @@ export interface CodCollection {
   collectedAt: string;
   recipientName?: string;
   signatureStoragePath?: string;
+  signatureUrl?: string;
 }
 
 export interface CourierReconciliation {
