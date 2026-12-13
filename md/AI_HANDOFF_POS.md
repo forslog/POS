@@ -90,3 +90,12 @@ Ne jamais annoncer une réussite non observée. Ne pas laisser une CI rouge sans
 - Pas d'adresse e-mail ni d'UUID codé en dur. L'affectation est manuelle dans Supabase via `private.system_owners(user_id)` depuis le Dashboard/SQL Editor, à partir de l'UUID Auth choisi.
 - Fonction `private.is_system_owner()` : vérifie `auth.uid()` contre le registre privé + compte Auth confirmé/non supprimé. Les claims user_metadata sont ignorés.
 - Migration `20261213193000_system_owner_registry` appliquée à distance et versionnée dans le dépôt. Aucun compte Owner n'a été inséré automatiquement.
+
+## Populate cleanup — verified correction (13/12/2026)
+
+- Empty stock counts no longer permanently protect Populate products. Cleanup cancels only an empty draft/in-progress count containing a product from the batch and initiated by the same authenticated operator. It preserves the count header and all count lines, including references to real products outside the batch.
+- External manual adjustments (source_type='manual_adjustment') are preserved as immutable ledger rows. Cleanup adds compensating demo_cleanup movements and zeroes only the batch-owned stock balance projection. Other external business references/movements still protect products.
+- Live Supabase batch cleanup verified: 16 demo orders deleted, 24 products archived/unpublished, 12 demo customers deleted, 7 categories disabled, 3 suppliers disabled; 3 purchase orders and 3 goods receipts retained; 1 empty stock count cancelled with all 27 lines retained; manual +10 adjustment retained; 24 compensation movements created; demo balance 0; batch status cleaned.
+- Migrations: 20261213184426_populate_cleanup_empty_count_manual_adjustments.sql, 20261213184538_populate_cleanup_cancel_operator_owned_empty_stock_count.sql.
+- SQL integration test supabase/tests/populate_demo_data.sql extended and executed against Supabase in rollback transaction; passed. It also asserts storefront does not expose active-order/purchased quantity metrics.
+- Still required: verify Backoffice refresh displays the cleaned batch and confirm GitHub Actions CI on the final documentation commit SHA.
