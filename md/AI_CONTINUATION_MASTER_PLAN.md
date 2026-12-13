@@ -555,7 +555,7 @@ Liens de référence :
   - `20261213083738_revoke_anon_sale_line_access`
 - Le test `supabase/tests/demo_product_import.sql` a d'abord révélé une erreur de syntaxe PL/pgSQL dans une comparaison `CASE`. Correction versionnée au commit `206a2550718b28ae127bfa93fcb66256cbd4e401`, puis test rollback-only exécuté sans exception.
 - Le test `supabase/tests/public_storefront_metrics.sql` a détecté un privilège direct SELECT de `anon` sur `public.sale_lines`. Révocation complète versionnée et appliquée ; le test rollback-only passe désormais. Vérification effective : `anon SELECT=false` sur `stock_balances`, `sale_lines` et `web_orders`.
-- Limite : aucune boutique publique n'est activée. Le test métriques valide le garde d'accès, mais saute les assertions de contenu de la RPC faute de fixture storefront active. Ne pas activer une vraie boutique pour contourner ce manque ; ajouter un test fixture transactionnel rollback-only.
+- La recette SQL rollback-only crée une fixture temporaire non-démo, un solde de 12 dont 3 réservés, une commande ouverte de 4 unités, une commande livrée de 2 unités et une vente POS de 3 unités. Assertions passées : `available_stock=9`, `active_order_qty=4`, `purchased_qty=5`, sans exposition de PII/coûts. La transaction est rollbackée ; aucune vitrine réelle n'a été activée.
 
 ### Corrections dashboard rentabilité
 - Le code initial comptait les commandes web encore ouvertes dans les unités achetées et le bénéfice réalisé. Correction : elles restent dans la fréquence de demande, mais seules les commandes livrées/achevées contribuent aux unités achetées, au CA, au COGS et au bénéfice.
@@ -567,7 +567,7 @@ Liens de référence :
 1. Terminer la CI du HEAD et corriger tout échec avant nouvelle fonctionnalité.
 2. Finaliser le job Energical ; confirmer les URL MBB réelles/robots.txt et ajuster son adaptateur. Ne jamais contourner un WAF.
 3. Vérifier les conditions d'utilisation et droits de réutilisation des descriptions/images des sources. Conserver `demo_reuse_rights=unverified` tant que non confirmé.
-4. Ajouter un test SQL de contenu storefront rollback-only avec une organisation, un magasin, une zone, un produit, un solde et une commande fixture ; vérifier les quatre métriques, le non-double-comptage et l'absence de PII/coûts.
+4. **Terminé** : test SQL rollback-only enrichi avec produit, solde, commande web ouverte, commande livrée et vente POS. Résultats vérifiés : stock disponible 9 (12 - 3 réservés), commandes en cours 4, unités achetées 5 (3 POS + 2 livrées), sans double comptage ni PII/coût. Commit test : `16ff425b2b1f270165995d81689274721825c174`.
 5. Extraire les références/dimensions des tableaux techniques CAD comme variantes structurées au lieu de laisser toutes les dimensions dans une description texte ; ajouter un contrôle humain de déduplication marque/référence.
 6. Vérifier l'écran Backoffice staging `VITE_ENABLE_DEMO_IMPORT=true` et le chargement lazy ; recette visuelle desktop/mobile.
 7. Garder le checkout e-commerce réel bloqué tant qu'une boutique n'est pas explicitement activée et qu'un catalogue commercial réel, des prix, des stocks et des zones de livraison validés ne sont pas configurés.
