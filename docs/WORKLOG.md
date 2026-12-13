@@ -955,3 +955,12 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Le correctif checkout replay reste non appliqué et son test n'est pas encore exécuté. Baseline toujours bloquée ; aucun historique distant réparé.
 
 - Test checkout exécuté pré-correctif : `checkout_storefront_disabled_replay.sql` échoue sur l'assertion exacte `disabled_storefront_idempotency_replay_was_accepted`, confirmant que le replay contourne la désactivation. Transaction rollbackée et contrôles post-run à zéro produit/commande/client de test. Le patch reste non appliqué.
+
+
+## Suite — tests de surface sécurité et RLS (13/12/2026)
+
+- Catalogue Supabase actualisé après la migration achats : 70/70 tables publiques ont RLS activé ; 6 n'ont aucune policy mais n'accordent aucun privilège direct à anon/authenticated. 51 fonctions SECURITY DEFINER publiques, aucune sans search_path ; 2 exécutables par anon (RPC storefront prévues) et 46 par authenticated.
+- Tests SQL exécutés avec succès sur la base : `security_surface_regression.sql`, `security_definer_internal_acl.sql`, `stock_ledger_privileges.sql`.
+- `tenant_isolation.sql` non validé : le projet ne possède pas deux utilisateurs Auth confirmés actifs dans deux organisations différentes. Le test s'est arrêté sur son prérequis de fixture ; ce n'est pas un échec d'isolation démontré.
+- Supabase Security Issues : avertissements 2 RPC anon storefront (usage public attendu), 46 RPC authenticated (API métier, à revoir individuellement), et protection contre mots de passe compromis désactivée. Aucun changement Auth effectué.
+- Checkout replay : test pré-correctif confirme le contournement; patch non appliqué. Baseline toujours bloquée.
