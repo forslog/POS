@@ -1325,6 +1325,8 @@ export default function App() {
       throw new Error(code);
     }
     const collectionRow = isRecord(data.collection) ? data.collection : {};
+    const collectionCourierUid = String(collectionRow.courier_uid || order.assignedCourierUid || activeStaffMember.authUserId);
+    const collectionCourierName = members.find((member) => member.authUserId === collectionCourierUid)?.displayName || activeStaffMember.displayName;
     const orderResult = isRecord(data.order) ? data.order : {};
     const collection: CodCollection = {
       id: String(collectionRow.id || ''),
@@ -1332,8 +1334,8 @@ export default function App() {
       storeId: String(collectionRow.store_id || order.storeId),
       orderId: order.id,
       orderNumber: order.orderNumber,
-      courierUid: String(collectionRow.courier_uid || activeStaffMember.authUserId),
-      courierName: activeStaffMember.displayName,
+      courierUid: collectionCourierUid,
+      courierName: collectionCourierName,
       deviceId: String(collectionRow.device_id || 'web-courier'),
       amountMinor: Number(collectionRow.amount_minor || payload.amountMinor),
       idempotencyKey: String(collectionRow.idempotency_key || payload.idempotencyKey),
@@ -1342,6 +1344,7 @@ export default function App() {
       reconciliationId: typeof collectionRow.reconciliation_id === 'string' ? collectionRow.reconciliation_id : undefined,
       collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
       recipientName: String(collectionRow.recipient_name || payload.recipientName.trim()),
+      recordedByUid: String(collectionRow.recorded_by_uid || activeStaffMember.authUserId),
       signatureStoragePath: String(collectionRow.signature_storage_path || signaturePath),
       signatureUrl: (await supabase.storage.from('delivery-proofs').createSignedUrl(signaturePath, 3600)).data?.signedUrl,
     };
