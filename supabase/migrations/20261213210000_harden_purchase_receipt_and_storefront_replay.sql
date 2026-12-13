@@ -190,3 +190,45 @@ revoke all on function public.pos_create_web_order(jsonb) from public, anon;
 grant execute on function public.pos_create_web_order(jsonb) to authenticated;
 
 -- Existing purchase/receipt grants are intentionally preserved.
+
+
+-- Prevent cross-tenant request IDs from being locked before authorization.
+do $review_membership_lock$
+declare
+  v_def text;
+  v_old text;
+  v_replacement text;
+begin
+  v_def := pg_get_functiondef('public.pos_review_membership_request(uuid,text,text)'::regprocedure);
+  v_old := E'  v_actor text := auth.uid()::text;\n  v_role text;';
+  v_replacement := E'  v_actor text := auth.uid()::text;\n  v_role text;\n  v_org uuid;';
+  if position(v_old in v_def)=0 then raise exception 'membership_review_declaration_anchor_missing'; end if;
+  v_def := replace(v_def,v_old,v_replacement);
+
+  v_old := E'  select * into v_request from public.membership_requests r where r.id=p_request_id for update;\n  if not found then raise exception ''membership_request_not_found'' using errcode=''P0002''; end if;\n  if not private.has_org_role(v_request.organization_id,array[''owner'',''admin'']) then\n    raise exception ''organization_admin_required'' using errcode=''42501'';\n  end if;';
+  v_replacement := E'  select r.organization_id into v_org from public.membership_requests r where r.id=p_request_id;\n  if not found then raise exception ''membership_request_not_found'' using errcode=''P0002''; end if;\n  if not private.has_org_role(v_org,array[''owner'',''admin'']) then\n    raise exception ''organization_admin_required'' using errcode=''42501'';\n  end if;\n  select * into v_request from public.membership_requests r\n  where r.id=p_request_id and r.organization_id=v_org for update;\n  if not found then raise exception ''membership_request_not_found'' using errcode=''P0002''; end if;';
+  if position(v_old in v_def)=0 then raise exception 'membership_review_lock_anchor_missing'; end if;
+  v_def := replace(v_def,v_old,v_replacement);
+  execute v_def;
+end;
+$review_membership_lock$;
+
+do $review_role_change_lock$
+declare
+  v_def text;
+  v_old text;
+  v_replacement text;
+begin
+  v_def := pg_get_functiondef('public.pos_review_role_change_request(uuid,text)'::regprocedure);
+  v_old := E'  v_actor text:=auth.uid()::text;\n  v_member public.organization_members%rowtype;';
+  v_replacement := E'  v_actor text:=auth.uid()::text;\n  v_member public.organization_members%rowtype;\n  v_org uuid;';
+  if position(v_old in v_def)=0 then raise exception 'role_change_review_declaration_anchor_missing'; end if;
+  v_def := replace(v_def,v_old,v_replacement);
+
+  v_old := E'  select * into v_request from public.membership_role_change_requests where id=p_request_id for update;\n  if not found then raise exception ''role_change_request_not_found'' using errcode=''P0002''; end if;\n  if not private.has_org_role(v_request.organization_id,array[''owner'',''admin'']) then\n    raise exception ''organization_admin_required'' using errcode=''42501'';\n  end if;';
+  v_replacement := E'  select r.organization_id into v_org from public.membership_role_change_requests r where r.id=p_request_id;\n  if not found then raise exception ''role_change_request_not_found'' using errcode=''P0002''; end if;\n  if not private.has_org_role(v_org,array[''owner'',''admin'']) then\n    raise exception ''organization_admin_required'' using errcode=''42501'';\n  end if;\n  select * into v_request from public.membership_role_change_requests r\n  where r.id=p_request_id and r.organization_id=v_org for update;\n  if not found then raise exception ''role_change_request_not_found'' using errcode=''P0002''; end if;';
+  if position(v_old in v_def)=0 then raise exception 'role_change_review_lock_anchor_missing'; end if;
+  v_def := replace(v_def,v_old,v_replacement);
+  execute v_def;
+end;
+$review_role_change_lock$;
