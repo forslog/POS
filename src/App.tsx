@@ -752,7 +752,7 @@ export default function App() {
     const result = data as Record<string, unknown> | null;
     if (!result || typeof result.order_id !== 'string' || typeof result.order_number !== 'string'
       || typeof result.tracking_token !== 'string' || result.tracking_token !== payload.trackingToken
-      || typeof result.delivery_otp !== 'string' || !/^\\d{4}$/.test(result.delivery_otp)) {
+      || typeof result.delivery_otp !== 'string' || !/^\d{4}$/.test(result.delivery_otp)) {
       throw new Error('Réponse de commande incomplète. Conservez votre panier et réessayez avec la même session.');
     }
 
