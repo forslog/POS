@@ -532,6 +532,7 @@ export type Database = {
           organization_id: string
           payload_hash: string
           recipient_name: string
+          recorded_by_uid: string
           reconciled_at: string | null
           reconciliation_id: string | null
           signature_storage_path: string | null
@@ -549,6 +550,7 @@ export type Database = {
           organization_id: string
           payload_hash?: string
           recipient_name?: string
+          recorded_by_uid?: string
           reconciled_at?: string | null
           reconciliation_id?: string | null
           signature_storage_path?: string | null
