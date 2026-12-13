@@ -94,17 +94,21 @@ struct HealthResponse {
     postgresql_version: String,
 }
 
+fn health_status(database_ready: bool) -> (StatusCode, &'static str, &'static str) {
+    if database_ready {
+        (StatusCode::OK, "ok", "ready")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "degraded", "unavailable")
+    }
+}
+
 async fn health(State(state): State<ApiState>) -> (StatusCode, Json<HealthResponse>) {
     let database_ready = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&state.pool)
         .await
         .is_ok();
 
-    let (http_status, status, database) = if database_ready {
-        (StatusCode::OK, "ok", "ready")
-    } else {
-        (StatusCode::SERVICE_UNAVAILABLE, "degraded", "unavailable")
-    };
+    let (http_status, status, database) = health_status(database_ready);
 
     (
         http_status,
@@ -391,18 +395,15 @@ mod secret_tests {
 
     #[test]
     fn health_status_distinguishes_ready_from_degraded() {
-        let ready = if true {
-            StatusCode::OK
-        } else {
-            StatusCode::SERVICE_UNAVAILABLE
-        };
-        let degraded = if false {
-            StatusCode::OK
-        } else {
-            StatusCode::SERVICE_UNAVAILABLE
-        };
-        assert_eq!(ready, StatusCode::OK);
-        assert_eq!(degraded, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(health_status(true), (StatusCode::OK, "ok", "ready"));
+        assert_eq!(
+            health_status(false),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "degraded",
+                "unavailable"
+            )
+        );
     }
 
     #[test]
