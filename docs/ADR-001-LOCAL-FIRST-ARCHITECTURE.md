@@ -230,3 +230,28 @@ Notifications configurables par e-mail, SMS, push ou WhatsApp via fournisseurs c
 8. Synchronisation retardée : ordre chronologique basé sur occurred_at, indication de fraîcheur et gestion des horloges décalées.
 9. Annulation/correction d'événement : événement compensatoire audité, historique conservé.
 10. Site et Android affichent la même chronologie après synchronisation.
+
+
+### Workflow métier confirmé par le propriétaire du produit — suivi de commande
+
+Ce workflow remplace le cycle de vie générique proposé ci-dessus pour les commandes livrées. L'ordre métier communiqué est conservé :
+
+1. **Commande confirmée** — commande enregistrée et acceptée.
+2. **Préparation en cours** — articles en cours de préparation.
+3. **Livreur sélectionné** — un livreur est affecté à la commande.
+4. **Étape à définir** — le numéro 4 a été laissé vide dans la définition reçue ; ne pas inventer de statut avant confirmation.
+5. **Colis picked et expédié** — colis pris en charge par le livreur et expédié.
+6. **En transit** — événements de transport et localisation autorisée.
+7. **En cours de livraison** — le livreur effectue la livraison.
+8. **Livré** — confirmation et preuve de livraison.
+9. **Validation ou retour complet/partiel** — après livraison, le client valide la commande ou signale un retour total/partiel. La validation et le retour sont des issues distinctes ; un retour partiel conserve les articles acceptés et les quantités retournées.
+10. **Paiement** — étape de paiement à tracer avec montant, devise, moyen, statut, date et référence. Le paiement ne doit pas être supposé effectué au simple passage au statut « livré ».
+
+Le moteur de workflow doit distinguer :
+- le statut logistique de la commande/expédition ;
+- la décision client (validée, contestée, retour partiel, retour complet) ;
+- le statut financier (à payer, paiement partiel, payé, remboursement en attente, remboursé partiellement, remboursé).
+
+Ces trois axes ne doivent pas être confondus dans un unique champ de statut. Chaque transition est horodatée, attribuée à un acteur, auditée et synchronisée avec une clé d'idempotence. Le retour déclenche une inspection et une décision sur le stock (remettre en stock, endommagé, rebut) ; le remboursement financier est une opération distincte, autorisée et enregistrée dans le journal financier local.
+
+Le tracking public affiche les jalons logistiques et les mises à jour client pertinentes, mais ne divulgue pas les détails de paiement ou les notes internes.
