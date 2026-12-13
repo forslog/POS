@@ -8,10 +8,13 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 - 204 policies RLS dans `public`
 - RLS activé sur les 68 tables (aucune table sans RLS)
 - 5 buckets Storage : `product-images` (public), `organization-assets`, `receipts`, `documents`, `imports-exports` (privés)
-- 71 entrées dans `supabase_migrations.schema_migrations` (vérifiées le 13 décembre)
-- 61 fichiers SQL présents dans `supabase/migrations`
+- 72 entrées dans `supabase_migrations.schema_migrations` (vérifiées le 13 décembre)
+- 62 fichiers SQL présents dans `supabase/migrations`
 
 ### Écart migration local/distant
+
+- Dernière migration additive appliquée : version distante `20261213110129`, nom `demo_product_import_mbb_homepage_anchor_urls`. Son fichier local est `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql` (suffixe identique, horodatage différent de 129 secondes, valeur attribuée par le runner MCP). Ne pas la rejouer ni tenter de réparer cet écart automatiquement.
+
 
 La liste Supabase MCP contient des versions d'application et des noms de migration qui ne correspondent pas toujours au préfixe/nom des fichiers locaux. Plusieurs migrations de base/historiques ne possèdent pas de source SQL locale ; certains noms historiques ont été appliqués sous un libellé différent. Les migrations e-commerce et durcissement les plus récentes sont suivies dans le dépôt, mais la baseline globale n'est pas encore reproductible par Supabase CLI.
 
@@ -108,9 +111,14 @@ Les écritures directes anon/authenticated sur `web_orders` et `web_order_lines`
 
 Le contrôle direct du catalogue PostgreSQL confirme : 68 tables physiques dans `public`, RLS activé sur les 68, 204 policies, 44 fonctions `SECURITY DEFINER` dans `public` et 71 lignes dans l'historique de migrations. Cinq tables RLS n'ont aucune policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Leur exposition est réservée aux RPC et rôles d'infrastructure ; vérifier les GRANTs directs séparément avant toute modification.
 
+
+### État actuel des vitrines publiques
+
+Le contrôle SQL du 13/12/2026 constate `public_storefront_enabled=true` pour Plomberie et POS. `pos_list_public_storefronts()` renvoie les deux vitrines, mais `pos_get_public_storefront()` renvoie `products=[]` pour chacune : zéro produit réel public. Les 28 fiches `DEMO-SCRAPE-*` restent inactives et exclues du storefront. Aucun flag de publication n'a été modifié pendant la reprise ; ne pas désactiver ou activer ces vitrines sans décision explicite.
+
 ### Réconciliation migrations — statut bloquant
 
-- Dépôt : 61 fichiers dans `supabase/migrations`.
+- Dépôt : 62 fichiers dans `supabase/migrations`.
 - Base distante : 71 entrées dans `supabase_migrations.schema_migrations`.
 - Neuf noms distants n'ont aucune source locale identifiable, et un nom distant de membership a un candidat local de renommage non prouvé. Vingt entrées distantes incluent le timestamp local complet dans leur champ `name` alors que leur `version` diffère du préfixe local. Un nom distant est enregistré deux fois sous deux versions. Voir `docs/MIGRATION_RECONCILIATION.md` pour la table complète.
 - Cinq préfixes de versions sont dupliqués dans les fichiers locaux : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`.
