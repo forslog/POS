@@ -63,8 +63,7 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Publication e-commerce</h2>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-[#5F6C64] dark:text-[#AAB5AD]">
-              La boutique reste privée par défaut. Seuls les articles actifs, publics et non-démo,
-              ainsi que les zones de livraison actives, sont publiés. La commande reste protégée
+              La boutique reste privée par défaut. Les boutiques peuvent être publiées même sans article ni zone de livraison : le site affiche alors un catalogue vide. Les commandes restent bloquées jusqu’à la configuration du stock et des zones. La commande reste protégée
               par le contrôle serveur du prix, de la TVA et du stock.
             </p>
           </div>
