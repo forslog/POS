@@ -141,20 +141,20 @@ begin
       where o.idin (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
       and (not l.is_demo or l.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.purchase_order_lines l
-      where l.purchase_order_idin (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch)
+      where l.purchase_order_id in (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch)
       and (not l.is_demo or l.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.stock_balances s
       where s.idin (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch)
       and (not s.is_demo or s.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.stock_movements m
       where ((m.source_type='demo_populate' and m.source_id=v_batch)
-         or (m.source_type='demo_purchase_receipt' and m.source_idin (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch)))
+         or (m.source_type='demo_purchase_receipt' and m.source_id in (select unnest(goods_receipt_ids) from public.demo_population_batches where id=v_batch)))
       and (not m.is_demo or m.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.web_order_tracking_events e
-      where e.order_idin (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
+      where e.order_id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
       and (not e.is_demo or e.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.order_status_history h
-      where h.order_idin (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
+      where h.order_id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
       and (not h.is_demo or h.demo_population_batch_id is distinct from v_batch)) then
     raise exception 'populate_demo_lineage_incomplete for batch %',v_batch;
   end if;
