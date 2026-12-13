@@ -124,15 +124,15 @@ interface BackofficeViewProps {
     email: string;
     wilaya: string;
     nif?: string;
-  }) => void;
+  }) => Promise<void>;
   onCreatePurchaseOrder: (payload: {
     supplierId: string;
     productId: string;
     quantity: number;
     unitCostMinor: number;
     note?: string;
-  }) => void;
-  onReceivePurchaseOrder: (poId: string) => void;
+  }) => Promise<void>;
+  onReceivePurchaseOrder: (poId: string) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
@@ -949,23 +949,27 @@ export function BackofficeView({
 
                 {supFormOpen && (
                   <form
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      onCreateSupplier({
-                        name: supName,
-                        contactName: supContact,
-                        phone: supPhone,
-                        email: supEmail,
-                        wilaya: supWilaya,
-                        nif: supNif,
-                      });
-                      setSupName('');
-                      setSupContact('');
-                      setSupPhone('');
-                      setSupEmail('');
-                      setSupNif('');
-                      setSupFormOpen(false);
-                      setFeedback('Fournisseur enregistré.');
+                      try {
+                        await onCreateSupplier({
+                          name: supName,
+                          contactName: supContact,
+                          phone: supPhone,
+                          email: supEmail,
+                          wilaya: supWilaya,
+                          nif: supNif,
+                        });
+                        setSupName('');
+                        setSupContact('');
+                        setSupPhone('');
+                        setSupEmail('');
+                        setSupNif('');
+                        setSupFormOpen(false);
+                        setFeedback('Fournisseur enregistré dans la base de données.');
+                      } catch (err) {
+                        setFeedback(err instanceof Error ? err.message : 'Échec de création du fournisseur.');
+                      }
                     }}
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B]"
                   >
@@ -1042,17 +1046,21 @@ export function BackofficeView({
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
                 <h3 className="text-base font-semibold">Créer un bon de commande fournisseur</h3>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    onCreatePurchaseOrder({
-                      supplierId: poSupplierId,
-                      productId: poProductId,
-                      quantity: Number(poQty) || 1,
-                      unitCostMinor: Math.round((Number(poUnitCostDzd) || 0) * 100),
-                      note: poNote,
-                    });
-                    setPoNote('');
-                    setFeedback('Bon de commande fournisseur créé (statut : ordered).');
+                    try {
+                      await onCreatePurchaseOrder({
+                        supplierId: poSupplierId,
+                        productId: poProductId,
+                        quantity: Number(poQty),
+                        unitCostMinor: Math.round(Number(poUnitCostDzd) * 100),
+                        note: poNote,
+                      });
+                      setPoNote('');
+                      setFeedback('Bon de commande enregistré dans la base de données.');
+                    } catch (err) {
+                      setFeedback(err instanceof Error ? err.message : 'Échec de création du bon de commande.');
+                    }
                   }}
                   className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
                 >
@@ -1154,13 +1162,13 @@ export function BackofficeView({
                             {formatMoneyDzd(po.totalCostMinor)}
                           </td>
                           <td className="py-3 text-right">
-                            {po.status !== 'received' ? (
+                            {po.status !== 'received' && po.status !== 'cancelled' ? (
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={async () => {
                                   try {
-                                    onReceivePurchaseOrder(po.id);
-                                    setFeedback(`Bon ${po.poNumber} réceptionné : stock ${po.warehouseId} mis à jour.`);
+                                    await onReceivePurchaseOrder(po.id);
+                                    setFeedback(`Bon ${po.poNumber} réceptionné : stock et ledger mis à jour.`);
                                   } catch (err) {
                                     setFeedback(err instanceof Error ? err.message : 'Erreur réception.');
                                   }
