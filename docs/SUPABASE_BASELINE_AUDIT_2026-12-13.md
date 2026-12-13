@@ -51,7 +51,7 @@ The seven foundational migrations listed first are not reconstructible from the 
 
 Observed current schema:
 - `organizations.owner_uid` is mandatory text.
-- `organization_members.firebase_uid` is mandatory text and unique per organization.
+- `organization_members.firebase_uid` is mandatory text and unique per organization. Despite the legacy column name, current application code compares it with Supabase Auth `user.id`; this is a Supabase UUID stored as text, not evidence that Firebase Auth is still used. Rename/migrate only after updating every dependent RPC, policy, trigger, and frontend query.
 - `organization_members.role` is constrained to `owner/admin/manager/cashier/courier`.
 - `subscriptions` and `entitlements` are organization-scoped.
 - `roles` and `role_permissions` are organization-scoped.
@@ -73,7 +73,7 @@ The Supabase security advisor returned:
 - 2 public `SECURITY DEFINER` storefront RPCs executable by `anon`: `pos_get_public_storefront(text)` and `pos_list_public_storefronts()`. Public access may be intentional for the storefront, but their return payload, search_path, grants, and publication rules must be explicitly reviewed.
 - 46 authenticated-executable `SECURITY DEFINER` functions. This is not proof that all 46 are exploitable; each function needs a grant + caller authorization + tenant-scope + search_path review. Blanket revocation could break legitimate workflows; blanket retention is also unacceptable.
 
-The advisor result is a review queue, not an instruction to apply blanket privilege changes.
+The advisor result is a review queue, not an instruction to apply blanket privilege changes. The current issue feed also reports 8 RLS policies with per-row Auth initialization-plan overhead, 3 unindexed foreign keys, and leaked-password protection disabled in Auth. These are separate performance/configuration work items; none justifies changing OAuth configuration or applying unreviewed blanket DDL.
 
 ## Reset gate — NOT CLEARED
 
@@ -96,4 +96,4 @@ Do not truncate/delete Auth or business data yet. Before reset:
 
 ## CI observation
 
-At audit time, CI run `49162023228` for HEAD `c308b9c603d748153dfe529bb7dc861d222ab8d2` was still `in_progress`. No green result is claimed.
+CI run `49162023228` for HEAD `c308b9c603d748153dfe529bb7dc861d222ab8d2` subsequently completed with `success`. The documentation commit `deef36c3981886cb2514cfa8fd3f4c6ef4bfaee4` triggered CI run `49163091525`; its status was still `in_progress` at the last check. No green result is claimed for the documentation commit until that run completes.
