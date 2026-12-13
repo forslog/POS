@@ -148,3 +148,12 @@ Le contrôle approfondi de la fonction live a confirmé un cas non couvert par l
 Un patch complet dérivé de la fonction live est préparé dans `supabase/patches/checkout_storefront_replay_guard.sql`. Le contrôle est placé avant le verrou idempotent et le replay. Un test rollback-only dédié est ajouté dans `supabase/tests/checkout_storefront_disabled_replay.sql`. Ni patch ni test n'ont été exécutés/appliqués ; l'application attend la baseline.
 
 L'inventaire de migration est actualisé dans `docs/MIGRATION_RECONCILIATION.md` : 102 versions distantes, 92 fichiers locaux, 10 sources distantes absentes, un fichier local sans correspondance, six préfixes dupliqués. Aucun changement d'historique distant.
+
+
+## Revue du chantier fournisseurs / réceptions (13 décembre 2026)
+
+La migration `20261213200000_persistent_supplier_purchase_receipts.sql` est bien enregistrée à distance sous la version `20261213193004`. Les trois RPC nouvelles sont SECURITY DEFINER, owned by postgres, `search_path` vide, accessibles à authenticated uniquement (anon=false). La table `goods_receipt_lines` a RLS, une policy SELECT par accès entrepôt et aucun droit d'écriture direct accordé à authenticated.
+
+Le test `supabase/tests/purchase_receipt_rpc_workflow.sql` a passé sur Supabase en transaction rollback-only. Il couvre la création/relecture idempotente d'un fournisseur et d'un PO, deux réceptions partielles et leur effet sur le ledger/projection. Après rollback, aucun enregistrement de test ne subsiste.
+
+Points de durcissement détectés dans le SQL déjà appliqué : absence de contrôle explicite organisation active/non supprimée dans les RPC création PO et réception ; absence de validation stricte des lignes de réception (IDs inconnus/doublons ignorés) ; devise DZD codée en dur ; dimension variant_id non conservée dans la ligne de réception et ignorée lors de la création du PO ; lineage démo des lignes de réception à préciser si Populate les utilise. Ne pas modifier cette migration historique ; préparer une migration additive après baseline.
