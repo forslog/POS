@@ -223,3 +223,25 @@ Le test `supabase/tests/checkout_storefront_disabled_replay.sql` a été exécut
 - La nouvelle migration contient les correctifs checkout replay et achats/réceptions. Elle a été exécutée dans une transaction de validation globale sur la base live, avec rollback final. Les tests checkout et achats/réceptions ont réussi. Après rollback, les colonnes ajoutées et les nouveaux corps de fonctions n'existent pas en production.
 - Le correctif n'est donc **pas appliqué en production**. Son déploiement reste bloqué par la baseline : récupérer les dix sources distantes manquantes et un snapshot complet officiel, comparer le contenu SQL, puis établir une procédure de migration reproductible. Ne pas lancer `db push`, `migration repair`, `db reset` ou appliquer la migration persistante avant cette étape.
 - La validation transactionnelle prouve la syntaxe, la compatibilité avec le schéma courant et les scénarios testés ; elle ne prouve pas encore l'installation depuis une base vierge ni la reproductibilité de la baseline.
+
+
+## Actualisation après correctifs du 13/12/2026
+
+- Historique distant vérifié : **115 migrations** ; dépôt : **106 fichiers SQL**.
+- Dix entrées distantes restent sans source locale identifiable :
+  - `pos_core_schema_and_storage`
+  - `pos_integrity_bootstrap_and_privileges`
+  - `pos_compat_returns_expenses_and_bootstrap`
+  - `lock_down_admin_rpc_and_helpers`
+  - `pos_store_scoped_rls_storefront_and_realtime`
+  - `pos_public_catalog_and_scoped_access`
+  - `pos_updated_at_and_ledger_immutability`
+  - `pending_membership_requests_and_admin_notifications`
+  - `membership_requests_allow_multi_org_and_validate_decision`
+  - `20261212230000_pos_multi_cart_drafts`
+- Deux fichiers locaux ne correspondent pas directement à un nom distant : `membership_requests_multi_org_scope` et `harden_purchase_receipt_and_storefront_replay`. Une entrée distante historique `system_owner_initial_organization_admin_assignment` est présente sous deux versions.
+- Les migrations ajoutées pendant la reprise ont été réalignées sur les versions réellement enregistrées par Supabase :
+  - `20261213213356_checkout_storefront_disabled_replay_guard.sql`
+  - `20261213213740_purchase_receipt_authorization_and_currency_hardening.sql`
+- La correspondance des deux dernières migrations est exacte par version et nom. Cela ne résout pas les dix sources historiques absentes.
+- Aucun `migration repair`, `db reset`, reset Auth ou reset Storage n'a été exécuté. Le reset des données d'essai reste autorisé mais bloqué par l'absence de baseline reproductible et de validation isolée.
