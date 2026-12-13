@@ -59,3 +59,5 @@ POS local multiposte
 - Repositories métier Supabase : incomplets.
 - Réplication local → Supabase : non implémentée ; ne pas l'activer avant contrat d'événements, idempotence et résolution des conflits.
 - SQLite : interdit.
+
+- ADR-015 — Hiérarchie Founder / compte acheteur / organisations : le Founder est l'unique Owner système du logiciel. Chaque acheteur est représenté par un compte commercial pouvant posséder plusieurs organisations. Le compte acheteur dispose d'un ou plusieurs `account_admin` globaux limités à ce compte ; chaque organisation peut aussi avoir son propre `admin` local. Le client peut créer des organisations dans la limite d'une licence active. Le rôle global système et les droits client sont séparés côté serveur. Cette décision remplace toute formulation antérieure attribuant un Owner client à chaque organisation.
