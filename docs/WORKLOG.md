@@ -767,3 +767,11 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
   - `BackofficeView`, `RoleBottomBar` et `App.tsx` : exposition des onglets persistés `orders`, `team`, `store_config`, suppression de tous les `window.alert`/`window.confirm` au profit de bannières/confirmations inline, et maintien en lecture seule des sous-modules non persistés.
 - **Blocage externe constaté** : ce sandbox ne dispose ni de `.env` ni de session CLI Supabase authentifiée ; l'application distante de `20261213090000_demo_product_batch_cleanup.sql`, l'exécution de `supabase/tests/demo_product_import.sql` et le peuplement effectif de `mevzxtxsctuxmogywwyw` doivent être lancés depuis un environnement connecté à Supabase.
 
+
+## 2026-12-13 — E-commerce (stock, en cours, acheté), Dashboard rentabilité & Règles métier MD
+
+- **Règles métier & suggestions enregistrées** : ajout des sections `4.4` (règles métier obligatoires e-commerce / rentabilité / sécurité `anon`) et `5 bis` (7 chantiers d'évolution prioritaires) dans `md/AI_CONTINUATION_MASTER_PLAN.md` et mise à jour de `docs/REMAINING_WORK.md`.
+- **SQL & Sécurité vitrine (`20261213100000_public_storefront_product_metrics.sql` + `supabase/tests/public_storefront_metrics.sql`)** : enrichissement de `pos_get_public_storefront(p_slug)` avec `available_stock`, `stock_by_store`, `active_order_qty`, `purchased_qty`, `track_stock` et `allow_negative_stock`, sans exposition des coûts d'achat ni données personnelles. À pousser sur `mevzxtxsctuxmogywwyw` hors sandbox.
+- **Domaine & Tests (`src/domain/reports.ts`, `src/domain/rules.test.ts`)** : implémentation et validation unitaire de `computeStorefrontProductStats` et `computeProductDemandProfitAnalytics`.
+- **Interfaces (`PublicStorefrontPage.tsx`, `StorefrontView.tsx`, `BackofficeView.tsx`, `App.tsx`)** : affichage par produit du stock disponible, des commandes en cours et du total acheté (avec blocage panier en rupture), tableau triable fréquence/achats/CA HT/bénéfice par article et recommandations priorisées d'augmentation pré-remplissant le réapprovisionnement ou l'édition tarifaire.
+

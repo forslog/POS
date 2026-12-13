@@ -1,4 +1,4 @@
-import { deterministicHash, DomainError, formatMoneyDzd, hasPermission } from './rules';
+import { computeStockBalance, deterministicHash, DomainError, formatMoneyDzd, hasPermission } from './rules';
 import type {
   AuditLogEntry,
   CourierReconciliation,
@@ -11,6 +11,7 @@ import type {
   Sale,
   ShopBrandConfig,
   StockMovement,
+  WebOrder,
 } from './types';
 
 export interface CreateProductInput {
@@ -425,4 +426,343 @@ export function validateWorkspaceBackup(
     return { ok: false, error: 'Sauvegarde incomplète : products, stockMovements et sales sont requis.' };
   }
   return { ok: true, data: obj as unknown as WorkspaceBackupPayload };
+}
+
+export interface StorefrontProductStats {
+  availableStock: number;
+  activeOrderUnits: number;
+  activeOrderCount: number;
+  purchasedUnits: number;
+}
+
+export function isWebOrderInProgress(order: Pick<WebOrder, 'orderStatus' | 'deliveryStatus'>): boolean {
+  if (
+    order.orderStatus === 'cancelled' ||
+    order.orderStatus === 'rejected' ||
+    order.orderStatus === 'completed'
+  ) {
+    return false;
+  }
+  return order.deliveryStatus !== 'delivered' && order.deliveryStatus !== 'returned_to_store';
+}
+
+export function isWebOrderDelivered(order: Pick<WebOrder, 'orderStatus' | 'deliveryStatus'>): boolean {
+  if (order.orderStatus === 'cancelled' || order.orderStatus === 'rejected') return false;
+  return order.orderStatus === 'completed' || order.deliveryStatus === 'delivered';
+}
+
+export function computeStorefrontProductStats(
+  products: Product[],
+  stockMovements: StockMovement[],
+  warehouseId: string,
+  sales: Sale[],
+  orders: WebOrder[],
+): Record<string, StorefrontProductStats> {
+  const statsMap: Record<string, StorefrontProductStats> = {};
+  for (const product of products) {
+    statsMap[product.id] = {
+      availableStock: Math.max(0, computeStockBalance(stockMovements, warehouseId, product.id)),
+      activeOrderUnits: 0,
+      activeOrderCount: 0,
+      purchasedUnits: 0,
+    };
+  }
+
+  for (const sale of sales) {
+    for (const line of sale.lines) {
+      const entry = statsMap[line.productId];
+      if (!entry) continue;
+      entry.purchasedUnits += line.quantity;
+    }
+  }
+
+  for (const order of orders) {
+    const inProgress = isWebOrderInProgress(order);
+    const delivered = isWebOrderDelivered(order);
+    if (!inProgress && !delivered) continue;
+
+    const seenInOrder = new Set<string>();
+    for (const line of order.lines) {
+      const entry = statsMap[line.productId];
+      if (!entry) continue;
+      if (inProgress) {
+        entry.activeOrderUnits += line.quantity;
+        if (!seenInOrder.has(line.productId)) {
+          entry.activeOrderCount += 1;
+          seenInOrder.add(line.productId);
+        }
+      } else if (delivered) {
+        entry.purchasedUnits += line.quantity;
+      }
+    }
+  }
+
+  return statsMap;
+}
+
+export interface ProductAnalyticsRow {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string;
+  availableStock: number;
+  activeOrderUnits: number;
+  posOrderFrequency: number;
+  webOrderFrequency: number;
+  totalOrderFrequency: number;
+  unitsPurchased: number;
+  revenueTtcMinor: number;
+  revenueHtMinor: number;
+  cogsMinor: number;
+  profitMinor: number;
+  marginPercent: number;
+  stockCoverRatio: number;
+}
+
+export type RecommendationKind = 'increase_stock' | 'scale_winner' | 'optimize_margin';
+export type RecommendationPriority = 'urgent' | 'high' | 'growth';
+
+export interface ProductStockMarginRecommendation {
+  productId: string;
+  sku: string;
+  name: string;
+  kind: RecommendationKind;
+  priority: RecommendationPriority;
+  availableStock: number;
+  activeOrderUnits: number;
+  totalOrderFrequency: number;
+  unitsPurchased: number;
+  profitMinor: number;
+  marginPercent: number;
+  recommendedIncreaseUnits: number;
+  reason: string;
+}
+
+export interface ProductDemandProfitAnalytics {
+  rows: ProductAnalyticsRow[];
+  recommendations: ProductStockMarginRecommendation[];
+  totalProfitMinor: number;
+  totalRevenueHtMinor: number;
+  totalUnitsPurchased: number;
+  totalOrdersCount: number;
+}
+
+export function computeProductDemandProfitAnalytics(
+  products: Product[],
+  stockMovements: StockMovement[],
+  warehouseId: string,
+  sales: Sale[],
+  orders: WebOrder[],
+): ProductDemandProfitAnalytics {
+  const storefrontStats = computeStorefrontProductStats(products, stockMovements, warehouseId, sales, orders);
+  const productMap = new Map(products.map((product) => [product.id, product]));
+  const accumulators = new Map<
+    string,
+    {
+      posOrderFrequency: number;
+      webOrderFrequency: number;
+      unitsPurchased: number;
+      revenueTtcMinor: number;
+      revenueHtMinor: number;
+      cogsMinor: number;
+    }
+  >();
+
+  for (const product of products) {
+    accumulators.set(product.id, {
+      posOrderFrequency: 0,
+      webOrderFrequency: 0,
+      unitsPurchased: 0,
+      revenueTtcMinor: 0,
+      revenueHtMinor: 0,
+      cogsMinor: 0,
+    });
+  }
+
+  for (const sale of sales) {
+    const grossSum = sale.lines.reduce((sum, line) => sum + Math.max(0, line.lineTotalMinor), 0);
+    const appliedDiscount = Math.min(Math.max(0, sale.discountMinor), grossSum);
+    const sortedLines = [...sale.lines].sort((a, b) => a.productId.localeCompare(b.productId));
+    const baseDiscounts = sortedLines.map((line) =>
+      grossSum > 0 ? Math.floor((appliedDiscount * Math.max(0, line.lineTotalMinor)) / grossSum) : 0,
+    );
+    const remainder = appliedDiscount - baseDiscounts.reduce((sum, value) => sum + value, 0);
+    const seenProducts = new Set<string>();
+
+    sortedLines.forEach((line, index) => {
+      const acc = accumulators.get(line.productId);
+      const product = productMap.get(line.productId);
+      if (!acc || !product) return;
+
+      const lineDiscount = baseDiscounts[index] + (index < remainder ? 1 : 0);
+      const netTtc = Math.max(0, line.lineTotalMinor - lineDiscount);
+      const effectiveTaxBps = Math.max(0, product.taxBps);
+      const netTax = Math.round((netTtc * effectiveTaxBps) / (10000 + effectiveTaxBps));
+      const netHt = Math.max(0, netTtc - netTax);
+      const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
+
+      acc.unitsPurchased += line.quantity;
+      acc.revenueTtcMinor += netTtc;
+      acc.revenueHtMinor += netHt;
+      acc.cogsMinor += Math.round(unitCost * line.quantity);
+      if (!seenProducts.has(line.productId)) {
+        acc.posOrderFrequency += 1;
+        seenProducts.add(line.productId);
+      }
+    });
+  }
+
+  const validWebOrders = orders.filter((order) => order.orderStatus !== 'cancelled' && order.orderStatus !== 'rejected');
+  for (const order of validWebOrders) {
+    const seenProducts = new Set<string>();
+    for (const line of order.lines) {
+      const acc = accumulators.get(line.productId);
+      const product = productMap.get(line.productId);
+      if (!acc || !product) continue;
+
+      const lineTtc = Math.max(0, line.lineTotalMinor);
+      const taxBps = Math.max(0, product.taxBps);
+      const lineTax = Math.round((lineTtc * taxBps) / (10000 + taxBps));
+      const lineHt = Math.max(0, lineTtc - lineTax);
+      const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
+
+      acc.unitsPurchased += line.quantity;
+      acc.revenueTtcMinor += lineTtc;
+      acc.revenueHtMinor += lineHt;
+      acc.cogsMinor += Math.round(unitCost * line.quantity);
+      if (!seenProducts.has(line.productId)) {
+        acc.webOrderFrequency += 1;
+        seenProducts.add(line.productId);
+      }
+    }
+  }
+
+  const rows: ProductAnalyticsRow[] = products.map((product) => {
+    const acc = accumulators.get(product.id)!;
+    const stats = storefrontStats[product.id];
+    const profitMinor = acc.revenueHtMinor - acc.cogsMinor;
+    const marginPercent = acc.revenueHtMinor > 0 ? Number(((profitMinor / acc.revenueHtMinor) * 100).toFixed(1)) : 0;
+    const totalOrderFrequency = acc.posOrderFrequency + acc.webOrderFrequency;
+    const stockCoverRatio =
+      acc.unitsPurchased > 0 ? Number((stats.availableStock / acc.unitsPurchased).toFixed(2)) : stats.availableStock;
+
+    return {
+      productId: product.id,
+      sku: product.sku,
+      name: product.name,
+      category: product.category,
+      availableStock: stats.availableStock,
+      activeOrderUnits: stats.activeOrderUnits,
+      posOrderFrequency: acc.posOrderFrequency,
+      webOrderFrequency: acc.webOrderFrequency,
+      totalOrderFrequency,
+      unitsPurchased: acc.unitsPurchased,
+      revenueTtcMinor: acc.revenueTtcMinor,
+      revenueHtMinor: acc.revenueHtMinor,
+      cogsMinor: acc.cogsMinor,
+      profitMinor,
+      marginPercent,
+      stockCoverRatio,
+    };
+  });
+
+  rows.sort(
+    (a, b) =>
+      b.profitMinor - a.profitMinor ||
+      b.totalOrderFrequency - a.totalOrderFrequency ||
+      b.unitsPurchased - a.unitsPurchased ||
+      a.name.localeCompare(b.name),
+  );
+
+  const recommendations: ProductStockMarginRecommendation[] = [];
+  for (const row of rows) {
+    const product = productMap.get(row.productId);
+    if (!product) continue;
+
+    const highDemand = row.totalOrderFrequency >= 2 || row.unitsPurchased >= 3 || row.activeOrderUnits >= 1;
+    if (!highDemand) continue;
+
+    const tightStockThreshold = Math.max(5, Math.ceil(row.unitsPurchased * 0.5));
+    const isTightStock = row.availableStock <= tightStockThreshold;
+
+    if (row.profitMinor > 0 && isTightStock) {
+      const targetStock = Math.max(10, Math.ceil((row.unitsPurchased + row.activeOrderUnits) * 1.5));
+      const increaseUnits = Math.max(1, targetStock - row.availableStock);
+      const priority: RecommendationPriority =
+        row.availableStock <= 0 || row.availableStock < row.activeOrderUnits
+          ? 'urgent'
+          : row.availableStock <= 5
+            ? 'high'
+            : 'growth';
+
+      recommendations.push({
+        productId: row.productId,
+        sku: row.sku,
+        name: row.name,
+        kind: 'increase_stock',
+        priority,
+        availableStock: row.availableStock,
+        activeOrderUnits: row.activeOrderUnits,
+        totalOrderFrequency: row.totalOrderFrequency,
+        unitsPurchased: row.unitsPurchased,
+        profitMinor: row.profitMinor,
+        marginPercent: row.marginPercent,
+        recommendedIncreaseUnits: increaseUnits,
+        reason:
+          row.availableStock <= 0
+            ? `Rupture sur un article très demandé (${row.totalOrderFrequency} cmd, ${formatMoneyDzd(row.profitMinor)} de bénéfice). Réapprovisionner immédiatement +${increaseUnits} ${product.unit}(s).`
+            : `Stock tendu (${row.availableStock}) face à ${row.unitsPurchased} unité(s) demandées et ${row.marginPercent}% de marge. Augmenter le stock de +${increaseUnits} ${product.unit}(s).`,
+      });
+    } else if (row.profitMinor > 0 && row.marginPercent >= 20) {
+      const expansionUnits = Math.max(5, Math.ceil(row.unitsPurchased * 0.5));
+      recommendations.push({
+        productId: row.productId,
+        sku: row.sku,
+        name: row.name,
+        kind: 'scale_winner',
+        priority: 'growth',
+        availableStock: row.availableStock,
+        activeOrderUnits: row.activeOrderUnits,
+        totalOrderFrequency: row.totalOrderFrequency,
+        unitsPurchased: row.unitsPurchased,
+        profitMinor: row.profitMinor,
+        marginPercent: row.marginPercent,
+        recommendedIncreaseUnits: expansionUnits,
+        reason: `Produit vedette (${row.totalOrderFrequency} cmd · marge ${row.marginPercent}%). Prévoir +${expansionUnits} ${product.unit}(s) et mise en avant vitrine.`,
+      });
+    } else if (row.marginPercent >= 0 && row.marginPercent < 15 && product.costPriceMinor > 0) {
+      recommendations.push({
+        productId: row.productId,
+        sku: row.sku,
+        name: row.name,
+        kind: 'optimize_margin',
+        priority: 'high',
+        availableStock: row.availableStock,
+        activeOrderUnits: row.activeOrderUnits,
+        totalOrderFrequency: row.totalOrderFrequency,
+        unitsPurchased: row.unitsPurchased,
+        profitMinor: row.profitMinor,
+        marginPercent: row.marginPercent,
+        recommendedIncreaseUnits: 0,
+        reason: `Forte rotation (${row.unitsPurchased} unité(s)) mais marge faible (${row.marginPercent}%). Renégocier le coût d’achat ou ajuster le tarif.`,
+      });
+    }
+  }
+
+  const priorityRank: Record<RecommendationPriority, number> = { urgent: 0, high: 1, growth: 2 };
+  recommendations.sort(
+    (a, b) =>
+      priorityRank[a.priority] - priorityRank[b.priority] ||
+      b.profitMinor - a.profitMinor ||
+      b.totalOrderFrequency - a.totalOrderFrequency,
+  );
+
+  return {
+    rows,
+    recommendations,
+    totalProfitMinor: rows.reduce((sum, r) => sum + r.profitMinor, 0),
+    totalRevenueHtMinor: rows.reduce((sum, r) => sum + r.revenueHtMinor, 0),
+    totalUnitsPurchased: rows.reduce((sum, r) => sum + r.unitsPurchased, 0),
+    totalOrdersCount: sales.length + validWebOrders.length,
+  };
 }

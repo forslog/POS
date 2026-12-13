@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
-import { calculateDeliveryFee, computeStockBalance, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import { calculateDeliveryFee, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import { computeStorefrontProductStats } from '../domain/reports';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { Translations } from '../domain/i18n';
-import type { CustomerProfile, DeliveryZone, Product, ShopBrandConfig, StockMovement, Store, WebOrder } from '../domain/types';
+import type { CustomerProfile, DeliveryZone, Product, Sale, ShopBrandConfig, StockMovement, Store, WebOrder } from '../domain/types';
 import { ProductVisual } from './ProductVisual';
 
 interface CartItem {
@@ -15,6 +16,8 @@ interface StorefrontViewProps {
   t: Translations;
   products: Product[];
   stockMovements: StockMovement[];
+  sales?: Sale[];
+  orders?: WebOrder[];
   activeStore: Store;
   zones: DeliveryZone[];
   customer: CustomerProfile;
@@ -43,6 +46,8 @@ export function StorefrontView({
   t,
   products,
   stockMovements,
+  sales = [],
+  orders = [],
   activeStore,
   zones,
   customer,
@@ -94,6 +99,11 @@ export function StorefrontView({
       );
     });
   }, [products, search, selectedCategory]);
+
+  const productStats = useMemo(
+    () => computeStorefrontProductStats(products, stockMovements, activeStore.warehouseId, sales, orders),
+    [products, stockMovements, activeStore.warehouseId, sales, orders],
+  );
 
   const subtotalMinor = useMemo(
     () => cart.reduce((sum, item) => sum + item.product.unitPriceMinor * item.quantity, 0),
@@ -287,7 +297,13 @@ export function StorefrontView({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredProducts.map((product) => {
-              const stock = computeStockBalance(stockMovements, activeStore.warehouseId, product.id);
+              const stats = productStats[product.id] ?? {
+                availableStock: 0,
+                activeOrderUnits: 0,
+                activeOrderCount: 0,
+                purchasedUnits: 0,
+              };
+              const stock = stats.availableStock;
               return (
                 <article
                   key={product.id}
@@ -316,6 +332,20 @@ export function StorefrontView({
                       <p className="text-xs text-[#5F6C64] dark:text-[#94A199] line-clamp-2">
                         {product.description}
                       </p>
+                      <dl className="pt-2 border-t border-[#F0ECE2] dark:border-[#222B26] space-y-1 text-xs font-mono-tabular">
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-[#5F6C64] dark:text-[#94A199]">Stock disponible</dt>
+                          <dd className={stock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : stock <= 5 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'font-semibold text-[#2F684E] dark:text-[#7EC49E]'}>
+                            {stock > 0 ? `${stock} ${product.unit}` : t.outOfStock}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[#5F6C64] dark:text-[#94A199]">
+                          <dt>En cours · Acheté</dt>
+                          <dd className="text-[#1D2420] dark:text-[#EEF1EE]">
+                            {stats.activeOrderUnits} · {stats.purchasedUnits}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
                   </div>
 
@@ -325,7 +355,7 @@ export function StorefrontView({
                         {formatMoneyDzd(product.unitPriceMinor)}
                       </div>
                       <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                        {stock > 0 ? `${stock} en stock · ${product.isExactPhoto ? 'Photo réelle' : 'Schéma technique'}` : t.outOfStock}
+                        {product.isExactPhoto ? 'Photo réelle' : 'Schéma technique'}
                       </div>
                     </div>
                     <button
@@ -345,63 +375,92 @@ export function StorefrontView({
       </section>
 
       {/* Product Detail Modal */}
-      {detailProduct && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={detailProduct.name}
-        >
-          <div className="w-full max-w-2xl rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden shadow-xl">
-            <div className="grid grid-cols-1 md:grid-cols-2">
-              <ProductVisual product={detailProduct} className="aspect-[4/3] md:h-full w-full" />
-              <div className="p-6 flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      {detailProduct.category} · {detailProduct.sku}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Fermer la fiche produit"
-                      onClick={() => setDetailProduct(null)}
-                      className="rounded-lg p-1.5 text-[#5F6C64] hover:bg-[#F3EFE5] dark:hover:bg-[#232B26]"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+      {detailProduct && (() => {
+        const detailStats = productStats[detailProduct.id] ?? {
+          availableStock: 0,
+          activeOrderUnits: 0,
+          activeOrderCount: 0,
+          purchasedUnits: 0,
+        };
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={detailProduct.name}
+          >
+            <div className="w-full max-w-2xl rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden shadow-xl">
+              <div className="grid grid-cols-1 md:grid-cols-2">
+                <ProductVisual product={detailProduct} className="aspect-[4/3] md:h-full w-full" />
+                <div className="p-6 flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        {detailProduct.category} · {detailProduct.sku}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Fermer la fiche produit"
+                        onClick={() => setDetailProduct(null)}
+                        className="rounded-lg p-1.5 text-[#5F6C64] hover:bg-[#F3EFE5] dark:hover:bg-[#232B26]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <h2 className="font-display text-2xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                      {detailProduct.name}
+                    </h2>
+                    <p className="font-mono-tabular text-xl font-semibold text-[#2F684E] dark:text-[#7EC49E]">
+                      {formatMoneyDzd(detailProduct.unitPriceMinor)}
+                    </p>
+                    <p className="text-sm leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE]">
+                      {detailProduct.description}
+                    </p>
+                    <dl className="border-t border-b border-[#F0ECE2] dark:border-[#222B26] py-3 space-y-1.5 text-xs font-mono-tabular">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#5F6C64] dark:text-[#94A199]">Stock disponible</dt>
+                        <dd className={detailStats.availableStock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'font-semibold text-[#2F684E] dark:text-[#7EC49E]'}>
+                          {detailStats.availableStock > 0 ? `${detailStats.availableStock} ${detailProduct.unit}` : t.outOfStock}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#5F6C64] dark:text-[#94A199]">Commandes en cours</dt>
+                        <dd className="text-[#1D2420] dark:text-[#EEF1EE]">
+                          {detailStats.activeOrderUnits} {detailProduct.unit} ({detailStats.activeOrderCount} cmd)
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#5F6C64] dark:text-[#94A199]">Total acheté</dt>
+                        <dd className="text-[#1D2420] dark:text-[#EEF1EE]">
+                          {detailStats.purchasedUnits} {detailProduct.unit}
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="text-xs text-[#6B7870] dark:text-[#8F9D95]">
+                      {detailProduct.isExactPhoto
+                        ? 'Photographie fidèle à la référence vendue.'
+                        : 'Schéma technique atelier — référence conforme à la fiche SKU.'}
+                    </p>
                   </div>
-                  <h2 className="font-display text-2xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
-                    {detailProduct.name}
-                  </h2>
-                  <p className="font-mono-tabular text-xl font-semibold text-[#2F684E] dark:text-[#7EC49E]">
-                    {formatMoneyDzd(detailProduct.unitPriceMinor)}
-                  </p>
-                  <p className="text-sm leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE]">
-                    {detailProduct.description}
-                  </p>
-                  <p className="text-xs text-[#6B7870] dark:text-[#8F9D95]">
-                    {detailProduct.isExactPhoto
-                      ? 'Photographie fidèle à la référence vendue.'
-                      : 'Schéma technique atelier — référence conforme à la fiche SKU.'}
-                  </p>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onAddToCart(detailProduct, 1);
-                    setDetailProduct(null);
-                    onSetCartOpen(true);
-                  }}
-                  className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors"
-                >
-                  {t.addToCart}
-                </button>
+                  <button
+                    type="button"
+                    disabled={detailStats.availableStock <= 0}
+                    onClick={() => {
+                      onAddToCart(detailProduct, 1);
+                      setDetailProduct(null);
+                      onSetCartOpen(true);
+                    }}
+                    className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {detailStats.availableStock <= 0 ? t.outOfStock : t.addToCart}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Slide-Over Cart & COD Checkout Drawer */}
       {isCartOpen && (

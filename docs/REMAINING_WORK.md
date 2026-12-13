@@ -807,9 +807,20 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 - [x] **Navigation Backoffice & Alertes** : activation des onglets persistés `orders`, `team`, `store_config` dans `BackofficeView`, `RoleBottomBar` et `App.tsx` ; remplacement des boîtes `window.alert`/`window.confirm` par bannières/confirmations inline ; conservation en lecture seule des sous-modules non raccordés (COD, zones, branding).
 
 ### Travaux restants / blocages externes
-- [ ] **Externe Supabase (`mevzxtxsctuxmogywwyw`)** : appliquer `supabase/migrations/20261213090000_demo_product_batch_cleanup.sql`, exécuter `supabase/tests/demo_product_import.sql` et importer le lot CAD (23 fiches) via l'UI staging (`VITE_ENABLE_DEMO_IMPORT=true`) avec session Owner/Admin authentifiée (bloqué dans ce sandbox : aucune variable `.env` Supabase ni session CLI active).
+- [ ] **Externe Supabase (`mevzxtxsctuxmogywwyw`)** : appliquer `supabase/migrations/20261213090000_demo_product_batch_cleanup.sql` et `supabase/migrations/20261213100000_public_storefront_product_metrics.sql`, exécuter `supabase/tests/demo_product_import.sql` et `supabase/tests/public_storefront_metrics.sql`, puis importer le lot CAD (23 fiches) via l'UI staging (`VITE_ENABLE_DEMO_IMPORT=true`) avec session Owner/Admin authentifiée (bloqué dans ce sandbox : aucune variable `.env` Supabase ni session CLI active).
 - [ ] **Sources réseau complémentaires** : exécuter `energical` (HTTP 403 WAF sur ce conteneur) et `mbb` (`fetch failed` depuis ce conteneur) depuis un runner autorisé ; confirmer les droits d'extraction/réutilisation des images.
 - [ ] **P0 Owner système** : premier login réel `forslog@gmail.com`, tests positifs multi-organisations et audit final des policies restantes (`auth_rls_initplan` / `keepalive`).
 - [ ] **P1 E-commerce & achats non raccordés** : RPC transactionnelles pour fournisseurs, commandes d'achat/réceptions, retours/remboursements, rapprochement COD, zones de livraison et paramètres boutique.
 - [ ] **P1 PostgreSQL local Windows & API Rust LAN** : schéma métier complet côté poste hôte, API Axum authentifiée/TLS sur LAN, outbox durable multi-postes, lease/epoch/fencing et tests de panne.
 - [ ] **P2/P3** : OAuth réel Windows/Android, alertes stock/WhatsApp API, réconciliation baseline des 10 migrations historiques, GitHub Release signée avec checksums, audit RTL arabe & recette matériel scanner HID/caméra.
+
+## Chantier E-Commerce Stock/Commandes & Dashboard Rentabilité — 13/12/2026
+
+**Statut : IMPLÉMENTÉ ET VÉRIFIÉ LOCALEMENT (`BLOCKED_EXTERNAL` uniquement pour l'exécution SQL distante `20261213100000` sur `mevzxtxsctuxmogywwyw`).**
+
+- [x] Règles métier & suggestions codifiées dans `md/AI_CONTINUATION_MASTER_PLAN.md` (sections `4.4` et `5 bis`).
+- [x] Domaine `src/domain/reports.ts` + tests `src/domain/rules.test.ts` : `computeStorefrontProductStats` et `computeProductDemandProfitAnalytics` (stock disponible, commandes web en cours, unités achetées sans double comptage, fréquence POS+Web, CA HT après remise au prorata, bénéfice brut, marge % et recommandations priorisées `increase_stock` / `scale_winner` / `optimize_margin`).
+- [x] SQL `supabase/migrations/20261213100000_public_storefront_product_metrics.sql` + test `supabase/tests/public_storefront_metrics.sql` : enrichissement sans PII ni coût d'achat de `pos_get_public_storefront(p_slug)` (`available_stock`, `stock_by_store`, `active_order_qty`, `purchased_qty`, `track_stock`, `allow_negative_stock`).
+- [x] E-commerce (`src/PublicStorefrontPage.tsx`, `src/components/StorefrontView.tsx`, `src/App.tsx`) : affichage par article du stock disponible, des unités en cours de commande et des achats finalisés, avec blocage/plafonnement panier sur rupture.
+- [x] Tableau de bord Backoffice (`src/components/BackofficeView.tsx`) : KPI bénéfice brut estimé, section recommandations d'augmentation avec pré-remplissage vers `Catalogue & Stock` / ajustement tarif, et tableau triable fréquence/achats/CA HT/bénéfice par article.
+

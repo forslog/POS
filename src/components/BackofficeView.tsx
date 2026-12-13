@@ -22,9 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  computeProductDemandProfitAnalytics,
   computeSalesMarginReport,
   computeSessionZReport,
   generateCsvContent,
+  type RecommendationPriority,
   type SessionZReport,
   type WorkspaceBackupPayload,
 } from '../domain/reports';
@@ -269,6 +271,9 @@ export function BackofficeView({
     [activeMembersList],
   );
 
+  const [dashboardSort, setDashboardSort] = useState<'profit' | 'frequency' | 'purchased' | 'stock'>('profit');
+  const [dashboardSearch, setDashboardSearch] = useState('');
+
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const lowStockCount = useMemo(
     () => products.filter((p) => computeStockBalance(stockMovements, activeStore.warehouseId, p.id) <= 5).length,
@@ -276,6 +281,31 @@ export function BackofficeView({
   );
   const pendingOutboxCount = outbox.filter((e) => e.status === 'pending' || e.status === 'conflict').length;
   const marginReport = useMemo(() => computeSalesMarginReport(sales, products), [sales, products]);
+  const demandProfitAnalytics = useMemo(
+    () => computeProductDemandProfitAnalytics(products, stockMovements, activeStore.warehouseId, sales, orders),
+    [products, stockMovements, activeStore.warehouseId, sales, orders],
+  );
+  const sortedDashboardRows = useMemo(() => {
+    const q = dashboardSearch.trim().toLowerCase();
+    const filtered = demandProfitAnalytics.rows.filter((row) =>
+      !q ||
+      row.name.toLowerCase().includes(q) ||
+      row.sku.toLowerCase().includes(q) ||
+      row.category.toLowerCase().includes(q),
+    );
+    return [...filtered].sort((a, b) => {
+      if (dashboardSort === 'frequency') {
+        return b.totalOrderFrequency - a.totalOrderFrequency || b.profitMinor - a.profitMinor || b.unitsPurchased - a.unitsPurchased;
+      }
+      if (dashboardSort === 'purchased') {
+        return b.unitsPurchased - a.unitsPurchased || b.profitMinor - a.profitMinor || b.totalOrderFrequency - a.totalOrderFrequency;
+      }
+      if (dashboardSort === 'stock') {
+        return a.availableStock - b.availableStock || b.totalOrderFrequency - a.totalOrderFrequency || b.profitMinor - a.profitMinor;
+      }
+      return b.profitMinor - a.profitMinor || b.totalOrderFrequency - a.totalOrderFrequency || b.unitsPurchased - a.unitsPurchased;
+    });
+  }, [demandProfitAnalytics.rows, dashboardSearch, dashboardSort]);
 
   const navItems: { id: BackofficeTab; label: string; icon: typeof LayoutDashboard; allowed: boolean }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
@@ -539,49 +569,220 @@ export function BackofficeView({
             </div>
           )}
 
-          {tab === 'dashboard' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Ventes POS finalisées</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{formatMoneyDzd(totalPosRevenueMinor)}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{sales.length} ticket(s) immuable(s)</div>
+          {tab === 'dashboard' && (() => {
+            const priorityMeta: Record<RecommendationPriority, { label: string; className: string }> = {
+              urgent: { label: 'Urgent', className: 'text-red-700 dark:text-red-400' },
+              high: { label: 'Prioritaire', className: 'text-amber-700 dark:text-amber-400' },
+              growth: { label: 'Croissance', className: 'text-[#2F684E] dark:text-[#7EC49E]' },
+            };
+            const canManageCatalog = hasPermission(actor, 'products.manage');
+            return (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Ventes POS finalisées</div>
+                    <div className="mt-2 font-mono-tabular text-2xl font-bold">{formatMoneyDzd(totalPosRevenueMinor)}</div>
+                    <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{sales.length} ticket(s) immuable(s)</div>
+                  </div>
+                  <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Bénéfice brut estimé (POS + Web)</div>
+                    <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                      {formatMoneyDzd(demandProfitAnalytics.totalProfitMinor)}
+                    </div>
+                    <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      {demandProfitAnalytics.totalUnitsPurchased} unité(s) · {demandProfitAnalytics.totalOrdersCount} commande(s)
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Alertes stock bas (≤ 5)</div>
+                    <div className="mt-2 font-mono-tabular text-2xl font-bold">{lowStockCount}</div>
+                    <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Dépôt {activeStore.warehouseId}</div>
+                  </div>
+                  <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
+                    <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Sessions caisse · Catalogue</div>
+                    <div className="mt-2 font-mono-tabular text-2xl font-bold">{sessions.filter((session) => session.status === 'open').length}</div>
+                    <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">{products.length} article(s) actifs chargés</div>
+                  </div>
                 </div>
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Articles catalogue actifs</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{products.length}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Produits chargés depuis Supabase</div>
-                </div>
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Alertes stock bas (≤ 5)</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{lowStockCount}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Dépôt {activeStore.warehouseId}</div>
-                </div>
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Sessions de caisse ouvertes</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold">{sessions.filter((session) => session.status === 'open').length}</div>
-                  <div className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">État confirmé par PostgreSQL</div>
-                </div>
-              </div>
 
-              <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
-                <h2 className="text-base font-semibold">Journal d’audit append-only</h2>
-                <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
-                  {auditLogs.slice(0, 8).map((log) => (
-                    <li key={log.id} className="py-2.5 flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <span className="font-mono-tabular font-semibold mr-2">{log.action}</span>
-                        <span>{log.summary}</span>
+                {/* Recommendations: High demand + high profit replenishment & margin optimization */}
+                <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold">Recommandations d’augmentation — Forte demande &amp; fort bénéfice</h2>
+                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        Priorisation des articles les plus commandés et les plus rentables à réapprovisionner ou optimiser.
+                      </p>
+                    </div>
+                    <span className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      {demandProfitAnalytics.recommendations.length} recommandation(s)
+                    </span>
+                  </div>
+
+                  {demandProfitAnalytics.recommendations.length === 0 ? (
+                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                      Aucune recommandation urgente : enregistrez des ventes caisse ou des commandes e-commerce pour identifier les références à renforcer.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                      {demandProfitAnalytics.recommendations.slice(0, 8).map((rec) => {
+                        const priority = priorityMeta[rec.priority];
+                        const linkedProduct = products.find((p) => p.id === rec.productId);
+                        return (
+                          <li key={rec.productId} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                                <span className={`font-semibold uppercase tracking-wide ${priority.className}`}>{priority.label}</span>
+                                <span className="text-[#94A199]">·</span>
+                                <span className="font-semibold text-sm text-[#1D2420] dark:text-[#EEF1EE]">{rec.name}</span>
+                                <span className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">{rec.sku}</span>
+                              </div>
+                              <p className="text-xs text-[#4E5A53] dark:text-[#B6C1B9]">{rec.reason}</p>
+                              <p className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                                Stock dispo : {rec.availableStock} · En cours : {rec.activeOrderUnits} · Fréquence : {rec.totalOrderFrequency} cmd · Achetés : {rec.unitsPurchased} · Bénéfice : {formatMoneyDzd(rec.profitMinor)} ({rec.marginPercent}%)
+                              </p>
+                            </div>
+                            {canManageCatalog && rec.recommendedIncreaseUnits > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStockProdId(rec.productId);
+                                  setStockQty(String(rec.recommendedIncreaseUnits));
+                                  selectTab('catalog');
+                                }}
+                                className="shrink-0 rounded-xl bg-[#2F684E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap"
+                              >
+                                Réapprovisionner (+{rec.recommendedIncreaseUnits})
+                              </button>
+                            ) : canManageCatalog && rec.kind === 'optimize_margin' && linkedProduct ? (
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(linkedProduct)}
+                                className="shrink-0 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 text-xs font-semibold hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722] transition-colors whitespace-nowrap"
+                              >
+                                Ajuster le tarif
+                              </button>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                {/* Product Demand Frequency, Purchases & Profit Table */}
+                <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold">Fréquence de commandes, achats &amp; bénéfices par article</h2>
+                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        Agrégation POS finalisés et commandes e-commerce actives/livrées (hors annulées).
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="search"
+                        value={dashboardSearch}
+                        onChange={(e) => setDashboardSearch(e.target.value)}
+                        placeholder="Filtrer SKU, nom, catégorie…"
+                        className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-1.5 text-xs"
+                      />
+                      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#EFECE4] dark:bg-[#1B221E] p-1 text-xs">
+                        {(
+                          [
+                            ['profit', 'Bénéfice ↓'],
+                            ['frequency', 'Fréquence ↓'],
+                            ['purchased', 'Achetés ↓'],
+                            ['stock', 'Stock ↑'],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setDashboardSort(key)}
+                            className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                              dashboardSort === key
+                                ? 'bg-[#2F684E] text-white'
+                                : 'text-[#4E5A53] dark:text-[#B6C1B9] hover:text-[#1D2420]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                      <span className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199] shrink-0">
-                        {log.actorRole} · {new Date(log.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-          )}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-[#5F6C64] dark:text-[#94A199]">
+                          <th className="py-2 pr-4">Article</th>
+                          <th className="py-2 pr-4 text-right">Stock dispo</th>
+                          <th className="py-2 pr-4 text-right">En cours</th>
+                          <th className="py-2 pr-4 text-right">Fréquence (POS+Web)</th>
+                          <th className="py-2 pr-4 text-right">Achetés</th>
+                          <th className="py-2 pr-4 text-right">CA HT</th>
+                          <th className="py-2 text-right">Bénéfice · Marge</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                        {sortedDashboardRows.slice(0, 25).map((row) => (
+                          <tr key={row.productId}>
+                            <td className="py-2.5 pr-4">
+                              <div className="font-medium text-[#1D2420] dark:text-[#EEF1EE]">{row.name}</div>
+                              <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                                {row.sku} · {row.category}
+                              </div>
+                            </td>
+                            <td className={`py-2.5 pr-4 text-right font-mono-tabular font-semibold ${row.availableStock <= 0 ? 'text-red-700 dark:text-red-400' : row.availableStock <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>
+                              {row.availableStock}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right font-mono-tabular">{row.activeOrderUnits}</td>
+                            <td className="py-2.5 pr-4 text-right font-mono-tabular">
+                              {row.totalOrderFrequency} <span className="text-[#5F6C64] dark:text-[#94A199]">({row.posOrderFrequency}+{row.webOrderFrequency})</span>
+                            </td>
+                            <td className="py-2.5 pr-4 text-right font-mono-tabular font-medium">{row.unitsPurchased}</td>
+                            <td className="py-2.5 pr-4 text-right font-mono-tabular">{formatMoneyDzd(row.revenueHtMinor)}</td>
+                            <td className="py-2.5 text-right font-mono-tabular font-semibold text-[#2F684E] dark:text-[#7EC49E]">
+                              {formatMoneyDzd(row.profitMinor)} <span className="text-[11px] font-normal text-[#5F6C64] dark:text-[#94A199]">({row.marginPercent}%)</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {sortedDashboardRows.length === 0 && (
+                      <p className="py-6 text-center text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        Aucun article ne correspond au filtre saisi.
+                      </p>
+                    )}
+                    {sortedDashboardRows.length > 25 && (
+                      <p className="pt-3 text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                        Affichage des 25 premiers articles sur {sortedDashboardRows.length} (utilisez le filtre pour cibler une référence).
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
+                  <h2 className="text-base font-semibold">Journal d’audit append-only</h2>
+                  <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
+                    {auditLogs.slice(0, 8).map((log) => (
+                      <li key={log.id} className="py-2.5 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <span className="font-mono-tabular font-semibold mr-2">{log.action}</span>
+                          <span>{log.summary}</span>
+                        </div>
+                        <span className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199] shrink-0">
+                          {log.actorRole} · {new Date(log.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            );
+          })()}
 
           {tab === 'demo_import' && demoImportEnabled && (
             <DemoProductImportPanel

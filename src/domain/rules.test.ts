@@ -30,18 +30,22 @@ import {
   TEST_SALES,
   TEST_STOCK_MOVEMENTS,
   TEST_STORES,
+  TEST_WEB_ORDERS,
   TEST_ZONES,
 } from '../../tests/fixtures/domain';
 import {
+  computeProductDemandProfitAnalytics,
   computeSalesMarginReport,
   computeSessionZReport,
+  computeStorefrontProductStats,
   createProductRecord,
   generateCsvContent,
   receivePurchaseOrder,
   updateProductRecord,
   validateWorkspaceBackup,
 } from './reports';
-import type { RegisterSession } from './types';
+import { parseValidSupabaseUrl } from '../auth/supabase';
+import type { RegisterSession, WebOrder } from './types';
 
 const openSession: RegisterSession = {
   id: 'sess-test-1',
@@ -709,4 +713,169 @@ test('HID rapid scan deduplication blocks sub-120ms hardware bounce while allowi
   assert.equal(shouldIgnoreDuplicateScanBurst(first, '6130001000011', 1120), false);
   assert.equal(shouldIgnoreDuplicateScanBurst(first, '6130001000028', 1010), false);
   assert.equal(shouldIgnoreDuplicateScanBurst(null, '6130001000011', 1000), false);
+});
+
+test('Storefront product stats separate available stock, in-progress orders, and purchased quantities without counting cancelled orders', () => {
+  const store = TEST_STORES[0];
+  const baseOrder = TEST_WEB_ORDERS[0];
+  const activeOrder: WebOrder = {
+    ...baseOrder,
+    id: 'ord-active-1',
+    orderStatus: 'accepted',
+    deliveryStatus: 'assigned',
+    lines: [
+      {
+        id: 'wl-act-1',
+        productId: TEST_PRODUCTS[0].id,
+        snapshotName: TEST_PRODUCTS[0].name,
+        snapshotSku: TEST_PRODUCTS[0].sku,
+        quantity: 3,
+        unitPriceMinor: TEST_PRODUCTS[0].unitPriceMinor,
+        lineTotalMinor: TEST_PRODUCTS[0].unitPriceMinor * 3,
+      },
+    ],
+  };
+  const deliveredOrder: WebOrder = {
+    ...baseOrder,
+    id: 'ord-delivered-1',
+    orderStatus: 'completed',
+    deliveryStatus: 'delivered',
+    lines: [
+      {
+        id: 'wl-del-1',
+        productId: TEST_PRODUCTS[0].id,
+        snapshotName: TEST_PRODUCTS[0].name,
+        snapshotSku: TEST_PRODUCTS[0].sku,
+        quantity: 4,
+        unitPriceMinor: TEST_PRODUCTS[0].unitPriceMinor,
+        lineTotalMinor: TEST_PRODUCTS[0].unitPriceMinor * 4,
+      },
+    ],
+  };
+  const cancelledOrder: WebOrder = {
+    ...baseOrder,
+    id: 'ord-cancelled-1',
+    orderStatus: 'cancelled',
+    deliveryStatus: 'not_scheduled',
+    lines: [
+      {
+        id: 'wl-can-1',
+        productId: TEST_PRODUCTS[0].id,
+        snapshotName: TEST_PRODUCTS[0].name,
+        snapshotSku: TEST_PRODUCTS[0].sku,
+        quantity: 99,
+        unitPriceMinor: TEST_PRODUCTS[0].unitPriceMinor,
+        lineTotalMinor: TEST_PRODUCTS[0].unitPriceMinor * 99,
+      },
+    ],
+  };
+
+  const stats = computeStorefrontProductStats(
+    TEST_PRODUCTS,
+    TEST_STOCK_MOVEMENTS,
+    store.warehouseId,
+    TEST_SALES,
+    [activeOrder, deliveredOrder, cancelledOrder],
+  );
+
+  const p0 = stats[TEST_PRODUCTS[0].id];
+  const expectedStock = computeStockBalance(TEST_STOCK_MOVEMENTS, store.warehouseId, TEST_PRODUCTS[0].id);
+  const posUnitsForP0 = TEST_SALES.reduce(
+    (sum, sale) => sum + sale.lines.filter((l) => l.productId === TEST_PRODUCTS[0].id).reduce((s, l) => s + l.quantity, 0),
+    0,
+  );
+  assert.equal(p0.availableStock, Math.max(0, expectedStock));
+  assert.equal(p0.activeOrderUnits, 3);
+  assert.equal(p0.activeOrderCount, 1);
+  assert.equal(p0.purchasedUnits, posUnitsForP0 + 4);
+});
+
+test('Dashboard analytics computes order frequency, realized profit, and restock recommendations for high-demand high-profit products', () => {
+  const store = TEST_STORES[0];
+  const hotProduct = { ...TEST_PRODUCTS[0], id: 'prod-hot', sku: 'HOT-001', name: 'Mitigeur Haute Marge', unitPriceMinor: 1_190_000, costPriceMinor: 500_000, taxBps: 1900 };
+  const sparseMovements = [
+    {
+      id: 'mov-hot-init',
+      organizationId: store.organizationId,
+      warehouseId: store.warehouseId,
+      productId: hotProduct.id,
+      delta: 2,
+      reason: 'purchase_receipt' as const,
+      referenceType: 'manual' as const,
+      referenceId: 'init',
+      actorUid: 'uid-1',
+      idempotencyKey: 'init-hot',
+      createdAt: '2026-12-10T10:00:00Z',
+    },
+  ];
+  const hotSales = [
+    {
+      ...TEST_SALES[0],
+      id: 'sale-hot-1',
+      discountMinor: 0,
+      lines: [
+        {
+          id: 'sl-hot-1',
+          productId: hotProduct.id,
+          snapshotSku: hotProduct.sku,
+          snapshotName: hotProduct.name,
+          quantity: 4,
+          unitPriceMinor: hotProduct.unitPriceMinor,
+          lineTotalMinor: 4 * 1_190_000,
+        },
+      ],
+    },
+  ];
+  const hotOrder: WebOrder = {
+    ...TEST_WEB_ORDERS[0],
+    id: 'ord-hot-1',
+    orderStatus: 'preparing',
+    deliveryStatus: 'not_scheduled',
+    lines: [
+      {
+        id: 'wl-hot-1',
+        productId: hotProduct.id,
+        snapshotName: hotProduct.name,
+        snapshotSku: hotProduct.sku,
+        quantity: 3,
+        unitPriceMinor: hotProduct.unitPriceMinor,
+        lineTotalMinor: 3 * hotProduct.unitPriceMinor,
+      },
+    ],
+  };
+
+  const analytics = computeProductDemandProfitAnalytics(
+    [hotProduct, TEST_PRODUCTS[1]],
+    sparseMovements,
+    store.warehouseId,
+    hotSales,
+    [hotOrder],
+  );
+
+  const row = analytics.rows.find((r) => r.productId === hotProduct.id)!;
+  assert.equal(row.totalOrderFrequency, 2);
+  assert.equal(row.unitsPurchased, 7);
+  assert.equal(row.activeOrderUnits, 3);
+  assert.equal(row.revenueHtMinor, 7_000_000);
+  assert.equal(row.cogsMinor, 3_500_000);
+  assert.equal(row.profitMinor, 3_500_000);
+  assert.equal(row.marginPercent, 50);
+
+  assert.equal(analytics.recommendations.length >= 1, true);
+  const topRec = analytics.recommendations[0];
+  assert.equal(topRec.productId, hotProduct.id);
+  assert.equal(topRec.kind, 'increase_stock');
+  assert.equal(topRec.priority, 'urgent');
+  assert.ok(topRec.recommendedIncreaseUnits > 0);
+});
+
+test('parseValidSupabaseUrl rejects malformed or placeholder URLs and normalizes valid HTTP/HTTPS endpoints', () => {
+  assert.equal(parseValidSupabaseUrl(undefined), '');
+  assert.equal(parseValidSupabaseUrl('   '), '');
+  assert.equal(parseValidSupabaseUrl('https://'), '');
+  assert.equal(parseValidSupabaseUrl('https://<project>.supabase.co'), '');
+  assert.equal(parseValidSupabaseUrl('https://...supabase.co'), '');
+  assert.equal(parseValidSupabaseUrl('not-a-url'), '');
+  assert.equal(parseValidSupabaseUrl('"https://mevzxtxsctuxmogywwyw.supabase.co/"'), 'https://mevzxtxsctuxmogywwyw.supabase.co');
+  assert.equal(parseValidSupabaseUrl('https://mevzxtxsctuxmogywwyw.supabase.co'), 'https://mevzxtxsctuxmogywwyw.supabase.co');
 });

@@ -112,9 +112,42 @@ Un même individu peut éventuellement cumuler les deux catégories, mais les dr
 - Le scope organisation/magasin/utilisateur est vérifié côté serveur, même si l'UI masque les actions.
 - La restauration d'une sauvegarde doit être testée, pas seulement la création de l'archive.
 
+### 4.4 Règles métier obligatoires — E-commerce, Stock & Rentabilité
+
+**Toute IA intervenant sur ce dépôt DOIT préserver et maintenir les règles métier suivantes (non négociables) :**
+
+1. **Transparence produit sur le site e-commerce (`PublicStorefrontPage`, `StorefrontView`, RPC `pos_get_public_storefront`) :**
+   - Chaque fiche article publique et modale détail DOIT afficher :
+     - **Stock disponible** (`available_stock` / `stock_by_store` sur le dépôt actif), avec blocage du bouton d'ajout au panier et plafonnement de quantité si l'article suit le stock (`track_stock = true` et `allow_negative_stock = false`) et atteint `0` ou le maximum en stock.
+     - **Commandes en cours** (`active_order_qty`) : somme des quantités des commandes web en cours de traitement (`status IN ('placed','accepted','preparing','ready_for_dispatch')` et `delivery_status NOT IN ('delivered','returned_to_store')`).
+     - **Quantité achetée** (`purchased_qty`) : somme des lignes de ventes POS finalisées (`sales.status = 'completed'`) + commandes web livrées (`status = 'delivered'` ou `delivery_status = 'delivered'`), **sans double comptage** des commandes en cours et en excluant toujours les commandes annulées (`status = 'cancelled'`).
+   - **Frontière sécurité `anon` :** la RPC `pos_get_public_storefront(p_slug)` ne doit JAMAIS exposer de données personnelles (`customer_*`), ni de coûts d'achat (`cost_price_minor`), ni de marges internes — uniquement des compteurs numériques agrégés non sensibles par produit public actif non démo.
+
+2. **Pilotage rentabilité & recommandations au Tableau de bord Backoffice (`BackofficeView`, `src/domain/reports.ts`) :**
+   - Le tableau de bord (`tab === 'dashboard'`) DOIT afficher pour chaque article :
+     - le stock disponible et les unités en commandes web en cours ;
+     - la **fréquence de commandes** (nombre de tickets POS + commandes web valides distincts contenant l'article) ;
+     - la **quantité totale achetée** et le **chiffre d'affaires HT** (avec allocation proportionnelle déterministe des remises ticket POS) ;
+     - le **bénéfice brut estimé** (DZD et taux de marge `%`).
+   - Il DOIT calculer et afficher les **recommandations d'augmentation prioritaires** (`Urgent`, `Prioritaire`, `Croissance`) ciblant les articles **à forte demande et fort bénéfice** (`increase_stock` en cas de rupture ou tension par rapport à la vélocité, `scale_winner` pour les vedettes rentables, `optimize_margin` pour les articles à forte rotation mais marge faible `< 15 %`).
+   - Chaque recommandation de réapprovisionnement DOIT proposer un raccourci opérationnel pré-remplissant le produit et la quantité recommandée dans `Catalogue & Stock` (`tab === 'catalog'`).
+   - Les métadonnées statiques suivent la discipline design sobre : chiffres tabulaires (`font-mono-tabular`), séparateurs typographiques `·`, sans badges/pilules décoratifs.
+
 ## 5. Priorités d'exécution
 
 Les priorités sont des dépendances de travail. Réévaluer leur ordre si l'audit du HEAD courant révèle un risque plus urgent.
+
+### 5 bis. Suggestions d'évolutions métier prioritaires (Roadmap recommandée)
+
+Les évolutions suivantes étendent directement les règles de la section 4.4 pour la gestion quotidienne et la rentabilité :
+
+1. **Seuils dynamiques basés sur la vélocité réelle** : remplacer le seuil statique d'alerte `<= 5` par un calcul de jours de couverture restants (ventes moyennes sur 7 j / 30 j et délai de réapprovisionnement par fournisseur).
+2. **Conversion recommandation → Bon de commande fournisseur en 1 clic** : une fois les RPC fournisseurs/achats (`P1.6`) raccordées, pré-remplir un brouillon de `PurchaseOrder` directement depuis une recommandation du tableau de bord.
+3. **Équilibrage de stock inter-dépôts / multi-magasins** : suggérer des transferts internes entre dépôts d'une même organisation lorsqu'un point de vente est en rupture sur un article fort bénéfice excédentaire ailleurs.
+4. **Détection d'érosion de marge à la réception** : comparer le dernier coût fournisseur saisi lors d'une réception marchandise au `cost_price_minor` actuel et alerter si la marge nette passe sous le seuil cible de la catégorie.
+5. **Analyse trésorerie dormante vs rotation rapide** : identifier les références immobilisant le plus de trésorerie (`stock * cost_price_minor`) sans vente sur 60 jours afin de financer le réapprovisionnement des articles stars.
+6. **Liste d'attente client & alerte retour en stock e-commerce** : sur la vitrine publique, permettre aux clients connectés de demander une notification lors du réassort d'un article en rupture.
+7. **Tarification dégressive Pro / Artisan (B2B plomberie & quincaillerie)** : paliers de remise par quantité configurables et vérifiés côté serveur (sans dégrader le snapshot historique POS/Web).
 
 ### P0 — Identité, autorisations et sécurité
 

@@ -1260,6 +1260,8 @@ export default function App() {
             t={t}
             products={products}
             stockMovements={stockMovements}
+            sales={sales}
+            orders={orders}
             activeStore={activeStore}
             zones={zones}
             customer={customerProfile}

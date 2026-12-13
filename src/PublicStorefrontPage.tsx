@@ -21,6 +21,13 @@ interface PublicProduct {
   unit: string;
   unit_price_minor: number;
   tax_bps: number;
+  track_stock?: boolean;
+  allow_negative_stock?: boolean;
+  available_stock?: number;
+  stock_by_store?: Record<string, number>;
+  active_order_qty?: number;
+  purchased_qty?: number;
+  metadata?: { image_url?: string };
 }
 interface PublicDeliveryZone {
   id: string;
@@ -144,20 +151,43 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const shippingMinor = deliveryZone?.price_minor ?? 0;
   const totalMinor = subtotalMinor + shippingMinor;
 
-  function addToCart(productId: string) {
+  function getProductStock(product: PublicProduct): number | null {
+    if (selectedStore && product.stock_by_store && Object.prototype.hasOwnProperty.call(product.stock_by_store, selectedStore)) {
+      const storeStock = Number(product.stock_by_store[selectedStore]);
+      if (Number.isFinite(storeStock)) return Math.max(0, storeStock);
+    }
+    if (product.available_stock !== undefined && product.available_stock !== null) {
+      const globalStock = Number(product.available_stock);
+      if (Number.isFinite(globalStock)) return Math.max(0, globalStock);
+    }
+    return null;
+  }
+
+  function isProductOrderBlocked(product: PublicProduct, targetQuantity: number): boolean {
+    if (product.track_stock === false || product.allow_negative_stock) return false;
+    const stock = getProductStock(product);
+    if (stock === null) return false;
+    return stock <= 0 || targetQuantity > stock;
+  }
+
+  function addToCart(product: PublicProduct) {
     setCart((current) => {
-      const existing = current.find((line) => line.productId === productId);
+      const existing = current.find((line) => line.productId === product.id);
+      const nextQty = (existing?.quantity ?? 0) + 1;
+      if (isProductOrderBlocked(product, nextQty)) return current;
       return existing
-        ? current.map((line) => line.productId === productId ? { ...line, quantity: line.quantity + 1 } : line)
-        : [...current, { productId, quantity: 1 }];
+        ? current.map((line) => line.productId === product.id ? { ...line, quantity: nextQty } : line)
+        : [...current, { productId: product.id, quantity: 1 }];
     });
     setConfirmation(null);
   }
 
-  function updateQuantity(productId: string, quantity: number) {
-    setCart((current) => quantity <= 0
-      ? current.filter((line) => line.productId !== productId)
-      : current.map((line) => line.productId === productId ? { ...line, quantity } : line));
+  function updateQuantity(product: PublicProduct, quantity: number) {
+    setCart((current) => {
+      if (quantity <= 0) return current.filter((line) => line.productId !== product.id);
+      if (isProductOrderBlocked(product, quantity)) return current;
+      return current.map((line) => line.productId === product.id ? { ...line, quantity } : line);
+    });
   }
 
   async function placeOrder(event: React.FormEvent) {
@@ -280,15 +310,54 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                   </select>
                 ) : storefront.stores[0] ? <p className="mt-3 text-sm text-slate-500">{storefront.stores[0].name}</p> : null}
                 <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                  {products.map((product) => (
-                    <article key={product.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-                      <div className="flex h-28 items-center justify-center rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">{product.name.slice(0, 1).toUpperCase()}</div>
-                      <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold">{product.name}</p>
-                      {product.category ? <p className="mt-1 text-xs text-slate-500">{product.category}</p> : null}
-                      <p className="mt-3 text-base font-bold text-[#1D3477]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
-                      <button type="button" onClick={() => addToCart(product.id)} className="mt-3 w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white">Ajouter au panier</button>
-                    </article>
-                  ))}
+                  {products.map((product) => {
+                    const stock = getProductStock(product);
+                    const inCartQty = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
+                    const outOfStock = isProductOrderBlocked(product, 1);
+                    const cartAtLimit = isProductOrderBlocked(product, inCartQty + 1);
+                    const activeOrdersQty = Number(product.active_order_qty ?? 0);
+                    const purchasedQty = Number(product.purchased_qty ?? 0);
+                    return (
+                      <article key={product.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4">
+                        <div>
+                          <div className="flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">
+                            {product.metadata?.image_url ? (
+                              <img src={product.metadata.image_url} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
+                            ) : (
+                              product.name.slice(0, 1).toUpperCase()
+                            )}
+                          </div>
+                          <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold">{product.name}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {[product.category, product.sku].filter(Boolean).join(' · ')}
+                          </p>
+                          <dl className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-600">
+                            <div className="flex items-center justify-between gap-2">
+                              <dt>Stock dispo</dt>
+                              <dd className={`font-semibold ${outOfStock ? 'text-red-700' : stock !== null && stock <= 5 ? 'text-amber-700' : 'text-emerald-800'}`}>
+                                {stock === null ? 'Disponible' : outOfStock ? 'Rupture (0)' : `${stock} ${product.unit}`}
+                              </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <dt>En cours · Acheté</dt>
+                              <dd className="font-medium text-slate-800">{activeOrdersQty} · {purchasedQty}</dd>
+                            </div>
+                          </dl>
+                        </div>
+                        <div>
+                          <p className="mt-3 text-base font-bold tabular-nums text-[#1D3477]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
+                          <button
+                            type="button"
+                            disabled={outOfStock || cartAtLimit}
+                            onClick={() => addToCart(product)}
+                            className="mt-3 w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                          >
+                            {outOfStock ? 'Rupture de stock' : cartAtLimit ? 'Maximum en stock' : 'Ajouter au panier'}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
                 {!products.length ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Aucun produit public disponible.</p> : null}
               </section>
@@ -296,16 +365,19 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 <h2 className="text-lg font-bold">Votre panier ({cartItems.length})</h2>
                 {cartItems.length ? (
                   <ul className="mt-4 space-y-3">
-                    {cartItems.map((line) => (
-                      <li key={line.product.id} className="border-b border-slate-100 pb-3">
-                        <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.product.name}</span><span>{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
-                        <div className="mt-2 flex items-center gap-2">
-                          <button type="button" onClick={() => updateQuantity(line.product.id, line.quantity - 1)} className="h-8 w-8 rounded-lg border">−</button>
-                          <span className="min-w-6 text-center text-sm">{line.quantity}</span>
-                          <button type="button" onClick={() => updateQuantity(line.product.id, line.quantity + 1)} className="h-8 w-8 rounded-lg border">+</button>
-                        </div>
-                      </li>
-                    ))}
+                    {cartItems.map((line) => {
+                      const canIncrement = !isProductOrderBlocked(line.product, line.quantity + 1);
+                      return (
+                        <li key={line.product.id} className="border-b border-slate-100 pb-3">
+                          <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.product.name}</span><span className="tabular-nums">{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
+                          <div className="mt-2 flex items-center gap-2">
+                            <button type="button" onClick={() => updateQuantity(line.product, line.quantity - 1)} className="h-8 w-8 rounded-lg border">−</button>
+                            <span className="min-w-6 text-center text-sm tabular-nums">{line.quantity}</span>
+                            <button type="button" disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="h-8 w-8 rounded-lg border disabled:opacity-40">+</button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : <p className="mt-4 text-sm text-slate-500">Votre panier est vide.</p>}
                 {cartItems.length ? (
