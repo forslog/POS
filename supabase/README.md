@@ -109,7 +109,7 @@ Les écritures directes anon/authenticated sur `web_orders` et `web_order_lines`
 
 ## Audit de cohérence — 13 décembre 2026
 
-Le contrôle direct du catalogue PostgreSQL confirme : 68 tables physiques dans `public`, RLS activé sur les 68, 204 policies, 44 fonctions `SECURITY DEFINER` dans `public` et 71 lignes dans l'historique de migrations. Cinq tables RLS n'ont aucune policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Leur exposition est réservée aux RPC et rôles d'infrastructure ; vérifier les GRANTs directs séparément avant toute modification.
+Le contrôle direct du catalogue PostgreSQL confirme : 68 tables physiques dans `public`, RLS activé sur les 68, 204 policies, 44 fonctions `SECURITY DEFINER` dans `public` et 72 lignes dans l'historique de migrations. Cinq tables RLS n'ont aucune policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Leur exposition est réservée aux RPC et rôles d'infrastructure ; vérifier les GRANTs directs séparément avant toute modification.
 
 
 ### État actuel des vitrines publiques
@@ -119,7 +119,7 @@ Le contrôle SQL du 13/12/2026 constate `public_storefront_enabled=true` pour Pl
 ### Réconciliation migrations — statut bloquant
 
 - Dépôt : 62 fichiers dans `supabase/migrations`.
-- Base distante : 71 entrées dans `supabase_migrations.schema_migrations`.
+- Base distante : 72 entrées dans `supabase_migrations.schema_migrations`.
 - Neuf noms distants n'ont aucune source locale identifiable, et un nom distant de membership a un candidat local de renommage non prouvé. Vingt entrées distantes incluent le timestamp local complet dans leur champ `name` alors que leur `version` diffère du préfixe local. Un nom distant est enregistré deux fois sous deux versions. Voir `docs/MIGRATION_RECONCILIATION.md` pour la table complète.
 - Cinq préfixes de versions sont dupliqués dans les fichiers locaux : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`.
 - Plusieurs migrations locales sont enregistrées à distance sous une version différente du préfixe de leur fichier. Le nom seul ne suffit pas à prouver une correspondance ; comparer les effets SQL, objets et contraintes.
