@@ -351,4 +351,49 @@ mod tests {
         value.amount = "-1.00".into();
         assert!(validate_cod_input(&value).is_err());
     }
+
+    #[test]
+    fn rejects_invalid_currency_shapes_and_payment_metadata() {
+        for currency in ["dz", "DZD ", "US", "USDD", "D1D", " DZD"] {
+            let mut value = input();
+            value.currency = currency.into();
+            assert!(validate_cod_input(&value).is_err(), "accepted currency {currency:?}");
+        }
+
+        for method in ["", "CASH", "bank_transfer", "cash "] {
+            let mut value = input();
+            value.method = method.into();
+            assert!(validate_cod_input(&value).is_err(), "accepted method {method:?}");
+        }
+
+        let mut value = input();
+        value.reference = Some("r".repeat(201));
+        assert!(validate_cod_input(&value).is_err());
+
+        value = input();
+        value.collected_by = "c".repeat(201);
+        assert!(validate_cod_input(&value).is_err());
+
+        value = input();
+        value.collected_at = "x".repeat(65);
+        assert!(validate_cod_input(&value).is_err());
+    }
+
+    #[test]
+    fn rejects_idempotency_keys_outside_supported_bounds() {
+        for key in ["", "1234567", &"k".repeat(201)] {
+            let mut value = input();
+            value.idempotency_key = key.into();
+            assert!(validate_cod_input(&value).is_err(), "accepted key length {}", key.len());
+        }
+    }
+
+    #[test]
+    fn accepts_optional_reference_and_exact_field_boundaries() {
+        let mut value = input();
+        value.reference = Some("r".repeat(200));
+        value.collected_by = "c".repeat(200);
+        value.idempotency_key = "k".repeat(200);
+        assert!(validate_cod_input(&value).is_ok());
+    }
 }
