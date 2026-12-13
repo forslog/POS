@@ -14,7 +14,7 @@ where o.status='active' and o.deleted_at is null
 order by o.created_at
 limit 1;
 
-do $
+do $$
 begin
   if not exists (
     select 1 from storage.buckets b
@@ -32,7 +32,7 @@ begin
     raise exception 'organization_scoped_logo_upload_policy_missing';
   end if;
 end;
-$;
+$$;
 
 grant select on shop_brand_settings_fixture to authenticated;
 set local role authenticated;
