@@ -52,7 +52,7 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 
 | Priorité | Chantier | État consolidé | Prochaine preuve exigée |
 |---|---|---|---|
-| P0 | Owner système, RLS, SECURITY DEFINER | Partiellement implémenté ; validation positive réelle et audit complet ouverts | JWT Owner réel, tests cross-tenant positifs/négatifs, audit fonctions/policies |
+| P0 | Owner système, RLS, SECURITY DEFINER | Durcissement DB appliqué et tests SQL verts ; clôture réelle encore bloquée par le compte Owner absent et les réglages Auth | Login Owner réel, test navigateur A/B, protection mots de passe compromis et revue sémantique finale |
 | P1 | Populate et catalogue e-commerce | Implémentation SQL/UI avancée ; recette persistante réelle non attestée | Génération persistante, storefront, commandes, cleanup réel |
 | P1 | Caisse multi-paniers | Backend draft/vente atomique et UI intégrés ; autosave complet/concurrence/recette restant | Tests crash, concurrence, scanner physique, calculs |
 | P1 | TVA hiérarchique | Backend/RPC/UI et tests rollback rapportés ; recette exhaustive restante | Tests historiques, rôles, décimales, arrondis et UI |
@@ -68,6 +68,71 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 | P2 | Fusion organisations | Prévisualisation seulement ; fusion réelle non implémentée | Mapping complet, transaction et tests de conservation |
 | P2 | CI, packaging et Release | Builds CI rapportés ; release non vérifiée | CI complète sur SHA unique, installation et GitHub Release |
 | P3 | Performance, RTL, responsive | Fondations présentes ; audit/mesures restant | Profilage, lazy lists, RTL et appareils |
+
+## 3.1. Audit critique P0 — état vérifié le 13/12/2026
+
+### Périmètre et état de la base distante
+
+- Base Supabase POS contrôlée en lecture et via migrations ciblées ; aucune réinitialisation, aucun repair de migration, aucune suppression de donnée métier.
+- 69/69 tables physiques du schéma public ont RLS activé.
+- 200 policies RLS publiques après suppression de quatre policies anon de catalogue devenues inutiles.
+- 6 tables publiques RLS sans policy : cloud_outbox, demo_population_batches, mutation_receipts, pos_cart_drafts, schema_versions et sync_cursors. Elles ne disposent d'aucun grant direct anon/authenticated.
+- 48 fonctions SECURITY DEFINER publiques ; 0 sans configuration search_path.
+- 10 fonctions sensibles converties vers search_path vide.
+- Les deux seules fonctions publiques exécutables par anon sont pos_get_public_storefront(text) et pos_list_public_storefronts().
+- Les 43 RPC SECURITY DEFINER accessibles à authenticated présentent un contrôle d'identité ou de rôle repérable dans leur corps SQL. Ce contrôle statique n'est pas une validation sémantique complète de chaque fonction.
+- Les seules policies publiques sans helper de rôle/tenant restantes sont keepalive_anon_insert et permissions_read_authenticated ; cette dernière ne lit que le référentiel global des permissions.
+- Les avertissements Supabase « authenticated_security_definer_function_executable » correspondent aux RPC métier intentionnelles. Ils ne doivent pas être supprimés en bloc.
+
+### Vulnérabilités corrigées
+
+1. **Fuite de métriques commerciales storefront.** Le RPC public renvoyait stock exact par magasin, quantités commandées en cours et quantités achetées. Le payload ne renvoie plus que is_available et availability_by_store (booléens). Le prix, les informations publiques du produit et le marqueur de lot démo restent disponibles. Le frontend affiche « En stock / Indisponible » et ne révèle plus les volumes.
+2. **Heartbeat trop permissif.** keepalive_pings n'autorise plus qu'un INSERT anon avec format ISO, timestamp récent et champs bornés par policy. Aucun SELECT/UPDATE/DELETE/TRUNCATE n'est autorisé. Le trigger de rétention s'exécute en SECURITY DEFINER avec search_path vide. Le droit authenticated d'insérer a été retiré.
+3. **Grants directs dangereux sur les tables publiques.** Les anciens grants anon incluaient INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER sur des tables métier. Ils ont été révoqués. authenticated n'a plus de DML direct sur les tables public ; les clients sont en lecture seule et les mutations passent par RPC. Les privilèges TRUNCATE/TRIGGER/REFERENCES/MAINTAIN sont également révoqués.
+4. **Privilèges par défaut.** Les default privileges du rôle postgres dans public n'accordent plus de tables aux anon, ni de DML aux authenticated, ni EXECUTE aux anon/authenticated sur les nouvelles fonctions. Les nouvelles migrations doivent accorder explicitement les droits nécessaires.
+5. **Surface anon.** Les policies brands_public_catalog, categories_public_catalog, product_prices_public_catalog et products_public_catalog ont été supprimées : le catalogue public passe exclusivement par les deux RPC storefront.
+
+### Migrations appliquées sur Supabase et présentes localement
+
+- 20261213170721_public_storefront_inventory_privacy.sql
+- 20261213170809_critical_security_boundary_hardening.sql
+- 20261213170828_keepalive_policy_timestamp_compat.sql
+- 20261213171051_public_api_table_privilege_hardening.sql
+- 20261213171224_authenticated_rpc_only_table_writes.sql
+- 20261213171338_remove_dead_public_catalog_policies.sql
+
+Les versions distantes correspondantes ont été contrôlées via list_migrations. Les versions de migration ne doivent pas être réordonnées ni renommées.
+
+### Résultats SQL vérifiés
+
+- anon : aucun privilège direct sur les tables public, à l'exception de INSERT sur keepalive_pings.
+- authenticated : aucun INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER/REFERENCES/MAINTAIN direct sur les tables public ; SELECT reste filtré par RLS.
+- anon : uniquement les deux RPC publiques storefront exécutables.
+- SECURITY DEFINER publiques sans search_path : 0.
+- Policies permissives USING true / WITH CHECK true : seule permissions_read_authenticated reste, limitée à SELECT du référentiel global.
+- Tests exécutés sans exception :
+  - supabase/tests/public_storefront_privacy.sql
+  - supabase/tests/keepalive_insert_only.sql
+  - supabase/tests/security_surface_regression.sql
+  - supabase/tests/system_owner_security.sql
+  - supabase/tests/tenant_isolation.sql
+  - supabase/tests/security_definer_internal_acl.sql
+  - supabase/tests/stock_ledger_privileges.sql
+- Les insertions de test heartbeat et les tests d'isolation sont rollbackés ; aucune donnée de test n'est conservée.
+- Le RPC pos_create_web_order valide l'identité, le stock disponible et les réservations côté serveur. Le frontend ne constitue pas l'autorité de stock.
+
+### Blocages qui empêchent de déclarer P0 entièrement terminé
+
+- Le compte Owner attendu forslog@gmail.com n'existe pas dans auth.users du projet contrôlé. Le chemin Owner positif ne peut donc pas être testé avec un vrai JWT. Aucun compte de substitution n'a été créé et aucune membership n'a été modifiée.
+- L'avertissement auth_leaked_password_protection reste ouvert. Le connecteur disponible ne permet pas de modifier les réglages Auth ; activer la protection contre les mots de passe compromis dans Supabase Dashboard > Authentication > Settings > Password Security.
+- Le test inter-tenant SQL utilise des claims simulés dans une transaction rollbackée. Une recette navigateur avec deux sessions réelles non-Owner reste requise.
+- La présence de contrôles dans les 43 RPC est vérifiée statiquement, mais la revue sémantique fonction par fonction (tenant, rôle, transitions, champs mutables, idempotence et effets) reste à terminer.
+- Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté. Les migrations applicatives sont exécutées par postgres et leurs default privileges sont désormais durcis ; ne pas créer de tables applicatives sous supabase_admin.
+- L'audit Storage/Realtime complet et la baseline historique des migrations restent à suivre séparément.
+
+**Statut P0 : durcissement critique appliqué et vérifié en SQL ; non DONE tant que les blocages externes et la revue sémantique ne sont pas levés.**
+
+---
 
 ## 4. Populate — état et exigences exactes
 
@@ -114,20 +179,23 @@ Ne pas supposer que les timestamps distants sont identiques aux noms locaux ; v�
 
 ## 5. Sécurité Owner et Supabase
 
-Éléments rapportés comme présents : helper private.is_system_owner(), validation JWT/sub/auth.uid/email confirmé, protection memberships Owner et organizations.owner_uid, ancien bootstrap désactivé, RPC Owner-only, AuthGate sans membership synthétique, tests négatifs SQL rollback.
+### Éléments déjà implémentés et revalidés
+- Helper private.is_system_owner(), validation JWT/sub/auth.uid/email confirmé, protection des memberships Owner et organizations.owner_uid.
+- Ancien bootstrap désactivé ; RPC Owner-only ; AuthGate sans membership synthétique.
+- Durcissement global des grants anon/authenticated et des default privileges du rôle postgres.
+- 69/69 tables publiques avec RLS ; policies, fonctions SECURITY DEFINER et RPC storefront réauditées au niveau de la surface d'accès.
+- Tests SQL négatifs, isolation A/B simulée, privilèges du ledger, surface anon et storefront exécutés sans exception.
 
-À terminer :
-- [ ] Revalider migrations, fonctions, triggers, grants, AuthGate et Edge Functions sur HEAD.
-- [ ] Premier login réel et confirmation du compte Owner attendu ; ne pas créer de compte de substitution.
-- [ ] Tests positifs avec JWT Owner réel : accès multi-organisation et attribution du premier Admin.
-- [ ] Audit sémantique de toutes les policies RLS, Storage, Realtime et chemins cross-tenant.
-- [ ] Audit fonction par fonction de toutes les SECURITY DEFINER : search_path, owner, entrées, validations, scope, tables touchées et EXECUTE grants.
-- [ ] Examiner explicitement les RPC storefront accessibles à anon et vérifier qu'aucune donnée privée/coût/marge n'est exposée.
-- [ ] Recontrôler les tables techniques sans policy et leurs GRANTs ; ne pas ajouter de policy générique.
-- [ ] Activer la protection contre les mots de passe compromis via Auth settings si approprié, puis vérifier.
-- [ ] Conserver les memberships propriétaires clients existants ; aucune modification sans nécessité démontrée.
+### Actions restantes — ne pas les déclarer terminées sans preuve
+- [ ] Créer/confirmer le compte Owner attendu via le parcours Auth réel, puis vérifier son JWT. Le compte forslog@gmail.com est absent de auth.users à la date de cet audit ; ne pas créer de substitut.
+- [ ] Tester accès multi-organisation Owner et attribution du premier Admin avec le vrai JWT.
+- [ ] Exécuter une recette navigateur avec deux sessions réelles non-Owner, chacune sur son organisation, et vérifier les accès croisés.
+- [ ] Activer auth_leaked_password_protection dans Supabase Dashboard > Authentication > Settings > Password Security.
+- [ ] Revue sémantique des 43 RPC SECURITY DEFINER accessibles à authenticated : rôle, tenant, magasin/dépôt, transitions, champs mutables, idempotence, verrous et effets secondaires.
+- [ ] Revue Storage/Realtime/cross-tenant, y compris les buckets publics et les événements diffusés.
+- [ ] Ne pas modifier les memberships propriétaires existants sans nécessité démontrée.
 
-Le dernier audit historique rapportait 68 tables publiques avec RLS, 204 policies, 44 fonctions SECURITY DEFINER et 71 entrées migrations distantes ; ces nombres sont des instantanés anciens et doivent être re-mesurés.
+Les avertissements advisor sur l'exécution de SECURITY DEFINER par authenticated ne sont pas, à eux seuls, des vulnérabilités : ces RPC sont le canal d'écriture intentionnel. Leur sécurité dépend de la validation interne et des tests métier. Les deux fonctions SECURITY DEFINER exécutables par anon sont strictement les RPC de storefront publiques.
 
 ## 6. Migrations, données et sauvegardes
 
