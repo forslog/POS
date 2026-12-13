@@ -96,6 +96,9 @@ update public.stock_movements m set is_demo=true, demo_population_batch_id=b.id
 from public.demo_population_batches b where m.id=any(b.stock_movement_ids);
 update public.stock_movements m set is_demo=true, demo_population_batch_id=b.id
 from public.demo_population_batches b where m.source_type='demo_populate' and m.source_id=b.id;
+update public.stock_movements m set is_demo=true, demo_population_batch_id=b.id
+from public.demo_population_batches b
+where m.source_type='demo_purchase_receipt' and m.source_id=any(b.goods_receipt_ids);
 update public.web_order_tracking_events e set is_demo=true, demo_population_batch_id=b.id
 from public.demo_population_batches b where e.order_id=any(b.order_ids);
 update public.order_status_history h set is_demo=true, demo_population_batch_id=b.id
