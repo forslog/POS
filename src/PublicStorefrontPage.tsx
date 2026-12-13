@@ -414,7 +414,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                                 {outOfStock ? 'Indisponible' : 'En stock'}
                               </dd>
                             </div>
-                          </dl>>
+                          </dl>
                         </div>
                         <div>
                           <p className="mt-3 text-base font-bold tabular-nums text-[#1D3477]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
