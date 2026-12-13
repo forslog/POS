@@ -1007,3 +1007,46 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 
 ### Baseline
 La baseline Supabase demeure bloquée. Ne pas lancer `db push`, `migration repair`, `db reset` ni appliquer les patchs DDL tant que les sources historiques et le snapshot complet ne sont pas réconciliés.
+
+
+## Décision validée — Founder, comptes acheteurs et organisations (13/12/2026)
+
+L'utilisateur a confirmé le modèle hiérarchique suivant :
+
+- **Founder / system_owner** : fondateur du logiciel, accès global et exclusif au plan de contrôle éditeur (clients, licences, provisioning et administration système).
+- **Compte acheteur** : entité commerciale indépendante pouvant regrouper plusieurs organisations.
+- **account_admin** : administrateur global du compte acheteur ; il gère toutes les organisations rattachées à ce compte, sans accès à un autre compte client.
+- **admin local** : administrateur limité à une organisation.
+- **manager / cashier / courier** : rôles opérationnels limités à leur organisation et à leurs permissions.
+- L'Admin global peut créer de nouvelles organisations sous son compte, dans la limite du quota de la licence active.
+- Un compte acheteur peut avoir plusieurs administrateurs globaux ; chaque utilisateur peut aussi recevoir des memberships locaux indépendants.
+- Une organisation appartient à un seul compte acheteur. Le compte commercial, les organisations et les memberships organisationnels sont des entités séparées.
+
+### Audit de l'existant sur main
+
+- HEAD refetch avant cette décision : `fb89ccca16fe01e22e877e23636322397984a40e`.
+- Le registre privé `private.system_owners` existe ; `private.is_system_owner()` est la source d'autorité du Founder.
+- Le parcours actuel AuthGate réserve l'écran de création d'organisation à `system_owner`. La RPC `pos_create_organization(text)` refuse tout appel qui n'est pas Founder et ne crée pas de membership.
+- La RPC `pos_assign_organization_admin(uuid,text)` permet au Founder d'affecter un Admin initial à une organisation.
+- `subscriptions` est actuellement lié directement à `organization_id` et ne fournit pas de quota d'organisations par compte acheteur.
+- `organization_members` ne représente que des memberships organisationnels. Aucun modèle de compte acheteur / membership global client n'a été identifié dans les tables inspectées.
+- Le modèle actuel ne permet donc pas encore à un acheteur d'administrer un portefeuille d'organisations ni de créer lui-même de nouvelles organisations.
+
+### Architecture cible à implémenter
+
+1. Introduire un compte commercial client et ses memberships `account_admin`, distincts des memberships `organization_members`.
+2. Rattacher chaque organisation à un seul compte commercial.
+3. Introduire une entitlement/licence au niveau du compte avec au minimum `max_organizations`, état, période de validité et journal d'audit. Ne pas détourner silencieusement `subscriptions`, actuellement au niveau organisation.
+4. Créer une RPC transactionnelle de création d'organisation : authentifier l'utilisateur, vérifier `account_admin` sur le compte, verrouiller l'entitlement pour sérialiser les créations concurrentes, vérifier le quota, créer l'organisation, ses rôles/permissions et son Admin local, puis journaliser le tout.
+5. Exposer un RPC de liste des organisations accessibles qui inclut les organisations du compte pour `account_admin` et les organisations des memberships locaux ; adapter AuthGate et le sélecteur d'organisation à cette source serveur.
+6. Étendre les helpers RLS/RBAC et auditer chaque RPC SECURITY DEFINER, policy, Storage et Realtime pour inclure le scope du compte sans créer de chemin cross-client.
+7. Préserver le Founder via `private.system_owners`. Le Founder peut provisionner le compte acheteur, définir/renouveler/révoquer sa licence et désigner le premier `account_admin`. Les clients ne peuvent jamais s'attribuer le rôle Founder.
+8. Prévoir une migration de compatibilité des organisations existantes. Ne pas rattacher arbitrairement les organisations actuelles à un compte client et ne pas convertir les memberships `owner` sans mapping vérifié.
+
+### Statut et blocage
+
+- **Statut : SPECIFICATION VALIDÉE — IMPLÉMENTATION NON DÉMARRÉE.**
+- Le schéma distant actuel a été inspecté en lecture seule : `organizations.owner_uid`, `organization_members`, `roles`, `role_permissions` et `subscriptions(organization_id, plan_code, status, starts_at, ends_at, ...)`.
+- La baseline Supabase reste non reproductible : 103 migrations distantes, 93 fichiers locaux, 10 sources distantes absentes et 6 préfixes locaux dupliqués selon le dernier relevé documenté. Aucune DDL persistante ne doit être appliquée avant réconciliation et snapshot officiel.
+- Aucun code applicatif, rôle, licence ou schéma distant n'a été modifié dans ce chantier. La suite exige la réconciliation de la baseline puis une migration additive et ses tests RLS/RBAC A/B.
+- Les commits documentaires de ce chantier ne constituent pas une preuve d'implémentation.
