@@ -226,7 +226,6 @@ begin
     v_payment := case when v_status='completed' then 'collected' else 'pending_collection' end;
     v_subtotal := 0;
     for v_j in 1..2 loop
-      v_i := v_i; -- explicit no-op keeps this generator loop independent of line order
       v_product_id := v_product_ids[((v_i*2+v_j-2) % v_product_count)+1];
       select unit_price_minor into v_price from public.products where id=v_product_id;
       v_qty := case when (v_i+v_j) % 3=0 then 3 else 2 end;
