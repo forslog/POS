@@ -37,9 +37,11 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p artifacts
+          LIMIT=100
+          if [ "${{ matrix.source }}" != "cad" ]; then LIMIT=5; fi
           node scripts/scrape-demo-products.mjs \
             --source "${{ matrix.source }}" \
-            --limit 100 \
+            --limit "$LIMIT" \
             --delay-ms 500 \
             --out "artifacts/${{ matrix.source }}-products.json"
 
