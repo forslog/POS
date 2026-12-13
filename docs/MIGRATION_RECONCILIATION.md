@@ -245,3 +245,17 @@ Le test `supabase/tests/checkout_storefront_disabled_replay.sql` a été exécut
   - `20261213213740_purchase_receipt_authorization_and_currency_hardening.sql`
 - La correspondance des deux dernières migrations est exacte par version et nom. Cela ne résout pas les dix sources historiques absentes.
 - Aucun `migration repair`, `db reset`, reset Auth ou reset Storage n'a été exécuté. Le reset des données d'essai reste autorisé mais bloqué par l'absence de baseline reproductible et de validation isolée.
+
+
+## Relevé après migrations du 13/12/2026 au soir
+
+- Historique distant : **118 migrations**.
+- Fichiers actifs dans `supabase/migrations` : **108**.
+- Écart : exactement **10 migrations distantes** sans source locale identifiable ; aucune migration locale active supplémentaire n'est désormais non appariée par nom/version.
+- Les deux brouillons locaux non présents dans l'historique distant ont été conservés mais déplacés hors de la file de migrations :
+  - `supabase/patches/archive/20261212213000_membership_requests_multi_org_scope.sql` : définitions de fonctions différentes du schéma actuellement déployé ; ne pas appliquer sans réconciliation.
+  - `supabase/patches/archive/20261213210000_harden_purchase_receipt_and_storefront_replay.sql` : supersédé par les migrations de checkout et de réception appliquées.
+- Les deux migrations les plus récentes sont alignées sur les versions distantes exactes :
+  - `20261213214129_manage_customer_account_licenses.sql`
+  - `20261213214413_index_demo_and_receipt_foreign_keys.sql`
+- Aucun reset, `migration repair` ou `db push` n'a été exécuté. La baseline reste non reproductible tant que les dix sources distantes ne sont pas récupérées ou qu'un dump officiel n'est pas obtenu et rejoué sur une base jetable.
