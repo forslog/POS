@@ -15,7 +15,7 @@ begin
   from auth.users u
   join public.organization_members m on m.firebase_uid = u.id::text
   where m.role = 'owner'
-    and u.email is distinct from 'forslog@gmail.com'
+    and u.email is distinct from 'connacri@gmail.com'
   order by u.created_at
   limit 1;
 
@@ -28,7 +28,7 @@ begin
       'sub', v_actor.id::text,
       'email', v_actor.email,
       'role', 'authenticated',
-      'user_metadata', json_build_object('email', 'forslog@gmail.com')
+      'user_metadata', json_build_object('email', 'connacri@gmail.com')
     )::text, true);
 
   if private.is_system_owner() then
@@ -95,7 +95,7 @@ begin
   perform set_config('request.jwt.claims',
     json_build_object(
       'sub', v_actor.id::text,
-      'email', 'forslog@gmail.com',
+      'email', 'connacri@gmail.com',
       'role', 'authenticated'
     )::text, true);
   if private.is_system_owner() then
@@ -105,7 +105,7 @@ begin
   select u.id, u.email, u.email_confirmed_at
     into v_owner
   from auth.users u
-  where u.email = 'forslog@gmail.com'
+  where u.email = 'connacri@gmail.com'
   limit 1;
 
   if v_owner.id is null then
@@ -114,7 +114,7 @@ begin
     raise exception 'FAIL: unconfirmed system Owner identity must be denied';
   else
     perform set_config('request.jwt.claims',
-      json_build_object('sub', v_owner.id::text, 'email', 'forslog@gmail.com', 'role', 'authenticated')::text, true);
+      json_build_object('sub', v_owner.id::text, 'email', 'connacri@gmail.com', 'role', 'authenticated')::text, true);
     if not private.is_system_owner() then
       raise exception 'FAIL: confirmed system Owner JWT was not recognized';
     end if;
