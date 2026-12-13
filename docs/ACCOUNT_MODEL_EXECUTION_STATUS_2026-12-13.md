@@ -84,3 +84,8 @@ Le présent addendum remplace les nombres et états antérieurs lorsqu'ils diver
 - CI : un run sur le commit `db7a69f` a validé typecheck, tests métier et builds Web root/Pages, puis a été annulé avant la fin des jobs natifs par un nouveau push documentaire. Le run du HEAD documentaire courant doit confirmer Android et Windows ; aucun APK/EXE ni release n'est déclaré.
 - La baseline n'est toujours pas reproductible : dix sources historiques manquent et aucun replay complet sur base jetable n'a été réalisé. Le reset autorisé des données Auth/métier/Storage n'a pas été exécuté. La configuration Supabase et Google OAuth reste préservée.
 - Blocage externe restant : la protection Auth contre les mots de passe compromis doit être activée dans les paramètres du projet ; elle n'est pas activable par les migrations SQL.
+
+
+## Test multi-paniers — validation autonome (13/12/2026)
+
+Le test `supabase/tests/cart_draft_multi_ticket.sql` ne dépend plus d'une session de caisse déjà ouverte. Il sélectionne des fixtures existantes, ouvre une session dans sa propre transaction via `pos_open_register_session`, crée deux brouillons, gare les deux, reprend le premier, puis vérifie l'isolation des versions, états, clients et quantités. Exécution réelle sur le projet Supabase : PASS ; rollback intégral de la session et des brouillons. Le test ne modifie aucune donnée persistante.
