@@ -752,3 +752,17 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Les cinq tables sans policy RLS ont été vérifiées comme server-only : aucun SELECT/INSERT anon/authenticated, accès service_role seulement.
 - Aucune fonction SECURITY DEFINER n'est exécutable par anon hors les deux RPC publiques storefront intentionnelles. Les 37 fonctions authentifiées restent autorisées car les appels sont requis par les workflows et doivent être vérifiés individuellement, sans révocation globale.
 - Advisors signalent toujours 8 politiques auth_rls_initplan malgré les changements ciblés ; ce point reste ouvert, sans prétendre à un gain mesuré. Aucun index n'a été supprimé sur la base de compteurs d'utilisation sans trafic réel.
+
+
+## 2026-12-13 — Scraper réseau, MBB URL et migration reconciliation
+
+- Refetch complet du dépôt `forslog/POS` sur `main`. Correction d'un bug dans `parseProductPage` : sans image déclarée, l'URL de la page produit était enregistrée comme image. Le test de non-fabrication couvre désormais ce cas.
+- Smoke réseau GitHub Actions `49086230481` : CAD Algérie a livré 5 fiches/0 erreur ; Energical 5 fiches/0 erreur. Artefacts temporaires : `16664212985` (CAD) et `16664271784` (Energical), rétention 7 jours.
+- MBB officiel utilise des fiches sous `/YYYY/MM/slug.html` et non `/p/slug.html`. Le scraper, les tests, le panneau, l'Edge Function et la RPC SQL ont été alignés sur le format officiel. L'URL de test observée est `https://www.mbb-dz.com/2026/07/kit-douchette-de-douche-monaco-mbb.html`.
+- Le runner GitHub n'a pas pu joindre MBB (`fetch failed`) ; aucune tentative de contournement de robots.txt. Le workflow de smoke est désormais non bloquant pour une source inaccessible, avec avertissement explicite. Run `49086423988` : workflow terminé avec succès, CAD/Energical réussis, MBB indisponible.
+- Migration `20261213081852_demo_product_import_mbb_urls` appliquée ; Edge Function `import-demo-products` redéployée active version 3 avec `verify_jwt=true`.
+- Vérification SQL : `public.pos_import_demo_products(jsonb)` est SECURITY INVOKER, EXECUTE authenticated=true / anon=false ; exécuteur `private.pos_import_demo_products_internal(jsonb)` SECURITY DEFINER, authenticated=true / anon=false. Le prédicat SQL accepte l'URL MBB datée.
+- L'audit a révélé 6 anciennes fiches `is_demo=true` sans `demo_source_url`, actives, suivies en stock et avec prix, créées le 12/12 (3 par organisation sur deux organisations). Elles ne proviennent pas du scraper et n'ont pas été modifiées. Le panneau est filtré sur `metadata.demo_source_url` pour ne pas les confondre avec les imports scraper.
+- Aucun produit du scrape CAD/Energical n'a été importé. Les droits de réutilisation des descriptions/images restent à confirmer.
+- Réconciliation des migrations : 56 fichiers SQL locaux / 66 migrations distantes ; après normalisation des noms, 10 migrations historiques distantes restent sans source locale et un fichier local `membership_requests_multi_org_scope` n'a pas de migration distante correspondante. Aucun repair/reset/db push exécuté. Les quatre migrations DEMO ont été renommées avec leurs versions distantes exactes.
+- CI complet du HEAD `3fe051b8597178a33786683f90e3e84fa754e2bd` : run `49086559763` en attente/en cours au dernier contrôle ; Pages run `49086559762` également en attente. Ne pas clôturer le chantier avant validation de ces runs et des tests d'intégration restants.
