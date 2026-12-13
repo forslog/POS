@@ -16,7 +16,6 @@ use tokio::{
     net::TcpListener,
     sync::{watch, RwLock},
 };
-use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
 
 const POSTGRES_VERSION: &str = "=18";
@@ -345,14 +344,11 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             pool: pool.clone(),
             postgresql_version,
         };
-        let cors = CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods([axum::http::Method::GET])
-            .allow_headers(Any);
+        // The local API is currently consumed only through trusted Tauri IPC.
+        // Do not publish permissive browser CORS headers on a loopback service.
         let router = Router::new()
             .route("/health", get(health))
-            .with_state(api_state)
-            .layer(cors);
+            .with_state(api_state);
 
         let listener = TcpListener::bind(("127.0.0.1", LOCAL_API_PORT))
             .await
