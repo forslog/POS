@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BookOpen } from 'lucide-react';
-import { supabase, supabaseConfigured } from './supabase';
+import { saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
@@ -131,6 +131,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [hasOperationalStore, setHasOperationalStore] = useState(false);
   const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [supabaseUrlDraft, setSupabaseUrlDraft] = useState('');
+  const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
+  const [supabaseConfigError, setSupabaseConfigError] = useState('');
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
@@ -644,15 +647,46 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'configuration_error') {
     return <>
       <Panel>
-        <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
-        <p className="text-sm text-[#5F6C64] dark:text-[#B6C1B9]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build, puis appliquez les migrations Supabase.</p>
-        <button
-          type="button"
-          onClick={() => setTutorialOpen(true)}
-          className="mt-5 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
-        >
-          <BookOpen className="h-3.5 w-3.5" />
-          <span>Guide nouvel utilisateur</span>
+        <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Installation client</p>
+        <h1 className="text-xl font-semibold mt-2 mb-3">Connecter le projet Supabase</h1>
+        <p className="text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
+          Chaque commerce utilise son propre projet Supabase. Renseignez l’URL du projet et sa clé publique. Cette configuration est enregistrée sur cet appareil ; aucune clé secrète serveur n’est acceptée.
+        </p>
+        <form className="mt-5 space-y-3" onSubmit={(event) => {
+          event.preventDefault();
+          setSupabaseConfigError('');
+          try {
+            saveSupabaseRuntimeConfig(supabaseUrlDraft, supabaseKeyDraft);
+            window.location.reload();
+          } catch (cause) {
+            setSupabaseConfigError(cause instanceof Error ? cause.message : 'Configuration Supabase invalide.');
+          }
+        }}>
+          <div>
+            <label htmlFor="supabase-project-url" className="block text-xs font-medium mb-1">URL du projet</label>
+            <input id="supabase-project-url" type="url" required value={supabaseUrlDraft}
+              onChange={(event) => setSupabaseUrlDraft(event.target.value)}
+              placeholder="https://xxxx.supabase.co"
+              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+          </div>
+          <div>
+            <label htmlFor="supabase-publishable-key" className="block text-xs font-medium mb-1">Clé publique (publishable / anon)</label>
+            <input id="supabase-publishable-key" type="password" required value={supabaseKeyDraft}
+              onChange={(event) => setSupabaseKeyDraft(event.target.value)}
+              autoComplete="off" placeholder="sb_publishable_…"
+              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+          </div>
+          {supabaseConfigError ? <p role="alert" className="text-sm text-red-600">{supabaseConfigError}</p> : null}
+          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#2F684E] px-4 py-2.5 text-sm font-semibold text-white">
+            Enregistrer et connecter ce commerce
+          </button>
+        </form>
+        <p className="mt-3 text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">
+          Le schéma et les migrations requis doivent être installés dans le projet avant la première connexion.
+        </p>
+        <button type="button" onClick={() => setTutorialOpen(true)}
+          className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]">
+          <BookOpen className="h-3.5 w-3.5" /><span>Guide nouvel utilisateur</span>
         </button>
       </Panel>
       <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
