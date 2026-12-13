@@ -62,10 +62,13 @@ npm run demo:scrape -- --help
 
 Le build de production par défaut doit garder le module Demo hors du bundle. Le flag d'import doit rester désactivé en production normale.
 
-## Limites réseau connues au 13/12/2026
+## Exécution vérifiée et limites réseau — 13/12/2026
 
-- CAD : 5 fiches extraites avec succès lors du smoke test GitHub Actions.
-- Energical : 5 fiches extraites avec succès lors du smoke test GitHub Actions.
-- MBB : le runner GitHub a rencontré `ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR` sur `robots.txt`. Ne pas désactiver la validation TLS et ne pas contourner `robots.txt`. Retester depuis un réseau autorisé.
-
-Les artefacts de smoke test sont temporaires (rétention 7 jours). Aucun produit issu de ces extractions n'a été importé en base à cette date.
+- CAD Algérie : 23 fiches découvertes et parsées avec 0 erreur ; 23 importées dans l'organisation Plomberie.
+- Energical : 5 fiches parsées et importées dans Plomberie.
+- Total importé : 28 produits DEMO-SCRAPE-*, tous is_demo=true, inactifs, non publics, prix/coût à zéro, sans stock ni mouvement. POS reste séparée et inchangée.
+- MBB : échec fetch failed / TLS/WAF ; aucune tentative de contournement. Retester uniquement depuis un réseau autorisé après validation de robots.txt.
+- Les droits de réutilisation des descriptions/images restent non vérifiés. Les images ne sont pas téléchargées/ré-hébergées.
+- L'import reste une action séparée et authentifiée Owner/Admin via RPC transactionnelle idempotente. Le scraper n'écrit jamais dans Supabase.
+- Les boutiques peuvent maintenant être publiées sans produit ni zone de livraison ; le checkout demeure bloqué jusqu'à la configuration de ses prérequis.
+- Ne jamais activer ou publier les 28 produits démo sans validation commerciale et juridique. La publication des organisations Plomberie et POS reste désactivée.
