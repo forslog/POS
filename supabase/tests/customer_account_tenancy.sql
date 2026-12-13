@@ -114,6 +114,7 @@ reset role;
 -- preserving the Founder JWT context for the database trigger.
 select set_config('request.jwt.claim.sub',current_setting('pos_test.founder'),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('pos_test.founder'),'role','authenticated')::text,true);
+select set_config('pos_test.founder_email',(select email from auth.users where id=current_setting('pos_test.founder')::uuid),true);
 insert into public.organization_members(
   organization_id,firebase_uid,email,display_name,role,status,joined_at,is_active
 )
