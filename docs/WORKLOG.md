@@ -766,3 +766,12 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Aucun produit du scrape CAD/Energical n'a été importé. Les droits de réutilisation des descriptions/images restent à confirmer.
 - Réconciliation des migrations : 56 fichiers SQL locaux / 66 migrations distantes ; après normalisation des noms, 10 migrations historiques distantes restent sans source locale et un fichier local `membership_requests_multi_org_scope` n'a pas de migration distante correspondante. Aucun repair/reset/db push exécuté. Les quatre migrations DEMO ont été renommées avec leurs versions distantes exactes.
 - CI complet du HEAD `3fe051b8597178a33786683f90e3e84fa754e2bd` : run `49086559763` en attente/en cours au dernier contrôle ; Pages run `49086559762` également en attente. Ne pas clôturer le chantier avant validation de ces runs et des tests d'intégration restants.
+
+
+## 2026-12-13 — Durcissement robots.txt et test d'autorisation DEMO
+
+- Le fetch de `robots.txt` était jusque-là sans timeout et sans validation de redirection. Ajout d'un timeout de 12 s, plafond 100 Ko, allow-list des hôtes finaux et refus des redirections hors source ; si robots.txt est inaccessible, le scraper s'arrête sans contourner la règle.
+- Ajout de tests unitaires sur les directives Allow/Disallow et la règle du préfixe le plus long.
+- Smoke réseau `49086722999` : CAD 5 fiches/0 erreur, Energical 5 fiches/0 erreur. Artefacts : `16664532801` (CAD), `16664866822` (Energical). MBB échoue sur `robots_fetch_failed:ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR` ; aucune désactivation TLS ni contournement de robots.txt.
+- Test SQL rollback-only exécuté avec un sujet JWT non membre : la RPC `pos_import_demo_products` refuse l'import avec permission_denied ; aucune écriture conservée. Audit post-test : 6 anciennes fiches démo, 0 fiche importée par le scraper.
+- La CI complète doit encore être confirmée sur le HEAD après les derniers commits de code et de documentation ; ne pas annoncer la recette terminée tant que les runs Web/Android/Windows/Pages ne sont pas terminés.
