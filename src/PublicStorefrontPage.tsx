@@ -70,6 +70,8 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [storefront, setStorefront] = useState<StorefrontPayload | null>(null);
   const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('Tous');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [selectedStore, setSelectedStore] = useState('');
   const cartKey = `pos.public-cart:${slug || 'directory'}`;
   const [cart, setCart] = useState<CartLine[]>(() => readCart(cartKey));
@@ -139,13 +141,23 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     if (slug) localStorage.setItem(cartKey, JSON.stringify(cart));
   }, [cart, cartKey, slug]);
 
+  const categories = useMemo(() => ['Tous', ...Array.from(new Set(
+    (storefront?.products || []).map((product) => product.category || 'Sans catégorie'),
+  )).sort((a, b) => a.localeCompare(b, 'fr'))], [storefront]);
+
   const products = useMemo(() => {
     const q = search.trim().toLocaleLowerCase();
-    return (storefront?.products || []).filter((product) =>
-      !q || [product.name, product.sku, product.category || '', product.description || '']
-        .some((value) => value.toLocaleLowerCase().includes(q)),
-    );
-  }, [storefront, search]);
+    return (storefront?.products || []).filter((product) => {
+      const matchesSearch = !q || [product.name, product.sku, product.category || '', product.description || '']
+        .some((value) => value.toLocaleLowerCase().includes(q));
+      const matchesCategory = selectedCategory === 'Tous' || (product.category || 'Sans catégorie') === selectedCategory;
+      const unavailable = isProductOrderBlocked(product, 1);
+      const matchesAvailability = availabilityFilter === 'all' ||
+        (availabilityFilter === 'available' && !unavailable) ||
+        (availabilityFilter === 'unavailable' && unavailable);
+      return matchesSearch && matchesCategory && matchesAvailability;
+    });
+  }, [storefront, search, selectedCategory, availabilityFilter, selectedStore]);
 
   const cartItems = useMemo(() => cart.map((line) => ({
     ...line, product: storefront?.products.find((product) => product.id === line.productId),
@@ -156,7 +168,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const totalMinor = subtotalMinor + shippingMinor;
 
   function getProductStock(product: PublicProduct): number | null {
-    if (selectedStore && product.stock_by_store && Object.prototype.hasOwnProperty.call(product.stock_by_store, selectedStore)) {
+    if (product.track_stock === false || product.allow_negative_stock) return null;
+    if (selectedStore && product.stock_by_store) {
+      if (!Object.prototype.hasOwnProperty.call(product.stock_by_store, selectedStore)) return 0;
       const storeStock = Number(product.stock_by_store[selectedStore]);
       if (Number.isFinite(storeStock)) return Math.max(0, storeStock);
     }
@@ -327,10 +341,24 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
             ) : null}
             <div className="mt-6 grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
               <section className="min-w-0">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <h2 className="text-lg font-semibold">Catalogue ({products.length})</h2>
-                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm sm:max-w-sm" />
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <h2 className="text-lg font-semibold">Catalogue ({products.length})</h2>
+                    <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…"
+                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm sm:max-w-sm" />
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select aria-label="Filtrer par catégorie" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                      {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                    </select>
+                    <select aria-label="Filtrer par disponibilité" value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                      <option value="all">Toutes les disponibilités</option>
+                      <option value="available">Disponibles</option>
+                      <option value="unavailable">Indisponibles / rupture</option>
+                    </select>
+                  </div>
                 </div>
                 {storefront.stores.length > 1 ? (
                   <select value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className="mt-4 min-h-[44px] w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
@@ -347,7 +375,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     const purchasedQty = Number(product.purchased_qty ?? 0);
                     const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
-                      <article key={product.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+                      <article key={product.id} className={`flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 transition-opacity ${outOfStock ? 'opacity-60 grayscale' : ''}`}>
                         <div>
                           <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">
                             {hasImage ? (
@@ -363,6 +391,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                               product.name.slice(0, 1).toUpperCase()
                             )}
                           </div>
+                          {outOfStock ? <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">Indisponible</span> : null}
                           <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold">{product.name}</p>
                           <p className="mt-1 truncate text-xs text-slate-500">
                             {[product.category, product.sku].filter(Boolean).join(' · ')}
@@ -371,7 +400,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                             <div className="flex items-center justify-between gap-2">
                               <dt>Stock dispo</dt>
                               <dd className={`font-semibold ${outOfStock ? 'text-red-700' : stock !== null && stock <= 5 ? 'text-amber-700' : 'text-emerald-800'}`}>
-                                {stock === null ? 'Disponible' : outOfStock ? 'Rupture (0)' : `${stock} ${product.unit}`}
+                                {stock === null ? 'Disponible' : outOfStock ? 'Indisponible (0)' : `${stock} ${product.unit}`}
                               </dd>
                             </div>
                             <div className="flex items-center justify-between gap-2">
@@ -395,7 +424,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     );
                   })}
                 </div>
-                {!products.length ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Aucun produit public disponible.</p> : null}
+                {!products.length ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">{(storefront?.products || []).length === 0 ? 'Cette boutique est active. Son catalogue sera bientôt disponible.' : 'Aucun produit ne correspond aux filtres sélectionnés.'}</p> : null}
               </section>
               <aside id="public-checkout-panel" className="h-fit rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 lg:sticky lg:top-20">
                 <h2 className="text-lg font-bold">Votre panier ({cartItems.length})</h2>
