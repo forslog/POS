@@ -628,12 +628,14 @@ export function calculateDeliveryFee(
   wilaya: string,
   subtotalMinor: number,
   fulfillmentMode: 'home_delivery' | 'click_and_collect',
+  commune = '',
 ): { feeMinor: number; zone: DeliveryZone | null } {
   if (fulfillmentMode === 'click_and_collect') {
     return { feeMinor: 0, zone: null };
   }
   const zone = zones.find(
-    (z) => z.storeId === storeId && z.wilaya.toLowerCase() === wilaya.toLowerCase() && z.isActive,
+    (z) => z.storeId === storeId && z.wilaya.toLowerCase() === wilaya.toLowerCase()
+      && (z.commune === 'Toutes communes' || z.commune.toLowerCase() === commune.toLowerCase()) && z.isActive,
   );
   if (!zone) {
     throw new DomainError('ERR_ZONE_UNAVAILABLE', `La wilaya "${wilaya}" n’est pas desservie par ce magasin.`);
@@ -713,6 +715,7 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
     input.wilaya,
     subtotalMinor,
     input.fulfillmentMode,
+    input.commune,
   );
 
   const trackingToken = generateTrackingToken();
