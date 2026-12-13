@@ -45,6 +45,7 @@ interface PopulatePanelProps {
   storeId: string;
   canPopulate: boolean;
   isOnline: boolean;
+  onDataChanged?: () => Promise<void>;
 }
 
 const PRESETS: Array<{ id: Preset; label: string; description: string }> = [
@@ -71,7 +72,27 @@ function errorMessage(error: unknown): string {
   return message;
 }
 
-export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }: PopulatePanelProps) {
+function getOrCreateSessionIdempotencyKey(storageKey: string, prefix: string): string {
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing) return existing;
+    const created = `${prefix}:${crypto.randomUUID()}`;
+    window.sessionStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    return `${prefix}:${crypto.randomUUID()}`;
+  }
+}
+
+function clearSessionIdempotencyKey(storageKey: string): void {
+  try {
+    window.sessionStorage.removeItem(storageKey);
+  } catch {
+    // Session storage may be unavailable in hardened browser contexts.
+  }
+}
+
+export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline, onDataChanged }: PopulatePanelProps) {
   const [preset, setPreset] = useState<Preset>('standard');
   const [batches, setBatches] = useState<PopulateBatch[]>([]);
   const [busy, setBusy] = useState(false);
@@ -79,16 +100,17 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [lastResult, setLastResult] = useState<PopulateResult | null>(null);
 
-  const refreshBatches = useCallback(async () => {
-    if (!supabaseConfigured || !organizationId || !canPopulate) return;
+  const refreshBatches = useCallback(async (silent = false): Promise<boolean> => {
+    if (!supabaseConfigured || !organizationId || !canPopulate) return false;
     const { data, error } = await supabase.rpc('pos_list_demo_populations', {
       p_organization_id: organizationId,
     });
     if (error) {
-      setFeedback({ kind: 'error', text: errorMessage(error) });
-      return;
+      if (!silent) setFeedback({ kind: 'error', text: errorMessage(error) });
+      return false;
     }
     setBatches(Array.isArray(data) ? data as unknown as PopulateBatch[] : []);
+    return true;
   }, [organizationId, canPopulate]);
 
   useEffect(() => {
@@ -100,25 +122,37 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
     setBusy(true);
     setFeedback(null);
     setLastResult(null);
+    const idempotencyStorageKey = `pos:populate:${organizationId}:${storeId}:${preset}`;
+    const idempotencyKey = getOrCreateSessionIdempotencyKey(idempotencyStorageKey, 'populate');
     try {
       const { data, error } = await supabase.rpc('pos_populate_demo_data', {
         p_request: {
           organization_id: organizationId,
           store_id: storeId,
           preset,
-          idempotency_key: 'populate:' + crypto.randomUUID(),
+          idempotency_key: idempotencyKey,
         },
       });
       if (error) throw error;
       const result = data as unknown as PopulateResult;
       if (!result?.batch_id || !result.counts) throw new Error('Réponse Populate invalide.');
+      clearSessionIdempotencyKey(idempotencyStorageKey);
       setLastResult(result);
+      const batchesRefreshed = await refreshBatches(true);
+      let workspaceRefreshed = true;
+      try {
+        await onDataChanged?.();
+      } catch {
+        workspaceRefreshed = false;
+      }
       setFeedback({
-        kind: 'success',
-        text: result.replayed ? 'Cette demande avait déjà été exécutée. Aucun doublon ajouté.' : 'Jeu de démonstration créé dans une transaction PostgreSQL.',
+        kind: batchesRefreshed && workspaceRefreshed ? 'success' : 'info',
+        text: batchesRefreshed && workspaceRefreshed
+          ? result.replayed ? 'Cette demande avait déjà été exécutée. Aucun doublon ajouté.' : 'Jeu de démonstration créé dans une transaction PostgreSQL.'
+          : 'Lot créé côté serveur. Le rafraîchissement local est incomplet ; rechargez les données si le catalogue ne se met pas à jour.',
       });
-      await refreshBatches();
     } catch (error) {
+      // Keep the session key after a transport failure so a retry replays the same server transaction.
       setFeedback({ kind: 'error', text: errorMessage(error) });
     } finally {
       setBusy(false);
@@ -133,23 +167,32 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
     if (!confirmed) return;
     setCleaningBatch(batch.batch_id);
     setFeedback(null);
+    const idempotencyStorageKey = `pos:populate-cleanup:${organizationId}:${batch.batch_id}`;
+    const idempotencyKey = getOrCreateSessionIdempotencyKey(idempotencyStorageKey, 'populate-cleanup');
     try {
       const { data, error } = await supabase.rpc('pos_cleanup_demo_population', {
         p_request: {
           organization_id: organizationId,
           batch_id: batch.batch_id,
-          idempotency_key: 'populate-cleanup:' + crypto.randomUUID(),
+          idempotency_key: idempotencyKey,
         },
       });
       if (error) throw error;
+      clearSessionIdempotencyKey(idempotencyStorageKey);
       const result = data as unknown as PopulateResult;
       setLastResult(result);
       const protectedCount = Number(result.protected_products || 0) + Number(result.protected_customers || 0) + Number(result.protected_suppliers || 0);
+      const batchesRefreshed = await refreshBatches(true);
+      let workspaceRefreshed = true;
+      try {
+        await onDataChanged?.();
+      } catch {
+        workspaceRefreshed = false;
+      }
       setFeedback({
-        kind: protectedCount > 0 || result.status === 'partial' ? 'info' : 'success',
-        text: `${result.deleted_orders || 0} commande(s) supprimée(s), ${result.archived_products || 0} produit(s) archivé(s), ${result.deleted_customers || 0} client(s) supprimé(s), ${result.deactivated_suppliers || 0} fournisseur(s) désactivé(s). Les bons de commande, réceptions et mouvements de stock sont conservés comme historique. ${protectedCount} élément(s) protégé(s) car utilisés par des opérations métier.`,
+        kind: protectedCount > 0 || result.status === 'partial' || !batchesRefreshed || !workspaceRefreshed ? 'info' : 'success',
+        text: `${result.deleted_orders || 0} commande(s) supprimée(s), ${result.archived_products || 0} produit(s) archivé(s), ${result.deleted_customers || 0} client(s) supprimé(s), ${result.deactivated_suppliers || 0} fournisseur(s) désactivé(s). Les bons de commande, réceptions et mouvements de stock sont conservés comme historique. ${protectedCount} élément(s) protégé(s) car utilisés par des opérations métier.${!batchesRefreshed || !workspaceRefreshed ? ' Rafraîchissement local incomplet ; rechargez les données.' : ''}`,
       });
-      await refreshBatches();
     } catch (error) {
       setFeedback({ kind: 'error', text: errorMessage(error) });
     } finally {
