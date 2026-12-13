@@ -47,17 +47,23 @@ interface DemoProductImportPanelProps {
 function isScrapedProduct(value: unknown): value is ScrapedDemoProduct {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
+  const allowedSourceUrl = typeof item.sourceUrl === 'string' && (
+    /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(item.sourceUrl) ||
+    /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(item.sourceUrl) ||
+    /^https:\/\/(www\.)?mbb-dz\.com\/p\/[^?#\s]*\.html$/i.test(item.sourceUrl)
+  );
+  const allowedImageUrl = item.imageUrl === null || (
+    typeof item.imageUrl === 'string' &&
+    /^https:\/\/(www\.)?(cad-dz\.com|energical\.com|mbb-dz\.com)\//i.test(item.imageUrl)
+  );
   return item.isDemo === true
     && item.isPublic === false
+    && typeof item.source === 'string'
     && typeof item.name === 'string'
     && item.name.trim().length >= 3
     && item.name.length <= 240
-    && typeof item.sourceUrl === 'string'
-    && (
-      /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(item.sourceUrl) ||
-      /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(item.sourceUrl) ||
-      /^https:\/\/(www\.)?mbb-dz\.com\/p\/[^?#\s]*\.html$/i.test(item.sourceUrl)
-    );
+    && allowedSourceUrl
+    && allowedImageUrl;
 }
 
 export function DemoProductImportPanel({ organizationId, canImport, isOnline }: DemoProductImportPanelProps) {
@@ -272,7 +278,14 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
                     onChange={() => toggle(record.sourceUrl)} className="mt-1 h-4 w-4 accent-[#2F684E]" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">{record.name}</span>
+                      {record.imageUrl ? (
+                        <img src={record.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+                          className="h-12 w-12 rounded-lg border border-[#EAE5D9] object-contain dark:border-[#26302B]" />
+                      ) : null}
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold">{record.name}</span>
+                        <span className="ml-2 rounded-md bg-[#F3EFE5] dark:bg-[#202A24] px-2 py-0.5 text-[10px]">{record.source}</span>
+                      </div>
                       {record.brand ? <span className="rounded-md bg-[#F3EFE5] dark:bg-[#202A24] px-2 py-0.5 text-[10px]">{record.brand}</span> : null}
                       {duplicate ? <span className="text-[10px] text-amber-700">URL dupliquée</span> : null}
                     </div>
