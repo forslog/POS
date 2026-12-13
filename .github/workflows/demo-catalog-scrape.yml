@@ -2,17 +2,6 @@ name: Demo catalogue — network smoke test
 
 on:
   workflow_dispatch:
-    inputs:
-      source:
-        description: Catalogue source to test
-        required: true
-        type: choice
-        options:
-          - all
-          - cad
-          - energical
-          - mbb
-        default: all
   push:
     branches: [main]
     paths:
@@ -34,7 +23,6 @@ jobs:
       fail-fast: false
       matrix:
         source: [cad, energical, mbb]
-    if: github.event_name == 'push' || inputs.source == 'all' || inputs.source == matrix.source
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
