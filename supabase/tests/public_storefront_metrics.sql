@@ -29,6 +29,9 @@ do $$
 declare
   f record;
   v_product_id uuid;
+  v_open_order_id uuid;
+  v_delivered_order_id uuid;
+  v_sale_id uuid;
 begin
   select * into f from pg_temp.public_storefront_metrics_fixture;
   if not found then
@@ -67,6 +70,53 @@ begin
     organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved
   ) values (
     f.organization_id, f.warehouse_id, v_product_id, 12, 3
+  );
+
+  insert into public.web_orders (
+    organization_id, store_id, order_number, status, delivery_status,
+    currency, subtotal_minor, total_minor, idempotency_key,
+    customer_snapshot, shipping_snapshot, address_snapshot
+  ) values (
+    f.organization_id, f.store_id, 'TEST-METRICS-OPEN-' || substr(gen_random_uuid()::text, 1, 8),
+    'accepted', 'assigned', 'DZD', 4000, 4000, 'test-metrics-open-' || gen_random_uuid()::text,
+    '{}'::jsonb, '{}'::jsonb, '{}'::jsonb
+  ) returning id into v_open_order_id;
+
+  insert into public.web_order_lines (
+    organization_id, order_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
+  ) values (
+    f.organization_id, v_open_order_id, v_product_id, 'Temporary storefront metrics fixture', 4, 1000, 4000
+  );
+
+  insert into public.web_orders (
+    organization_id, store_id, order_number, status, delivery_status,
+    currency, subtotal_minor, total_minor, idempotency_key,
+    customer_snapshot, shipping_snapshot, address_snapshot
+  ) values (
+    f.organization_id, f.store_id, 'TEST-METRICS-DELIVERED-' || substr(gen_random_uuid()::text, 1, 8),
+    'completed', 'delivered', 'DZD', 2000, 2000, 'test-metrics-delivered-' || gen_random_uuid()::text,
+    '{}'::jsonb, '{}'::jsonb, '{}'::jsonb
+  ) returning id into v_delivered_order_id;
+
+  insert into public.web_order_lines (
+    organization_id, order_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
+  ) values (
+    f.organization_id, v_delivered_order_id, v_product_id, 'Temporary storefront metrics fixture', 2, 1000, 2000
+  );
+
+  insert into public.sales (
+    organization_id, store_id, sale_number, status, channel, currency,
+    subtotal_minor, total_minor, idempotency_key, created_by, finalized_at
+  ) values (
+    f.organization_id, f.store_id, 'TEST-METRICS-SALE-' || substr(gen_random_uuid()::text, 1, 8),
+    'completed', 'pos', 'DZD', 3000, 3000, 'test-metrics-sale-' || gen_random_uuid()::text,
+    'test-fixture', now()
+  ) returning id into v_sale_id;
+
+  insert into public.sale_lines (
+    organization_id, sale_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
+  ) values (
+    f.organization_id, v_sale_id, v_product_id, 'Temporary storefront metrics fixture', 3, 1000, 3000
   );
 
   update pg_temp.public_storefront_metrics_fixture
@@ -116,8 +166,8 @@ begin
 
   if (v_product->>'available_stock')::numeric <> 9
      or (v_product->'stock_by_store'->>f.store_id::text)::numeric <> 9
-     or (v_product->>'active_order_qty')::numeric <> 0
-     or (v_product->>'purchased_qty')::numeric <> 0 then
+     or (v_product->>'active_order_qty')::numeric <> 4
+     or (v_product->>'purchased_qty')::numeric <> 5 then
     raise exception 'Unexpected stock/order/purchased values in storefront payload: %', v_product;
   end if;
 
