@@ -15,7 +15,7 @@ begin
   from auth.users u
   join public.organization_members m on m.firebase_uid = u.id::text
   where m.role = 'owner'
-    and u.email is distinct from 'connacri@gmail.com'
+    and not exists (select 1 from private.system_owners so where so.user_id = u.id)
   order by u.created_at
   limit 1;
 
@@ -28,7 +28,7 @@ begin
       'sub', v_actor.id::text,
       'email', v_actor.email,
       'role', 'authenticated',
-      'user_metadata', json_build_object('email', 'connacri@gmail.com')
+      'user_metadata', json_build_object('system_owner', true)
     )::text, true);
 
   if private.is_system_owner() then
@@ -91,32 +91,33 @@ begin
   end;
   if not v_blocked then raise exception 'FAIL: organization owner assigned initial admin through system-only RPC'; end if;
 
-  -- A forged JWT email is insufficient when the auth.users row does not match it.
+  -- A forged user_metadata flag must never grant the global Owner role.
   perform set_config('request.jwt.claims',
     json_build_object(
       'sub', v_actor.id::text,
-      'email', 'connacri@gmail.com',
-      'role', 'authenticated'
+      'email', v_actor.email,
+      'role', 'authenticated',
+      'user_metadata', json_build_object('system_owner', true)
     )::text, true);
   if private.is_system_owner() then
-    raise exception 'FAIL: JWT email spoof granted system Owner';
+    raise exception 'FAIL: user_metadata spoof granted system Owner';
   end if;
 
   select u.id, u.email, u.email_confirmed_at
     into v_owner
-  from auth.users u
-  where u.email = 'connacri@gmail.com'
+  from private.system_owners so
+  join auth.users u on u.id = so.user_id
+  where u.email_confirmed_at is not null and u.deleted_at is null
+  order by so.created_at
   limit 1;
 
   if v_owner.id is null then
-    raise notice 'SKIP positive system Owner test: auth.users identity is not provisioned yet';
-  elsif v_owner.email_confirmed_at is null then
-    raise exception 'FAIL: unconfirmed system Owner identity must be denied';
+    raise notice 'SKIP positive system Owner test: no account is selected in private.system_owners';
   else
     perform set_config('request.jwt.claims',
-      json_build_object('sub', v_owner.id::text, 'email', 'connacri@gmail.com', 'role', 'authenticated')::text, true);
+      json_build_object('sub', v_owner.id::text, 'email', v_owner.email, 'role', 'authenticated')::text, true);
     if not private.is_system_owner() then
-      raise exception 'FAIL: confirmed system Owner JWT was not recognized';
+      raise exception 'FAIL: manually selected system Owner JWT was not recognized';
     end if;
     select id into v_org_id from public.organizations order by created_at limit 1;
     if v_org_id is not null and not private.has_org_role(v_org_id, null) then
