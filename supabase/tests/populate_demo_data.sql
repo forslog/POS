@@ -1,0 +1,107 @@
+-- Transactional Populate integration test. Run against a disposable/staging organization.
+-- The entire fixture is rolled back; no persistent demo rows are left behind.
+begin;
+do $test$
+declare
+  v_org uuid;
+  v_store uuid;
+  v_uid text;
+  v_result jsonb;
+  v_cleanup jsonb;
+  v_batch uuid;
+  v_products integer;
+  v_orders integer;
+  v_active integer;
+  v_delivered integer;
+  v_stock_rows integer;
+  v_ledger_rows integer;
+begin
+  select o.id,s.id,m.firebase_uid
+    into v_org,v_store,v_uid
+  from public.organizations o
+  join public.stores s on s.organization_id=o.id and s.status='active' and s.deleted_at is null
+  join public.warehouses w on w.organization_id=o.id and w.store_id=s.id and w.status='active'
+  join public.organization_members m on m.organization_id=o.id and m.is_active=true and m.status='active'
+    and m.role in ('owner','admin')
+  where o.status='active' and o.deleted_at is null
+    and not exists (
+      select 1 from public.stock_counts c
+      where c.organization_id=o.id and c.warehouse_id=w.id and c.status='in_progress'
+    )
+  order by o.created_at
+  limit 1;
+
+  if v_org is null then
+    raise exception 'populate_test_requires_active_org_store_warehouse_and_admin_without_open_stock_count';
+  end if;
+
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_uid,'role','authenticated')::text,true);
+
+  v_result := public.pos_populate_demo_data(jsonb_build_object(
+    'organization_id',v_org,
+    'store_id',v_store,
+    'preset','small',
+    'idempotency_key','populate-sql-test-20261213'
+  ));
+  v_batch := (v_result->>'batch_id')::uuid;
+
+  if coalesce((v_result#>>'{counts,products}')::int,0)<>12
+    or coalesce((v_result#>>'{counts,orders}')::int,0)<>8
+    or coalesce((v_result#>>'{counts,customers}')::int,0)<>6
+    or v_result->>'transactional'<>'true' then
+    raise exception 'populate_result_counts_invalid: %',v_result;
+  end if;
+
+  select count(*) into v_products from public.products
+  where organization_id=v_org and metadata->>'demo_population_batch_id'=v_batch::text
+    and is_demo=true and is_active=true and is_public=true and deleted_at is null;
+  select count(*) into v_orders from public.web_orders
+  where organization_id=v_org and idempotency_key like 'populate:'||v_batch::text||':order:%';
+  select count(*) into v_active from public.web_orders
+  where organization_id=v_org and idempotency_key like 'populate:'||v_batch::text||':order:%'
+    and status in ('placed','accepted','preparing','ready_for_dispatch');
+  select count(*) into v_delivered from public.web_orders
+  where organization_id=v_org and idempotency_key like 'populate:'||v_batch::text||':order:%'
+    and status='completed' and delivery_status='delivered';
+  select count(*) into v_stock_rows from public.stock_balances b
+  where b.organization_id=v_org and b.product_id=any(
+    select p.id from public.products p where p.organization_id=v_org and p.metadata->>'demo_population_batch_id'=v_batch::text
+  );
+  select count(*) into v_ledger_rows from public.stock_movements m
+  where m.organization_id=v_org and m.source_id=v_batch and m.source_type='demo_populate';
+
+  if v_products<>12 or v_orders<>8 or v_active<>6 or v_delivered<>2
+    or v_stock_rows<>12 or v_ledger_rows<12 then
+    raise exception 'populate_persisted_fixture_invalid products=% orders=% active=% delivered=% stock=% ledger=%',
+      v_products,v_orders,v_active,v_delivered,v_stock_rows,v_ledger_rows;
+  end if;
+
+  v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
+    'organization_id',v_org,
+    'batch_id',v_batch,
+    'idempotency_key','populate-cleanup-sql-test-20261213'
+  ));
+  if (v_cleanup->>'archived_products')::int<>12
+    or (v_cleanup->>'deleted_customers')::int<>6
+    or (v_cleanup->>'deleted_orders')::int<>8
+    or v_cleanup->>'status'<>'cleaned'
+    or v_cleanup->>'ledger_preserved'<>'true' then
+    raise exception 'populate_cleanup_result_invalid: %',v_cleanup;
+  end if;
+
+  if exists(select 1 from public.products where organization_id=v_org
+      and metadata->>'demo_population_batch_id'=v_batch::text
+      and (is_active or is_public or deleted_at is null)) then
+    raise exception 'populate_cleanup_left_visible_products';
+  end if;
+  if exists(select 1 from public.web_orders where organization_id=v_org
+      and idempotency_key like 'populate:'||v_batch::text||':order:%') then
+    raise exception 'populate_cleanup_left_demo_orders';
+  end if;
+  if not exists(select 1 from public.stock_movements where organization_id=v_org
+      and source_id=v_batch and source_type='demo_populate') then
+    raise exception 'populate_cleanup_removed_append_only_ledger';
+  end if;
+end
+$test$;
+rollback;
