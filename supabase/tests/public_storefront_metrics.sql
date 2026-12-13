@@ -1,5 +1,6 @@
--- Rollback-only verification of public storefront product metrics and the anon security boundary.
--- A temporary non-demo product and stock balance are inserted inside this transaction and rolled back.
+-- Rollback-only regression test for public storefront availability and privacy.
+-- Exact stock, order throughput and purchased quantities must never be exposed.
+-- The fixture proves that private stock is reduced to a boolean availability signal.
 begin;
 
 create temporary table public_storefront_metrics_fixture (
@@ -29,9 +30,6 @@ do $$
 declare
   f record;
   v_product_id uuid;
-  v_open_order_id uuid;
-  v_delivered_order_id uuid;
-  v_sale_id uuid;
 begin
   select * into f from pg_temp.public_storefront_metrics_fixture;
   if not found then
@@ -48,8 +46,8 @@ begin
     unit_price_minor, cost_price_minor, tax_bps, allow_offline_sale, is_public, is_demo
   ) values (
     f.organization_id,
-    'TEST-PUBLIC-METRICS-' || replace(gen_random_uuid()::text, '-', ''),
-    'Temporary storefront metrics fixture',
+    'TEST-PUBLIC-AVAILABILITY-' || replace(gen_random_uuid()::text, '-', ''),
+    'Temporary storefront availability fixture',
     'Rollback-only SQL test fixture',
     'standard',
     'pièce',
@@ -72,53 +70,6 @@ begin
     f.organization_id, f.warehouse_id, v_product_id, 12, 3
   );
 
-  insert into public.web_orders (
-    organization_id, store_id, order_number, status, delivery_status,
-    currency, subtotal_minor, total_minor, idempotency_key,
-    customer_snapshot, shipping_snapshot, address_snapshot
-  ) values (
-    f.organization_id, f.store_id, 'TEST-METRICS-OPEN-' || substr(gen_random_uuid()::text, 1, 8),
-    'accepted', 'assigned', 'DZD', 4000, 4000, 'test-metrics-open-' || gen_random_uuid()::text,
-    '{}'::jsonb, '{}'::jsonb, '{}'::jsonb
-  ) returning id into v_open_order_id;
-
-  insert into public.web_order_lines (
-    organization_id, order_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
-  ) values (
-    f.organization_id, v_open_order_id, v_product_id, 'Temporary storefront metrics fixture', 4, 1000, 4000
-  );
-
-  insert into public.web_orders (
-    organization_id, store_id, order_number, status, delivery_status,
-    currency, subtotal_minor, total_minor, idempotency_key,
-    customer_snapshot, shipping_snapshot, address_snapshot
-  ) values (
-    f.organization_id, f.store_id, 'TEST-METRICS-DELIVERED-' || substr(gen_random_uuid()::text, 1, 8),
-    'completed', 'delivered', 'DZD', 2000, 2000, 'test-metrics-delivered-' || gen_random_uuid()::text,
-    '{}'::jsonb, '{}'::jsonb, '{}'::jsonb
-  ) returning id into v_delivered_order_id;
-
-  insert into public.web_order_lines (
-    organization_id, order_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
-  ) values (
-    f.organization_id, v_delivered_order_id, v_product_id, 'Temporary storefront metrics fixture', 2, 1000, 2000
-  );
-
-  insert into public.sales (
-    organization_id, store_id, sale_number, status, channel, currency,
-    subtotal_minor, total_minor, idempotency_key, created_by, finalized_at
-  ) values (
-    f.organization_id, f.store_id, 'TEST-METRICS-SALE-' || substr(gen_random_uuid()::text, 1, 8),
-    'completed', 'pos', 'DZD', 3000, 3000, 'test-metrics-sale-' || gen_random_uuid()::text,
-    'test-fixture', now()
-  ) returning id into v_sale_id;
-
-  insert into public.sale_lines (
-    organization_id, sale_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
-  ) values (
-    f.organization_id, v_sale_id, v_product_id, 'Temporary storefront metrics fixture', 3, 1000, 3000
-  );
-
   update pg_temp.public_storefront_metrics_fixture
   set product_id = v_product_id
   where organization_id = f.organization_id;
@@ -133,10 +84,16 @@ declare
   f record;
   v_payload jsonb;
   v_product jsonb;
+  v_key text;
+  v_forbidden text[] := array[
+    'available_stock', 'stock_by_store', 'active_order_qty', 'purchased_qty',
+    'track_stock', 'allow_negative_stock', 'cost_price_minor'
+  ];
 begin
   if has_table_privilege('anon', 'public.stock_balances', 'SELECT')
      or has_table_privilege('anon', 'public.sale_lines', 'SELECT')
-     or has_table_privilege('anon', 'public.web_orders', 'SELECT') then
+     or has_table_privilege('anon', 'public.web_orders', 'SELECT')
+     or has_table_privilege('anon', 'public.web_order_lines', 'SELECT') then
     raise exception 'anon unexpectedly retains direct SELECT privileges on internal stock/order/sale tables';
   end if;
 
@@ -155,27 +112,21 @@ begin
     raise exception 'Expected product % in public storefront payload', f.product_id;
   end if;
 
-  if not (v_product ? 'available_stock'
-          and v_product ? 'stock_by_store'
-          and v_product ? 'active_order_qty'
-          and v_product ? 'purchased_qty'
-          and v_product ? 'track_stock'
-          and v_product ? 'allow_negative_stock') then
-    raise exception 'Missing required storefront stock/order/purchased metrics keys in %', v_product;
+  if jsonb_typeof(v_product->'is_available') <> 'boolean'
+     or v_product->'is_available' <> 'true'::jsonb then
+    raise exception 'Expected stock-positive product to expose only is_available=true: %', v_product;
   end if;
 
-  if (v_product->>'available_stock')::numeric <> 9
-     or (v_product->'stock_by_store'->>f.store_id::text)::numeric <> 9
-     or (v_product->>'active_order_qty')::numeric <> 4
-     or (v_product->>'purchased_qty')::numeric <> 5 then
-    raise exception 'Unexpected stock/order/purchased values in storefront payload: %', v_product;
+  if jsonb_typeof(v_product->'availability_by_store') <> 'object'
+     or v_product->'availability_by_store'->f.store_id::text <> 'true'::jsonb then
+    raise exception 'Expected per-store boolean availability without quantities: %', v_product;
   end if;
 
-  if (v_product ? 'cost_price_minor')
-     or (v_product ? 'customer_name')
-     or (v_product ? 'customer_phone') then
-    raise exception 'Internal cost or PII field leaked into public storefront payload: %', v_product;
-  end if;
+  foreach v_key in array v_forbidden loop
+    if v_product ? v_key then
+      raise exception 'Public storefront leaks internal stock/order/sales field %: %', v_key, v_product;
+    end if;
+  end loop;
 end;
 $$;
 
