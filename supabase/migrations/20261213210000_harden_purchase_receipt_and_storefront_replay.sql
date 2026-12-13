@@ -120,7 +120,7 @@ begin
   v_def := pg_get_functiondef('public.pos_receive_purchase_order(jsonb)'::regprocedure);
 
   v_old := E'  v_result jsonb;';
-  v_replacement := E'  v_result jsonb;\n  v_org_currency char(3);';
+  v_replacement := E'  v_result jsonb;';
   if position(v_old in v_def) = 0 then
     raise exception 'receipt_declaration_anchor_missing';
   end if;
