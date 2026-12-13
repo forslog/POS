@@ -922,3 +922,9 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 - [ ] Cinq tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Vérifier GRANTs anon/authenticated et accès service.
 - [ ] Les 8 policies initplan listées utilisent déjà des sous-requêtes scalaires dans leur définition observée. Vérifier la fraîcheur Advisor et les fonctions appelées avant toute réécriture.
 - [ ] Fusion réelle d'organisations non implémentée ; le préflight seul ne permet aucune fusion.
+
+
+### Vérification complémentaire des tables techniques — 13/12/2026
+
+- [x] Contrôle des GRANTs effectifs sur `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` : seuls les privilèges `service_role` sont présents dans `information_schema.role_table_grants`. Aucun GRANT direct à `anon`, `authenticated` ou `PUBLIC` observé. Les cinq tables RLS sans policy restent fermées aux rôles API publics ; aucune migration corrective nécessaire.
+- [ ] Continuer l'audit individuel des 40 fonctions SECURITY DEFINER exécutables par authenticated ; pas de révocation en masse.
