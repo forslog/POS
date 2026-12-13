@@ -48,7 +48,7 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
       setError(rpcError.message);
     } else {
       const result = data as { slug?: string; public_storefront_enabled?: boolean };
-      setState({ slug: result.slug || state.slug, enabled: result.public_storefront_enabled ?? next });
+      setState({ slug: result.slug || state.slug, enabled: result.public_storefront_enabled ?? next, demoCheckoutEnabled: state.demoCheckoutEnabled });
       setMessage(next ? 'Boutique publiée. Le catalogue public est maintenant accessible.' : 'Boutique retirée du catalogue public.');
     }
     setSaving(false);
