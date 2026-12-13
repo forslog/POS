@@ -1084,3 +1084,33 @@ Migrations additives appliquées sur Supabase :
 - Types Supabase régénérés depuis le schéma distant après ajout des colonnes de lots suppliers_ids, purchase_order_ids et goods_receipt_ids ; commit 512bc71d9103c99d7da1aae29ef8abbc00841932.
 - Test SQL Populate complet réexécuté après les dernières migrations distantes, y compris les presets, les achats/réceptions, le nettoyage et les protections de références ; succès, rollback intégral et aucun lot de test persistant.
 - CI run 49106675930 : Web/typecheck/tests/build success ; Android et Windows natifs en cours au dernier contrôle. Pages run 49106675886 en cours.
+
+
+## État vérifié après reprise — checkout Populate (13/12/2026)
+
+### Terminé côté code et base
+- [x] Checkout démo isolé par lot, activable uniquement par Owner/Admin et désactivé par défaut.
+- [x] Garde-fous SQL sur l'organisation, la boutique, le lot actif, les produits et les lignes : aucun mélange réel/démo ni multi-lot.
+- [x] Checkout public standard inchangé dans son contrat et toujours bloqué sur les produits démo.
+- [x] Identité client synthétique déterministe : aucune modification de la fiche client réelle de l'utilisateur connecté.
+- [x] Commande, client temporaire, lignes, mouvements, tracking, audit et reçus marqués par lot.
+- [x] IDs de commandes, clients et écritures de stock ajoutés au registre du lot.
+- [x] Cleanup corrigé pour les événements initiaux, clients explicites et mouvements append-only ; stock compensé.
+- [x] UI storefront routant les paniers démo vers le RPC dédié, refus des paniers mixtes/multi-lots.
+- [x] Backoffice Owner/Admin : toggle de mode test, désactivation possible même après dépublication de la boutique.
+- [x] Types Supabase TypeScript et documentation du cycle de vie mis à jour.
+- [x] Migration distante appliquée : version `20261213144313`, nom `populate_demo_checkout`; fichier local aligné sur cette version.
+- [x] Test transactionnel `supabase/tests/populate_demo_checkout.sql` exécuté avec succès après application de la migration ; `ROLLBACK`, aucune donnée de recette persistante.
+- [x] Contrôle ACL : rôle `anon` sans EXECUTE sur les deux nouveaux RPC ; rôle `authenticated` autorisé, avec contrôles internes.
+
+### Configuration actuelle
+- Les organisations Plomberie et POS ont la boutique publique activée ; le checkout démo reste désactivé (`demo_checkout_enabled=false`) par défaut.
+- Aucune commande démo n'a été créée de façon persistante pendant les tests. Le mode n'a pas été activé automatiquement sur une boutique accessible publiquement.
+
+### Restant à faire pour clôturer la recette
+1. Attendre et vérifier CI complète (typecheck, tests, build web, Windows, Android) et déploiement Pages sur le HEAD final.
+2. Recette navigateur authentifiée Owner/Admin : activer le mode sur un environnement de recette non annoncé, placer une commande COD démo, vérifier Backoffice/stock, nettoyer le lot, puis désactiver.
+3. Vérifier le même parcours sur le vrai poste Windows Tauri et l'APK Android ; non simulable par CI seule.
+4. Le mode démo ne doit pas être activé sur une boutique qui reçoit des commandes réelles. Les commandes ayant une transition métier, une collecte COD ou un retour sont protégées et ne sont pas nettoyées automatiquement.
+
+**Statut du sous-chantier checkout démo : implémentation SQL/frontend et test transactionnel terminés ; CI finale et recette navigateur/appareils encore ouvertes.**
