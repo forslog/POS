@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
+import { parseProductPage, robotsAllows, safeSourceUrl } from './scrape-demo-products.mjs';
 
 test('only HTTPS URLs on the three allow-listed Algerian catalogue domains are accepted', () => {
   assert.equal(safeSourceUrl('https://www.cad-dz.com/produits/plomberie/x')?.hostname, 'www.cad-dz.com');
@@ -92,4 +92,13 @@ test('extracts technical dimensions and materials from product specification tab
   const product = parseProductPage(html, 'https://www.cad-dz.com/produits/plomberie/robinet-dn20/');
   assert.match(product.description, /Matière: Laiton/);
   assert.match(product.description, /Diamètre: DN20/);
+});
+
+
+test('robots rules block disallowed paths and honor the longest matching allow rule', () => {
+  const robots = 'User-agent: *\\nDisallow: /private\\nAllow: /private/public\\n' +
+    'User-agent: OtherBot\\nDisallow: /\\n';
+  assert.equal(robotsAllows(robots, '/private/catalogue'), false);
+  assert.equal(robotsAllows(robots, '/private/public/item'), true);
+  assert.equal(robotsAllows(robots, '/products/item'), true);
 });
