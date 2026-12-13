@@ -7,6 +7,8 @@ declare
   v_uid text;
   v_slug text;
   v_wilaya text;
+  v_commune text;
+  v_zone_id uuid;
   v_batch uuid;
   v_product uuid;
   v_order_id uuid;
@@ -20,8 +22,8 @@ declare
   v_checkout_request jsonb;
   v_zone_count integer;
 begin
-  select o.id, s.id, m.firebase_uid, o.slug, z.regions[1]
-    into v_org, v_store, v_uid, v_slug, v_wilaya
+  select o.id, s.id, m.firebase_uid, o.slug, z.regions[1], z.id, coalesce(z.regions[2], 'Aïn El Turk')
+    into v_org, v_store, v_uid, v_slug, v_wilaya, v_zone_id, v_commune
   from public.organizations o
   join public.stores s on s.organization_id=o.id
     and s.status='active' and s.deleted_at is null
@@ -76,13 +78,32 @@ begin
     'customer_name','Client test Populate',
     'customer_phone','0550000000',
     'wilaya',v_wilaya,
-    'commune','Aïn El Turk',
+    'commune',v_commune,
     'address_line','Adresse temporaire de test',
     'landmark','Test SQL rollback',
     'fulfillment_mode','home_delivery',
     'items',jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1))
   );
+  update public.delivery_zones
+  set regions=array[v_wilaya,v_commune], min_order_minor=999999999, free_threshold_minor=null
+  where organization_id=v_org and id=v_zone_id;
+
+  begin
+    perform public.pos_create_demo_web_order(v_checkout_request);
+    raise exception 'checkout_ignored_delivery_zone_minimum_order';
+  exception when invalid_parameter_value then
+    null;
+  end;
+
+  update public.delivery_zones
+  set min_order_minor=0, free_threshold_minor=0, price_minor=35000
+  where organization_id=v_org and id=v_zone_id;
+
   v_order := public.pos_create_demo_web_order(v_checkout_request);
+  if v_order->>'shipping_minor' <> '0'
+     or v_order->>'total_minor' <> v_order->>'subtotal_minor' then
+    raise exception 'free_delivery_threshold_not_applied: %',v_order;
+  end if;
   v_order_id := (v_order->>'order_id')::uuid;
   v_replay := public.pos_create_demo_web_order(v_checkout_request);
   if v_replay->>'order_id'<>v_order_id::text or v_replay->>'replayed'<>'true'
