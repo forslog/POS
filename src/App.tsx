@@ -1196,6 +1196,7 @@ export default function App() {
   const navSpaces: { id: AppSpace; label: string }[] = [
     ...(canAccessSpace(roleKey, 'backoffice') ? [{ id: 'backoffice' as const, label: t.navBackoffice }] : []),
     ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
+    { id: 'storefront', label: 'Site e-commerce' },
   ];
 
   const showCartAction = false;
