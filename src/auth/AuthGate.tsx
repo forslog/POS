@@ -446,7 +446,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setCustomerAccountMessage('');
     setPlatformError('');
     try {
-      const { data, error: createError } = await supabase.rpc('pos_create_customer_account_by_email', {
+      const { error: createError } = await supabase.rpc('pos_create_customer_account_by_email', {
         p_name: name,
         p_admin_email: email,
         p_max_organizations: quota,
