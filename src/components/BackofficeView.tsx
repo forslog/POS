@@ -1417,7 +1417,7 @@ export function BackofficeView({
                         )}
                         <button
                           type="button"
-                          disabled={!isOnline || reconcileSaving || !reconcileCourierUid || pending.length === 0 || !Number.isFinite(handedOverMinor) || handedOverMinor < 0 || (varianceMinor !== 0 && !reconcileJustification.trim())}
+                          disabled={!isOnline || reconcileSaving || !reconcileCourierUid || !reconcileAmountDzd.trim() || pending.length === 0 || !Number.isFinite(handedOverMinor) || handedOverMinor < 0 || (varianceMinor !== 0 && !reconcileJustification.trim())}
                           onClick={async () => {
                             setReconcileSaving(true);
                             setReconcileFeedback(null);
