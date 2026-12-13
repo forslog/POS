@@ -1077,3 +1077,10 @@ Migrations additives appliquées sur Supabase :
 - [x] Migrations additives appliquées : `20261213150000_populate_cleanup_protected_supplier_count` et `20261213151500_populate_order_product_reference_guard`.
 - [x] Le test SQL rollback-only `supabase/tests/populate_demo_data.sql` a été rejoué après ces protections et passe. Les contrôles post-test confirment zéro lot, zéro produit et zéro fournisseur Populate persistants.
 - [ ] CI complète sur le HEAD stabilisé après ces deux derniers correctifs ; la recette UI authentifiée Owner/Admin et les essais réels Windows/Android restent également à réaliser.
+
+
+## Synchronisation finale des types et validation — 13/12/2026
+
+- Types Supabase régénérés depuis le schéma distant après ajout des colonnes de lots suppliers_ids, purchase_order_ids et goods_receipt_ids ; commit 512bc71d9103c99d7da1aae29ef8abbc00841932.
+- Test SQL Populate complet réexécuté après les dernières migrations distantes, y compris les presets, les achats/réceptions, le nettoyage et les protections de références ; succès, rollback intégral et aucun lot de test persistant.
+- CI run 49106675930 : Web/typecheck/tests/build success ; Android et Windows natifs en cours au dernier contrôle. Pages run 49106675886 en cours.
