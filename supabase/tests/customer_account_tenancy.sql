@@ -74,26 +74,6 @@ begin
   perform set_config('pos_test.account_id',v_account::text,true);
   perform set_config('pos_test.organization_id',v_org::text,true);
 
-  -- A Founder-controlled Owner membership must not be demoted when that user
-  -- is also added as an account administrator.
-  perform set_config('request.jwt.claim.sub',v_founder::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
-  insert into public.organization_members(
-    organization_id,firebase_uid,email,display_name,role,status,joined_at,is_active
-  )
-  select v_org,v_founder::text,u.email,coalesce(u.raw_user_meta_data->>'full_name',u.email),
-         'owner','active',now(),true
-  from auth.users u where u.id=v_founder;
-
-  perform set_config('request.jwt.claim.sub',v_admin_b::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_b::text,'role','authenticated')::text,true);
-  perform public.pos_add_customer_account_admin_by_email(
-    v_account,(select email from auth.users where id=v_founder)
-  );
-  select count(*) into v_count from public.organization_members
-  where organization_id=v_org and firebase_uid=v_founder::text and role='owner' and is_active;
-  if v_count<>1 then raise exception 'ACCOUNT_ADMIN_DEMOTED_FOUNDER_OWNER'; end if;
-
   select count(*) into v_count from public.organization_members
   where organization_id=v_org and firebase_uid=v_admin_b::text and role='admin' and is_active;
   if v_count<>1 then raise exception 'ACCOUNT_ADMIN_LOCAL_ADMIN_MEMBERSHIP_MISSING'; end if;
@@ -128,6 +108,39 @@ begin
   raise notice 'PASS: Founder provisioning, multiple account admins, account-admin organization creation, local admin membership, tenant visibility, quota, owner boundary and tenant reassignment guard.';
 end;
 $test$;
+
+reset role;
+-- Create the Founder Owner membership as the privileged test runner, while
+-- preserving the Founder JWT context for the database trigger.
+select set_config('request.jwt.claim.sub',current_setting('pos_test.founder'),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('pos_test.founder'),'role','authenticated')::text,true);
+insert into public.organization_members(
+  organization_id,firebase_uid,email,display_name,role,status,joined_at,is_active
+)
+select current_setting('pos_test.organization_id')::uuid,u.id::text,u.email,
+       coalesce(u.raw_user_meta_data->>'full_name',u.email),'owner','active',now(),true
+from auth.users u
+where u.id=current_setting('pos_test.founder')::uuid;
+
+set local role authenticated;
+do $owner_protection$
+declare
+  v_founder uuid := current_setting('pos_test.founder')::uuid;
+  v_admin uuid := current_setting('pos_test.admin_b')::uuid;
+  v_account uuid := current_setting('pos_test.account_id')::uuid;
+  v_org uuid := current_setting('pos_test.organization_id')::uuid;
+  v_count integer;
+begin
+  perform set_config('request.jwt.claim.sub',v_admin::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin::text,'role','authenticated')::text,true);
+  perform public.pos_add_customer_account_admin_by_email(
+    v_account,(select email from auth.users where id=v_founder)
+  );
+  select count(*) into v_count from public.organization_members
+  where organization_id=v_org and firebase_uid=v_founder::text and role='owner' and is_active;
+  if v_count<>1 then raise exception 'ACCOUNT_ADMIN_DEMOTED_FOUNDER_OWNER'; end if;
+end;
+$owner_protection$;
 
 reset role;
 -- Simulate Founder archival as a privileged fixture operation.
