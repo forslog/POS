@@ -1474,7 +1474,7 @@ export function BackofficeView({
                   </div>
                   {zoneFeedback && <p role="status" className="text-xs text-[#5F6C64] dark:text-[#A9B5AE]">{zoneFeedback}</p>}
                   <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
-                    {zones.map((z) => (
+                    {zones.filter((z) => z.storeId === activeStore.id).map((z) => (
                       <li key={z.id} className="py-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <span className={!z.isActive ? 'line-through opacity-60' : ''}>
