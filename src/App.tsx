@@ -560,9 +560,15 @@ export default function App() {
       });
       setOrders(mappedOrders);
       const ordersById = new Map(mappedOrders.map((order) => [order.id, order]));
-      setCollections(((codCollectionsResult.data || []) as Array<Record<string, unknown>>).map((row) => {
+      const mappedCollections = await Promise.all(((codCollectionsResult.data || []) as Array<Record<string, unknown>>).map(async (row) => {
         const courierUid = String(row.courier_uid || '');
         const orderId = String(row.order_id || '');
+        const signatureStoragePath = typeof row.signature_storage_path === 'string' ? row.signature_storage_path : undefined;
+        let signatureUrl: string | undefined;
+        if (signatureStoragePath && courierUid === authUser.id) {
+          const { data: signedProof } = await supabase.storage.from('delivery-proofs').createSignedUrl(signatureStoragePath, 3600);
+          signatureUrl = signedProof?.signedUrl;
+        }
         return {
           id: String(row.id),
           organizationId: String(row.organization_id),
@@ -579,9 +585,11 @@ export default function App() {
           reconciliationId: typeof row.reconciliation_id === 'string' ? row.reconciliation_id : undefined,
           collectedAt: String(row.collected_at || ''),
           recipientName: typeof row.recipient_name === 'string' ? row.recipient_name : undefined,
-          signatureStoragePath: typeof row.signature_storage_path === 'string' ? row.signature_storage_path : undefined,
+          signatureStoragePath,
+          signatureUrl,
         };
       }));
+      setCollections(mappedCollections);
       setReconciliations(((courierReconciliationsResult.data || []) as Array<Record<string, unknown>>).map((row) => {
         const courierUid = String(row.courier_uid || '');
         return {
@@ -1331,6 +1339,7 @@ export default function App() {
       collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
       recipientName: String(collectionRow.recipient_name || payload.recipientName.trim()),
       signatureStoragePath: String(collectionRow.signature_storage_path || signaturePath),
+      signatureUrl: (await supabase.storage.from('delivery-proofs').createSignedUrl(signaturePath, 3600)).data?.signedUrl,
     };
     setCollections((previous) => [collection, ...previous.filter((item) => item.id !== collection.id)]);
     setOrders((previous) => previous.map((item) => item.id !== order.id ? item : ({
