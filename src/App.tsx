@@ -578,6 +578,8 @@ export default function App() {
           reconciled: row.reconciliation_id != null,
           reconciliationId: typeof row.reconciliation_id === 'string' ? row.reconciliation_id : undefined,
           collectedAt: String(row.collected_at || ''),
+          recipientName: typeof row.recipient_name === 'string' ? row.recipient_name : undefined,
+          signatureStoragePath: typeof row.signature_storage_path === 'string' ? row.signature_storage_path : undefined,
         };
       }));
       setReconciliations(((courierReconciliationsResult.data || []) as Array<Record<string, unknown>>).map((row) => {
@@ -1327,6 +1329,8 @@ export default function App() {
       reconciled: collectionRow.reconciliation_id != null,
       reconciliationId: typeof collectionRow.reconciliation_id === 'string' ? collectionRow.reconciliation_id : undefined,
       collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
+      recipientName: String(collectionRow.recipient_name || payload.recipientName.trim()),
+      signatureStoragePath: String(collectionRow.signature_storage_path || signaturePath),
     };
     setCollections((previous) => [collection, ...previous.filter((item) => item.id !== collection.id)]);
     setOrders((previous) => previous.map((item) => item.id !== order.id ? item : ({
