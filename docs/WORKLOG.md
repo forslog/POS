@@ -22,6 +22,17 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+## Durcissement des rôles Founder / account_admin — 13/12/2026
+
+- Audit du code et de la base Supabase active `mevzxtxsctuxmogywwyw` : le RPC `pos_add_customer_account_admin_by_email` pouvait réécrire en `admin` un membership organisationnel existant dont le rôle était `owner`.
+- Correction appliquée et versionnée : `20261213211806_protect_founder_owner_memberships.sql` protège les changements vers et depuis le rôle `owner` par le Founder ; `20261213211815_preserve_organization_owner_when_granting_account_admin.sql` laisse intact un membership `owner` lors de l'ajout d'un account_admin. Les migrations sont présentes dans l'historique distant.
+- Une migration complémentaire `20261213211908_provision_all_account_admins_on_new_organization` garantit également que tous les account_admin actifs du compte reçoivent leur membership local lors de la création d'un établissement.
+- Test complet `supabase/tests/customer_account_tenancy.sql` exécuté sur le projet réel en transaction rollback-only, version actuelle `0caffa4d914ebc3a8fda053c80b35432e9e75a2e` : succès sans exception. Couvre Founder, compte acheteur, deuxième account_admin, memberships locaux, préservation du rôle Owner, quota, organisation archivée et isolation.
+- Contrôle après rollback : 0 compte acheteur, 0 membership de compte, 0 organisation de test et 0 membership de test résiduel.
+- Privilèges SQL vérifiés : les rôles applicatifs ne disposent que de SELECT direct sur les tables de compte et `organization_members`; les mutations passent par RPC. L'absence de privilèges UPDATE sur `organizations` a également été vérifiée ; la policy de portée account_admin ne donne pas à elle seule de droit DML.
+- Security Issues Supabase : contrôle critique exécuté, aucun finding critique retourné. Cela ne remplace pas la revue complète des avertissements et de chaque RPC.
+- CI du HEAD `7f6652fc9d5af74434316dd3a5eb7f0c3276e3b7` : encore en cours au dernier contrôle ; ne pas déclarer le pipeline vert avant la conclusion des jobs.
+
 ## Correctif compte acheteur — chargement des memberships dans AccountPanel (13/12/2026)
 
 - HEAD de départ refetché sur `main` : `14258a66897b2d2fd399952c799895415b7f15b6`.
