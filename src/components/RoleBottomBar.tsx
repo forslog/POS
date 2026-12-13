@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Menu,
   Percent,
+  PackageSearch,
   ReceiptText,
   ScanBarcode,
   ShoppingBag,
@@ -51,6 +52,7 @@ interface RoleBottomBarProps {
   };
   backofficeTab: BackofficeTab;
   pendingOutboxCount: number;
+  demoImportEnabled?: boolean;
   onSelectSpace: (space: AppSpace) => void;
   onOpenCart: () => void;
   onPosAction: (action: PosBottomAction) => void;
@@ -69,6 +71,7 @@ export function RoleBottomBar({
   courierCounts,
   backofficeTab,
   pendingOutboxCount,
+  demoImportEnabled = false,
   onSelectSpace,
   onOpenCart,
   onPosAction,
@@ -302,6 +305,16 @@ export function RoleBottomBar({
         onSelect: () => onSelectSpace('pos'),
       },
     );
+  }
+
+  if (demoImportEnabled && (roleKey === 'owner' || roleKey === 'admin')) {
+    overflowItems.push({
+      id: 'bo-demo-import',
+      label: 'Import produits démo',
+      icon: PackageSearch,
+      active: space === 'backoffice' && backofficeTab === 'demo_import',
+      onSelect: () => onSelectBackofficeTab('demo_import'),
+    });
   }
 
   overflowItems.push({
