@@ -1386,7 +1386,7 @@ export default function App() {
     if (!activeStaffMember) throw new Error('Session responsable requise.');
     if (!isOnline) throw new Error('Connexion Internet requise pour rapprocher la caisse livreur.');
     const courier = members.find((member) => member.authUserId === courierUid);
-    if (!courier) throw new Error('Livreur introuvable dans cette organisation.');
+    const courierName = courier?.displayName || collections.find((item) => item.courierUid === courierUid)?.courierName || courierUid;
     const { data, error } = await supabase.rpc('pos_reconcile_courier_cod', {
       p_organization_id: organizationId,
       p_store_id: activeStore.id,
@@ -1406,7 +1406,7 @@ export default function App() {
       organizationId: String(data.organization_id || organizationId),
       storeId: String(data.store_id || activeStore.id),
       courierUid: String(data.courier_uid || courierUid),
-      courierName: courier.displayName,
+      courierName,
       expectedMinor: Number(data.expected_minor || 0),
       handedOverMinor: Number(data.handed_over_minor || 0),
       varianceMinor: Number(data.variance_minor || 0),
