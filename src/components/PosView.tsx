@@ -131,6 +131,10 @@ export function PosView({
   const pendingSaleRef = useRef<{ signature: string; key: string; draftId: string; draftVersion: number } | null>(null);
   const [lastReceipt, setLastReceipt] = useState<Sale | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyPayment, setHistoryPayment] = useState<'all' | 'cash' | 'card' | 'mixed'>('all');
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [closedZReport, setClosedZReport] = useState<SessionZReport | null>(null);
 
@@ -238,6 +242,19 @@ export function PosView({
     () => sales.filter((s) => s.storeId === activeStore.id),
     [sales, activeStore.id],
   );
+
+  const filteredStoreSales = useMemo(() => {
+    const term = historyQuery.trim().toLocaleLowerCase();
+    return storeSales.filter((sale) => {
+      if (term && ![sale.receiptNumber, sale.cashierName, sale.customerName || '']
+        .some((value) => value.toLocaleLowerCase().includes(term))) return false;
+      if (historyPayment !== 'all' && sale.paymentMethod !== historyPayment) return false;
+      const saleDay = sale.finalizedAt.slice(0, 10);
+      if (historyFrom && saleDay < historyFrom) return false;
+      if (historyTo && saleDay > historyTo) return false;
+      return true;
+    });
+  }, [storeSales, historyQuery, historyPayment, historyFrom, historyTo]);
 
   const openDrafts = useMemo(() => cartDrafts.filter((d) => d.status === 'open'), [cartDrafts]);
   const parkedDrafts = useMemo(() => cartDrafts.filter((d) => d.status === 'parked'), [cartDrafts]);
@@ -856,8 +873,37 @@ export function PosView({
               </p>
             </div>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3">
+            <label className="sm:col-span-2 xl:col-span-1">
+              <span className="mb-1 block text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">Ticket, caissier ou client</span>
+              <input value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)}
+                placeholder="N° ticket / nom…" className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 text-xs" />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">Paiement</span>
+              <select value={historyPayment} onChange={(event) => setHistoryPayment(event.target.value as typeof historyPayment)}
+                className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 text-xs">
+                <option value="all">Tous</option><option value="cash">Espèces</option><option value="card">Carte</option><option value="mixed">Mixte</option>
+              </select>
+            </label>
+            <label>
+              <span className="mb-1 block text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">Du</span>
+              <input type="date" value={historyFrom} onChange={(event) => setHistoryFrom(event.target.value)}
+                className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2 text-xs" />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">Au</span>
+              <input type="date" value={historyTo} min={historyFrom || undefined} onChange={(event) => setHistoryTo(event.target.value)}
+                className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2 text-xs" />
+            </label>
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center justify-between gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
+              <span>{filteredStoreSales.length} transaction(s) · ventes finalisées uniquement</span>
+              <button type="button" onClick={() => { setHistoryQuery(''); setHistoryPayment('all'); setHistoryFrom(''); setHistoryTo(''); }}
+                className="min-h-[34px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 font-medium">Réinitialiser</button>
+            </div>
+          </div>
           <div className="sm:hidden space-y-2.5">
-            {storeSales.map((s) => (
+            {filteredStoreSales.map((s) => (
               <div key={s.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-tabular font-semibold">{s.receiptNumber}</span>
@@ -912,7 +958,7 @@ export function PosView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
-                {storeSales.map((s) => (
+                {filteredStoreSales.map((s) => (
                   <tr key={s.id}>
                     <td className="py-3 pr-4 font-mono-tabular font-semibold whitespace-nowrap">{s.receiptNumber}</td>
                     <td className="py-3 pr-4">{s.cashierName}</td>
