@@ -928,3 +928,10 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Migrations distantes appliquées sur `mevzxtxsctuxmogywwyw` : `20261213143000`, `20261213144000`, `20261213144500`, `20261213145500` (noms documentés dans les fichiers SQL correspondants).
 - Test `supabase/tests/populate_demo_data.sql` exécuté en transaction rollback-only avec succès : vérification fournisseurs, bons, lignes, réceptions, mouvements, idempotence, RBAC, métriques storefront, protection des paniers et nettoyage. Aucune donnée de test n'est conservée.
 - Les jobs CI déclenchés pendant les commits intermédiaires ont été annulés ; une exécution complète sur le HEAD final reste requise.
+
+
+## Synchronisation finale des types et validation — 13/12/2026
+
+- Types Supabase régénérés depuis le schéma distant après ajout des colonnes de lots suppliers_ids, purchase_order_ids et goods_receipt_ids ; commit 512bc71d9103c99d7da1aae29ef8abbc00841932.
+- Test SQL Populate complet réexécuté après les dernières migrations distantes, y compris les presets, les achats/réceptions, le nettoyage et les protections de références ; succès, rollback intégral et aucun lot de test persistant.
+- CI run 49106675930 : Web/typecheck/tests/build success ; Android et Windows natifs en cours au dernier contrôle. Pages run 49106675886 en cours.
