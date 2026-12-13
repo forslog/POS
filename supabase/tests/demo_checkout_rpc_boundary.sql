@@ -6,7 +6,7 @@ begin;
 
 create temporary table demo_checkout_fixture on commit drop as
 select o.id organization_id,s.id store_id,w.id warehouse_id,p.id product_id,
-       z.regions[1] wilaya,u.id::text user_id,null::uuid batch_id
+       z.regions[1] wilaya,coalesce(z.regions[2],'Ain El Turk') commune,u.id::text user_id,null::uuid batch_id
 from public.organizations o
 join public.stores s on s.organization_id=o.id and s.status='active' and s.deleted_at is null
 join public.warehouses w on w.organization_id=o.id and w.store_id=s.id and w.status='active'
@@ -46,7 +46,7 @@ select set_config('pos_test.uid',(select user_id from pg_temp.demo_checkout_fixt
 select set_config('pos_test.context',(
   select jsonb_build_object(
     'organization_id',organization_id,'store_id',store_id,'batch_id',batch_id,
-    'product_id',product_id,'wilaya',wilaya
+    'product_id',product_id,'wilaya',wilaya,'commune',commune
   )::text from pg_temp.demo_checkout_fixture
 ),true);
 select set_config('request.jwt.claims',(
@@ -67,6 +67,7 @@ declare
   v_batch uuid := (v_ctx->>'batch_id')::uuid;
   v_product uuid := (v_ctx->>'product_id')::uuid;
   v_wilaya text := v_ctx->>'wilaya';
+  v_commune text := v_ctx->>'commune';
   v_request jsonb;
   v_demo_result jsonb;
   v_message text;
@@ -86,7 +87,7 @@ begin
     'customer_email','security-demo@example.invalid',
     'customer_phone','0000000000',
     'wilaya',v_wilaya,
-    'commune','Ain El Turk',
+    'commune',v_commune,
     'address_line','Rollback-only security test',
     'fulfillment_mode','home_delivery',
     'items',jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1))
