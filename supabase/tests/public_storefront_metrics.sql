@@ -64,9 +64,9 @@ begin
   ) returning id into v_product_id;
 
   insert into public.stock_balances (
-    organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved, quantity_available
+    organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved
   ) values (
-    f.organization_id, f.warehouse_id, v_product_id, 12, 3, 9
+    f.organization_id, f.warehouse_id, v_product_id, 12, 3
   );
 
   update pg_temp.public_storefront_metrics_fixture
