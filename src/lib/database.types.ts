@@ -4892,7 +4892,7 @@ export type Database = {
         Args: {
           p_account_id: string
           p_account_status: string
-          p_expires_at: string
+          p_expires_at: string | null
           p_license_status: string
           p_max_organizations: number
           p_starts_at: string
