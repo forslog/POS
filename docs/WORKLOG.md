@@ -52,7 +52,7 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 
 | Priorité | Chantier | État consolidé | Prochaine preuve exigée |
 |---|---|---|---|
-| P0 | Owner système, RLS, SECURITY DEFINER | Durcissement DB appliqué et tests SQL verts ; clôture réelle encore bloquée par le identité Owner corrigée ; réglages Auth et recettes réelles restantes | Login Owner réel, test navigateur A/B, protection mots de passe compromis et revue sémantique finale |
+| P0 | Owner système, RLS, SECURITY DEFINER | Registre Owner manuel ajouté ; aucun compte sélectionné à ce stade ; tests négatifs SQL passés | Sélection manuelle d'un UUID Auth dans `private.system_owners`, session Owner réelle, test navigateur A/B, protection mots de passe compromis et revue sémantique finale |
 | P1 | Populate et catalogue e-commerce | Implémentation SQL/UI avancée ; recette persistante réelle non attestée | Génération persistante, storefront, commandes, cleanup réel |
 | P1 | Caisse multi-paniers | Backend draft/vente atomique et UI intégrés ; autosave complet/concurrence/recette restant | Tests crash, concurrence, scanner physique, calculs |
 | P1 | TVA hiérarchique | Backend/RPC/UI et tests rollback rapportés ; recette exhaustive restante | Tests historiques, rôles, décimales, arrondis et UI |
@@ -84,9 +84,9 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 - Les seules policies publiques sans helper de rôle/tenant restantes sont keepalive_anon_insert et permissions_read_authenticated ; cette dernière ne lit que le référentiel global des permissions.
 - Les avertissements Supabase « authenticated_security_definer_function_executable » correspondent aux RPC métier intentionnelles. Ils ne doivent pas être supprimés en bloc.
 
-### Identité Owner système corrigée
+### System Owner : affectation manuelle
 
-Le compte de référence confirmé par l'utilisateur est `connacri@gmail.com`. Vérification directe de `auth.users` : utilisateur présent, adresse confirmée, non supprimé et connexion récente. La fonction `private.is_system_owner()` compare désormais le `sub` et l'email du JWT à `auth.uid()`, puis exige la ligne Auth confirmée et non supprimée pour `connacri@gmail.com`. Migration `20261213190000_correct_system_owner_email.sql` appliquée sur la base distante et versionnée dans le dépôt. Test transactionnel avec les claims JWT exacts du compte : `private.is_system_owner() = true` ; transaction rollbackée. Le test prouve le mapping JWT/DB simulé, pas une session navigateur fraîche.
+Aucun e-mail, nom de compte ou UUID n'est une constante applicative. La source d'autorité effective est `private.system_owners(user_id)`, alimentée exclusivement par un opérateur Supabase. `private.is_system_owner()` compare `auth.uid()` à cette table et exige un compte Auth confirmé/non supprimé. Le registre est inaccessible aux rôles applicatifs. Migration effective : `20261213193000_system_owner_registry`. La migration `20261213190000_correct_system_owner_email.sql` est un correctif intermédiaire historique immédiatement supersédé ; ne pas la réutiliser ni modifier rétroactivement son historique. Le registre contient actuellement 0 compte : aucun Owner n'a été affecté automatiquement. Le test `system_owner_security.sql` passe sur les contrôles négatifs ; le test Owner positif est ignoré tant qu'un opérateur n'a pas sélectionné un compte.
 
 ### Vulnérabilités corrigées
 
@@ -106,7 +106,8 @@ Le compte de référence confirmé par l'utilisateur est `connacri@gmail.com`. V
 - 20261213171224_authenticated_rpc_only_table_writes.sql
 - 20261213171338_remove_dead_public_catalog_policies.sql
 - 20261213172216_web_order_demo_checkout_enforcement.sql
-- 20261213190000_correct_system_owner_email.sql
+- 20261213190000_correct_system_owner_email.sql (intermédiaire historique, supersédé)
+- 20261213193000_system_owner_registry.sql
 
 Les versions distantes correspondantes ont été contrôlées via list_migrations. Les versions de migration ne doivent pas être réordonnées ni renommées.
 
@@ -132,7 +133,7 @@ Les versions distantes correspondantes ont été contrôlées via list_migration
 
 ### Blocages qui empêchent de déclarer P0 entièrement terminé
 
-- Le compte Owner attendu connacri@gmail.com n'existe pas dans auth.users du projet contrôlé. Le chemin Owner positif ne peut donc pas être testé avec un vrai JWT. Aucun compte de substitution n'a été créé et aucune membership n'a été modifiée.
+- Historique supersédé : l'ancien test de compte par e-mail fixe n'est plus applicable. L'affectation se fait maintenant uniquement dans `private.system_owners`.
 - L'avertissement auth_leaked_password_protection reste ouvert. Le connecteur disponible ne permet pas de modifier les réglages Auth ; activer la protection contre les mots de passe compromis dans Supabase Dashboard > Authentication > Settings > Password Security.
 - Le test inter-tenant SQL utilise des claims simulés dans une transaction rollbackée. Une recette navigateur avec deux sessions réelles non-Owner reste requise.
 - La présence de contrôles dans les 43 RPC est vérifiée statiquement, mais la revue sémantique fonction par fonction (tenant, rôle, transitions, champs mutables, idempotence et effets) reste à terminer.
@@ -191,14 +192,14 @@ Ne pas supposer que les timestamps distants sont identiques aux noms locaux ; v�
 ## 5. Sécurité Owner et Supabase
 
 ### Éléments déjà implémentés et revalidés
-- Helper private.is_system_owner(), validation JWT/sub/auth.uid/email confirmé, protection des memberships Owner et organizations.owner_uid.
+- Helper `private.is_system_owner()` : validation JWT `sub`/`auth.uid()` + registre privé `private.system_owners` + compte Auth confirmé ; aucune adresse fixe.
 - Ancien bootstrap désactivé ; RPC Owner-only ; AuthGate sans membership synthétique.
 - Durcissement global des grants anon/authenticated et des default privileges du rôle postgres.
 - 69/69 tables publiques avec RLS ; policies, fonctions SECURITY DEFINER et RPC storefront réauditées au niveau de la surface d'accès.
 - Tests SQL négatifs, isolation A/B simulée, privilèges du ledger, surface anon et storefront exécutés sans exception.
 
 ### Actions restantes — ne pas les déclarer terminées sans preuve
-- [ ] Créer/confirmer le compte Owner attendu via le parcours Auth réel, puis vérifier son JWT. Le compte connacri@gmail.com est absent de auth.users à la date de cet audit ; ne pas créer de substitut.
+- [ ] Sélectionner manuellement l'utilisateur Auth souhaité dans `private.system_owners`, puis valider une session Owner réelle.
 - [ ] Tester accès multi-organisation Owner et attribution du premier Admin avec le vrai JWT.
 - [ ] Exécuter une recette navigateur avec deux sessions réelles non-Owner, chacune sur son organisation, et vérifier les accès croisés.
 - [ ] Activer auth_leaked_password_protection dans Supabase Dashboard > Authentication > Settings > Password Security.
@@ -311,7 +312,7 @@ Pour chaque chantier, consigner : périmètre/fichiers/migrations, cause racine,
 
 1. Re-fetch main et contrôler CI/Pages sur le HEAD actuel.
 2. Revalider le chantier Populate sur le code et la base, puis effectuer la recette persistante UI/storefront contrôlée.
-3. Terminer Owner système et audit sécurité avec compte réel lorsqu'il est disponible.
+3. Sélectionner manuellement l'Owner système dans `private.system_owners`, puis valider son JWT en session réelle.
 4. Fermer les flux métier de vente, achats, réception, stock et commandes.
 5. Terminer caisse/inventaire et tests de concurrence.
 6. Construire PostgreSQL local/Rust puis LAN/synchronisation.
@@ -363,7 +364,7 @@ En français, fournir à chaque reprise :
 - Audit Supabase : 24 fonctions SECURITY DEFINER dans les schémas `public` et `private`. Les fonctions internes de trigger/propagation TVA avaient hérité de EXECUTE via PUBLIC.
 - Correction appliquée : migration `20261212211000_security_definer_internal_function_acl.sql` ; retrait EXECUTE de PUBLIC, anon et authenticated pour 8 fonctions internes : guards Owner membership/owner_uid, guard stock pendant comptage, initialise balance, triggers TVA catégorie/organisation/produit et recompute TVA.
 - Test `supabase/tests/security_definer_internal_acl.sql` exécuté sans exception. Vérification ACL : anon=false et authenticated=false pour les 8 fonctions. Les helpers `private.has_org_role` et `private.is_system_owner` restent exécutables par authenticated.
-- Données vérifiées : 2 memberships Owner organisationnels inchangés ; aucun compte confirmé `connacri@gmail.com` provisionné. Test Owner positif réel toujours bloqué par absence de compte.
+- Données vérifiées historiquement : memberships Owner organisationnels inchangés. L'affectation globale System Owner est maintenant distincte et manuelle via `private.system_owners` ; registre vide au dernier contrôle.
 - Commits : migration `3f09aa34`, test corrigé `eb594e03`. CI et Pages du HEAD `eb594e03` déclenchées, encore pending au contrôle.
 
 
@@ -393,7 +394,7 @@ En français, fournir à chaque reprise :
 - Tests rollback passés : `supabase/tests/membership_request_workflow.sql` et extension de `supabase/tests/system_owner_security.sql`. Après rollback, 0 request, 0 notification, 2 memberships Owner clients inchangés, 1 audit row existante inchangée.
 - UI : `MembershipRequestPanel` dans AuthGate ; `MembershipAdminPanel` dans l'onglet Équipe ; Owner système peut attribuer le premier Admin après création d'organisation.
 - Le formulaire d'ajout/modification membre local React a été retiré : il n'était pas persistant et pouvait annoncer une réussite trompeuse. La gestion s'effectue désormais par demande approuvée ou par attribution Owner-only du premier Admin.
-- Recherche du code frontend : aucune occurrence de l'adresse système Owner dans les sources recherchées. Le compte réel n'existe toujours pas dans `auth.users`, donc recette positive Owner bloquée.
+- La vérification globale Owner ne repose sur aucun e-mail. L'ancien helper basé sur un compte fixe a été supersédé par `20261213193000_system_owner_registry`.
 - CI HEAD `e82e742` : Web/typecheck/tests domaine/build réussis ; Windows et Android en cours. Pages du même SHA déployées avec succès.
 - Serial Supabase non implémenté : la décision antérieure confirme stockage serveur, mais pas le périmètre global/organisation ni le rôle exact (licence vs demande d'accès vs enrôlement appareil). Aucune hypothèse codée.
 
@@ -772,7 +773,7 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - CI `49090550881` : jobs Web/typecheck/tests, Windows native Rust et Android APK tous `success`.
 - Pages `49090550913` : `success`. Aucune GitHub Release existante.
 - Supabase projet `mevzxtxsctuxmogywwyw` : `ACTIVE_HEALTHY`, PostgreSQL 17.12, 71 migrations, dernière `20261213090241_restore_archived_organization_memberships`.
-- Vérification Auth Owner : compte confirmé `connacri@gmail.com` absent. Le code `private.is_system_owner()` vérifie explicitement UID + claims sub/email + présence et confirmation Auth ; aucune modification de ce garde-fou.
+- Historique supersédé : la fonction Owner n'est plus liée à `connacri@gmail.com` ni à aucun e-mail ; voir la section System Owner : affectation manuelle.
 - Advisor : 2 RPC storefront SECURITY DEFINER anon, 40 fonctions SECURITY DEFINER authenticated, 8 initplan warnings, protection mot de passe compromis désactivée. Analyse des 8 policies : expressions auth déjà encapsulées en sous-requêtes scalaires ; pas de réécriture aveugle.
 - Tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Les GRANTs effectifs restent à auditer.
 - Aucune modification de données métier ou de privilèges SQL effectuée pendant cet audit. Mise à jour documentaire du plan maître et du registre restant.
@@ -784,7 +785,7 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Réconciliation du décalage de migration : version distante `20261213090241_restore_archived_organization_memberships`, fichier local auparavant horodaté `20261213090001_...`. Le fichier est renommé au timestamp distant ; son SQL n'est pas rejoué.
 - Inventaire SQL réel : 44 fonctions SECURITY DEFINER dans public, 40 exécutables par authenticated, 2 par anon. Les 2 RPC anon sont les lectures storefront publiques attendues. Les fonctions authentifiées examinées appliquent des vérifications de membership, rôle, magasin, client ou System Owner ; poursuivre le contrôle exhaustif et ne pas révoquer les 40 fonctions en masse.
 - Contrôle des 8 policies Advisor : les expressions `auth.uid()` / `auth.jwt()` et helpers sont déjà encapsulés dans des sous-requêtes scalaires. Pas de migration de réécriture ; suspecter un résultat Advisor en cache.
-- Schémas public/private : aucun CREATE accordé à anon/authenticated. Compte Auth `connacri@gmail.com` absent ; la recette System Owner reste bloquée sans contournement.
+- Schémas public/private : aucun CREATE accordé à anon/authenticated. Le registre System Owner est privé, sans accès applicatif direct ; l'Owner global reste à sélectionner manuellement.
 - Advisor Auth : protection contre mots de passe compromis désactivée, action manuelle requise dans Auth settings.
 - Diagnostic du job Android `151010065627` : Gradle échoue à résoudre plusieurs dépendances après HTTP 429 Maven Central. Rerun du job isolé déclenché pour vérifier un incident transitoire.
 - Aucune donnée métier ni aucun privilège SQL modifié pendant l'audit.
