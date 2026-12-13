@@ -34,7 +34,7 @@ begin
     raise exception 'keepalive_cap_must_be_security_definer';
   end if;
 
-  select policyname,cmd,qual,with_check into v_policy
+  select policyname,cmd,qual,with_check,roles into v_policy
   from pg_policies
   where schemaname='public' and tablename='keepalive_pings';
   if not found or v_policy.cmd <> 'INSERT' or v_policy.qual is not null
