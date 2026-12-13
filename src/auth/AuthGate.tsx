@@ -43,6 +43,7 @@ type AuthState =
   | { status: 'signed_out' }
   | { status: 'checking_session'; user: User }
   | { status: 'no_membership'; user: User }
+  | { status: 'account_admin_no_organization'; user: User; accountId: string }
   | { status: 'system_owner'; user: User }
   | { status: 'ready'; user: User; memberships: Membership[] }
   | { status: 'error'; message: string; user?: User };
@@ -110,6 +111,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
   const [busy, setBusy] = useState(false);
   const [organizationName, setOrganizationName] = useState('');
+  const [accountOrganizationName, setAccountOrganizationName] = useState('');
+  const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
   const [adminAssignmentBusy, setAdminAssignmentBusy] = useState('');
   const [adminAssignmentMessage, setAdminAssignmentMessage] = useState('');
@@ -164,8 +167,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setHasOperationalStore((stores || []).length > 0);
         setState({ status: 'ready', user, memberships });
       } else {
-        setHasOperationalStore(false);
-        setState({ status: 'no_membership', user });
+        const { data: accountMemberships, error: accountMembershipError } = await supabase
+          .from('customer_account_members')
+          .select('account_id')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .limit(1);
+        if (accountMembershipError) throw new Error(`Impossible de vérifier le compte acheteur : ${accountMembershipError.message}`);
+        if (accountMemberships?.[0]?.account_id) {
+          setHasOperationalStore(false);
+          setState({ status: 'account_admin_no_organization', user, accountId: accountMemberships[0].account_id });
+        } else {
+          setHasOperationalStore(false);
+          setState({ status: 'no_membership', user });
+        }
       }
     } catch (cause) {
       setState({
@@ -316,6 +331,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleCreateAccountOrganization() {
+    if (state.status !== 'account_admin_no_organization') return;
+    const name = accountOrganizationName.trim();
+    if (name.length < 2 || name.length > 120) {
+      setError('Le nom de l’organisation doit contenir entre 2 et 120 caractères.');
+      return;
+    }
+    setAccountOrganizationBusy(true);
+    setError('');
+    try {
+      const { error: createError } = await supabase.rpc('pos_create_account_organization', {
+        p_account_id: state.accountId,
+        p_organization_name: name,
+      });
+      if (createError) throw new Error(createError.message);
+      setAccountOrganizationName('');
+      await refreshSession(state.user);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
+    } finally {
+      setAccountOrganizationBusy(false);
     }
   }
 
@@ -589,6 +628,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
       ) : null}
       <button onClick={() => void handleSignOut()} className="mt-5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
+    </Panel>;
+  }
+
+  if (state.status === 'account_admin_no_organization') {
+    return <Panel>
+      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Compte acheteur · Administrateur</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Créer votre première organisation</h1>
+      <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
+        Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur. Vous serez administrateur local de la nouvelle organisation, sans rôle Founder ni Owner global.
+      </p>
+      <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
+      <input id="account-organization-name" value={accountOrganizationName}
+        onChange={(event) => setAccountOrganizationName(event.target.value)}
+        maxLength={120} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+        placeholder="Nom du magasin ou établissement" />
+      {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
+      <button type="button" onClick={() => void handleCreateAccountOrganization()}
+        disabled={accountOrganizationBusy || accountOrganizationName.trim().length < 2}
+        className="mt-4 min-h-11 w-full rounded-lg bg-[#2F684E] px-4 text-sm font-semibold text-white disabled:opacity-50">
+        {accountOrganizationBusy ? 'Création transactionnelle…' : 'Créer l’organisation'}
+      </button>
+      <button onClick={() => void handleSignOut()} className="mt-3 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
     </Panel>;
   }
 
