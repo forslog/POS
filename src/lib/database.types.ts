@@ -525,29 +525,50 @@ export type Database = {
           amount_minor: number
           collected_at: string
           courier_uid: string
+          device_id: string
           id: string
           idempotency_key: string
           order_id: string
           organization_id: string
+          payload_hash: string
+          recipient_name: string
+          reconciled_at: string | null
+          reconciliation_id: string | null
+          signature_storage_path: string | null
+          store_id: string | null
         }
         ComputedFields: never
         Insert: {
           amount_minor: number
           collected_at?: string
           courier_uid: string
+          device_id?: string
           id?: string
           idempotency_key: string
           order_id: string
           organization_id: string
+          payload_hash?: string
+          recipient_name?: string
+          reconciled_at?: string | null
+          reconciliation_id?: string | null
+          signature_storage_path?: string | null
+          store_id?: string | null
         }
         Update: {
           amount_minor?: number
           collected_at?: string
           courier_uid?: string
+          device_id?: string
           id?: string
           idempotency_key?: string
           order_id?: string
           organization_id?: string
+          payload_hash?: string
+          recipient_name?: string
+          reconciled_at?: string | null
+          reconciliation_id?: string | null
+          signature_storage_path?: string | null
+          store_id?: string | null
         }
         Relationships: [
           {
@@ -562,6 +583,84 @@ export type Database = {
             columns: ["organization_id", "order_id"]
             isOneToOne: false
             referencedRelation: "web_orders"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "cod_collections_store_fk"
+            columns: ["organization_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "cod_collections_reconciliation_fk"
+            columns: ["reconciliation_id"]
+            isOneToOne: false
+            referencedRelation: "courier_reconciliations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      courier_reconciliations: {
+        Row: {
+          collection_ids: string[]
+          courier_uid: string
+          created_at: string
+          expected_minor: number
+          handed_over_minor: number
+          id: string
+          idempotency_key: string
+          justification: string | null
+          organization_id: string
+          payload_hash: string
+          store_id: string
+          variance_minor: number
+          verified_by_uid: string
+        }
+        ComputedFields: never
+        Insert: {
+          collection_ids: string[]
+          courier_uid: string
+          created_at?: string
+          expected_minor: number
+          handed_over_minor: number
+          id?: string
+          idempotency_key: string
+          justification?: string | null
+          organization_id: string
+          payload_hash: string
+          store_id: string
+          variance_minor: number
+          verified_by_uid: string
+        }
+        Update: {
+          collection_ids?: string[]
+          courier_uid?: string
+          created_at?: string
+          expected_minor?: number
+          handed_over_minor?: number
+          id?: string
+          idempotency_key?: string
+          justification?: string | null
+          organization_id?: string
+          payload_hash?: string
+          store_id?: string
+          variance_minor?: number
+          verified_by_uid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "courier_reconciliations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "courier_reconciliations_organization_id_store_id_fkey"
+            columns: ["organization_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
             referencedColumns: ["organization_id", "id"]
           },
         ]
@@ -4779,6 +4878,29 @@ export type Database = {
       pos_create_purchase_order: { Args: { p_request: Json }; Returns: Json }
       pos_create_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
+      pos_record_cod_collection: {
+        Args: {
+          p_order_id: string
+          p_amount_minor: number
+          p_recipient_name: string
+          p_otp: string
+          p_signature_path: string
+          p_device_id: string
+          p_idempotency_key: string
+        }
+        Returns: Json
+      }
+      pos_reconcile_courier_cod: {
+        Args: {
+          p_organization_id: string
+          p_store_id: string
+          p_courier_uid: string
+          p_handed_over_minor: number
+          p_justification: string | null
+          p_idempotency_key: string
+        }
+        Returns: Json
+      }
       pos_finalize_sale: { Args: { p_request: Json }; Returns: Json }
       pos_finalize_sale_v1_internal: {
         Args: { p_request: Json }
