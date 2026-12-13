@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractPaginationLinks, parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
+import { extractPaginationLinks, parseMbbCataloguePage, parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
 
 test('only HTTPS URLs on the three allow-listed Algerian catalogue domains are accepted', () => {
   assert.equal(safeSourceUrl('https://www.cad-dz.com/produits/plomberie/x')?.hostname, 'www.cad-dz.com');
@@ -106,4 +106,53 @@ test('extracts same-category pagination links while ignoring external or product
     { startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (p) => /^\/fr\/produit\//.test(p) },
   );
   assert.deepEqual(pages, ['https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/page/2/']);
+});
+
+
+test('parses MBB single-page product cards into unique anchored records', () => {
+  const html = `
+    <main>
+      <h2>Our products</h2>
+      <section>
+        <h3>KIT DOUCHETTE DE DOUCHE MONACO MBB MK0221</h3>
+        <img src="/images/monaco.jpg" alt="KIT DOUCHETTE DE DOUCHE MONACO MBB">
+        <p>Ref MK0221</p>
+        <p>Name KIT DOUCHETTE DE DOUCHE MONACO MBB</p>
+        <p>Material Stainless Steel/chrome</p>
+        <p>Operating Pressure 0.5 - 10 bar</p>
+        <p>Color Shiny Chrome</p>
+        <p>Warranty Three-year</p>
+      </section>
+      <section>
+        <h3>DOUCHETTE DE DOUCHE CAROLINA MBB MD0443</h3>
+        <img src="https://www.mbb-dz.com/images/carolina.jpg" alt="DOUCHETTE DE DOUCHE CAROLINA MBB">
+        <p>Ref MD0443</p>
+        <p>Name DOUCHETTE DE DOUCHE CAROLINA MBB</p>
+        <p>Material Stainless Steel/chrome</p>
+        <p>Color WHITE</p>
+        <p>Warranty Three-year</p>
+      </section>
+      <h2>Other products</h2>
+    </main>`;
+  const products = parseMbbCataloguePage(html, 'https://www.mbb-dz.com/');
+  assert.equal(products.length, 2);
+  assert.equal(products[0].sourceId, 'MK0221');
+  assert.equal(products[0].manufacturerReference, 'MK0221');
+  assert.equal(products[0].sourceUrl, 'https://www.mbb-dz.com/#product-MK0221');
+  assert.equal(products[0].imageUrl, 'https://www.mbb-dz.com/images/monaco.jpg');
+  assert.match(products[0].description, /Operating Pressure 0.5 - 10 bar/);
+  assert.equal(products[0].sourcePrice, null);
+  assert.equal(products[0].barcode, null);
+  assert.equal(products[0].isDemo, true);
+  assert.equal(products[0].isPublic, false);
+  assert.equal(products[1].sourceId, 'MD0443');
+  assert.equal(products[1].sourceUrl, 'https://www.mbb-dz.com/#product-MD0443');
+  assert.equal(new Set(products.map((product) => product.sourceUrl)).size, 2);
+});
+
+test('rejects MBB catalogue pages outside the approved homepage', () => {
+  assert.throws(
+    () => parseMbbCataloguePage('<p>Ref MK0221</p>', 'https://evil.example/'),
+    /mbb_catalogue_url_not_allowed/,
+  );
 });
