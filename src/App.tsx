@@ -303,7 +303,7 @@ export default function App() {
         supabase.from('web_orders').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('web_order_lines').select('*').eq('organization_id', organizationId).range(0, 999),
         supabase.from('web_order_tracking_events').select('*').eq('organization_id', organizationId).order('occurred_at').range(0, 1999),
-        supabase.from('organizations').select('name, settings').eq('id', organizationId).single(),
+        supabase.rpc('pos_get_shop_brand_settings', { p_organization_id: organizationId }),
       ]);
 
       const failed = [
@@ -318,8 +318,12 @@ export default function App() {
       }
       if (!active) return;
 
-      setShopOrganizationName(organizationSettingsResult.data.name);
-      setShopConfig(mapShopBrandConfig(organizationSettingsResult.data.settings, organizationSettingsResult.data.name));
+      const shopSettingsPayload = isRecord(organizationSettingsResult.data) ? organizationSettingsResult.data : {};
+      const organizationName = typeof shopSettingsPayload.organization_name === 'string'
+        ? shopSettingsPayload.organization_name
+        : '';
+      setShopOrganizationName(organizationName);
+      setShopConfig(mapShopBrandConfig(shopSettingsPayload, organizationName));
 
       const warehouses = warehousesResult.data || [];
       const registers = registersResult.data || [];
