@@ -4,7 +4,7 @@
 > Dernière consolidation : 13 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD applicatif vérifié après correction Populate : 450b790e0bff7bd060fe0ceed79dfb035090b8d4.
+> HEAD applicatif vérifié : e89560840435581357c1f0458da0a30b6726ed39 (`fix: type partial receipt RPC payload`).
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -972,3 +972,27 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Parcours validé : Populate, produits du batch, checkout recette, idempotence, client synthétique distinct du client réel, lineage commande/lignes/mouvements, refus du checkout standard pour produits démo, refus du checkout recette après désactivation, nettoyage du lot avec compensation stock et conservation du ledger.
 - Contrôle après rollback : `public_storefront_enabled=false`, `demo_checkout_enabled=false`, 0 batch de test, 0 produit POP récent, 0 commande test. Les données de test ne persistent pas.
 - Le test checkout désactivé par replay reste rouge pré-correctif (contournement confirmé). Le patch est préparé mais non appliqué tant que la baseline reste bloquée.
+
+
+## Mise à jour audit achats / checkout — 13 décembre 2026, HEAD e8956084
+
+### CI sur le HEAD vérifié
+- Web : TypeScript, tests domaine et build production réussis.
+- Android : build APK debug réussi.
+- Windows : format Rust et tests unitaires réussis ; build NSIS encore en cours lors du dernier relevé.
+- GitHub Pages : build PWA et upload artifact réussis ; déploiement encore en cours.
+- Ces jobs ne constituent pas une recette physique Windows/Android ni un parcours E2E authentifié.
+
+### Vérifications SQL live, sans modification du schéma
+- Test rollback-only de réception avec une ligne valide et un identifiant de ligne d'achat inconnu : la RPC a accepté le payload et retourné une réception d'une ligne, en ignorant l'élément inconnu. Transaction annulée ; vérification post-run : 0 fournisseur de test et 0 mutation_receipt de test.
+- `pos_create_purchase_order` : contrôle de rôle et de périmètre magasin/dépôt présents ; contrôle explicite organisation active absent. Devise `DZD` codée en dur. La création de ligne n'intègre pas `variant_id`.
+- `pos_receive_purchase_order` : contrôle rôle et périmètre présent, mais pas de revalidation explicite de l'état actif de l'organisation, du magasin et du dépôt. Les lignes inconnues et doublons ne sont pas strictement rejetés ; la sélection d'une ligne de payload utilise `LIMIT 1`. Devise `DZD` codée en dur. Le mouvement stock conserve `variant_id`, mais `goods_receipt_lines` ne le conserve pas.
+- Ces défauts sont à corriger par migration additive, sans modifier la migration achats déjà appliquée.
+
+### Checkout storefront : vulnérabilité replay toujours ouverte
+- Lecture de la définition live de `pos_create_web_order(jsonb)` : la première occurrence du contrôle `public_storefront_enabled` est située après le calcul du hash/idempotence (`position 7219` contre `3209`). Le contrôle n'est donc pas exécuté avant la branche de replay.
+- Le patch préparé `supabase/patches/checkout_storefront_replay_guard.sql` n'est pas appliqué. Le test de régression dédié reste requis après correction.
+- Priorité P1. Aucune DDL appliquée pendant cette vérification.
+
+### Baseline
+La baseline Supabase demeure bloquée. Ne pas lancer `db push`, `migration repair`, `db reset` ni appliquer les patchs DDL tant que les sources historiques et le snapshot complet ne sont pas réconciliés.
