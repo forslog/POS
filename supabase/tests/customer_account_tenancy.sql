@@ -71,6 +71,8 @@ begin
   v_result := public.pos_create_account_organization(v_account,'Rollback buyer organization');
   v_org := (v_result->>'organization_id')::uuid;
   if v_org is null then raise exception 'SECOND_ACCOUNT_ADMIN_ORGANIZATION_CREATION_FAILED'; end if;
+  perform set_config('pos_test.account_id',v_account::text,true);
+  perform set_config('pos_test.organization_id',v_org::text,true);
 
   select count(*) into v_count from public.organization_members
   where organization_id=v_org and firebase_uid=v_admin_b::text and role='admin' and is_active;
@@ -79,10 +81,7 @@ begin
   select count(*) into v_count from public.organizations where id=v_org and customer_account_id=v_account;
   if v_count<>1 then raise exception 'ACCOUNT_ORGANIZATION_RLS_VISIBILITY_FAILED'; end if;
 
-  -- Archiving the first organization must not free its purchased seat.
-  update public.organizations set deleted_at=now() where id=v_org;
-
-  -- Quota of one organization must reject the second creation, even when the first is archived.
+  -- Quota of one organization must reject a second active organization.
   v_blocked := false;
   begin
     perform public.pos_create_account_organization(v_account,'Quota overflow organization');
@@ -109,5 +108,28 @@ begin
   raise notice 'PASS: Founder provisioning, multiple account admins, account-admin organization creation, local admin membership, tenant visibility, quota, owner boundary and tenant reassignment guard.';
 end;
 $test$;
+
+reset role;
+-- Simulate Founder archival as a privileged fixture operation.
+update public.organizations
+set status='archived', deleted_at=now()
+where id=current_setting('pos_test.organization_id')::uuid;
+set local role authenticated;
+
+do $archived_quota$
+declare
+  v_account uuid := current_setting('pos_test.account_id')::uuid;
+  v_admin uuid := current_setting('pos_test.admin_b')::uuid;
+  v_blocked boolean := false;
+begin
+  perform set_config('request.jwt.claim.sub',v_admin::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin::text,'role','authenticated')::text,true);
+  begin
+    perform public.pos_create_account_organization(v_account,'Archived quota overflow');
+  exception when check_violation then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'ARCHIVED_ORGANIZATION_DID_NOT_CONSUME_QUOTA'; end if;
+end;
+$archived_quota$;
 
 rollback;
