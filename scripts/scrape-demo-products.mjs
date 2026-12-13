@@ -7,19 +7,27 @@
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const DEFAULT_START = 'https://www.cad-dz.com/produits/plomberie/';
-const ALLOWED_HOSTS = new Set(['www.cad-dz.com', 'cad-dz.com']);
+const SOURCES = {
+  cad: { label: 'CAD Algérie', startUrl: 'https://www.cad-dz.com/produits/plomberie/', hosts: ['www.cad-dz.com', 'cad-dz.com'], isProductPath: (path) => /^\\/produits\\/plomberie\\/.+/.test(path) && path !== '/produits/plomberie/' },
+  energical: { label: 'Energical', startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (path) => /^\\/fr\\/produit\\/[^/]+\\/?$/.test(path) },
+  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\\/p\\/[^/]+\\.html$/i.test(path) },
+};
+const ALL_HOSTS = new Set(Object.values(SOURCES).flatMap((source) => source.hosts));
 const USER_AGENT = 'POS-DemoCatalogueBot/1.0 (+https://github.com/forslog/POS)';
 const MAX_HTML_BYTES = 2_000_000;
 
-export function safeSourceUrl(value, base = DEFAULT_START) {
+export function safeSourceUrl(value, base = SOURCES.cad.startUrl) {
   let url;
   try { url = new URL(value, base); } catch { return null; }
-  if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname.toLowerCase())) return null;
+  if (url.protocol !== 'https:' || !ALL_HOSTS.has(url.hostname.toLowerCase())) return null;
   if (url.username || url.password || url.port) return null;
   url.hash = '';
   url.search = '';
   return url;
+}
+
+function sourceForUrl(url) {
+  return Object.values(SOURCES).find((source) => source.hosts.includes(url.hostname.toLowerCase())) || null;
 }
 
 function decodeEntities(value = '') {
@@ -75,12 +83,15 @@ function firstImage(value) {
 export function parseProductPage(html, pageUrl) {
   const url = safeSourceUrl(pageUrl);
   if (!url) throw new Error('source_url_not_allowed');
+  const source = sourceForUrl(url);
+  if (!source || !source.isProductPath(url.pathname)) throw new Error('source_product_path_not_allowed');
   const objects = jsonLdObjects(html);
   const product = objects.find((item) => item['@type'] === 'Product' ||
     (Array.isArray(item['@type']) && item['@type'].includes('Product'))) || null;
   const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
   const name = String(product?.name || metaContent(html, 'og:title') || plainText(h1)).trim();
-  const description = String(product?.description || metaContent(html, 'og:description') || metaContent(html, 'description')).trim();
+  const bodyHtml = html.match(/<body\\b[^>]*>([\\s\\S]*?)<\\/body>/i)?.[1] || html;
+  const description = String(product?.description || metaContent(html, 'og:description') || metaContent(html, 'description') || plainText(bodyHtml)).trim();
   const image = safeSourceUrl(firstImage(product?.image) || metaContent(html, 'og:image'), url.href);
   const brandValue = product?.brand;
   const brand = typeof brandValue === 'string' ? brandValue : brandValue?.name || '';
@@ -91,7 +102,7 @@ export function parseProductPage(html, pageUrl) {
   const price = priceValue !== undefined && Number.isFinite(Number(priceValue)) ? Number(priceValue) : null;
   if (!name || name.length < 3) return null;
   return {
-    source: 'CAD Algérie',
+    source: source.label,
     sourceUrl: url.href,
     sourceId: sku ? String(sku).trim() : url.pathname.replace(/\/+$/, '').split('/').at(-1),
     name: name.slice(0, 240),
@@ -112,7 +123,7 @@ export function parseProductPage(html, pageUrl) {
   };
 }
 
-function extractLinks(html, baseUrl) {
+function extractLinks(html, baseUrl, source) {
   const links = new Set();
   for (const match of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>/gi)) {
     const url = safeSourceUrl(match[1], baseUrl);
@@ -161,9 +172,11 @@ async function fetchText(url, timeoutMs = 12000) {
   } finally { clearTimeout(timer); }
 }
 
-export async function scrapeCatalogue({ startUrl = DEFAULT_START, limit = 25, delayMs = 1000 } = {}) {
-  const start = safeSourceUrl(startUrl);
-  if (!start || start.pathname !== '/produits/plomberie/') throw new Error('start_url_not_allowed');
+export async function scrapeCatalogue({ source: sourceKey = 'cad', startUrl, limit = 25, delayMs = 1000 } = {}) {
+  const source = SOURCES[sourceKey];
+  if (!source) throw new Error('unknown_source');
+  const start = safeSourceUrl(startUrl || source.startUrl);
+  if (!start || !source.hosts.includes(start.hostname.toLowerCase()) || start.pathname !== new URL(source.startUrl).pathname) throw new Error('start_url_not_allowed');
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit_must_be_1_to_100');
   if (!Number.isInteger(delayMs) || delayMs < 500 || delayMs > 10000) throw new Error('delay_must_be_500_to_10000_ms');
 
@@ -173,7 +186,7 @@ export async function scrapeCatalogue({ startUrl = DEFAULT_START, limit = 25, de
   if (!robotsAllows(robotsText, start.pathname)) throw new Error('robots_disallows_catalogue');
 
   const index = await fetchText(start.href);
-  const candidates = extractLinks(index.html, start.href).slice(0, limit * 3);
+  const candidates = extractLinks(index.html, start.href, source).slice(0, limit * 3);
   const products = [];
   const errors = [];
   const seen = new Set();
@@ -194,7 +207,7 @@ export async function scrapeCatalogue({ startUrl = DEFAULT_START, limit = 25, de
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
-    source: 'CAD Algérie',
+    source: source.label,
     sourceIndexUrl: start.href,
     disclaimer: 'Discovery only. Price, barcode, image rights and product identity require human review before import.',
     counts: { discovered: candidates.length, parsed: products.length, failed: errors.length },
@@ -222,14 +235,14 @@ function parseArgs(argv) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    process.stdout.write('Usage: node scripts/scrape-demo-products.mjs [--limit 25] [--delay-ms 1000] [--out demo-products.json]\n');
+    process.stdout.write('Usage: node scripts/scrape-demo-products.mjs --source cad|energical|mbb [--limit 25] [--delay-ms 1000] [--out demo-products.json]\n');
     return;
   }
   const result = await scrapeCatalogue(args);
   const output = JSON.stringify(result, null, 2) + '\n';
   if (args.output) await writeFile(args.output, output, { encoding: 'utf8', flag: 'wx' });
   else process.stdout.write(output);
-  process.stderr.write('Scrape terminé: ' + result.counts.parsed + ' fiche(s), ' +
+  process.stderr.write('Scrape terminé (' + result.source + '): ' + result.counts.parsed + ' fiche(s), ' +
     result.counts.failed + ' erreur(s). Aucun import en base effectué.\n');
 }
 
