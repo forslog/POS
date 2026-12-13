@@ -1252,36 +1252,52 @@ export type Database = {
       goods_receipt_lines: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           goods_receipt_id: string
           id: string
+          is_demo: boolean
           organization_id: string
           product_id: string
           purchase_order_line_id: string
           quantity_received: number
           unit_cost_minor: number
+          variant_id: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           goods_receipt_id: string
           id?: string
+          is_demo?: boolean
           organization_id: string
           product_id: string
           purchase_order_line_id: string
           quantity_received: number
           unit_cost_minor: number
+          variant_id?: string | null
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           goods_receipt_id?: string
           id?: string
+          is_demo?: boolean
           organization_id?: string
           product_id?: string
           purchase_order_line_id?: string
           quantity_received?: number
           unit_cost_minor?: number
+          variant_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "goods_receipt_lines_demo_batch_fk"
+            columns: ["demo_population_batch_id"]
+            isOneToOne: false
+            referencedRelation: "demo_population_batches"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "goods_receipt_lines_organization_id_fkey"
             columns: ["organization_id"]
@@ -1315,6 +1331,13 @@ export type Database = {
             columns: ["organization_id", "goods_receipt_id"]
             isOneToOne: false
             referencedRelation: "goods_receipts"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_variant_fk"
+            columns: ["organization_id", "variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
             referencedColumns: ["organization_id", "id"]
           },
         ]
@@ -4781,6 +4804,22 @@ export type Database = {
         }
         Returns: Json
       }
+      pos_list_customer_accounts_for_founder: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_created_at: string
+          account_id: string
+          account_name: string
+          account_status: string
+          admin_count: number
+          expires_at: string
+          license_id: string
+          license_status: string
+          max_organizations: number
+          organization_count: number
+          starts_at: string
+        }[]
+      }
       pos_list_demo_populations: {
         Args: { p_organization_id: string }
         Returns: Json
@@ -4847,6 +4886,17 @@ export type Database = {
       }
       pos_list_public_storefronts: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      pos_manage_customer_account_license: {
+        Args: {
+          p_account_id: string
+          p_account_status: string
+          p_expires_at: string
+          p_license_status: string
+          p_max_organizations: number
+          p_starts_at: string
+        }
         Returns: Json
       }
       pos_mark_notification_read: {
