@@ -106,3 +106,8 @@ npm test
 ```
 
 Le fichier JSON est créé en mode exclusif (`wx`) : choisir un nouveau chemin ou déplacer le précédent pour éviter l'écrasement accidentel.
+
+
+### Correction CI
+- Le premier run CI `49084857651` a détecté une erreur de quoting dans le parseur des balises meta (`scripts/scrape-demo-products.mjs`, lignes 40–41). Le correctif est commité dans `29fbb064b3691b80caaca3dd57fd5eb8ab9ba267`.
+- Le run CI du commit correctif est en attente au moment de cette note ; ne pas déclarer le parseur validé avant sa conclusion.
