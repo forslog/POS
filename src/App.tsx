@@ -117,6 +117,8 @@ function mapPurchaseOrderRows(
       supplierName: supplier?.name || '',
       status: String(row.status || 'draft') as PurchaseOrder['status'],
       lines: lineRows.map((line) => ({
+        id: String(line.id),
+        variantId: typeof line.variant_id === 'string' ? line.variant_id : undefined,
         productId: String(line.product_id),
         snapshotName: String(line.description_snapshot || ''),
         snapshotSku: String(line.sku_snapshot || ''),
@@ -860,6 +862,8 @@ export default function App() {
       supplierName: String(result.supplier_name || ''),
       status: String(result.status || 'ordered') as PurchaseOrder['status'],
       lines: [{
+        id: String(line.id),
+        variantId: typeof line.variant_id === 'string' ? line.variant_id : undefined,
         productId: String(line.product_id),
         snapshotName: String(line.name || ''),
         snapshotSku: String(line.sku || ''),
@@ -876,38 +880,50 @@ export default function App() {
     setPurchaseOrders((prev) => [order, ...prev.filter((item) => item.id !== order.id)]);
   }
 
-  async function handleReceivePurchaseOrder(poId: string): Promise<void> {
+  async function handleReceivePurchaseOrder(
+    poId: string,
+    items?: Array<{ purchaseOrderLineId: string; quantity: number }>,
+  ): Promise<void> {
     const po = purchaseOrders.find((item) => item.id === poId);
     if (!po) throw new Error('Bon de commande introuvable.');
-    const { data, error } = await supabase.rpc('pos_receive_purchase_order', {
-      p_request: {
-        organization_id: organizationId,
-        purchase_order_id: poId,
-        idempotency_key: `purchase-receipt:${crypto.randomUUID()}`,
-      },
-    });
+    if (items?.some((item) => !item.purchaseOrderLineId || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+      throw new Error('Quantités de réception invalides.');
+    }
+    const request: Record<string, unknown> = {
+      organization_id: organizationId,
+      purchase_order_id: poId,
+      idempotency_key: `purchase-receipt:${crypto.randomUUID()}`,
+    };
+    if (items?.length) {
+      request.items = items.map((item) => ({
+        purchase_order_line_id: item.purchaseOrderLineId,
+        quantity: item.quantity,
+      }));
+    }
+    const { error } = await supabase.rpc('pos_receive_purchase_order', { p_request: request });
     if (error) throw new Error(error.message);
-    const result = data as Record<string, unknown>;
-    const nextStatus = String(result.status || 'received') as PurchaseOrder['status'];
-    setPurchaseOrders((prev) => prev.map((item) => item.id === poId ? {
-      ...item,
-      status: nextStatus,
-      receivedAt: String(result.received_at || new Date().toISOString()),
-      lines: item.lines.map((line) => ({
-        ...line,
-        receivedQuantity: nextStatus === 'received'
-          ? line.quantity
-          : line.receivedQuantity || 0,
-      })),
-    } : item));
-    const { data: movementRows, error: movementError } = await supabase
-      .from('stock_movements')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .order('occurred_at', { ascending: false })
-      .range(0, 199);
-    if (movementError) throw new Error(movementError.message);
-    setStockMovements(mapStockMovementRows((movementRows || []) as unknown as Array<Record<string, unknown>>));
+
+    const [ordersResult, movementResult] = await Promise.all([
+      supabase.from('purchase_orders')
+        .select('*, purchase_order_lines(*)')
+        .eq('organization_id', organizationId)
+        .order('created_at', { ascending: false })
+        .range(0, 199),
+      supabase.from('stock_movements')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .order('occurred_at', { ascending: false })
+        .range(0, 199),
+    ]);
+    if (ordersResult.error) throw new Error(ordersResult.error.message);
+    if (movementResult.error) throw new Error(movementResult.error.message);
+    setPurchaseOrders(mapPurchaseOrderRows(
+      (ordersResult.data || []) as unknown as Array<Record<string, unknown>>,
+      suppliers,
+    ));
+    setStockMovements(mapStockMovementRows(
+      (movementResult.data || []) as unknown as Array<Record<string, unknown>>,
+    ));
   }
 
   function handleInitiateReturn(payload: {
