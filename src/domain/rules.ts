@@ -635,7 +635,7 @@ export function calculateDeliveryFee(
   }
   const zone = zones.find(
     (z) => z.storeId === storeId && z.wilaya.toLowerCase() === wilaya.toLowerCase()
-      && (z.commune === 'Toutes communes' || z.commune.toLowerCase() === commune.toLowerCase()) && z.isActive,
+      && (!commune || z.commune === 'Toutes communes' || z.commune.toLowerCase() === commune.toLowerCase()) && z.isActive,
   );
   if (!zone) {
     throw new DomainError('ERR_ZONE_UNAVAILABLE', `La wilaya "${wilaya}" n’est pas desservie par ce magasin.`);
