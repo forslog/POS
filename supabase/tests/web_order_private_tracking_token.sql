@@ -25,23 +25,21 @@ update public.organizations
 set public_storefront_enabled=true
 where id=(select organization_id from pg_temp.web_order_tracking_fixture);
 
-insert into public.products (
-  organization_id,sku,name,product_type,unit,track_stock,allow_negative_stock,is_active,
-  metadata,category,unit_price_minor,cost_price_minor,tax_bps,allow_offline_sale,is_public,is_demo
+with inserted as (
+  insert into public.products (
+    organization_id,sku,name,product_type,unit,track_stock,allow_negative_stock,is_active,
+    metadata,category,unit_price_minor,cost_price_minor,tax_bps,allow_offline_sale,is_public,is_demo
+  )
+  select organization_id,'TEST-TRACK-'||replace(gen_random_uuid()::text,'-',''),
+    'Rollback tracking fixture','standard','pièce',false,false,true,'{}'::jsonb,
+    'Test',100,0,1900,false,true,false
+  from pg_temp.web_order_tracking_fixture
+  returning id,organization_id,unit_price_minor
 )
-select organization_id,'TEST-TRACK-'||replace(gen_random_uuid()::text,'-',''),
-  'Rollback tracking fixture','standard','pièce',false,false,true,'{}'::jsonb,
-  'Test',100,0,1900,false,true,false
-from pg_temp.web_order_tracking_fixture
-returning id, unit_price_minor;
-
 update pg_temp.web_order_tracking_fixture f
-set product_id=p.id, unit_price_minor=p.unit_price_minor
-from public.products p
-where p.organization_id=f.organization_id
-  and p.sku like 'TEST-TRACK-%'
-  and p.name='Rollback tracking fixture'
-  and p.id=(select max(p2.id) from public.products p2 where p2.organization_id=f.organization_id and p2.sku like 'TEST-TRACK-%');
+set product_id=inserted.id, unit_price_minor=inserted.unit_price_minor
+from inserted
+where inserted.organization_id=f.organization_id;
 
 create temporary table web_order_tracking_result (
   organization_id uuid not null,
