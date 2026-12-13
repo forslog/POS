@@ -792,35 +792,74 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 - CI et Pages doivent être revérifiés après les commits de synchronisation du fichier de migration.
 
 
-## Chantier DEMO-SCRAPER / DEMO-IMPORT & audit global — reprise du 13/12/2026
+## Reprise vérifiée — 13/12/2026 (autorité de statut la plus récente)
 
-**Statut : PRÊT POUR MIGRATION DISTANTE & RECETTE (`BLOCKED_EXTERNAL` pour le peuplement réel `mevzxtxsctuxmogywwyw` depuis ce sandbox faute de `.env`/credentials Supabase).**
+Les sections historiques précédentes restent conservées comme journal. **Cette section fait autorité pour le statut actuel** et doit être réévaluée au prochain HEAD.
 
-### Livré et vérifié localement
-- [x] Synchronisation avec `forslog/POS` `main` (`3fe051b8`) : migrations `20261213080835_demo_product_batch_import.sql`, `20261213081041_demo_product_import_private_executor.sql`, `20261213081302_demo_product_import_sources.sql`, `20261213081852_demo_product_import_mbb_urls.sql`, CI `ci.yml` et workflow `demo-catalog-scrape.yml`.
-- [x] Scraper Node.js (`scripts/scrape-demo-products.mjs`) : allow-list HTTPS, contrôle `robots.txt`, URL datée MBB `/YYYY/MM/*.html`, exclusion `<nav>`/`<footer>` avant extraction des fiches techniques, pagination bornée multi-pages (`extractPaginationLinks`), tests unitaires (`npm test`).
-- [x] **Preuve live CAD Algérie** : `node scripts/scrape-demo-products.mjs --source cad --limit 25 --delay-ms 500` → **23/23** fiches extraites (`0` erreur, `missingImage: 0`, `missingDesc: 0`).
-- [x] **Nettoyage transactionnel par lot + protection FK** : migration `supabase/migrations/20261213090000_demo_product_batch_cleanup.sql` (`public.pos_cleanup_demo_products` `SECURITY INVOKER` → `private.pos_cleanup_demo_products_internal` `SECURITY DEFINER`), verrou consultatif, idempotence `mutation_receipts`, journal `audit_logs`, vérification FK (`sale_lines`, `web_order_lines`, `purchase_order_lines`, `stock_movements`, `stock_count_lines`, `stock_reservations`, `cart_lines`, `pos_cart_drafts`, `stock_balances != 0`).
-- [x] Interface `DemoProductImportPanel.tsx` : suppression par lot (`demo_batch_id`) et suppression globale avec confirmation inline, gardes `!supabaseConfigured`, alignement MBB `/YYYY/MM/*.html`.
-- [x] Test SQL d'intégration rollback-only : `supabase/tests/demo_product_import.sql` (anon/rôle interdit, import multi-sources, replay/collision `23505`, domaine interdit, exclusion storefront, protection FK au cleanup, cross-tenant).
-- [x] **Caisse POS & Inventaire** : TVA multi-taux dans `PosView` / `ZReportModal` (`computeInclusiveVatBreakdown`), file d'autosave single-flight des brouillons, scan HID `Enter`/`Tab` + anti-doublon 120 ms (`shouldIgnoreDuplicateScanBurst`), `StockCountPanel` avec scan code-barres/SKU, notes par ligne (`count_note`) et export CSV BOM.
-- [x] **Navigation Backoffice & Alertes** : activation des onglets persistés `orders`, `team`, `store_config` dans `BackofficeView`, `RoleBottomBar` et `App.tsx` ; remplacement des boîtes `window.alert`/`window.confirm` par bannières/confirmations inline ; conservation en lecture seule des sous-modules non raccordés (COD, zones, branding).
+### DEMO-SCRAPER / DEMO-IMPORT
 
-### Travaux restants / blocages externes
-- [ ] **Externe Supabase (`mevzxtxsctuxmogywwyw`)** : appliquer `supabase/migrations/20261213090000_demo_product_batch_cleanup.sql` et `supabase/migrations/20261213100000_public_storefront_product_metrics.sql`, exécuter `supabase/tests/demo_product_import.sql` et `supabase/tests/public_storefront_metrics.sql`, puis importer le lot CAD (23 fiches) via l'UI staging (`VITE_ENABLE_DEMO_IMPORT=true`) avec session Owner/Admin authentifiée (bloqué dans ce sandbox : aucune variable `.env` Supabase ni session CLI active).
-- [ ] **Sources réseau complémentaires** : exécuter `energical` (HTTP 403 WAF sur ce conteneur) et `mbb` (`fetch failed` depuis ce conteneur) depuis un runner autorisé ; confirmer les droits d'extraction/réutilisation des images.
-- [ ] **P0 Owner système** : premier login réel `forslog@gmail.com`, tests positifs multi-organisations et audit final des policies restantes (`auth_rls_initplan` / `keepalive`).
-- [ ] **P1 E-commerce & achats non raccordés** : RPC transactionnelles pour fournisseurs, commandes d'achat/réceptions, retours/remboursements, rapprochement COD, zones de livraison et paramètres boutique.
-- [ ] **P1 PostgreSQL local Windows & API Rust LAN** : schéma métier complet côté poste hôte, API Axum authentifiée/TLS sur LAN, outbox durable multi-postes, lease/epoch/fencing et tests de panne.
-- [ ] **P2/P3** : OAuth réel Windows/Android, alertes stock/WhatsApp API, réconciliation baseline des 10 migrations historiques, GitHub Release signée avec checksums, audit RTL arabe & recette matériel scanner HID/caméra.
+**Statut : EN COURS — extraction CAD et import Supabase terminés ; multi-source, droits et recette staging ouverts.**
 
-## Chantier E-Commerce Stock/Commandes & Dashboard Rentabilité — 13/12/2026
+| Sous-tâche | Statut | Preuve / limite |
+|---|---|---|
+| Scraper CAD | Terminé | Workflow `49088105491` : 23 fiches découvertes, 23 parsées, 0 échec. |
+| Import CAD en base | Terminé | Organisation Plomberie `dc233370-8176-41cb-9b09-ff23a21bc8b0`, lot `demo-import:20261213-cad-23-v1`, RPC `created=23, skipped=0`. |
+| Séparation des données | Terminé | 23 `is_demo=true`, `is_active=false`, `is_public=false`, prix/coût à 0, aucun mouvement de stock. Organisation POS non modifiée. |
+| Nettoyage sécurisé par lot | Terminé | Migration distante `20261213083703_demo_product_batch_cleanup`, test rollback-only corrigé et exécuté sans exception. |
+| Sources complémentaires | En cours | MBB : `fetch failed`, aucun import. Energical : job du run `49088105491` en attente au dernier contrôle ; une tentative antérieure a rencontré HTTP 403/WAF. Ne pas contourner les protections. |
+| Droits de réutilisation | Bloqué externe | Conditions d'extraction et de réutilisation des textes/images non confirmées ; métadonnées `demo_reuse_rights=unverified`. |
+| Variantes produit | À faire | Les 23 fiches CAD sont des pages produits ; certaines contiennent plusieurs références/dimensions non encore modélisées comme variantes. |
+| Recette Backoffice staging | À faire | Vérifier `VITE_ENABLE_DEMO_IMPORT=true`, preview lazy, sélection, import et suppression par lot sur desktop/mobile. |
 
-**Statut : IMPLÉMENTÉ ET VÉRIFIÉ LOCALEMENT (`BLOCKED_EXTERNAL` uniquement pour l'exécution SQL distante `20261213100000` sur `mevzxtxsctuxmogywwyw`).**
+### E-commerce — stock, commandes et achats
 
-- [x] Règles métier & suggestions codifiées dans `md/AI_CONTINUATION_MASTER_PLAN.md` (sections `4.4` et `5 bis`).
-- [x] Domaine `src/domain/reports.ts` + tests `src/domain/rules.test.ts` : `computeStorefrontProductStats` et `computeProductDemandProfitAnalytics` (stock disponible, commandes web en cours, unités achetées sans double comptage, fréquence POS+Web, CA HT après remise au prorata, bénéfice brut, marge % et recommandations priorisées `increase_stock` / `scale_winner` / `optimize_margin`).
-- [x] SQL `supabase/migrations/20261213100000_public_storefront_product_metrics.sql` + test `supabase/tests/public_storefront_metrics.sql` : enrichissement sans PII ni coût d'achat de `pos_get_public_storefront(p_slug)` (`available_stock`, `stock_by_store`, `active_order_qty`, `purchased_qty`, `track_stock`, `allow_negative_stock`).
-- [x] E-commerce (`src/PublicStorefrontPage.tsx`, `src/components/StorefrontView.tsx`, `src/App.tsx`) : affichage par article du stock disponible, des unités en cours de commande et des achats finalisés, avec blocage/plafonnement panier sur rupture.
-- [x] Tableau de bord Backoffice (`src/components/BackofficeView.tsx`) : KPI bénéfice brut estimé, section recommandations d'augmentation avec pré-remplissage vers `Catalogue & Stock` / ajustement tarif, et tableau triable fréquence/achats/CA HT/bénéfice par article.
+**Statut : CODE LIVRÉ + MIGRATIONS DISTANTES APPLIQUÉES ; recette publique réelle incomplète.**
 
+- [x] RPC storefront enrichie par stock disponible, stock par magasin, quantités de commandes en cours et quantités achetées.
+- [x] Frontière publique : pas de PII, coût d'achat ou marge interne dans la RPC storefront.
+- [x] Migrations appliquées : `20261213083704_public_storefront_product_metrics` et `20261213083738_revoke_anon_sale_line_access`.
+- [x] Test `supabase/tests/demo_product_import.sql` exécuté sans exception après correction de la comparaison CASE.
+- [x] Test `supabase/tests/public_storefront_metrics.sql` exécuté sans exception après révocation du SELECT anon sur `sale_lines`.
+- [ ] Ajouter une fixture rollback-only qui active temporairement une vitrine, un magasin, une zone, un produit et un solde ; valider réellement les valeurs JSON, pas uniquement les ACL. Le test courant saute les assertions payload car aucune boutique n'est publiée.
+- [ ] Recette UI vitrine avec produit commercial réel, stock positif, stock réservé, commande en cours, commande livrée, annulation et changement de magasin.
+- [ ] Ne jamais activer automatiquement les vitrines `Plomberie` ou `POS` : elles sont actuellement désactivées. Les 23 produits importés sont exclus de la vitrine.
+
+### Dashboard — fréquence, achats, bénéfices et recommandations
+
+**Statut : CODE CORRIGÉ ; CI du HEAD à confirmer.**
+
+- [x] Tableau de fréquence POS + Web, unités achetées, CA HT, bénéfice et recommandations d'augmentation.
+- [x] Correction : une commande web ouverte contribue à la fréquence et à la demande, mais pas aux unités achetées, CA ou bénéfice réalisés avant livraison/achèvement.
+- [x] Correction : coût d'achat inconnu signalé explicitement ; article exclu du bénéfice calculé et des recommandations de rentabilité. Aucun fallback arbitraire de 70 %.
+- [x] Test domaine étendu avec commande en cours, commande livrée et produit sans coût.
+- [ ] CI run `49088348688` (commit `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b`) encore en cours au dernier contrôle ; confirmer typecheck, tests et build.
+- [ ] Vérifier les calculs avec un jeu de données métier contrôlé incluant remises, TVA, commandes annulées/rejetées et retours.
+
+### Sécurité / Supabase
+
+- [x] Révocation de tous les privilèges directs `anon` sur `public.sale_lines`, suite à un test qui détectait un SELECT accordé.
+- [x] Vérification après correction : `anon SELECT=false` sur `stock_balances`, `sale_lines`, `web_orders`.
+- [ ] Auditer les privilèges effectifs `anon` sur toutes les tables publiques ; plusieurs tables ont des grants hérités/explicites mais seules les policies RLS autorisées doivent exposer les lignes publiques. Révoquer au cas par cas après vérification des appels frontend et des policies.
+- [ ] Refaire l'audit Advisor (RLS initplan, keepalive, SECURITY DEFINER) après les derniers changements.
+
+### Chantiers globaux toujours ouverts — ordre de priorité
+
+1. **P0 Owner système** : premier login réel `forslog@gmail.com`, vérification du rôle système, tests positifs multi-organisations et audit ACL/RLS final.
+2. **P1 Achats & fournisseurs** : RPC transactionnelles fournisseurs, commandes d'achat, réceptions, retours/remboursements, rapprochement COD, zones et paramètres boutique.
+3. **P1 Base locale Windows** : PostgreSQL local, API Rust/Axum authentifiée/TLS, sauvegarde/restauration et schéma complet.
+4. **P1 LAN multi-postes** : autorité, lease/epoch/fencing, outbox durable, idempotence, reprise et tests de panne.
+5. **P2 Authentification** : Google OAuth réel Windows/Android, refresh/revocation, recettes physiques.
+6. **P2 Notifications** : alertes stock, notifications persistantes/realtime, WhatsApp Business uniquement via API officielle et consentement.
+7. **P2 Baseline migrations** : réconcilier les migrations historiques absentes sans reset ni réparation aveugle.
+8. **P2 CI/Release** : vérifier tous les jobs, produire APK/Windows installateur, checksums et vraie GitHub Release après recette.
+9. **P3 UX/performance** : virtualisation/pagination, N+1, Realtime, RTL arabe, responsive, scanner/caméra et mesures avant/après.
+
+### Preuves de commits et exécutions de cette reprise
+
+- `206a2550718b28ae127bfa93fcb66256cbd4e401` — correction test SQL import.
+- `49e424b3ad58b0a9eb33bf72e2d30253bb5cc105` — révocation anon sur sale_lines.
+- `336f9e8a669493487ced4316cb80f6066c9c7edd` — workflow scrape étendu et transfert JSON.
+- `579d6747b2f2a42878c7b97fd170b7278294b499`, `53638de2fb6058ecc6e3b202d1de949e065c5a43`, `0cd804375d8229e590a0c9c75ae7f0df2911ef2b`, `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b` — correction analytics et tests.
+- Migrations distantes : `20261213083703`, `20261213083704`, `20261213083738`.
+
+**Ne clôturer aucun des chantiers marqués En cours/Bloqué/À faire sans nouvelle preuve datée et liée au HEAD courant.**
