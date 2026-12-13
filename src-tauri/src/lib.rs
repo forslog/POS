@@ -1,4 +1,5 @@
-mod cod;\nmod installation_identity;
+mod cod;
+mod installation_identity;
 mod local_runtime;
 mod server_role;
 
