@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '../auth/supabase';
+import { saveSupabaseRuntimeConfig, supabase } from '../auth/supabase';
 import type { Membership } from '../auth/AuthGate';
 
 interface RequestRow {
@@ -31,6 +31,10 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [cloudUrl, setCloudUrl] = useState('');
+  const [cloudKey, setCloudKey] = useState('');
+  const [cloudError, setCloudError] = useState('');
+  const [showCloudSwitch, setShowCloudSwitch] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -115,6 +119,44 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
             );
           })}
         </section>
+
+        {memberships.some((membership) => membership.role === 'owner' || membership.role === 'admin') ? (
+          <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Environnement cloud de cette installation</h3>
+                <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Connecter cet appareil à un autre projet Supabase dédié au client. L'application sera rechargée et la session actuelle ne sera pas transférée.</p>
+              </div>
+              <button type="button" onClick={() => setShowCloudSwitch((value) => !value)}
+                className="min-h-[38px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] px-3 py-1.5 text-xs font-semibold">
+                {showCloudSwitch ? 'Annuler' : 'Changer de projet'}
+              </button>
+            </div>
+            {showCloudSwitch ? (
+              <form className="mt-3 space-y-2" onSubmit={(event) => {
+                event.preventDefault();
+                setCloudError('');
+                try {
+                  saveSupabaseRuntimeConfig(cloudUrl, cloudKey);
+                  window.location.reload();
+                } catch (cause) {
+                  setCloudError(cause instanceof Error ? cause.message : 'Configuration du projet impossible.');
+                }
+              }}>
+                <label className="block text-xs font-medium" htmlFor="account-cloud-url">URL du nouveau projet</label>
+                <input id="account-cloud-url" type="url" required value={cloudUrl} onChange={(event) => setCloudUrl(event.target.value)}
+                  placeholder="https://xxxx.supabase.co" className="min-h-[42px] w-full rounded-lg border border-[#D7D1C1] dark:border-[#354239] bg-transparent px-3 text-sm" />
+                <label className="block text-xs font-medium" htmlFor="account-cloud-key">Clé publique publishable / anon</label>
+                <input id="account-cloud-key" type="password" required autoComplete="off" value={cloudKey} onChange={(event) => setCloudKey(event.target.value)}
+                  placeholder="sb_publishable_…" className="min-h-[42px] w-full rounded-lg border border-[#D7D1C1] dark:border-[#354239] bg-transparent px-3 text-sm" />
+                {cloudError ? <p role="alert" className="text-xs text-red-600">{cloudError}</p> : null}
+                <button type="submit" className="min-h-[42px] w-full rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white">
+                  Enregistrer le projet et recharger
+                </button>
+              </form>
+            ) : null}
+          </section>
+        ) : null}
 
         <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
           <h3 className="text-sm font-semibold">Historique des demandes</h3>
