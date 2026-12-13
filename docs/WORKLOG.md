@@ -22,6 +22,14 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+## Audit de câblage fonctionnel — 14/12/2026
+
+- HEAD de départ vérifié sur `main` : `5bb2a1fe18db24092b1fc9ec07d034e5f04ac360`.
+- Défaut corrigé dans `src/App.tsx` : les callbacks de navigation Backoffice appliquaient des listes blanches divergentes, dont l'une rejetait notamment l'onglet `populate` et plusieurs valeurs valides de `BackofficeTab`, puis renvoyait silencieusement vers le tableau de bord. Les deux callbacks transmettent maintenant directement l'onglet typé à l'état parent. Commit : `28b25e5f198fb2f0c75f5e45b1c5672ab399fdba`.
+- Audit du flux fournisseurs : l'interface de réception partielle par ligne est déjà présente dans `BackofficeView.tsx` (quantité bornée au reliquat, validation positive, appel de `onReceivePurchaseOrder`). La case documentaire qui la présentait comme absente était obsolète ; la recette navigateur réelle reste à faire.
+- Fonctionnalité encore non raccordée identifiée : `ShopSettingsPanel.tsx` est orphelin (aucune importation dans le parcours Backoffice). L'onglet `store_config` affiche un bloc en lecture seule ; le texte indique explicitement qu'aucune RPC de configuration boutique n'est raccordée. Les callbacks `onSaveShopConfig` / `onResetShopConfig` ne font que modifier l'état React dans `App.tsx`, sans persistance durable. La table `organizations` possède bien `settings jsonb`, mais les mutations directes des tables publiques sont révoquées et aucune RPC dédiée de sauvegarde de marque n'existe. Le storefront public ne reçoit pas ces réglages. Ce chantier nécessite une RPC additive autorisée Owner/Admin, une validation stricte des champs publics, un audit log, la lecture sécurisée de la configuration et son raccordement au storefront ; aucune écriture directe ou modification de production n'a été tentée.
+- Les tests, builds et recettes physiques/navigateur restent à vérifier sur le nouveau SHA ; ce commit de navigation ne constitue pas une preuve de CI complète.
+
 ## Annuaire des administrateurs de comptes acheteurs — 13/12/2026
 
 - Ajout de la RPC `pos_list_my_customer_account_admins()`, migration `20261213212355_list_customer_account_admins.sql`, appliquée au projet Supabase. Elle ne retourne que les administrateurs des comptes où l'appelant possède un membership `account_admin` actif ; elle ne prend aucun identifiant de compte fourni par le client.
@@ -133,7 +141,7 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 ### Points encore ouverts sur cette tranche
 - [ ] CI TypeScript, tests domaine, build Web, APK Android, build Windows et Pages verte sur le dernier commit.
 - [ ] Vérifier l'affichage et le rechargement réel via navigateur avec un compte admin, sans écrire de fournisseur/achat de test persistant dans les données de production.
-- [ ] Ajouter une interface de réception partielle avec saisie des quantités par ligne (la RPC la prend déjà en charge ; le bouton actuel réceptionne le solde restant).
+- [x] Interface de réception partielle par ligne déjà présente dans `BackofficeView.tsx` : saisie bornée au reliquat et appel de la RPC ; recette navigateur réelle encore ouverte.
 - [ ] CRUD fournisseur (modification/désactivation) et édition/annulation contrôlée des bons restent à développer.
 - [ ] Tests négatifs cross-tenant, rôle cashier, magasin hors scope, dépôt hors scope, quantité invalide, double réception concurrente et comptage actif.
 
