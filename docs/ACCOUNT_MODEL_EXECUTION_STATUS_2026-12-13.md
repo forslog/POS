@@ -49,3 +49,22 @@ Le connecteur disponible permet l'introspection SQL et la lecture/écriture de f
 ## Interdictions maintenues
 
 Jusqu'à validation de la baseline : pas de `db push`, `migration repair`, `db reset`, TRUNCATE/DELETE global, suppression d'utilisateurs Auth ou d'objets Storage. Aucun SQL manquant ne sera inventé, et aucun compte ne sera promu Founder sur la seule base de son e-mail ou de ses métadonnées client.
+
+
+## Implémentation additive du modèle compte acheteur (13/12/2026)
+
+HEAD au moment de l'ajout : `7357dbe460be4825dbb7fa0e7d61a978461fdd89`.
+
+Quatre migrations additives sont appliquées au projet Supabase et versionnées dans `supabase/migrations` :
+- `20261213211033_customer_account_tenancy_and_account_admin.sql`
+- `20261213211133_harden_customer_account_assignment_and_owner_boundary.sql`
+- `20261213211246_founder_customer_account_provisioning_by_email.sql`
+- `20261213211355_customer_account_admin_management_and_fk_indexes.sql`
+
+Le modèle inclut les tables account/licence/memberships, quota verrouillé en transaction, RLS, provisioning Founder, création d'organisation par account_admin, affectation Founder des organisations historiques, et ajout d'administrateurs supplémentaires. AuthGate, AccountPanel, App et les types Supabase sont adaptés. Le sélecteur d'organisation conserve le choix localement et réinitialise les états opérationnels dépendants au changement d'organisation.
+
+Tests rollback-only passés sur le projet réel : provisioning par Founder et e-mail confirmé, création d'organisation par account_admin, visibilité RLS, refus de création de compte par non-Founder, refus de promotion au rôle organisationnel owner, refus de réaffectation du tenant, respect du quota, ajout d'un second account_admin et création par ce second admin. Les tests sont transactionnels et ont été rollbackés ; comptes=0, organisations=0 dans les nouvelles tables au contrôle final.
+
+CI du commit `363d87a` a révélé un typecheck rouge dû aux types Supabase non régénérés. Les types ont été régénérés directement depuis le schéma distant et commités. Le CI sur le HEAD plus récent doit être vérifié avant de déclarer le chantier vert.
+
+La baseline historique reste incomplète (10 sources SQL distantes manquantes). Les données de test n'ont pas été supprimées ; Auth/Google OAuth et la configuration du projet restent préservés.
