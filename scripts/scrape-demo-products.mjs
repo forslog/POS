@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const SOURCES = {
   cad: { label: 'CAD Algérie', startUrl: 'https://www.cad-dz.com/produits/plomberie/', hosts: ['www.cad-dz.com', 'cad-dz.com'], isProductPath: (path) => /^\/produits\/plomberie\/.+/.test(path) && path !== '/produits/plomberie/' },
   energical: { label: 'Energical', startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (path) => /^\/fr\/produit\/[^/]+\/?$/.test(path) },
-  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\/p\/[^/]+\.html$/i.test(path) },
+  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\/\d{4}\/\d{2}\/[^/]+\.html$/i.test(path) },
 };
 const ALL_HOSTS = new Set(Object.values(SOURCES).flatMap((source) => source.hosts));
 const USER_AGENT = 'POS-DemoCatalogueBot/1.0 (+https://github.com/forslog/POS)';
