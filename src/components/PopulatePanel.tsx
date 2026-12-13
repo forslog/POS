@@ -135,7 +135,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
         },
       });
       if (error) throw error;
-      const result = data as PopulateResult;
+      const result = data as unknown as PopulateResult;
       setLastResult(result);
       const protectedCount = Number(result.protected_products || 0) + Number(result.protected_customers || 0);
       setFeedback({
