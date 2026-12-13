@@ -1185,3 +1185,12 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Les deux fichiers locaux hors historique ont été déplacés vers `supabase/patches/archive/` après comparaison avec les fonctions live. Ils ne seront pas pris en compte par `supabase db push`.
 - Les deux migrations les plus récentes ont été renommées pour correspondre exactement aux versions attribuées par Supabase (`20261213214129`, `20261213214413`).
 - Contrôle de correspondance : toutes les migrations locales actives sont appariées à l'historique distant par nom/version ; aucun reset ou repair n'a été exécuté. Baseline encore bloquée par les 10 sources manquantes.
+
+
+## Validation native et correction rustfmt — 13/12/2026
+
+- Sur le HEAD `c09b21d07fd98c0506d874e8386620cd895b2865`, le job Web (lint, tests domaine et build) est PASS. Le déploiement GitHub Pages du même SHA est PASS.
+- Le job Windows natif a échoué avant compilation Rust : `cargo fmt -- --check` a détecté uniquement un bloc de tuple dans le test `health_status_distinguishes_ready_from_degraded` qui ne respectait pas rustfmt. Aucun diagnostic de compilation n'a encore été obtenu sur ce run.
+- Correction purement formatage commitée sur `main` : `db03b6c6fd08aceb1788b8e60c79d641f3b75719`. Le workflow du nouveau HEAD doit confirmer le passage de rustfmt puis de la compilation native.
+- Le job Android du run précédent était encore en cours au dernier relevé ; son statut final reste à contrôler. Ne pas considérer Android validé sur la seule base de ce run.
+- Le runtime local reste volontairement limité à `GET /health`. L'authentification Rust, la vérification du membership et des magasins, les sessions locales et les opérations métier ne sont pas encore livrées. Aucun endpoint de vente/COD n'est exposé.
