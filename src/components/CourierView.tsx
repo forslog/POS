@@ -129,14 +129,15 @@ export function CourierView({
 
   const activeDeliveries = useMemo(
     () =>
-      myDeliveries.filter(
-        (o) => !['delivered', 'returned_to_store', 'delivery_failed'].includes(o.deliveryStatus),
+      myDeliveries.filter((o) =>
+        !['returned_to_store', 'delivery_failed'].includes(o.deliveryStatus)
+        && (o.deliveryStatus !== 'delivered' || ['pending_collection', 'partially_collected'].includes(o.paymentStatus)),
       ),
     [myDeliveries],
   );
 
   const deliveredOrders = useMemo(
-    () => myDeliveries.filter((o) => o.deliveryStatus === 'delivered'),
+    () => myDeliveries.filter((o) => o.deliveryStatus === 'delivered' && o.paymentStatus === 'collected'),
     [myDeliveries],
   );
 
