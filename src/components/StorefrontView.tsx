@@ -65,6 +65,7 @@ export function StorefrontView({
   const brandLogo = resolveAssetUrl(brand.logoUrl);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   // Checkout state
@@ -85,11 +86,20 @@ export function StorefrontView({
     return ['Tous', ...cats];
   }, [products]);
 
+  const productStats = useMemo(
+    () => computeStorefrontProductStats(products, stockMovements, activeStore.warehouseId, sales, orders),
+    [products, stockMovements, activeStore.warehouseId, sales, orders],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (!p.isPublic) return false;
       if (selectedCategory !== 'Tous' && p.category !== selectedCategory) return false;
+      const stock = productStats[p.id]?.availableStock ?? 0;
+      const unavailable = p.trackStock && !p.allowNegativeStock && stock <= 0;
+      if (availabilityFilter === 'available' && unavailable) return false;
+      if (availabilityFilter === 'unavailable' && !unavailable) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -98,12 +108,7 @@ export function StorefrontView({
         p.barcode.includes(q)
       );
     });
-  }, [products, search, selectedCategory]);
-
-  const productStats = useMemo(
-    () => computeStorefrontProductStats(products, stockMovements, activeStore.warehouseId, sales, orders),
-    [products, stockMovements, activeStore.warehouseId, sales, orders],
-  );
+  }, [products, search, selectedCategory, availabilityFilter, productStats]);
 
   const subtotalMinor = useMemo(
     () => cart.reduce((sum, item) => sum + item.product.unitPriceMinor * item.quantity, 0),
@@ -249,19 +254,21 @@ export function StorefrontView({
             ))}
           </div>
 
-          <div className="relative w-full md:w-80">
-            <label htmlFor="storefront-search" className="sr-only">
-              {t.searchPlaceholder}
-            </label>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
-            <input
-              id="storefront-search"
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm text-[#1D2420] dark:text-[#EEF1EE] focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
-            />
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:w-auto md:min-w-[420px]">
+            <div className="relative min-w-0">
+              <label htmlFor="storefront-search" className="sr-only">{t.searchPlaceholder}</label>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
+              <input id="storefront-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm text-[#1D2420] dark:text-[#EEF1EE] focus:outline-none focus:ring-2 focus:ring-[#2F684E]" />
+            </div>
+            <select aria-label="Filtrer par disponibilité" value={availabilityFilter}
+              onChange={(e) => setAvailabilityFilter(e.target.value as typeof availabilityFilter)}
+              className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs">
+              <option value="all">Toutes les disponibilités</option>
+              <option value="available">Disponibles</option>
+              <option value="unavailable">Indisponibles / rupture</option>
+            </select>
           </div>
         </div>
 
@@ -307,7 +314,7 @@ export function StorefrontView({
               return (
                 <article
                   key={product.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden transition-transform duration-200 hover:-translate-y-0.5"
+                  className={`group flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden transition-transform duration-200 ${product.trackStock && !product.allowNegativeStock && stock <= 0 ? 'opacity-60 grayscale' : 'hover:-translate-y-0.5'}`}
                 >
                   <div>
                     <button
@@ -319,7 +326,7 @@ export function StorefrontView({
                     </button>
                     <div className="p-5 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
-                        <span>{product.category}</span>
+                        <span>{product.category}{product.trackStock && !product.allowNegativeStock && stock <= 0 ? ' · Indisponible' : ''}</span>
                         <span className="font-mono-tabular">{product.sku}</span>
                       </div>
                       <button
@@ -336,7 +343,7 @@ export function StorefrontView({
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-[#5F6C64] dark:text-[#94A199]">Stock disponible</dt>
                           <dd className={stock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : stock <= 5 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'font-semibold text-[#2F684E] dark:text-[#7EC49E]'}>
-                            {stock > 0 ? `${stock} ${product.unit}` : t.outOfStock}
+                            {!product.trackStock || product.allowNegativeStock ? 'Disponible' : stock > 0 ? `${stock} ${product.unit}` : t.outOfStock}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[#5F6C64] dark:text-[#94A199]">
@@ -360,11 +367,11 @@ export function StorefrontView({
                     </div>
                     <button
                       type="button"
-                      disabled={stock <= 0}
+                      disabled={product.trackStock && !product.allowNegativeStock && stock <= 0}
                       onClick={() => onAddToCart(product, 1)}
                       className="min-h-[40px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                     >
-                      {t.addToCart}
+                      {product.trackStock && !product.allowNegativeStock && stock <= 0 ? 'Indisponible' : t.addToCart}
                     </button>
                   </div>
                 </article>
