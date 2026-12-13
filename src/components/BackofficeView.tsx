@@ -1528,7 +1528,7 @@ export function BackofficeView({
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Coût d’achat marchandises (COGS)</div>
+                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Coût d’achat connu (COGS)</div>
                   <div className="mt-2 font-mono-tabular text-2xl font-bold">
                     {formatMoneyDzd(marginReport.cogsMinor)}
                   </div>
@@ -1537,10 +1537,12 @@ export function BackofficeView({
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
                   <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Marge brute réalisée</div>
                   <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
-                    {formatMoneyDzd(marginReport.grossMarginMinor)}
+                    {marginReport.costDataComplete ? formatMoneyDzd(marginReport.grossMarginMinor) : 'Non calculable'}
                   </div>
                   <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Taux : {marginReport.marginPercent}%
+                    {marginReport.costDataComplete
+                      ? `Taux : ${marginReport.marginPercent}%`
+                      : `Coût d’achat manquant pour ${marginReport.costMissingProducts} article(s) · marge exclue`}
                   </div>
                 </div>
               </div>
