@@ -1388,7 +1388,7 @@ export function BackofficeView({
                     </span>
                   </div>
                   <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Les zones sont définies par wilaya et commune pour toute l’organisation. Les minimums et seuils de gratuité sont vérifiés au moment du checkout serveur.
+                    Les zones sont définies par wilaya et commune ; laissez la commune vide pour couvrir toute la wilaya. Les minimums et seuils de gratuité sont vérifiés au moment du checkout serveur.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="space-y-1 text-xs">
@@ -1396,8 +1396,8 @@ export function BackofficeView({
                       <input value={zoneWilaya} onChange={(e) => setZoneWilaya(e.target.value)} maxLength={80} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
                     </label>
                     <label className="space-y-1 text-xs">
-                      <span>Commune *</span>
-                      <input value={zoneCommune} onChange={(e) => setZoneCommune(e.target.value)} maxLength={100} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                      <span>Commune (facultatif — toute la wilaya si vide)</span>
+                      <input value={zoneCommune} onChange={(e) => setZoneCommune(e.target.value)} maxLength={100} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
                     </label>
                     <label className="space-y-1 text-xs">
                       <span>Frais de livraison (DZD) *</span>
@@ -1434,7 +1434,7 @@ export function BackofficeView({
                           const fee = Number(zoneFeeDzd);
                           const minimum = Number(zoneMinOrderDzd);
                           const free = zoneFreeThresholdDzd.trim() ? Number(zoneFreeThresholdDzd) : null;
-                          if (!zoneWilaya.trim() || !zoneCommune.trim() || !zoneDelay.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0 || (free !== null && (!Number.isFinite(free) || free < 0))) {
+                          if (!zoneWilaya.trim() || !zoneDelay.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0 || (free !== null && (!Number.isFinite(free) || free < 0))) {
                             setZoneFeedback('Vérifiez les champs et les montants saisis.');
                             return;
                           }
@@ -1486,7 +1486,7 @@ export function BackofficeView({
                             {z.minOrderMinor > 0 ? ` · min ${formatMoneyDzd(z.minOrderMinor)}` : ''}
                           </div>
                         </div>
-                        <button type="button" onClick={() => { setZoneId(z.id); setZoneWilaya(z.wilaya); setZoneCommune(z.commune); setZoneFeeDzd((z.feeMinor / 100).toFixed(2)); setZoneFreeThresholdDzd(z.freeThresholdMinor === null ? '' : (z.freeThresholdMinor / 100).toFixed(2)); setZoneMinOrderDzd((z.minOrderMinor / 100).toFixed(2)); setZoneDelay(z.estimatedDelayLabel); setZoneIsActive(z.isActive); setZoneFeedback(null); }} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs">
+                        <button type="button" onClick={() => { setZoneId(z.id); setZoneWilaya(z.wilaya); setZoneCommune(z.commune === 'Toutes communes' ? '' : z.commune); setZoneFeeDzd((z.feeMinor / 100).toFixed(2)); setZoneFreeThresholdDzd(z.freeThresholdMinor === null ? '' : (z.freeThresholdMinor / 100).toFixed(2)); setZoneMinOrderDzd((z.minOrderMinor / 100).toFixed(2)); setZoneDelay(z.estimatedDelayLabel); setZoneIsActive(z.isActive); setZoneFeedback(null); }} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs">
                           Modifier
                         </button>
                       </li>
