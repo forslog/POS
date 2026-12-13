@@ -162,7 +162,7 @@ begin
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
       and policyname='delivery_proofs_update_authorized'
-      and qual ilike '%not exists%' and with_check ilike '%not exists%'
+      and qual ilike '%NOT (EXISTS%' and with_check ilike '%NOT (EXISTS%'
   ) then
     raise exception 'committed_cod_signature_must_be_immutable';
   end if;
