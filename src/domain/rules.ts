@@ -633,10 +633,14 @@ export function calculateDeliveryFee(
   if (fulfillmentMode === 'click_and_collect') {
     return { feeMinor: 0, zone: null };
   }
-  const zone = zones.find(
-    (z) => z.storeId === storeId && z.wilaya.toLowerCase() === wilaya.toLowerCase()
-      && (!commune || z.commune === 'Toutes communes' || z.commune.toLowerCase() === commune.toLowerCase()) && z.isActive,
+  const matchingZones = zones.filter(
+    (z) => z.storeId === storeId && z.wilaya.toLowerCase() === wilaya.toLowerCase() && z.isActive,
   );
+  const zone = (commune
+    ? matchingZones.find((z) => z.commune.toLowerCase() === commune.toLowerCase())
+    : undefined)
+    ?? matchingZones.find((z) => z.commune === 'Toutes communes')
+    ?? (!commune ? matchingZones[0] : undefined);
   if (!zone) {
     throw new DomainError('ERR_ZONE_UNAVAILABLE', `La wilaya "${wilaya}" n’est pas desservie par ce magasin.`);
   }
