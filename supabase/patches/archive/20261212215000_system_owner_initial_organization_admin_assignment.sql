@@ -1,3 +1,7 @@
+-- ARCHIVE ONLY — Supabase records this migration name twice, at versions
+-- 20261212190504 and 20261212190519. The original migration source/version mapping
+-- cannot be proven from the available history. Do NOT apply or rename this file
+-- until the two remote entries are reconciled from their original source.
 create or replace function public.pos_assign_organization_admin(
   p_organization_id uuid,
   p_admin_email text
