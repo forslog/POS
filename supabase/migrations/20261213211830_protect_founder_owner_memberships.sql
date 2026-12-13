@@ -70,7 +70,7 @@ begin
         status='active',
         is_active=true,
         updated_at=now()
-    where public.organization_members.role <> 'owner';
+    where organization_members.role <> 'owner';
 
   get diagnostics v_org_count = row_count;
 
