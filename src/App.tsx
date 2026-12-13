@@ -12,9 +12,6 @@ import { adjustStockTransaction, closeRegisterSession, createProductTransaction,
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
 import { getTranslations } from './domain/i18n';
 import {
-  receivePurchaseOrder,
-} from './domain/reports';
-import {
   addCustomerAddress,
   canAccessSpace,
   createReturnRequest,
