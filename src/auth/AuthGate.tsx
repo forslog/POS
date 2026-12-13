@@ -191,21 +191,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
         return;
       }
       const memberships = await requestSession(user);
-      if (memberships.length && memberships[0].role === 'courier') {
-        // Couriers receive access through explicitly assigned orders, not broad store membership.
-        setHasOperationalStore(true);
-        setState({ status: 'ready', user, memberships });
-        return;
-      }
       if (memberships.length) {
+        // A user may belong to several organizations and hold different roles in each.
+        // Courier access is order-scoped; other staff roles require at least one active store
+        // in one of their organizations. Never infer access from the first membership only.
+        const staffMemberships = memberships.filter((membership) => membership.role !== 'courier');
+        if (staffMemberships.length === 0) {
+          setHasOperationalStore(true);
+          setState({ status: 'ready', user, memberships });
+          return;
+        }
+
+        const organizationIds = [...new Set(staffMemberships.map((membership) => membership.organizationId))];
         const { data: stores, error: storesError } = await supabase
           .from('stores')
           .select('id')
-          .eq('organization_id', memberships[0].organizationId)
+          .in('organization_id', organizationIds)
           .eq('status', 'active')
           .is('deleted_at', null)
           .limit(1);
-        if (storesError) throw new Error(`Impossible de vérifier le magasin actif : ${storesError.message}`);
+        if (storesError) throw new Error(`Impossible de vérifier les magasins actifs : ${storesError.message}`);
         setHasOperationalStore((stores || []).length > 0);
         setState({ status: 'ready', user, memberships });
       } else {
