@@ -990,3 +990,47 @@ Le nombre de 10 entrées distantes sans correspondance directe se décompose en 
 - Edge Function `import-demo-products` active version 4 avec JWT obligatoire. Migration distante version `20261213110129`; fichier local préfixé `20261213110000` (écart horodatage documenté, ne pas réparer automatiquement).
 - CI run `49102015109` : TypeScript, tests domaine/scraper et build Web réussis ; APK Android réussi (artefact debug 9,92 Mo) ; Windows NSIS encore en cours au dernier contrôle. Pages run `49102015112` réussi.
 - Le chantier 1 est fonctionnellement livré pour CAD, les 28 produits existants, les métriques e-commerce et le dashboard. L'extension multi-source MBB/Energical et la recette réelle restent bloquées par l'accès réseau, les droits de réutilisation et l'import authentifié d'un nouveau lot.
+
+
+
+## État prioritaire — chantier Populate (13/12/2026)
+
+**Ce bloc remplace les anciens statuts Scraper/Import catalogue ci-dessus.** Le POS ne dépend plus de CAD, Energical ou MBB pour ses données de démonstration. Le chantier est désormais « Populate » : génération de données synthétiques directement par PostgreSQL, déclenchée depuis le Backoffice.
+
+### Implémenté
+- [x] Remplacement de l'onglet « Import produits démo » par « Populate · Démonstration », réservé Owner/Admin et chargé en lazy loading.
+- [x] Trois presets : Petit (12 produits, 6 clients, 8 commandes), Standard (24, 12, 16), Complet (24, 20, 24).
+- [x] Catalogue synthétique plomberie : catégories, marques, prix/coûts DZD, produits actifs/publics et stock initial.
+- [x] Données e-commerce cohérentes : clients fictifs example.invalid, commandes actives et livrées, lignes de commande, calcul TVA/total, réservations de stock et décrément des quantités livrées.
+- [x] RPC pos_populate_demo_data : transaction PostgreSQL, Owner/Admin côté serveur, contrôle organisation/magasin/dépôt, verrou advisory, clé d'idempotence et reçu mutation.
+- [x] RPC pos_list_demo_populations et historique des lots par organisation.
+- [x] RPC pos_cleanup_demo_population : supprime les commandes et clients démo sans références métier, archive/dépublie les produits, remet le stock à zéro par mouvement compensatoire, désactive les catégories et préserve le ledger append-only.
+- [x] Storefront public : accepte uniquement les produits démo explicitement créés par Populate (marqueur demo_population_batch_id). Les anciens produits scraper restent exclus.
+- [x] Test SQL rollback-only supabase/tests/populate_demo_data.sql : génération, comptages, idempotence, cleanup, visibilité produit et préservation du ledger. Exécuté avec succès sur Supabase.
+- [x] Inventaire actif : Populate respecte le verrou de stock existant. Si un inventaire in_progress existe sur le dépôt, l'insertion de mouvements échoue avec stock_count_in_progress ; aucun contournement n'est permis.
+
+### Migrations distantes appliquées
+- 20261213130000_populate_demo_data.sql — table de lots, RPC Populate/list/cleanup initiale et adaptation storefront.
+- 20261213131500_populate_cleanup_preserve_ledger.sql — correction du nettoyage pour respecter le ledger append-only.
+- 20261213132000_populate_cleanup_retry_status.sql — statut de nettoyage convergent après reprise d'un lot partiel.
+
+### Règles de sécurité et limites connues
+- Aucun site tiers, scraper, export externe ou API fabricant n'est utilisé par Populate.
+- Les produits Populate sont is_demo=true, actifs et publics pour permettre la démonstration e-commerce. Ils n'apparaissent dans le storefront que si la boutique de l'organisation est publiée.
+- Le cleanup ne détruit jamais les écritures immuables de stock_movements. Les produits avec historique de stock sont archivés (is_active=false, is_public=false, deleted_at renseigné) et leur solde est compensé à zéro. Les catégories sont désactivées ; les marques référencées et le ledger sont conservés pour l'intégrité historique.
+- Les commandes avec tracking supplémentaire, retour, collecte COD ou historique opérationnel sont protégées. Les produits utilisés par ventes, achats, inventaires, réservations, paniers ou mouvements non-Populate sont protégés.
+- Le lot de 28 anciens produits scraper reste indépendant. Ne pas le supprimer avec le cleanup Populate ; traiter ce lot via son ancien RPC de nettoyage uniquement après audit de ses références.
+- Le test rollback-only a été exécuté sur l'organisation POS sans inventaire en cours. L'organisation Plomberie avait un inventaire in_progress ; le test a confirmé le refus sûr stock_count_in_progress.
+
+### Validation CI
+- Dernier commit applicatif avec le test SQL : 9c8f0ce65380f4ba5b875998551b07c24bae43b8.
+- CI run 49104508807 et Pages 49104508798 déclenchés ; leur conclusion doit être vérifiée avant clôture complète.
+
+### Restant à faire
+1. Attendre et vérifier la CI complète Web/typecheck/tests/build, Android et Windows, puis Pages sur le HEAD final.
+2. Faire la recette UI authentifiée Owner/Admin dans un navigateur : Populate Petit, vérifier produits/stock/commandes dans Backoffice et storefront, puis nettoyer le lot.
+3. Valider le même parcours sur le vrai poste Windows Tauri et l'APK Android ; ces tests ne sont pas prouvables par la CI seule.
+4. Traiter séparément les 28 anciennes fiches DEMO-SCRAPE-* et les 6 anciens seed démo, après vérification des références métier.
+5. Ajouter ultérieurement des scénarios POS ventes/retours/achats seulement via leurs transactions métier officielles. Ne pas injecter directement des ventes ou des opérations financières par Populate tant que leur workflow transactionnel n'est pas réutilisé.
+
+**Statut : noyau Populate implémenté et testé côté SQL rollback-only ; recette UI/appareil et CI finale encore ouvertes.**
