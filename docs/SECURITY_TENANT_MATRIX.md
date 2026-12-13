@@ -51,7 +51,8 @@ Le rôle connecté postgres ne peut pas modifier les default privileges du rôle
 - `20261213171224_authenticated_rpc_only_table_writes.sql`
 - `20261213171338_remove_dead_public_catalog_policies.sql`
 - `20261213172216_web_order_demo_checkout_enforcement.sql`
-- `20261213190000_correct_system_owner_email.sql`
+- `20261213190000_correct_system_owner_email.sql` (intermédiaire historique, supersédé)
+- `20261213193000_system_owner_registry.sql` (source effective)
 
 Les sept versions ont été confirmées dans `list_migrations`. Les fichiers correspondants sont versionnés sous `supabase/migrations`.
 
@@ -64,7 +65,7 @@ Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés
 - `supabase/tests/populate_demo_checkout.sql` — PASS
 - `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
 - `supabase/tests/security_surface_regression.sql` — PASS
-- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive est validée avec les claims JWT simulés du compte `connacri@gmail.com` ; la session navigateur réelle reste à vérifier
+- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; voie positive ignorée car `private.system_owners` est vide ; la session navigateur Owner réelle sera testée après sélection manuelle
 - `supabase/tests/tenant_isolation.sql` — PASS, claims JWT simulés dans transactions rollbackées
 - `supabase/tests/security_definer_internal_acl.sql` — PASS
 - `supabase/tests/stock_ledger_privileges.sql` — PASS
@@ -95,13 +96,13 @@ L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions
 
 ## Blocages et limites P0
 
-1. `connacri@gmail.com` existe dans `auth.users`, adresse confirmée et compte non supprimé. La migration `20261213190000_correct_system_owner_email.sql` aligne `private.is_system_owner()` sur ce compte. Le test SQL transactionnel avec ses claims JWT retourne `true` ; une connexion navigateur fraîche reste à valider.
+1. Aucun e-mail ni UUID n'est codé en dur. L'opérateur sélectionne l'utilisateur Auth en insérant son UUID dans `private.system_owners(user_id)`. Au dernier contrôle, cette table contient 0 ligne ; aucun compte n'a été affecté automatiquement. La migration effective est `20261213193000_system_owner_registry.sql`. La migration `20261213190000_correct_system_owner_email.sql` est un intermédiaire historique supersédé.
 2. L'advisor Supabase signale `auth_leaked_password_protection`. Le connecteur disponible ne permet pas de modifier ce réglage Auth. L'activer dans Dashboard > Authentication > Settings > Password Security.
 3. Le test inter-tenant existant utilise des claims simulés ; il faut une recette navigateur avec deux sessions réelles non-Owner.
 4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
 5. Le schéma Storage/Realtime est audité ; les tests navigateur des fichiers et des subscriptions restent ouverts. Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté.
 
-**Conclusion :** la surface de privilèges publics est durcie et les tests SQL ciblés passent. Le chantier P0 n'est pas marqué DONE tant que le compte Owner réel, la configuration Auth et la validation navigateur/semantique ne sont pas terminés.
+**Conclusion :** la surface de privilèges publics est durcie et les tests SQL négatifs ciblés passent. Le chantier P0 n'est pas DONE : le registre Owner est vide et attend une affectation manuelle, la configuration Auth et les validations navigateur/sémantiques restent ouvertes.
 
 ---
 
