@@ -85,11 +85,13 @@ La réplication ne doit pas être activée en production tant que les scénarios
 
 ### 3.1 Identité et rôles
 
-- `publisher_admin` : opérateur de l'éditeur, accès au Control Plane uniquement.
-- `owner` : propriétaire d'une organisation cliente, protégé contre rétrogradation, suppression ou modification non autorisée côté serveur.
-- `admin`, `manager`, `cashier`, `courier`, `customer`, `visitor` : rôles client selon permissions métier.
-- Le rôle Owner est créé par bootstrap serveur contrôlé. L'adresse Owner n'est jamais codée en dur dans le frontend.
-- Toute opération vérifie côté serveur l'identité, le tenant, le magasin, le rôle, les permissions et le périmètre de ressource.
+- `founder` / `system_owner` : fondateur du logiciel, identité globale unique protégée par un registre privé serveur. Il contrôle le produit, les comptes clients et les licences ; ce rôle n'est jamais attribué par un client.
+- `account_admin` : administrateur global d'une entreprise acheteuse. Son périmètre couvre exclusivement toutes les organisations rattachées à son compte commercial.
+- `admin` : administrateur local d'une seule organisation, sauf s'il possède séparément le rôle `account_admin` du compte commercial parent.
+- `manager`, `cashier`, `courier`, `customer`, `visitor` : rôles opérationnels selon permissions métier.
+- Il n'existe pas de rôle Owner client par organisation dans le modèle cible. Le rôle historique `owner` ne doit pas être supprimé ni converti sans migration de compatibilité et audit des memberships existants.
+- L'appartenance au compte commercial et l'appartenance à une organisation sont deux relations distinctes. Une autorisation account_admin doit être dérivée côté serveur depuis le compte parent, jamais d'un rôle envoyé par le frontend.
+- Toute opération vérifie côté serveur l'identité, le compte commercial, l'organisation, le magasin, le rôle, les permissions et le périmètre de ressource.
 
 ### 3.2 Frontières d'isolation obligatoires
 
