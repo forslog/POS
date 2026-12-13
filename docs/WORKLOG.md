@@ -4,7 +4,7 @@
 > Dernière consolidation : 13 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD applicatif vérifié : e89560840435581357c1f0458da0a30b6726ed39 (`fix: type partial receipt RPC payload`).
+> HEAD applicatif vérifié au dernier audit SQL : aed37cac055bbad208f7a6b857352e6717c2fe8b (`fix: compare receipt line identifiers as UUIDs`).
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -21,6 +21,17 @@
 10. Une synchronisation n'est acquittée qu'après commit durable du destinataire. Pas de last-write-wins pour ventes, paiements ou stock.
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
+
+## 0.1 Correctifs SQL achats/réceptions et checkout — 13 décembre 2026
+
+- HEAD applicatif audité avant cette consolidation : `aed37cac055bbad208f7a6b857352e6717c2fe8b`.
+- Nouvelle migration additive préparée : `supabase/migrations/20261213210000_harden_purchase_receipt_and_storefront_replay.sql`.
+- Nouveau test : `supabase/tests/purchase_receipt_rpc_hardening.sql`.
+- La migration corrige : contrôle storefront avant replay ; contrôle organisation active à la création PO et à la réception ; revalidation magasin/dépôt à la réception ; rejet strict des éléments invalides, inconnus, dupliqués ou excédant le reliquat ; devise prise depuis l'organisation à la création du PO puis conservée depuis le PO dans le ledger ; prise en charge du variant sur le PO et les lignes de réception ; lineage `is_demo` / `demo_population_batch_id` sur les lignes de réception.
+- Validation Supabase effectuée en transaction globale rollback-only : application temporaire de la migration, test checkout replay, puis tests achats/réceptions. Tous les scénarios se sont exécutés sans erreur : organisation inactive à la création, organisation inactive au replay de réception, dépôt désactivé, ligne inconnue, doublon, quantité malformée, sur-réception, variante, devise EUR, réception partielle, replay idempotent et réception finale.
+- Vérification après rollback : 0 fournisseur de test, 0 variante de test, 0 reçu de test ; colonne `goods_receipt_lines.variant_id` absente ; fonctions SQL revenues à leur définition pré-correctif. Aucune DDL ni donnée métier n'a été conservée sur la base de production.
+- **Statut de déploiement : BLOCKED_BASELINE.** La migration est validée dans une transaction de test mais n'est pas déployée. La baseline historique demeure non reproductible ; ne pas appliquer cette migration de façon persistante avant sa réconciliation. Ne pas cocher le correctif comme livré en production.
+- CI/Pages sur le SHA applicatif `aed37cac` : runs déclenchés mais encore en attente au dernier relevé. Les runs intermédiaires ont été annulés par les commits successifs de correction ; valider le dernier SHA après cette consolidation documentaire.
 
 ## 1. État vérifié du dépôt et du pipeline
 
