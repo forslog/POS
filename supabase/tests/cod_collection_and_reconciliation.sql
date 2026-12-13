@@ -8,7 +8,7 @@ declare
   v_invalid_key text:=gen_random_uuid()::text; v_valid_key text:=gen_random_uuid()::text;
   v_over_key text:=gen_random_uuid()::text; v_reconcile_key text:=gen_random_uuid()::text;
   v_total bigint; v_amount bigint; v_handed bigint; v_order_id uuid; v_path text;
-  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text; v_receipt_updates integer;
+  v_random_uid uuid:=gen_random_uuid(); v_otp_hash text; v_rows integer; v_receipt_updates integer;
 begin
   select o.id,s.id,m.firebase_uid,z.regions[1],coalesce(z.regions[2],'Ain El Turk')
   into v_org,v_store,v_uid,v_wilaya,v_commune
@@ -88,6 +88,14 @@ begin
   v_replay := public.pos_record_cod_collection(v_order_id,v_amount,'Client test',v_order->>'delivery_otp',v_path,'sql-test',v_valid_key);
   if v_replay->>'replayed'<>'true' or v_replay->'collection'->>'id'<>v_valid->'collection'->>'id' then
     raise exception 'cod_collection_idempotency_replay_failed: %',v_replay;
+  end if;
+
+  update storage.objects
+  set metadata=jsonb_build_object('mimetype','image/png','size',101)
+  where bucket_id='delivery-proofs' and name=v_path;
+  get diagnostics v_rows = row_count;
+  if v_rows<>0 then
+    raise exception 'committed_cod_signature_proof_was_mutable';
   end if;
 
   v_path := v_org::text||'/'||v_order_id::text||'/'||v_over_key||'.png';
