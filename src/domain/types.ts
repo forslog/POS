@@ -416,6 +416,8 @@ export interface Supplier {
 export type PurchaseOrderStatus = 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
 
 export interface PurchaseOrderLine {
+  id?: string;
+  variantId?: string;
   productId: string;
   snapshotName: string;
   snapshotSku: string;
