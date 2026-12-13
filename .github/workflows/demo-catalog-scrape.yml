@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p artifacts
           LIMIT=100
-          if [ "${{ matrix.source }}" != "cad" ]; then LIMIT=5; fi
+          if [ "${{ matrix.source }}" = "mbb" ]; then LIMIT=25; fi
           node scripts/scrape-demo-products.mjs \
             --source "${{ matrix.source }}" \
             --limit "$LIMIT" \
