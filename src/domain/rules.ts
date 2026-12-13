@@ -909,13 +909,26 @@ export function recordCodCollection(input: {
   if (input.courier.role === 'courier' && input.order.assignedCourierUid !== input.courier.authUserId) {
     throw new DomainError('ERR_COURIER_SCOPE', 'Cette commande n’est pas affectée à ce livreur.');
   }
+  if (!input.isOnline) {
+    throw new DomainError('ERR_COD_ONLINE_REQUIRED', 'Une connexion Internet est obligatoire pour enregistrer un encaissement COD.');
+  }
   if (!input.recipientName.trim()) {
     throw new DomainError('ERR_VALIDATION', 'Le nom du réceptionnaire est requis pour la preuve de livraison.');
   }
-  if (input.amountMinor <= 0 || input.amountMinor > input.order.totalMinor) {
+  if (!/^\\d{4}$/.test(input.otpInput || '') || input.otpInput !== input.order.deliveryOtp) {
+    throw new DomainError('ERR_INVALID_DELIVERY_OTP', 'Le code OTP de remise est obligatoire et doit être exact.');
+  }
+  if (!input.signatureDataUrl?.startsWith('data:image/png;base64,')) {
+    throw new DomainError('ERR_SIGNATURE_REQUIRED', 'La signature du réceptionnaire est obligatoire.');
+  }
+  const alreadyCollected = input.existingCollections
+    .filter((collection) => collection.orderId === input.order.id)
+    .reduce((sum, collection) => sum + collection.amountMinor, 0);
+  const remainingMinor = Math.max(0, input.order.totalMinor - alreadyCollected);
+  if (input.amountMinor <= 0 || input.amountMinor > remainingMinor) {
     throw new DomainError(
       'ERR_INVALID_COD_AMOUNT',
-      `Le montant encaissé ne peut pas dépasser ${formatMoneyDzd(input.order.totalMinor)}.`,
+      `Le montant encaissé ne peut pas dépasser le solde restant de ${formatMoneyDzd(remainingMinor)}.`,
     );
   }
 
@@ -923,7 +936,10 @@ export function recordCodCollection(input: {
     JSON.stringify({
       orderId: input.order.id,
       amountMinor: input.amountMinor,
-      courierUid: input.courier.authUserId,
+      courierUid: input.order.assignedCourierUid || input.courier.authUserId,
+      recipientName: input.recipientName.trim(),
+      otpInput: input.otpInput,
+      signatureHash: deterministicHash(input.signatureDataUrl),
     }),
   );
 
@@ -958,7 +974,7 @@ export function recordCodCollection(input: {
   }
 
   const newPaymentStatus: PaymentStatus =
-    input.amountMinor === input.order.totalMinor ? 'collected' : 'partially_collected';
+    alreadyCollected + input.amountMinor >= input.order.totalMinor ? 'collected' : 'partially_collected';
 
   const collection: CodCollection = {
     id: `cod-${input.order.id}-${Date.now()}`,
@@ -966,7 +982,7 @@ export function recordCodCollection(input: {
     storeId: input.order.storeId,
     orderId: input.order.id,
     orderNumber: input.order.orderNumber,
-    courierUid: input.courier.authUserId,
+    courierUid: input.order.assignedCourierUid || input.courier.authUserId,
     courierName: input.courier.displayName,
     deviceId: input.deviceId,
     amountMinor: input.amountMinor,
@@ -976,7 +992,7 @@ export function recordCodCollection(input: {
     collectedAt: input.nowIso,
   };
 
-  const otpOk = !input.otpInput || input.otpInput.trim() === input.order.deliveryOtp;
+  const otpOk = true;
 
   const updatedOrder: WebOrder = {
     ...input.order,
