@@ -95,6 +95,11 @@ begin
   perform set_config('request.jwt.claim.sub',v_admin_b::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_b::text,'role','authenticated')::text,true);
 
+  select count(*) into v_count
+  from public.pos_list_my_customer_account_admins()
+  where account_id=v_account;
+  if v_count<>2 then raise exception 'ACCOUNT_ADMIN_DIRECTORY_INCOMPLETE'; end if;
+
   v_result := public.pos_create_account_organization(v_account,'Rollback buyer organization');
   v_org := (v_result->>'organization_id')::uuid;
   if v_org is null then raise exception 'SECOND_ACCOUNT_ADMIN_ORGANIZATION_CREATION_FAILED'; end if;
