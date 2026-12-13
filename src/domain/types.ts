@@ -274,6 +274,7 @@ export interface WebOrder {
   discountMinor: number;
   deliveryFeeMinor: number;
   totalMinor: number;
+  codCollectedMinor?: number;
   currency: 'DZD';
   lines: WebOrderLine[];
   timeline: OrderTimelineEntry[];
