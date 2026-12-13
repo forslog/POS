@@ -26,6 +26,11 @@ import {
   upsertDeliveryZone,
 } from './domain/rules';
 import { DEFAULT_SHOP_CONFIG } from './domain/defaults';
+import {
+  completePendingIdempotencyKey,
+  getPendingIdempotencyKey,
+  rejectPendingIdempotencyKey,
+} from './domain/idempotency';
 import type {
   ActorRole,
   AppSpace,
@@ -794,20 +799,27 @@ export default function App() {
     wilaya: string;
     nif?: string;
   }): Promise<void> {
-    const idempotencyKey = `supplier:${crypto.randomUUID()}`;
+    const requestPayload = {
+      organization_id: organizationId,
+      name: payload.name.trim(),
+      contact_name: payload.contactName.trim(),
+      phone: payload.phone.trim(),
+      email: payload.email.trim(),
+      wilaya: payload.wilaya.trim(),
+      tax_number: payload.nif?.trim() || null,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `supplier:${organizationId}`;
+    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
     const { data, error } = await supabase.rpc('pos_create_supplier', {
-      p_request: {
-        organization_id: organizationId,
-        idempotency_key: idempotencyKey,
-        name: payload.name.trim(),
-        contact_name: payload.contactName.trim(),
-        phone: payload.phone.trim(),
-        email: payload.email.trim(),
-        wilaya: payload.wilaya.trim(),
-        tax_number: payload.nif?.trim() || null,
-      },
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      throw new Error(error.message);
+    }
     const result = data as Record<string, unknown>;
     const supplier: Supplier = {
       id: String(result.supplier_id),
@@ -822,6 +834,7 @@ export default function App() {
     };
     if (!supplier.id || supplier.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
+    completePendingIdempotencyKey(scope, fingerprint);
   }
 
   async function handleCreatePurchaseOrder(payload: {
@@ -836,20 +849,28 @@ export default function App() {
         || !Number.isSafeInteger(payload.unitCostMinor) || payload.unitCostMinor < 0) {
       throw new Error('Quantité ou coût unitaire invalide.');
     }
+    const requestPayload = {
+      organization_id: organizationId,
+      store_id: activeStore.id,
+      warehouse_id: activeStore.warehouseId,
+      supplier_id: payload.supplierId,
+      product_id: payload.productId,
+      quantity: payload.quantity,
+      unit_cost_minor: payload.unitCostMinor,
+      note: payload.note?.trim() || null,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `purchase-order:${organizationId}:${activeStore.id}`;
+    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
     const { data, error } = await supabase.rpc('pos_create_purchase_order', {
-      p_request: {
-        organization_id: organizationId,
-        store_id: activeStore.id,
-        warehouse_id: activeStore.warehouseId,
-        supplier_id: payload.supplierId,
-        product_id: payload.productId,
-        quantity: payload.quantity,
-        unit_cost_minor: payload.unitCostMinor,
-        note: payload.note?.trim() || null,
-        idempotency_key: `purchase-order:${crypto.randomUUID()}`,
-      },
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      throw new Error(error.message);
+    }
     const result = data as Record<string, unknown>;
     const line = result.line as Record<string, unknown>;
     const order: PurchaseOrder = {
@@ -878,6 +899,7 @@ export default function App() {
     };
     if (!order.id || order.id === 'undefined') throw new Error('Réponse serveur bon de commande invalide.');
     setPurchaseOrders((prev) => [order, ...prev.filter((item) => item.id !== order.id)]);
+    completePendingIdempotencyKey(scope, fingerprint);
   }
 
   async function handleReceivePurchaseOrder(
@@ -889,6 +911,14 @@ export default function App() {
     if (items?.some((item) => !item.purchaseOrderLineId || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
       throw new Error('Quantités de réception invalides.');
     }
+    const normalizedItems = items?.length
+      ? [...items]
+        .map((item) => ({ purchase_order_line_id: item.purchaseOrderLineId, quantity: item.quantity }))
+        .sort((a, b) => a.purchase_order_line_id.localeCompare(b.purchase_order_line_id))
+      : undefined;
+    const fingerprint = JSON.stringify({ purchase_order_id: poId, items: normalizedItems ?? null });
+    const scope = `purchase-receipt:${organizationId}:${poId}`;
+    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
     const request: {
       organization_id: string;
       purchase_order_id: string;
@@ -897,17 +927,21 @@ export default function App() {
     } = {
       organization_id: organizationId,
       purchase_order_id: poId,
-      idempotency_key: `purchase-receipt:${crypto.randomUUID()}`,
+      idempotency_key: idempotencyKey,
     };
-    if (items?.length) {
-      request.items = items.map((item) => ({
-        purchase_order_line_id: item.purchaseOrderLineId,
-        quantity: item.quantity,
-      }));
-    }
-    const { error } = await supabase.rpc('pos_receive_purchase_order', { p_request: request });
-    if (error) throw new Error(error.message);
+    if (normalizedItems) request.items = normalizedItems;
 
+    const { error } = await supabase.rpc('pos_receive_purchase_order', { p_request: request });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      throw new Error(error.message);
+    }
+
+    // Keep the same idempotency key if the server mutation succeeded but either
+    // read-back fails. A retry then replays the committed receipt instead of
+    // creating a second receipt with a fresh key.
     const [ordersResult, movementResult] = await Promise.all([
       supabase.from('purchase_orders')
         .select('*, purchase_order_lines(*)')
@@ -920,8 +954,8 @@ export default function App() {
         .order('occurred_at', { ascending: false })
         .range(0, 199),
     ]);
-    if (ordersResult.error) throw new Error(ordersResult.error.message);
-    if (movementResult.error) throw new Error(movementResult.error.message);
+    if (ordersResult.error) throw new Error(`Réception enregistrée, actualisation des commandes impossible : ${ordersResult.error.message}`);
+    if (movementResult.error) throw new Error(`Réception enregistrée, actualisation du stock impossible : ${movementResult.error.message}`);
     setPurchaseOrders(mapPurchaseOrderRows(
       (ordersResult.data || []) as unknown as Array<Record<string, unknown>>,
       suppliers,
@@ -929,6 +963,7 @@ export default function App() {
     setStockMovements(mapStockMovementRows(
       (movementResult.data || []) as unknown as Array<Record<string, unknown>>,
     ));
+    completePendingIdempotencyKey(scope, fingerprint);
   }
 
   function handleInitiateReturn(payload: {
