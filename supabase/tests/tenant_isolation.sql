@@ -54,7 +54,48 @@ begin
   perform set_config('pos_test.uid_b', v_b.uid, true);
   perform set_config('pos_test.email_b', coalesce(v_b.email, ''), true);
 end;
-$$;
+$;
+
+-- The second organization currently has no store/product rows. Seed the minimum
+-- read fixture inside this transaction so both tenant principals can be tested.
+do $seed$
+declare
+  v_org uuid := current_setting('pos_test.org_b')::uuid;
+  v_store uuid;
+  v_warehouse uuid;
+begin
+  select s.id into v_store
+  from public.stores s
+  where s.organization_id=v_org and s.status='active' and s.deleted_at is null
+  order by s.created_at limit 1;
+  if v_store is null then
+    insert into public.stores(organization_id,code,name)
+    values(v_org,'TISO-'||txid_current()::text,'Tenant isolation rollback store')
+    returning id into v_store;
+  end if;
+
+  if not exists(
+    select 1 from public.warehouses w
+    where w.organization_id=v_org and w.store_id=v_store and w.status='active'
+  ) then
+    insert into public.warehouses(organization_id,store_id,code,name)
+    values(v_org,v_store,'TISO-WH-'||txid_current()::text,'Tenant isolation rollback warehouse')
+    returning id into v_warehouse;
+  end if;
+
+  if not exists(
+    select 1 from public.products p
+    where p.organization_id=v_org and p.is_active and p.deleted_at is null
+  ) then
+    insert into public.products(
+      organization_id,sku,name,track_stock,allow_negative_stock,is_public
+    ) values(
+      v_org,'TISO-PROD-'||txid_current()::text,
+      'Tenant isolation rollback product',false,true,false
+    );
+  end if;
+end;
+$seed$;
 
 -- Anonymous clients must not read the organizations table directly.
 set local role anon;
@@ -100,9 +141,12 @@ declare
   v_count bigint;
   v_tables text[] := array[
     'stores','warehouses','registers','organization_members',
-    'products','categories','brands','sales','sale_lines',
-    'stock_movements','stock_balances','web_orders',
-    'web_order_lines','web_order_tracking_events'
+    'products','categories','brands','product_variants','suppliers',
+    'purchase_orders','purchase_order_lines','goods_receipts','goods_receipt_lines',
+    'sales','sale_lines','stock_movements','stock_balances','web_orders',
+    'web_order_lines','web_order_tracking_events','customers','delivery_zones',
+    'delivery_orders','return_requests','stock_counts','demo_population_batches',
+    'audit_logs','notifications','mutation_receipts'
   ];
 begin
   perform set_config('request.jwt.claim.sub', v_uid, true);
@@ -151,9 +195,12 @@ declare
   v_count bigint;
   v_tables text[] := array[
     'stores','warehouses','registers','organization_members',
-    'products','categories','brands','sales','sale_lines',
-    'stock_movements','stock_balances','web_orders',
-    'web_order_lines','web_order_tracking_events'
+    'products','categories','brands','product_variants','suppliers',
+    'purchase_orders','purchase_order_lines','goods_receipts','goods_receipt_lines',
+    'sales','sale_lines','stock_movements','stock_balances','web_orders',
+    'web_order_lines','web_order_tracking_events','customers','delivery_zones',
+    'delivery_orders','return_requests','stock_counts','demo_population_batches',
+    'audit_logs','notifications','mutation_receipts'
   ];
 begin
   perform set_config('request.jwt.claim.sub', v_uid, true);
