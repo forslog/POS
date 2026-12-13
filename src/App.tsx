@@ -857,7 +857,7 @@ export default function App() {
     const { error: transitionError } = await supabase.rpc('pos_transition_web_order', {
       p_order_id: orderId,
       p_next_status: nextStatus,
-      p_note: note || null,
+      p_note: note || undefined,
     });
     if (transitionError) {
       console.error('Web order transition failed:', transitionError.message);
@@ -924,7 +924,7 @@ export default function App() {
     const { error: deliveryError } = await supabase.rpc('pos_transition_web_delivery', {
       p_order_id: orderId,
       p_next_delivery_status: nextStatus,
-      p_note: note || null,
+      p_note: note || undefined,
     });
     if (deliveryError) {
       setActionError(`Impossible de mettre à jour la livraison : ${deliveryError.message}`);
