@@ -29,6 +29,8 @@ interface PublicProduct {
   stock_by_store?: Record<string, number>;
   active_order_qty?: number;
   purchased_qty?: number;
+  is_demo?: boolean;
+  demo_population_batch_id?: string | null;
   metadata?: { image_url?: string };
 }
 interface PublicDeliveryZone {
@@ -39,7 +41,7 @@ interface PublicDeliveryZone {
   price_minor: number;
 }
 interface StorefrontPayload {
-  organization: { id: string; name: string; slug: string; currency: string; country_code: string };
+  organization: { id: string; name: string; slug: string; currency: string; country_code: string; demo_checkout_enabled?: boolean };
   stores: PublicStore[];
   products: PublicProduct[];
   delivery_zones: PublicDeliveryZone[];
@@ -224,6 +226,19 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       setError('Panier vide, magasin ou zone de livraison invalide.');
       return;
     }
+    const demoLines = cartItems.filter((line) => line.product.is_demo === true);
+    const hasRealLines = cartItems.some((line) => line.product.is_demo !== true);
+    if (demoLines.length > 0 && hasRealLines) {
+      setError('Une commande ne peut pas mélanger des produits réels et des produits de démonstration.');
+      return;
+    }
+    const demoBatchIds = new Set(demoLines.map((line) => line.product.demo_population_batch_id).filter((value): value is string => Boolean(value)));
+    const isDemoCheckout = demoLines.length === cartItems.length;
+    const demoBatchId = isDemoCheckout ? [...demoBatchIds][0] : undefined;
+    if (isDemoCheckout && (!storefront?.organization.demo_checkout_enabled || demoBatchIds.size !== 1 || !demoBatchId)) {
+      setError('Le checkout de démonstration est désactivé ou le panier contient plusieurs lots. Demandez à l’administrateur d’activer le mode test dans le Backoffice.');
+      return;
+    }
     const requestSignature = JSON.stringify({
       organizationId: storefront?.organization.id,
       storeId: selectedStore,
@@ -243,9 +258,12 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
 
     setCheckoutBusy(true);
     try {
-      const { data, error: orderError } = await supabase.rpc('pos_create_web_order', {
+      const { data, error: orderError } = await supabase.rpc(
+        isDemoCheckout ? 'pos_create_demo_web_order' : 'pos_create_web_order',
+        {
         p_request: {
           organization_id: storefront?.organization.id,
+          ...(isDemoCheckout && demoBatchId ? { demo_batch_id: demoBatchId } : {}),
           store_id: selectedStore,
           idempotency_key: idempotencyKeyRef.current,
           tracking_token: trackingTokenRef.current,
@@ -325,6 +343,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
               <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
               <h1 className="mt-2 text-2xl sm:text-3xl font-bold">{storefront.organization.name}</h1>
               <p className="mt-2 text-sm text-blue-100">Catalogue public · Paiement à la livraison</p>
+              {storefront.organization.demo_checkout_enabled ? (
+                <p className="mt-2 inline-flex rounded-full bg-amber-300/15 px-3 py-1 text-xs font-semibold text-amber-100">Mode test activé · commandes démo isolées</p>
+              ) : null}
             </div>
             {confirmation ? (
               <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:p-6">
