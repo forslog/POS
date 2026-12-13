@@ -179,6 +179,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function getPersistentBrowserDeviceId(): string {
+  const storageKey = 'pos:browser-device-id';
+  try {
+    const existing = window.localStorage.getItem(storageKey);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    window.localStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    return `web-${crypto.randomUUID()}`;
+  }
+}
+
 function mapShopBrandConfig(value: unknown, organizationName: string): ShopBrandConfig {
   const root = isRecord(value) ? value : {};
   const brand = isRecord(root.shop_brand) ? root.shop_brand : root;
@@ -530,6 +543,7 @@ export default function App() {
           discountMinor: Number(row.discount_minor),
           deliveryFeeMinor: Number(row.delivery_fee_minor ?? row.shipping_minor),
           totalMinor: Number(row.total_minor),
+          codCollectedMinor: Number(row.cod_collected_minor || 0),
           currency: 'DZD' as const,
           lines: webOrderLines.filter((line) => line.order_id === orderId).map((line) => ({
             id: String(line.id),
@@ -1281,6 +1295,7 @@ export default function App() {
     if (!order) throw new Error('Commande introuvable.');
     if (!/^\\d{4}$/.test(payload.otpInput)) throw new Error('Le code OTP doit contenir exactement 4 chiffres.');
     if (!payload.signatureDataUrl.startsWith('data:image/png;base64,')) throw new Error('La signature client est obligatoire.');
+    if (!/^[0-9a-f-]{36}$/i.test(payload.idempotencyKey)) throw new Error('Clé idempotente COD invalide.');
 
     const base64 = payload.signatureDataUrl.split(',')[1] || '';
     const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
@@ -1288,28 +1303,18 @@ export default function App() {
     const signaturePath = `${organizationId}/${order.id}/${payload.idempotencyKey}.png`;
     const { error: uploadError } = await supabase.storage
       .from('delivery-proofs')
-      .upload(signaturePath, signatureBlob, { contentType: 'image/png', upsert: true });
-    if (uploadError) throw new Error(`Impossible d’enregistrer la signature : ${uploadError.message}`);
+      .upload(signaturePath, signatureBlob, { contentType: 'image/png', upsert: false });
+    if (uploadError && !/already exists|duplicate/i.test(uploadError.message)) {
+      throw new Error(`Impossible d’enregistrer la signature : ${uploadError.message}`);
+    }
 
-    const recordRpc = supabase.rpc as unknown as (
-      name: string,
-      args: {
-        p_order_id: string;
-        p_amount_minor: number;
-        p_recipient_name: string;
-        p_otp: string;
-        p_signature_path: string;
-        p_device_id: string;
-        p_idempotency_key: string;
-      },
-    ) => Promise<{ data: unknown; error: { message: string } | null }>;
-    const { data, error } = await recordRpc('pos_record_cod_collection', {
+    const { data, error } = await supabase.rpc('pos_record_cod_collection', {
       p_order_id: order.id,
       p_amount_minor: payload.amountMinor,
       p_recipient_name: payload.recipientName.trim(),
       p_otp: payload.otpInput,
       p_signature_path: signaturePath,
-      p_device_id: 'web-courier',
+      p_device_id: getPersistentBrowserDeviceId(),
       p_idempotency_key: payload.idempotencyKey,
     });
     if (error) throw new Error(error.message || 'Enregistrement COD refusé.');
@@ -1318,25 +1323,21 @@ export default function App() {
       const code = String(data.error || 'cod_collection_rejected');
       if (code === 'delivery_otp_invalid') throw new Error('Code OTP incorrect. Vérifiez le code communiqué par le client.');
       if (code === 'delivery_otp_locked') throw new Error('Trop de codes incorrects. Réessayez après le délai de sécurité.');
-      if (code === 'cod_amount_exceeds_remaining_balance') throw new Error('Le montant dépasse le solde COD restant.');
-      if (code === 'web_order_not_collectible') throw new Error('Cette commande n’est plus éligible à un encaissement COD.');
-      if (code === 'cod_signature_proof_missing') throw new Error('La preuve de signature n’a pas été téléversée. Réessayez.');
-
       throw new Error(code);
     }
+
     const collectionRow = isRecord(data.collection) ? data.collection : {};
-    const collectionCourierUid = String(collectionRow.courier_uid || order.assignedCourierUid || activeStaffMember.authUserId);
-    const collectionCourierName = members.find((member) => member.authUserId === collectionCourierUid)?.displayName || activeStaffMember.displayName;
     const orderResult = isRecord(data.order) ? data.order : {};
+    const { data: signedProof } = await supabase.storage.from('delivery-proofs').createSignedUrl(signaturePath, 3600);
     const collection: CodCollection = {
       id: String(collectionRow.id || ''),
       organizationId: String(collectionRow.organization_id || organizationId),
       storeId: String(collectionRow.store_id || order.storeId),
       orderId: order.id,
       orderNumber: order.orderNumber,
-      courierUid: collectionCourierUid,
-      courierName: collectionCourierName,
-      deviceId: String(collectionRow.device_id || 'web-courier'),
+      courierUid: String(collectionRow.courier_uid || activeStaffMember.authUserId),
+      courierName: activeStaffMember.displayName,
+      deviceId: String(collectionRow.device_id || getPersistentBrowserDeviceId()),
       amountMinor: Number(collectionRow.amount_minor || payload.amountMinor),
       idempotencyKey: String(collectionRow.idempotency_key || payload.idempotencyKey),
       payloadHash: String(collectionRow.payload_hash || ''),
@@ -1344,29 +1345,36 @@ export default function App() {
       reconciliationId: typeof collectionRow.reconciliation_id === 'string' ? collectionRow.reconciliation_id : undefined,
       collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
       recipientName: String(collectionRow.recipient_name || payload.recipientName.trim()),
-      recordedByUid: String(collectionRow.recorded_by_uid || activeStaffMember.authUserId),
+      recordedByUid: activeStaffMember.authUserId,
       signatureStoragePath: String(collectionRow.signature_storage_path || signaturePath),
-      signatureUrl: (await supabase.storage.from('delivery-proofs').createSignedUrl(signaturePath, 3600)).data?.signedUrl,
+      signatureUrl: signedProof?.signedUrl,
     };
+    const nextOrderStatus = typeof orderResult.status === 'string' ? orderResult.status as OrderStatus : order.orderStatus;
+    const nextDeliveryStatus = typeof orderResult.delivery_status === 'string' ? orderResult.delivery_status as DeliveryStatus : order.deliveryStatus;
+    const nextPaymentStatus = typeof orderResult.payment_status === 'string' ? orderResult.payment_status as WebOrder['paymentStatus'] : order.paymentStatus;
+    const nextCodCollectedMinor = Number(orderResult.cod_collected_minor ?? order.codCollectedMinor ?? 0);
+
     setCollections((previous) => [collection, ...previous.filter((item) => item.id !== collection.id)]);
     setOrders((previous) => previous.map((item) => item.id !== order.id ? item : ({
       ...item,
-      orderStatus: String(orderResult.status || 'completed') as OrderStatus,
-      deliveryStatus: String(orderResult.delivery_status || 'delivered') as DeliveryStatus,
-      paymentStatus: String(orderResult.payment_status || 'collected') as WebOrder['paymentStatus'],
+      orderStatus: nextOrderStatus,
+      deliveryStatus: nextDeliveryStatus,
+      paymentStatus: nextPaymentStatus,
+      codCollectedMinor: nextCodCollectedMinor,
       updatedAt: new Date().toISOString(),
       timeline: [...item.timeline, {
         id: `cod-${collection.id}`,
         timestamp: collection.collectedAt,
         actorUid: activeStaffMember.authUserId,
         actorName: activeStaffMember.displayName,
-        dimension: 'delivery',
-        fromState: item.deliveryStatus,
-        toState: 'delivered',
+        dimension: 'payment',
+        fromState: item.paymentStatus,
+        toState: nextPaymentStatus,
         note: `Encaissement COD de ${payload.amountMinor} centimes auprès de ${payload.recipientName.trim()}.`,
       }],
     })));
     setActionError(null);
+    await refreshWorkspace();
   }
 
   async function handleReconcileCourier(
