@@ -889,7 +889,12 @@ export default function App() {
     if (items?.some((item) => !item.purchaseOrderLineId || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
       throw new Error('Quantités de réception invalides.');
     }
-    const request: Record<string, unknown> = {
+    const request: {
+      organization_id: string;
+      purchase_order_id: string;
+      idempotency_key: string;
+      items?: Array<{ purchase_order_line_id: string; quantity: number }>;
+    } = {
       organization_id: organizationId,
       purchase_order_id: poId,
       idempotency_key: `purchase-receipt:${crypto.randomUUID()}`,
