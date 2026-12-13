@@ -204,7 +204,7 @@ begin
     raise exception 'populate_cleanup_removed_append_only_ledger';
   end if;
   if exists(select 1 from public.suppliers s
-      where s.organization_id=v_org and s.idin (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch) and s.is_active=true)
+      where s.organization_id=v_org and s.id in (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch) and s.is_active=true)
     or (select count(*) from public.purchase_orders po where po.organization_id=v_org and po.id=any(
       select purchase_order_ids from public.demo_population_batches where id=v_batch
     ))<>3
