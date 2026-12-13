@@ -38,7 +38,9 @@ begin
   from pg_policies
   where schemaname='public' and tablename='keepalive_pings';
   if not found or v_policy.cmd <> 'INSERT' or v_policy.qual is not null
-     or v_policy.with_check is null or v_policy.with_check = 'true' then
+     or v_policy.with_check is null or v_policy.with_check = 'true'
+     or not (v_policy.roles @> array['anon']::name[])
+     or (v_policy.roles @> array['authenticated']::name[]) then
     raise exception 'keepalive_policy_not_restricted_insert_only';
   end if;
 end
