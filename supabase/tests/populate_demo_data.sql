@@ -218,13 +218,12 @@ begin
   where item->>'id' in (
     select unnest(product_ids)::text from public.demo_population_batches where id=v_batch
   );
-  select coalesce(sum((item->>'active_order_qty')::numeric),0),
-         coalesce(sum((item->>'purchased_qty')::numeric),0)
-    into v_active_qty,v_purchased_qty
-  from jsonb_array_elements(coalesce(v_storefront->'products','[]'::jsonb)) item;
-  if v_public_products<>12 or v_active_qty<=0 or v_purchased_qty<=0 then
-    raise exception 'populate_storefront_metrics_invalid products=% active=% purchased=%',
-      v_public_products,v_active_qty,v_purchased_qty;
+  select count(*) into v_active_qty
+  from jsonb_array_elements(coalesce(v_storefront->'products','[]'::jsonb)) item
+  where item ? 'active_order_qty' or item ? 'purchased_qty';
+  if v_public_products<>12 or v_active_qty<>0 then
+    raise exception 'populate_storefront_privacy_or_product_visibility_invalid products=% exposed_private_metrics=%',
+      v_public_products,v_active_qty;
   end if;
 
   -- A user without an organization membership must not be able to populate.
