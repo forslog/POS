@@ -189,7 +189,11 @@ begin
 
   update public.organizations set public_storefront_enabled=true where id=v_org;
   v_storefront := public.pos_get_public_storefront(v_slug);
-  select jsonb_array_length(coalesce(v_storefront->'products','[]'::jsonb)) into v_public_products;
+  select count(*) into v_public_products
+  from jsonb_array_elements(coalesce(v_storefront->'products','[]'::jsonb)) item
+  where item->>'id' in (
+    select unnest(product_ids)::text from public.demo_population_batches where id=v_batch
+  );
   select coalesce(sum((item->>'active_order_qty')::numeric),0),
          coalesce(sum((item->>'purchased_qty')::numeric),0)
     into v_active_qty,v_purchased_qty
