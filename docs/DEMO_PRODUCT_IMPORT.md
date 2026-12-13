@@ -119,3 +119,20 @@ Vérification SQL : wrapper public `pos_import_demo_products(jsonb)` SECURITY IN
 ## Statut
 
 **EN COURS.** Scrape CAD/Energical et import distant de 28 fiches vérifiés. Cleanup transactionnel et migrations métriques appliqués. Boutique vide techniquement publiable. MBB, droits de réutilisation, variantes structurées, tests Edge Function, recette UI multi-écrans et CI complète restent ouverts.
+
+## Validation complémentaire — 13/12/2026
+
+- Adaptateur MBB corrigé pour le catalogue mono-page : les fiches sont identifiées par leur référence fabricant et une ancre de provenance unique `#product-<REFERENCE>`. Le panneau, l'Edge Function et le RPC privé valident la correspondance entre l'ancre et `sourceId`.
+- Migration additive `20261213110000_demo_product_import_mbb_homepage_anchor_urls` appliquée au projet distant. Les contrôles Owner/Admin, tenant, idempotence, transaction et isolation démo sont conservés.
+- Tests rollback Supabase relancés avec succès : `demo_product_import.sql` et `public_storefront_metrics.sql`. Le second vérifie toujours stock disponible 9, commandes actives 4, achetés 5 et l'absence de fuite PII/coûts.
+- Tests unitaires du parseur MBB et du rapport de marge ajoutés. Le rapport n'est plus calculé avec un coût d'achat estimé à 70 % du prix de vente : si le coût manque, la marge est affichée « Non calculable ».
+- Dernier workflow scraper : CAD = 23 fiches, 0 erreur ; Energical = HTTP 403 ; MBB = `fetch failed` depuis GitHub Actions. Le runner a généré l'artefact CAD uniquement. Aucun contournement réseau.
+- Le catalogue distant reste à 28 fiches scrapées (23 CAD + 5 Energical) dans Plomberie, toutes démo/inactives/non publiques/sans stock/prix commercial ; aucune donnée réelle n'a été modifiée. Le run CAD actuel redécouvre les mêmes 23 URLs et ne crée donc pas de nouveaux produits.
+- La vitrine publique affiche déjà, par article, le stock disponible, les quantités en commandes actives et les quantités achetées. Le dashboard staff affiche stock, commandes en cours, fréquence POS/Web, achetés, CA HT et bénéfice/marge lorsque le coût d'achat est connu. La RPC publique est testée sans exposition des coûts ni données client.
+
+### Blocages externes restant
+
+1. Energical et MBB doivent être accessibles depuis un réseau autorisé ou via un export/API explicitement autorisé avant de relancer l'extraction live. Le code et les tests locaux du parseur ne remplacent pas cette autorisation.
+2. Les droits de réutilisation des textes et surtout des images restent à confirmer. Les images ne sont pas réhébergées.
+3. L'import en base d'un nouveau lot reste une action authentifiée Owner/Admin via Backoffice → Import produits démo. Le scraper ne détient aucun jeton utilisateur et ne peut pas contourner cette frontière.
+4. La recette visuelle du panneau d'import et du storefront sur desktop/tablette/mobile reste à effectuer avec une session Owner/Admin de staging.
