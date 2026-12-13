@@ -1389,9 +1389,14 @@ export function BackofficeView({
                       <span>Livreur *</span>
                       <select value={reconcileCourierUid} onChange={(e) => setReconcileCourierUid(e.target.value)} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2">
                         <option value="">Sélectionner un livreur</option>
-                        {(members || []).filter((member) => member.isActive && member.role === 'courier').map((member) => (
-                          <option key={member.authUserId} value={member.authUserId}>{member.displayName || member.email}</option>
-                        ))}
+                        {Array.from(new Set([
+                          ...(members || []).filter((member) => member.isActive && member.role === 'courier').map((member) => member.authUserId),
+                          ...collections.filter((item) => !item.reconciled && item.storeId === activeStore.id).map((item) => item.courierUid),
+                        ])).map((courierUid) => {
+                          const member = members.find((item) => item.authUserId === courierUid);
+                          const collection = collections.find((item) => item.courierUid === courierUid);
+                          return <option key={courierUid} value={courierUid}>{member?.displayName || collection?.courierName || courierUid}</option>;
+                        })}
                       </select>
                     </label>
                     <label className="space-y-1 text-xs">
