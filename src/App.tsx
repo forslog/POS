@@ -551,7 +551,7 @@ export default function App() {
             note: String(event.description || ''),
           })),
           attempts: [],
-          deliveryOtp: String(result.delivery_otp),
+          deliveryOtp: '',
           idempotencyKey: String(row.idempotency_key),
           createdAt: String(row.created_at),
           updatedAt: String(row.updated_at),
