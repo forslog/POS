@@ -1276,3 +1276,10 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Commits sur main : bda2b8ce83368c7426af49f99ac7e06e4e6fab72 (idempotence + rafraîchissement) et c85e1782cf8115037015c6ff9b44c8aea7d99bb9 (fallback mémoire si sessionStorage indisponible).
 - Le job CI a été relancé par les commits COD concurrents sur main. La validation du code Populate doit être lue sur un run qui termine sur un SHA contenant ces commits ; aucune validation CI complète n'est revendiquée ici.
 - Limite restante : la recette navigateur réelle du clic Populate → catalogue public → nettoyage → catalogue actualisé reste à effectuer avec un compte Owner/Admin. Les tests SQL rollback-only ne remplacent pas cette recette.
+
+## Idempotence des encaissements COD livreur — 14/12/2026
+
+- Audit du formulaire livreur : la clé d'idempotence était régénérée à chaque ouverture de la modale et n'était conservée qu'en mémoire. Un timeout après commit serveur suivi d'un rechargement pouvait donc rejouer le paiement avec une nouvelle clé.
+- La clé est maintenant persistée par organisation, membership livreur et commande dans sessionStorage ; elle reste identique après fermeture/réouverture de la modale et après erreur réseau. Un fallback mémoire est utilisé si sessionStorage est indisponible. La clé est supprimée uniquement après confirmation de la RPC serveur, puis une nouvelle clé sera créée pour un encaissement partiel ultérieur sur la même commande.
+- Commit : e0cd5a23d66af6925c18709e371d99ac59c40d9f. Validation TypeScript/tests/build et build natif en attente du pipeline déclenché sur main.
+- Recette externe toujours requise : simuler un timeout après commit, recharger la page, rejouer le même encaissement et vérifier qu'une seule ligne de collecte et un seul mouvement ledger existent. Le test SQL Rust/rollback ne remplace pas cette preuve de bout en bout.
