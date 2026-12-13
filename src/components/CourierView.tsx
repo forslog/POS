@@ -184,9 +184,11 @@ export function CourierView({
       return;
     }
     const minor = Math.round((Number(amountDzd) || 0) * 100);
-    const alreadyCollected = collections
-      .filter((collection) => collection.orderId === selectedOrder.id)
-      .reduce((sum, collection) => sum + collection.amountMinor, 0);
+    const alreadyCollected = Math.max(
+      selectedOrder.codCollectedMinor || 0,
+      collections.filter((collection) => collection.orderId === selectedOrder.id)
+        .reduce((sum, collection) => sum + collection.amountMinor, 0),
+    );
     const remaining = Math.max(0, selectedOrder.totalMinor - alreadyCollected);
     if (!/^\d{4}$/.test(otpInput)) {
       setFeedback('Saisissez le code OTP à 4 chiffres communiqué par le client.');
@@ -427,7 +429,7 @@ export function CourierView({
                         onClick={() => {
                           setSelectedOrder(ord);
                           setRecipientName(ord.customerName);
-                          const collected = collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0);
+                          const collected = Math.max(ord.codCollectedMinor || 0, collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0));
                           setAmountDzd(String(Math.max(0, ord.totalMinor - collected) / 100));
                           setOtpInput('');
                           setCollectionIdempotencyKey(crypto.randomUUID());
