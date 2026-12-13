@@ -1049,3 +1049,22 @@ Le nombre de 10 entrées distantes sans correspondance directe se décompose en 
 - Retrait du workflow GitHub Actions scraper, du script npm demo:scrape, des deux fichiers scripts/scrape-demo-products* et de l'ancien panneau UI DemoProductImportPanel. Les documents scraper/import sont marqués ARCHIVÉS. Les fonctions/migrations historiques restent présentes pour ne pas casser le nettoyage des 28 anciens DEMO-SCRAPE-* ; ne pas les réutiliser pour les nouveaux jeux.
 - CI Web/typecheck/tests/build réussie sur run 49105416476 et run 49105475040 avec la nouvelle assertion Populate. Les jobs Android/Windows de ces runs ont été annulés par les commits successifs ; run final après stabilisation à vérifier.
 - Dernier commit courant à cette mise à jour : f176d52b5ae055f53db2eeefda61a182c478f6b2. Ne pas déclarer la CI complète verte tant que les jobs natifs et Pages n'ont pas une conclusion success.
+
+
+## Extension Populate — fournisseurs et achats (13/12/2026)
+
+- [x] Chaque lot crée trois fournisseurs fictifs identifiés par code unique, email `example.invalid`, téléphone et wilaya synthétiques ; aucun contact réel ni fournisseur préexistant n'est modifié.
+- [x] Chaque lot crée trois bons de commande fournisseur au statut réceptionné, douze lignes d'achat avec quantités commandées/reçues, trois réceptions et douze mouvements `purchase_receipt`.
+- [x] Les coûts unitaires sont repris des coûts synthétiques des produits ; sous-total, TVA et total des bons sont calculés en DZD.
+- [x] Les réceptions augmentent les soldes de stock et ajoutent leurs mouvements au même ledger append-only. Les réservations et sorties des commandes web restent prises en compte ; test de cohérence ledger/solde exécuté.
+- [x] Le lot conserve les IDs des fournisseurs, bons et réceptions, ainsi que les comptages dans son résultat et son historique Backoffice.
+- [x] Nettoyage : les fournisseurs générés sont désactivés s'ils ne sont pas réutilisés par des achats hors lot. Les bons, lignes, réceptions et mouvements sont conservés comme historique d'audit ; les produits restent archivés/dépubliés avec stock compensé à zéro. Les références d'achats externes protègent toujours les produits.
+- [x] Test SQL rollback-only `supabase/tests/populate_demo_data.sql` exécuté avec succès après ajout des fournisseurs, bons, réceptions et contrôles de cleanup. La transaction de test est annulée ; aucune donnée de test n'est persistée.
+
+Migrations additives appliquées sur Supabase :
+- `20261213143000_populate_suppliers_and_purchases.sql` — colonnes de lot, génération transactionnelle fournisseurs/achats/réceptions et cleanup conservant l'historique.
+- `20261213144000_populate_supplier_result_counts.sql` — expose les nouveaux compteurs dans le résultat RPC.
+- `20261213144500_populate_home_delivery_alignment.sql` — conserve le fulfillment mode `home_delivery` après remplacement de la fonction.
+- `20261213145500_populate_customer_cart_guard.sql` — conserve la protection des clients référencés par un panier.
+
+**Limites restantes :** la recette SQL est verte. La CI complète du HEAD stabilisé, la recette UI avec Owner/Admin et les essais réels Windows/Android restent à vérifier ; ne pas les déclarer terminés sur la seule base du test SQL.
