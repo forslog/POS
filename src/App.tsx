@@ -81,6 +81,7 @@ const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
 };
 
 
+// Database-backed purchasing read models; local state is updated only after RPC success.
 function mapSupplierRows(rows: Array<Record<string, unknown>>): Supplier[] {
   return rows.map((row) => ({
     id: String(row.id),
