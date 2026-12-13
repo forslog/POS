@@ -255,3 +255,29 @@ Le moteur de workflow doit distinguer :
 Ces trois axes ne doivent pas être confondus dans un unique champ de statut. Chaque transition est horodatée, attribuée à un acteur, auditée et synchronisée avec une clé d'idempotence. Le retour déclenche une inspection et une décision sur le stock (remettre en stock, endommagé, rebut) ; le remboursement financier est une opération distincte, autorisée et enregistrée dans le journal financier local.
 
 Le tracking public affiche les jalons logistiques et les mises à jour client pertinentes, mais ne divulgue pas les détails de paiement ou les notes internes.
+
+
+## Décisions confirmées — choix livraison / tracking / e-commerce
+
+Date de confirmation : 13 décembre 2026.
+
+- **Livraison : both.** Le produit doit gérer la livraison par livreurs internes et, lorsque le commerce le configure, la remise à un transporteur externe. Le choix d'un mode est porté par chaque expédition ; une même organisation peut activer les deux.
+- **Tracking : both.** Le suivi combine chronologie d'événements et GPS facultatif. Le GPS est activé par organisation et par tournée/livraison, avec consentement, permissions, rétention limitée et collecte pendant la mission uniquement. Aucun suivi continu par défaut.
+- **Preuves de livraison : OTP, photo et scan.** Ces preuves sont configurables par tenant et par commande. L'OTP doit être à durée limitée, stocké sous forme de hash, limité en tentatives et invalidé après usage. Les photos sont stockées dans un stockage contrôlé avec accès privé et règles de rétention. Le scan QR/barcode atteste une étape mais ne suffit pas seul à prouver la remise au destinataire.
+- **Transporteurs : internal.** Le périmètre initial est un tracking et une flotte gérés dans le produit ; aucune API DHL/FedEx/UPS ou agrégateur n'est requise pour le premier lot. Préserver une interface d'adaptateur pour de futures intégrations, sans développer ni activer ces connecteurs à ce stade.
+- **E-commerce : both.** Le site transmet les commandes vers le cloud lorsque disponible et conserve une file de commandes locale côté navigateur/appareil si le réseau est indisponible. À la reconnexion, l'envoi est idempotent. La commande reste en attente jusqu'à son accusé de réception cloud, puis elle est importée par le POS local/Android. Le site ne prétend pas réserver du stock réel en cas d'indisponibilité du serveur local ; il affiche la disponibilité et son horodatage comme indicatifs.
+- Les commandes importées depuis le web et les ventes physiques gardent des origines/canaux distincts. La commande web ne décrémente le stock local qu'au moment de la réservation ou de l'acceptation locale explicitement définie par le workflow.
+
+### Conséquences d'implémentation
+
+1. Module de flotte interne : livreurs, véhicules optionnels, disponibilité, affectations, tournées et historique d'affectation.
+2. Module tracking : expédition, numéro de suivi, événements append-only, scan, coordonnées GPS ponctuelles, preuves OTP/photo, incidents et page publique de suivi.
+3. API Rust locale comme autorité pour les événements de livraison générés dans le magasin ; Android distant peut mettre en file des commandes d'action signées et idempotentes.
+4. Modèle de commande web avec file locale navigateur, identifiant client stable, clé d'idempotence, état de soumission, reprise et accusé cloud.
+5. Synchronisation cloud uniquement comme transport ; les commandes importées sont dédupliquées dans l'inbox locale avant création des objets métier.
+6. La commande, l'affectation, les scans et événements locaux ainsi que l'outbox sont écrits dans la même transaction PostgreSQL lorsque leur cohérence l'exige.
+7. Les statuts logistique, décision client et statut financier restent trois axes séparés ; le paiement à la livraison doit être rapproché avec les encaissements et la caisse locale.
+
+### Ambiguïté métier restante
+
+Le choix « Livraison : both » est interprété comme livraison par livreur interne et expédition via un transporteur externe possible, tandis que « Transporteurs : internal » signifie que la première version ne développe que la flotte et le tracking internes, sans intégration API de transporteurs tiers. Cette interprétation devra être confirmée avant la conception finale des connecteurs.
