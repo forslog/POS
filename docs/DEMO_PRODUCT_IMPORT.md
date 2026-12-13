@@ -101,7 +101,7 @@ Vérification SQL : wrapper public `pos_import_demo_products(jsonb)` SECURITY IN
 - Import distant via RPC Owner/Admin dans l'organisation **Plomberie** (`dc233370-8176-41cb-9b09-ff23a21bc8b0`) : lot `demo-import:20261213-cad-23-v1`, 23 produits créés, 0 ignoré.
 - Vérification post-import : 23 produits `DEMO-SCRAPE-*`, tous `is_demo=true`, `is_active=false`, `is_public=false`, `unit_price_minor=0`, `cost_price_minor=0`, aucun mouvement de stock. L'organisation distincte `POS` n'a pas été modifiée.
 - Les URL image sont uniquement des métadonnées de provenance. Aucun média n'est réhébergé ; les droits de réutilisation restent non confirmés.
-- Les tests rollback-only `demo_product_import.sql` et `public_storefront_metrics.sql` ont été exécutés sans exception après correction du test SQL et révocation du SELECT anon sur `sale_lines`. Le test storefront saute toutefois les assertions payload faute de boutique publique active.
+- Les tests rollback-only `demo_product_import.sql` et `public_storefront_metrics.sql` ont été exécutés sans exception après correction du test SQL et révocation du SELECT anon sur `sale_lines`. Le test storefront crée désormais ses propres fixtures transactionnelles puis vérifie réellement `available_stock=9`, `active_order_qty=4` et `purchased_qty=5` (3 unités POS + 2 livrées), sans double comptage ni fuite de PII/coûts. La transaction est rollbackée et aucune vitrine réelle n'est activée.
 
 ## Travaux encore ouverts
 
