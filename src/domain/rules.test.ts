@@ -861,8 +861,19 @@ test('Dashboard analytics computes order frequency, realized profit, and restock
     ],
   };
 
+  const noCostProduct = { ...TEST_PRODUCTS[1], id: 'prod-no-cost', sku: 'NO-COST-001', name: 'Article sans coût', unitPriceMinor: 100_000, costPriceMinor: 0 };
+  hotSales[0].lines.push({
+    id: 'sl-no-cost',
+    productId: noCostProduct.id,
+    snapshotSku: noCostProduct.sku,
+    snapshotName: noCostProduct.name,
+    quantity: 2,
+    unitPriceMinor: noCostProduct.unitPriceMinor,
+    lineTotalMinor: 200_000,
+  });
+
   const analytics = computeProductDemandProfitAnalytics(
-    [hotProduct, TEST_PRODUCTS[1]],
+    [hotProduct, noCostProduct],
     sparseMovements,
     store.warehouseId,
     hotSales,
@@ -877,6 +888,12 @@ test('Dashboard analytics computes order frequency, realized profit, and restock
   assert.equal(row.cogsMinor, 3_000_000);
   assert.equal(row.profitMinor, 3_000_000);
   assert.equal(row.marginPercent, 50);
+
+  const noCostRow = analytics.rows.find((r) => r.productId === noCostProduct.id)!;
+  assert.equal(noCostRow.costDataComplete, false);
+  assert.equal(noCostRow.profitMinor, 0);
+  assert.equal(analytics.costMissingProducts, 1);
+  assert.equal(analytics.recommendations.some((r) => r.productId === noCostProduct.id), false);
 
   assert.equal(analytics.recommendations.length >= 1, true);
   const topRec = analytics.recommendations[0];
