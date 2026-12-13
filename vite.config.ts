@@ -77,6 +77,11 @@ export default defineConfig(() => {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: ({ request }) => request.destination === 'image',
               handler: 'StaleWhileRevalidate',
@@ -86,12 +91,6 @@ export default defineConfig(() => {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
                 },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
