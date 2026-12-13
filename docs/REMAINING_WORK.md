@@ -817,3 +817,9 @@ Commits du collecteur :
 - `2148e5521f139144b3b7eefb6dc4112f63f9dcef` — script de découverte.
 - `7d76da55d3256830667c6974a106c2c5eb081374` — tests du parseur.
 - `5bc8d5cc500acab456f036958a7d7d6c3528462a` — commandes npm.
+
+
+### CI scraper — mise à jour
+- Run initial `49084857651` : échec du typecheck sur le parseur meta du scraper ; erreur reproduite à partir des logs GitHub Actions.
+- Correction appliquée : commit `29fbb064b3691b80caaca3dd57fd5eb8ab9ba267`.
+- Run CI correctif `49084961401` et Pages `49084961451` : en attente au dernier contrôle. La validation reste ouverte.
