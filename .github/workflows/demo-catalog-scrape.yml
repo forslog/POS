@@ -33,6 +33,8 @@ jobs:
           node-version: '22'
 
       - name: Run bounded catalogue discovery
+        id: scrape
+        continue-on-error: true
         run: |
           mkdir -p artifacts
           node scripts/scrape-demo-products.mjs \
@@ -40,6 +42,10 @@ jobs:
             --limit 5 \
             --delay-ms 1000 \
             --out "artifacts/${{ matrix.source }}-smoke.json"
+
+      - name: Report source availability
+        if: steps.scrape.outcome == 'failure'
+        run: echo "::warning::Source ${{ matrix.source }} was unreachable or denied the scrape. No data was imported."
 
       - name: Upload discovery JSON
         if: always()
