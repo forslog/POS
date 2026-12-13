@@ -312,3 +312,29 @@ Après le jalon **Livré**, la réception et les éventuels retours suivent les 
 10. Paiement et rapprochement financier selon le mode de paiement configuré
 
 La chronologie logistique, la décision de réception/retour et l'état financier restent trois axes indépendants. Le suivi public n'expose que les événements logistiques et les informations client explicitement autorisées.
+
+
+### Décision confirmée — paiement des commandes livrées (COD)
+
+Date de confirmation : 13 décembre 2026.
+
+Le mode de paiement retenu pour les commandes livrées est **COD (Cash on Delivery / paiement à la livraison)**.
+
+Règles fonctionnelles :
+- Le montant dû est présenté au client avant la confirmation de remise, avec devise et détail du solde.
+- Le livreur collecte le montant dû au moment de la livraison, selon les moyens de paiement autorisés et configurés par le tenant (espèces et autres moyens éventuels).
+- Le livreur enregistre le montant réellement collecté, le moyen de paiement, l'heure, la référence éventuelle et l'identifiant de la livraison. Une collecte partielle doit être explicitement enregistrée comme paiement partiel avec solde restant ; elle ne doit jamais être marquée « payée » par défaut.
+- La preuve de remise et l'encaissement sont deux événements distincts. Une livraison peut être marquée remise sans être financièrement réglée, et un paiement ne prouve pas à lui seul la remise du colis.
+- Le paiement COD est d'abord enregistré localement par le serveur POS lorsqu'il est connecté au réseau local. En mode Android distant sans serveur local, l'encaissement déclaré est une demande/événement en attente de validation et de rapprochement ; il ne devient pas une écriture comptable locale définitive avant validation idempotente par le serveur local, sauf protocole transactionnel distant dédié explicitement activé.
+- À son retour, le livreur remet les fonds selon la procédure du commerce. Le système rapproche les montants collectés par livreur/livraison avec la caisse et signale les écarts, annulations, paiements manquants ou excédents.
+- Les retours et remboursements sont traités séparément du paiement COD initial. Tout remboursement doit référencer le paiement d'origine, respecter le montant net remboursable et produire une écriture d'audit et financière idempotente.
+- Les statuts financiers restent indépendants du tracking : à percevoir, partiellement perçu, perçu, écart à rapprocher, remboursement en attente, remboursé partiellement ou totalement.
+
+Scénarios de test obligatoires :
+1. Livraison COD avec paiement intégral : un seul encaissement et statut « perçu ».
+2. Livraison COD avec paiement partiel : solde restant exact, statut partiellement perçu.
+3. Livraison déclarée remise sans encaissement : la commande reste financièrement due.
+4. Encaissement enregistré deux fois ou synchronisé plusieurs fois : aucun doublon financier.
+5. Déclaration Android distante hors ligne : mise en attente puis rapprochement local sans double encaissement.
+6. Retour partiel après paiement COD : calcul du montant remboursable à partir des lignes/quantités et du paiement d'origine.
+7. Clôture de tournée/livreur : rapprochement des montants attendus et remis, avec écarts audités.
