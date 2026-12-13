@@ -516,6 +516,7 @@ export interface ProductAnalyticsRow {
   cogsMinor: number;
   profitMinor: number;
   marginPercent: number;
+  costDataComplete: boolean;
   stockCoverRatio: number;
 }
 
@@ -542,6 +543,7 @@ export interface ProductDemandProfitAnalytics {
   rows: ProductAnalyticsRow[];
   recommendations: ProductStockMarginRecommendation[];
   totalProfitMinor: number;
+  costMissingProducts: number;
   totalRevenueHtMinor: number;
   totalUnitsPurchased: number;
   totalOrdersCount: number;
@@ -599,7 +601,7 @@ export function computeProductDemandProfitAnalytics(
       const effectiveTaxBps = Math.max(0, product.taxBps);
       const netTax = Math.round((netTtc * effectiveTaxBps) / (10000 + effectiveTaxBps));
       const netHt = Math.max(0, netTtc - netTax);
-      const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
+      const unitCost = Math.max(0, product.costPriceMinor);
 
       acc.unitsPurchased += line.quantity;
       acc.revenueTtcMinor += netTtc;
@@ -630,7 +632,7 @@ export function computeProductDemandProfitAnalytics(
         const taxBps = Math.max(0, product.taxBps);
         const lineTax = Math.round((lineTtc * taxBps) / (10000 + taxBps));
         const lineHt = Math.max(0, lineTtc - lineTax);
-        const unitCost = product.costPriceMinor > 0 ? product.costPriceMinor : Math.round(line.unitPriceMinor * 0.7);
+        const unitCost = Math.max(0, product.costPriceMinor);
 
         acc.unitsPurchased += line.quantity;
         acc.revenueTtcMinor += lineTtc;
@@ -647,8 +649,11 @@ export function computeProductDemandProfitAnalytics(
   const rows: ProductAnalyticsRow[] = products.map((product) => {
     const acc = accumulators.get(product.id)!;
     const stats = storefrontStats[product.id];
-    const profitMinor = acc.revenueHtMinor - acc.cogsMinor;
-    const marginPercent = acc.revenueHtMinor > 0 ? Number(((profitMinor / acc.revenueHtMinor) * 100).toFixed(1)) : 0;
+    const costDataComplete = acc.unitsPurchased === 0 || product.costPriceMinor > 0;
+    const profitMinor = costDataComplete ? acc.revenueHtMinor - acc.cogsMinor : 0;
+    const marginPercent = costDataComplete && acc.revenueHtMinor > 0
+      ? Number(((profitMinor / acc.revenueHtMinor) * 100).toFixed(1))
+      : 0;
     const totalOrderFrequency = acc.posOrderFrequency + acc.webOrderFrequency;
     const stockCoverRatio =
       acc.unitsPurchased > 0 ? Number((stats.availableStock / acc.unitsPurchased).toFixed(2)) : stats.availableStock;
@@ -669,6 +674,7 @@ export function computeProductDemandProfitAnalytics(
       cogsMinor: acc.cogsMinor,
       profitMinor,
       marginPercent,
+      costDataComplete,
       stockCoverRatio,
     };
   });
@@ -684,7 +690,7 @@ export function computeProductDemandProfitAnalytics(
   const recommendations: ProductStockMarginRecommendation[] = [];
   for (const row of rows) {
     const product = productMap.get(row.productId);
-    if (!product) continue;
+    if (!product || !row.costDataComplete) continue;
 
     const highDemand = row.totalOrderFrequency >= 2 || row.unitsPurchased >= 3 || row.activeOrderUnits >= 1;
     if (!highDemand) continue;
@@ -767,7 +773,8 @@ export function computeProductDemandProfitAnalytics(
   return {
     rows,
     recommendations,
-    totalProfitMinor: rows.reduce((sum, r) => sum + r.profitMinor, 0),
+    totalProfitMinor: rows.reduce((sum, r) => sum + (r.costDataComplete ? r.profitMinor : 0), 0),
+    costMissingProducts: rows.filter((r) => !r.costDataComplete).length,
     totalRevenueHtMinor: rows.reduce((sum, r) => sum + r.revenueHtMinor, 0),
     totalUnitsPurchased: rows.reduce((sum, r) => sum + r.unitsPurchased, 0),
     totalOrdersCount: sales.length + validWebOrders.length,
