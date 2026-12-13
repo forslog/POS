@@ -105,7 +105,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [error, setError] = useState('');
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
-  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string; deliveryOtp: string } | null>(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
   const trackingTokenRef = useRef(`trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`);
   const idempotencySignatureRef = useRef('');
@@ -303,11 +303,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           message.includes('demo_population_batch_unavailable') ? 'Ce lot de démonstration n’est plus actif. Actualisez le catalogue.' :
           message.includes('demo_products_must_belong_to_one_active_batch') ? 'Le panier doit contenir des produits d’un seul lot Populate.' : message);
       } else {
-        const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string };
-        if (result.tracking_token !== trackingTokenRef.current) {
+        const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string; delivery_otp: string };
+        if (result.tracking_token !== trackingTokenRef.current || !/^\\d{4}$/.test(result.delivery_otp || '')) {
           throw new Error('Le jeton de suivi sécurisé n’a pas été retourné. La commande peut avoir été enregistrée ; consultez votre espace client avant toute nouvelle tentative.');
         }
-        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token });
+        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token, deliveryOtp: result.delivery_otp });
         setCart([]);
         idempotencyKeyRef.current = crypto.randomUUID();
         trackingTokenRef.current = `trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
@@ -398,6 +398,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                   <p className="text-xs font-semibold text-emerald-900">Jeton privé de suivi — conservez-le</p>
                   <code className="mt-1 block break-all text-xs text-emerald-950">{confirmation.trackingToken}</code>
                   <p className="mt-1 text-xs text-emerald-800">Ce jeton n’est affiché qu’à la confirmation. Le serveur ne conserve que son empreinte SHA-256.</p>
+                  <div className="mt-3 border-t border-emerald-100 pt-3">
+                    <p className="text-xs font-semibold text-emerald-900">Code OTP à communiquer au livreur à la remise</p>
+                    <code className="mt-1 block text-2xl font-bold tracking-[0.3em] text-emerald-950">{confirmation.deliveryOtp}</code>
+                    <p className="mt-1 text-xs text-emerald-800">Gardez ce code confidentiel jusqu’à la livraison. Il sera vérifié par le serveur.</p>
+                  </div>
                 </div>
                 <button type="button" onClick={onOpenAccount} className="mt-4 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white">Suivre ma commande</button>
               </section>
