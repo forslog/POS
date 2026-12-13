@@ -115,6 +115,7 @@ Les versions distantes correspondantes ont été contrôlées via list_migration
 - Tests exécutés sans exception :
   - supabase/tests/public_storefront_privacy.sql
   - supabase/tests/demo_checkout_rpc_boundary.sql — PASS (appel standard refusé, wrapper démo valide en transaction rollbackée, feature flag restauré à false)
+  - supabase/tests/populate_demo_checkout.sql — PASS (garde du checkout démo et isolation des lots)
   - supabase/tests/keepalive_insert_only.sql
   - supabase/tests/security_surface_regression.sql
   - supabase/tests/system_owner_security.sql
