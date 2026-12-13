@@ -106,10 +106,8 @@ test('dashboard product analytics separates available stock, active orders and d
       quantity: 3,
       unitPriceMinor: 1_190,
       lineTotalMinor: 3_570,
-      taxBps: 1900,
-      taxMinor: 570,
     }],
-  } as Sale;
+  } as unknown as Sale;
   const activeOrder = {
     orderStatus: 'accepted',
     deliveryStatus: 'assigned',
