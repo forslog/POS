@@ -116,7 +116,7 @@ begin
   end if;
   select description_snapshot,sku_snapshot into v_snapshot_name,v_snapshot_sku
   from public.purchase_order_lines
-  where organization_id=f.organization_id and id=v_line_id;
+  where organization_id=f.organization_id and id=v_line;
   if v_snapshot_name<>'Rollback audit variant'
      or v_snapshot_sku not like 'AUDIT-VARIANT-%' then
     raise exception 'PURCHASE_ORDER_VARIANT_SNAPSHOT_NOT_PRESERVED';
