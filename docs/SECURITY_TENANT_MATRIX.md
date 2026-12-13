@@ -60,6 +60,7 @@ Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés
 
 - `supabase/tests/public_storefront_privacy.sql` — PASS
 - `supabase/tests/demo_checkout_rpc_boundary.sql` — PASS (direct RPC refusé, wrapper valide en rollback, flag restauré à false)
+- `supabase/tests/populate_demo_checkout.sql` — PASS
 - `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
 - `supabase/tests/security_surface_regression.sql` — PASS
 - `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive ne peut pas être validée faute de compte Owner réel
