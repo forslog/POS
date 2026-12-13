@@ -136,7 +136,7 @@ interface BackofficeViewProps {
   onReceivePurchaseOrder: (poId: string, items?: Array<{ purchaseOrderLineId: string; quantity: number }>) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
-  onReconcileCourier: (courierUid: string, handedOverMinor: number, justification?: string) => void;
+  onReconcileCourier: (courierUid: string, handedOverMinor: number, justification: string | undefined, idempotencyKey: string) => Promise<void>;
   onUpsertZone?: (payload: {
     zoneId?: string;
     wilaya: string;
@@ -202,6 +202,7 @@ export function BackofficeView({
   onReceivePurchaseOrder,
   onOrderTransition,
   onAssignCourier,
+  onReconcileCourier,
   onUpsertZone,
   onDataChanged,
   onInitiatePosReturn,
@@ -236,6 +237,12 @@ export function BackofficeView({
   const [zoneIsActive, setZoneIsActive] = useState(true);
   const [zoneSaving, setZoneSaving] = useState(false);
   const [zoneFeedback, setZoneFeedback] = useState<string | null>(null);
+  const [reconcileCourierUid, setReconcileCourierUid] = useState('');
+  const [reconcileAmountDzd, setReconcileAmountDzd] = useState('');
+  const [reconcileJustification, setReconcileJustification] = useState('');
+  const [reconcileIdempotencyKey, setReconcileIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [reconcileSaving, setReconcileSaving] = useState(false);
+  const [reconcileFeedback, setReconcileFeedback] = useState<string | null>(null);
   const [activeZReport, setActiveZReport] = useState<SessionZReport | null>(null);
 
   // Quick POS return creator state
@@ -1367,19 +1374,83 @@ export function BackofficeView({
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold">Rapprochement caisse livreur (COD)</h3>
-                    <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                      Lecture seule
+                    <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
+                      Transaction serveur
                     </span>
                   </div>
                   <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Le rapprochement transactionnel COD côté serveur n’est pas encore raccordé à une RPC Supabase. Aucun encaissement ne peut être clôturé depuis l’interface tant que la persistance serveur n’est pas activée.
+                    Les encaissements non rapprochés sont verrouillés et rapprochés atomiquement par livreur et magasin. Tout écart doit être justifié.
                   </p>
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Encaissements enregistrés : <strong className="font-mono-tabular">{collections.length}</strong> · Rapprochements archivés :{' '}
-                    <strong className="font-mono-tabular">{reconciliations.length}</strong>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="space-y-1 text-xs">
+                      <span>Livreur *</span>
+                      <select value={reconcileCourierUid} onChange={(e) => setReconcileCourierUid(e.target.value)} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2">
+                        <option value="">Sélectionner un livreur</option>
+                        {members.filter((member) => member.isActive && member.role === 'courier').map((member) => (
+                          <option key={member.authUserId} value={member.authUserId}>{member.displayName || member.email}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Montant remis (DZD) *</span>
+                      <input type="number" min="0" step="0.01" value={reconcileAmountDzd} onChange={(e) => setReconcileAmountDzd(e.target.value)} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                  </div>
+                  {(() => {
+                    const pending = collections.filter((item) => item.storeId === activeStore.id && item.courierUid === reconcileCourierUid && !item.reconciled);
+                    const expectedMinor = pending.reduce((sum, item) => sum + item.amountMinor, 0);
+                    const handedOverMinor = Math.round((Number(reconcileAmountDzd) || 0) * 100);
+                    const varianceMinor = handedOverMinor - expectedMinor;
+                    return (
+                      <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3 space-y-2 text-xs">
+                        <div className="flex justify-between gap-2"><span>Encaissements en attente</span><strong>{pending.length}</strong></div>
+                        <div className="flex justify-between gap-2"><span>Montant attendu</span><strong className="font-mono-tabular">{formatMoneyDzd(expectedMinor)}</strong></div>
+                        <div className="flex justify-between gap-2"><span>Écart prévisionnel</span><strong className="font-mono-tabular">{formatMoneyDzd(varianceMinor)}</strong></div>
+                        {varianceMinor !== 0 && (
+                          <label className="block space-y-1 pt-1">
+                            <span>Justification obligatoire de l’écart *</span>
+                            <textarea value={reconcileJustification} onChange={(e) => setReconcileJustification(e.target.value)} maxLength={1000} rows={2} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!isOnline || reconcileSaving || !reconcileCourierUid || pending.length === 0 || !Number.isFinite(handedOverMinor) || handedOverMinor < 0 || (varianceMinor !== 0 && !reconcileJustification.trim())}
+                          onClick={async () => {
+                            setReconcileSaving(true);
+                            setReconcileFeedback(null);
+                            try {
+                              await onReconcileCourier(reconcileCourierUid, handedOverMinor, reconcileJustification.trim() || undefined, reconcileIdempotencyKey);
+                              setReconcileAmountDzd('');
+                              setReconcileJustification('');
+                              setReconcileIdempotencyKey(crypto.randomUUID());
+                              setReconcileFeedback('Rapprochement enregistré et encaissements clôturés sur le serveur.');
+                            } catch (error) {
+                              setReconcileFeedback(error instanceof Error ? error.message : 'Rapprochement impossible.');
+                            } finally {
+                              setReconcileSaving(false);
+                            }
+                          }}
+                          className="w-full rounded-lg bg-[#2F684E] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          {reconcileSaving ? 'Rapprochement…' : 'Valider le rapprochement'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  {!isOnline && <p className="text-xs text-red-700 dark:text-red-300">Connexion Internet obligatoire pour rapprocher les espèces.</p>}
+                  {reconcileFeedback && <p role="status" className="text-xs text-[#5F6C64] dark:text-[#A9B5AE]">{reconcileFeedback}</p>}
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold">Historique des rapprochements</div>
+                    {reconciliations.filter((item) => item.storeId === activeStore.id).slice(0, 8).map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0ECE2] dark:border-[#222B26] py-2 text-xs">
+                        <div><strong>{item.courierName}</strong><div className="text-[#5F6C64] dark:text-[#94A199]">{new Date(item.createdAt).toLocaleString()}</div></div>
+                        <div className="text-right font-mono-tabular"><div>{formatMoneyDzd(item.handedOverMinor)} remis</div><div className={item.varianceMinor === 0 ? 'text-[#2F684E]' : 'text-amber-700 dark:text-amber-300'}>Écart {formatMoneyDzd(item.varianceMinor)}</div></div>
+                      </div>
+                    ))}
+                    {reconciliations.filter((item) => item.storeId === activeStore.id).length === 0 && <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun rapprochement enregistré.</p>}
                   </div>
                 </div>
 
