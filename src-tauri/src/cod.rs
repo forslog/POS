@@ -36,7 +36,10 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     if input.collected_by.trim().is_empty() {
         bail!("L'identifiant du collecteur est obligatoire");
     }
-    if !matches!(input.method.as_str(), "cash" | "card" | "transfer" | "other") {
+    if !matches!(
+        input.method.as_str(),
+        "cash" | "card" | "transfer" | "other"
+    ) {
         bail!("Mode d'encaissement COD invalide");
     }
     if input.currency.len() != 3 || !input.currency.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -55,7 +58,9 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
         || fraction.is_some_and(|value| {
             value.is_empty() || value.len() > 2 || !value.bytes().all(|byte| byte.is_ascii_digit())
         })
-        || amount.parse::<f64>().map_or(true, |value| !value.is_finite() || value <= 0.0)
+        || amount
+            .parse::<f64>()
+            .map_or(true, |value| !value.is_finite() || value <= 0.0)
     {
         bail!("Montant COD invalide : utilisez un montant positif avec deux décimales maximum");
     }
@@ -64,14 +69,17 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
 
 /// Records a COD collection atomically. The delivery row lock serializes concurrent
 /// collectors; idempotency is scoped to the tenant; ledger and outbox commit together.
-pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result<CodPaymentReceipt> {
+pub async fn record_cod_payment(
+    pool: &PgPool,
+    input: CodPaymentInput,
+) -> Result<CodPaymentReceipt> {
     validate_cod_input(&input)?;
     let mut tx = pool.begin().await.context("Ouverture transaction COD impossible")?;
 
     // Serialize all payments for this delivery before checking balance/idempotency.
     let delivery = sqlx::query(
         "SELECT cod_due::text AS cod_due, currency::text AS currency, status
-         FROM pos_deliveries WHERE tenant_id = $1 AND id = $2 FOR UPDATE"
+         FROM pos_deliveries WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(input.tenant_id)
     .bind(input.delivery_id)
@@ -93,7 +101,7 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
         "SELECT id, delivery_id, amount::text AS amount, currency::text AS currency,
                 method, COALESCE(reference, '') AS reference
          FROM pos_cod_payments
-         WHERE tenant_id = $1 AND idempotency_key = $2"
+         WHERE tenant_id = $1 AND idempotency_key = $2",
     )
     .bind(input.tenant_id)
     .bind(&input.idempotency_key)
@@ -102,9 +110,8 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
 
     let payment_id = if let Some(row) = existing {
         let existing_amount: String = row.get("amount");
-        let amount_matches = sqlx::query_scalar::<_, bool>(
-            "SELECT $1::numeric = $2::numeric"
-        )
+        let amount_matches =
+            sqlx::query_scalar::<_, bool>("SELECT $1::numeric = $2::numeric")
         .bind(&existing_amount)
         .bind(&input.amount)
         .fetch_one(&mut *tx)
@@ -122,9 +129,14 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
         let totals = cod_totals(&mut tx, input.tenant_id, input.delivery_id, &due).await?;
         tx.commit().await?;
         return Ok(CodPaymentReceipt {
-            payment_id, delivery_id: input.delivery_id, amount: stored_amount,
-            currency: input.currency, total_collected: totals.0,
-            remaining_due: totals.1, payment_status: totals.2, replayed: true,
+            payment_id,
+            delivery_id: input.delivery_id,
+            amount: stored_amount,
+            currency: input.currency,
+            total_collected: totals.0,
+            remaining_due: totals.1,
+            payment_status: totals.2,
+            replayed: true,
         });
     } else {
         let id = Uuid::new_v4();
@@ -132,7 +144,7 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
             "INSERT INTO pos_cod_payments
              (id, tenant_id, delivery_id, idempotency_key, amount, currency, method,
               reference, collected_by, collected_at)
-             VALUES ($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9,$10::timestamptz)"
+             VALUES ($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9,$10::timestamptz)",
         )
         .bind(id)
         .bind(input.tenant_id)
@@ -154,7 +166,7 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
     sqlx::query(
         "INSERT INTO pos_outbox_events
          (tenant_id, aggregate_type, aggregate_id, event_type, payload)
-         VALUES ($1, 'delivery', $2, 'cod.payment_recorded', $3)"
+         VALUES ($1, 'delivery', $2, 'cod.payment_recorded', $3)",
     )
     .bind(input.tenant_id)
     .bind(input.delivery_id)
@@ -179,7 +191,9 @@ pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result
         .execute(&mut *tx)
         .await?;
 
-    tx.commit().await.context("Validation transaction COD impossible")?;
+    tx.commit()
+        .await
+        .context("Validation transaction COD impossible")?;
 
     Ok(CodPaymentReceipt {
         payment_id,
@@ -204,7 +218,7 @@ async fn cod_totals(
                 ($3::numeric - COALESCE(SUM(amount), 0))::text AS remaining,
                 ($3::numeric - COALESCE(SUM(amount), 0)) <= 0 AS is_collected,
                 COALESCE(SUM(amount), 0) = 0 AS is_unpaid
-         FROM pos_cod_payments WHERE tenant_id = $1 AND delivery_id = $2"
+         FROM pos_cod_payments WHERE tenant_id = $1 AND delivery_id = $2",
     )
     .bind(tenant_id)
     .bind(delivery_id)
@@ -265,10 +279,19 @@ mod tests {
         assert!(validate_cod_input(&value).is_err());
     }
 
-    
+
     #[test]
     fn rejects_amounts_that_would_be_rounded_or_overflow_numeric() {
-        for amount in ["0", "0.00", "1.001", "1e3", "1,50", "-1", "+1", "12345678901234567.00"] {
+        for amount in [
+            "0",
+            "0.00",
+            "1.001",
+            "1e3",
+            "1,50",
+            "-1",
+            "+1",
+            "12345678901234567.00",
+        ] {
             let mut value = input();
             value.amount = amount.into();
             assert!(validate_cod_input(&value).is_err(), "accepted {amount}");
