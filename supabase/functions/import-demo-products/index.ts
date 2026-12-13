@@ -54,7 +54,11 @@ Deno.serve(async (req: Request) => {
       const value = item as Record<string, unknown>;
       const sourceUrl = typeof value.sourceUrl === "string" ? value.sourceUrl : "";
       const name = typeof value.name === "string" ? value.name.trim() : "";
-      if (!/^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(sourceUrl) || name.length < 3 || name.length > 240) {
+      const allowedSourceUrl =
+        /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(sourceUrl) ||
+        /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(sourceUrl) ||
+        /^https:\/\/(www\.)?mbb-dz\.com\/p\/[^?#\s]*\.html$/i.test(sourceUrl);
+      if (!allowedSourceUrl || name.length < 3 || name.length > 240) {
         throw new Error("Invalid source URL or product name");
       }
       return {
