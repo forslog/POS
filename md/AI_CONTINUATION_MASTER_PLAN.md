@@ -827,3 +827,16 @@ Ne pas reprendre les anciens objectifs de scraping CAD/Energical/MBB. Le besoin 
 - Workflow scraper, commande npm demo:scrape, scripts de scraping et panneau DemoProductImportPanel supprimés. Les docs scraper/import sont archivés. Conserver uniquement les anciennes migrations/RPC nécessaires à l'audit et au nettoyage éventuel des anciens lots DEMO-SCRAPE-*.
 - CI Web/typecheck/tests/build a réussi sur runs 49105416476 et 49105475040. Les jobs Android/Windows ont été annulés par des commits ultérieurs ; déclencher et vérifier une CI complète sur le HEAD stabilisé, puis Pages.
 - Ne pas lancer Populate automatiquement : l'opération est explicite depuis le Backoffice. Ne pas insérer de ventes POS ou d'achats directement ; ces scénarios devront réutiliser leurs RPC transactionnelles et avoir une stratégie d'archivage/ledger spécifique.
+
+
+## Extension Populate — fournisseurs et réception d'achats (13/12/2026)
+
+Le lot Populate couvre désormais également l'approvisionnement, en s'appuyant sur les tables métier existantes `suppliers`, `purchase_orders`, `purchase_order_lines` et `goods_receipts` (aucune table parallèle de démonstration).
+
+- Trois fournisseurs fictifs par lot, codes uniques `POP-<batch>-SUP-xx`, contacts `example.invalid`, adresse/wilaya synthétiques et notes explicitement DEMO.
+- Trois bons réceptionnés et douze lignes (quantités commandées = reçues), trois entêtes de réception et douze mouvements `purchase_receipt`.
+- Coûts, TVA, sous-totaux et totaux calculés de façon cohérente en DZD. Les mouvements d'entrée alimentent le même ledger que le stock initial et les livraisons e-commerce.
+- Les UUID fournisseurs/achats/réceptions sont tracés dans `demo_population_batches`; les compteurs sont visibles dans Populate.
+- Cleanup ne supprime pas les documents d'achat/réception ni les mouvements append-only : il désactive seulement les fournisseurs non utilisés hors lot, archive les produits, dépublie le catalogue et compense les soldes. Une ligne d'achat hors lot protège le produit.
+- Migrations appliquées : `20261213143000_populate_suppliers_and_purchases`, `20261213144000_populate_supplier_result_counts`, `20261213144500_populate_home_delivery_alignment`, `20261213145500_populate_customer_cart_guard`.
+- Test SQL rollback-only complet réussi après extension. Rejouer ce test après toute évolution des statuts/relations d'achat. La CI complète et la recette UI/appareils sur le HEAD final restent à vérifier.
