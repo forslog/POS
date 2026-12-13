@@ -4,7 +4,7 @@
 > Dernière consolidation : 13 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD vérifié le 13/12/2026 : d1f8e6cfc15db08492694ff0eebba2507cb8cc44 (audit fonctionnel repris ; CI Web/Android/Windows et Pages verte).
+> HEAD applicatif vérifié après correction Populate : 450b790e0bff7bd060fe0ceed79dfb035090b8d4.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -68,34 +68,6 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 | P2 | Fusion organisations | Prévisualisation seulement ; fusion réelle non implémentée | Mapping complet, transaction et tests de conservation |
 | P2 | CI, packaging et Release | Builds CI rapportés ; release non vérifiée | CI complète sur SHA unique, installation et GitHub Release |
 | P3 | Performance, RTL, responsive | Fondations présentes ; audit/mesures restant | Profilage, lazy lists, RTL et appareils |
-
-
-
-## 3.2. Reprise du chantier fonctionnel — audit du HEAD 13/12/2026 20:21 (UTC+1)
-
-- HEAD réel de `main` : `d1f8e6cfc15db08492694ff0eebba2507cb8cc44` (commit `test(populate): verify mixed count audit reason and update handoff`, 18:50:04Z). Le SHA indiqué dans l'en-tête précédent (`450b790...`) était périmé.
-- CI sur ce SHA : workflow `CI — Validation & Tests` terminé avec succès ; jobs Web/lint/tests, Android natif et Windows Tauri terminés avec succès. Pages build/deploy terminé avec succès. Cela prouve la compilation et les tests automatisés, pas une recette sur appareils physiques.
-- Supabase : projet `mevzxtxsctuxmogywwyw`, 69 tables publiques ; RLS activé sur les 69 tables. Les advisors complets signalent notamment la protection contre les mots de passe compromis désactivée et huit policies RLS à optimiser. Les avertissements SECURITY DEFINER authenticated correspondent à des RPC métier ; ne pas révoquer globalement leurs EXECUTE sans revue fonctionnelle.
-- Caisse : ouverture, clôture et finalisation de vente passent par des RPC serveur. La vente utilise une clé d'idempotence, vérifie la session ouverte, les droits de l'employé, le magasin, le stock, la remise et le paiement, puis écrit vente/lignes/paiement/mouvements/outbox dans une transaction. Les tickets multi-paniers utilisent des RPC et un versioning.
-- Défaut constaté : `handleCloseSession(closingCashMinor, _varianceNote)` ignore le motif d'écart de caisse. La RPC de clôture ne reçoit pas ce motif. Le calcul du fond attendu observé dans la migration de caisse additionne le fond initial et les paiements cash capturés ; les autres entrées/sorties de caisse doivent être intégrées et auditées avant certification.
-- Défaut critique constaté dans le backoffice : `handleCreateSupplier`, `handleCreatePurchaseOrder` et `handleReceivePurchaseOrder` modifient uniquement l'état React / les projections locales. Le chargement initial lit les fournisseurs, mais ne recharge pas les bons de commande et réceptions depuis Supabase. La recherche des fonctions SQL distantes n'a trouvé aucune RPC de CRUD fournisseur/achat/réception. Ces opérations ne sont donc pas persistantes et doivent être remplacées par des RPC transactionnelles sécurisées, puis rechargées depuis PostgreSQL.
-- Défaut critique constaté : `handleInitiateReturn` et `handleProcessReturn` utilisent les fonctions de domaine locales et modifient seulement l'état React ; aucune persistance durable n'est effectuée. Le retour et son éventuel mouvement de stock doivent devenir une transaction serveur atomique, sans modification directe du ledger.
-- Défaut critique constaté : `handleRecordCodCollection` s'appuie sur `recordCodCollection` côté domaine et met à jour les états locaux ; la collecte COD, le rapprochement et les écarts doivent être persistés par RPC atomiques avant de présenter le module comme opérationnel.
-- Les tables `suppliers`, `purchase_orders`, `purchase_order_lines`, `goods_receipts`, `returns` et `cod_collections` existent dans le schéma. L'absence de données dans ces tables n'est pas une invitation à injecter des données réelles de démonstration ; les tests doivent être rollback-only ou utiliser un environnement de recette isolé.
-
-### Ordre de correction adopté
-
-1. Caisse et paiements : audit de la clôture, écart justifié, entrées/sorties de caisse, concurrence, reprise idempotente et reçu.
-2. Fournisseurs/achats/réceptions : RPC CRUD/transition avec scope organisation/magasin/dépôt, contrôles de rôle, lignes partielles, idempotence, réception partielle/complète et stock/ledger atomiques ; supprimer les faux succès locaux.
-3. Retours/avoirs : workflow serveur, validations de quantités/états, remboursement et restock conditionnel atomiques.
-4. Inventaire : audit des transitions, verrouillage, comptage concurrent, rapprochement ledger/projection.
-5. TVA et rapports : tests historiques, héritage, arrondis et cohérence fiscale (sans revendiquer une conformité réglementaire non validée).
-6. Utilisateurs/RLS/Owner : revue sémantique des RPC et essais avec sessions Auth réelles ; traiter les réglages Auth externes séparément.
-7. E-commerce/livraison/COD : persistance et autorisations de bout en bout.
-8. Architecture locale PostgreSQL + API Rust LAN + réplication : chantier architectural distinct, ne pas confondre build Tauri avec moteur local livré.
-9. Recettes navigateur, installation Windows/Android physiques et GitHub Release avec checksums.
-
-**Règle ajoutée :** aucun handler ne doit afficher une mutation réussie si elle n'a fait qu'un `setState`. Chaque mutation métier doit être confirmée par une RPC/API durable, puis l'UI doit être mise à jour à partir de la réponse serveur ou d'une relecture fiable.
 
 ## 3.1. Audit critique P0 — état vérifié le 13/12/2026
 
@@ -940,17 +912,3 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - supabase/tests/populate_demo_data.sql étendu pour couvrir un inventaire mixte vide, un produit réel conservé, un mouvement manuel conservé, la compensation du stock et la confidentialité des métriques storefront. Test exécuté sur Supabase dans une transaction ROLLBACK : succès ([], aucune exception, aucune donnée de fixture persistante).
 - Les runs CI 49149199744 et Pages 49149199737 sur le commit intermédiaire ont été annulés par la migration de correction du motif. Le commit consolidé test+documentation qui suit doit être contrôlé dans GitHub Actions ; aucune CI verte n'est présumée.
 - **Recette restante :** recharger le Backoffice et vérifier l'affichage cleaned du lot dans l'interface. Le résultat serveur et les invariants DB sont vérifiés ; la recette UI navigateur n'est pas encore attestée.
-
-
-## Programme sécurité e-commerce et recette multiplateforme — audit initial (13/12/2026)
-
-- HEAD contrôlé : `d1f8e6cfc15db08492694ff0eebba2507cb8cc44` sur main. CI run `49149316815` et Pages run `49149316825` réussis ; cela ne remplace pas les recettes physiques.
-- Checkout : `pos_create_web_order` ne contrôle pas explicitement `public_storefront_enabled` au début, mais le trigger `private.guard_public_web_order` rejette toute nouvelle insertion web si le storefront est désactivé. Durcissement restant : vérifier le flag avant la branche idempotence/replay et avant toute mise à jour du client ; garder le trigger en défense en profondeur. Aucun DDL appliqué.
-- Mode recette : backend existant `demo_checkout_enabled` + `pos_set_demo_checkout_enabled` + `pos_create_demo_web_order`, batch-scoped, Owner/Admin, UID client synthétique, checkout standard bloqué pour produits démo. Recette manuelle et désactivation post-test restent ouvertes.
-- Baseline : 102 migrations distantes, 92 fichiers locaux, six préfixes dupliqués et un nom distant dupliqué. Aucune commande push/reset/repair ni DDL distante. Baseline BLOQUÉE jusqu'à export/snapshot et comparaison complète.
-- RLS : 69/69 tables publiques protégées ; six tables sans policy mais sans grants directs anon/authenticated. SECURITY DEFINER : 48 fonctions publiques, search_path configuré pour toutes, deux exécutables anon (RPC storefront), 43 exécutables authenticated. Revue sémantique des 43 fonctions encore ouverte.
-- Données : 85 produits démo, 48 avec batch explicite, 37 sans lineage de colonne, dont 28 SKU DEMO-SCRAPE. Deux lots Populate observés : un actif et un déjà nettoyé. Aucun nettoyage de legacy effectué ; les références ventes/inventaires/mouvements rendent la suppression globale dangereuse.
-- Rapport détaillé et plan : `docs/ECOMMERCE_SECURITY_RECOVERY.md`. Six chantiers restent ouverts selon les statuts de ce rapport. Aucun test Windows/Android physique n'est revendiqué.
-
-- Complément inventaire legacy : les 28 produits DEMO-SCRAPE se répartissent en 23 CAD et 5 Energical ; tous sont déjà inactifs, non publics et sans référence dans les tables métier contrôlées. Les 9 autres produits démo sans batch explicite n'ont pas de lot historique identifiable : tous actifs, 3 publics, tous les 9 référencés métier. Ils sont conservés. Aucun DELETE physique n'est justifié à ce stade.
-- Checkout : le trigger `private.guard_public_web_order` protège déjà les nouvelles insertions contre un storefront désactivé. La RPC standard peut toutefois rejouer une mutation receipt existante avant que le trigger soit exécuté ; le contrôle explicite du flag doit être déplacé avant cette branche de replay.
