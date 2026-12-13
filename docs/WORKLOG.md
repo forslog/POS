@@ -822,3 +822,15 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - CI HEAD dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c : run 49089927199 et Pages 49089927244 en cours au dernier contrôle. Ne pas clôturer avant résultat final.
 
 - Correctif : migration 20261213090001_restore_archived_organization_memberships capture puis restaure l'état antérieur de chaque membership ; UI de restauration alignée. Commit 3830a3ef79bdaa8f9c0f6daca4c5df5d12412f8e.
+
+
+## 2026-12-13 — Audit final CI / Supabase (HEAD ac24f7ef)
+
+- Refetch de `main` : HEAD `ac24f7ef9ee13814c40f021499d187985dd2a385`.
+- CI `49090550881` : jobs Web/typecheck/tests, Windows native Rust et Android APK tous `success`.
+- Pages `49090550913` : `success`. Aucune GitHub Release existante.
+- Supabase projet `mevzxtxsctuxmogywwyw` : `ACTIVE_HEALTHY`, PostgreSQL 17.12, 71 migrations, dernière `20261213090241_restore_archived_organization_memberships`.
+- Vérification Auth Owner : compte confirmé `forslog@gmail.com` absent. Le code `private.is_system_owner()` vérifie explicitement UID + claims sub/email + présence et confirmation Auth ; aucune modification de ce garde-fou.
+- Advisor : 2 RPC storefront SECURITY DEFINER anon, 40 fonctions SECURITY DEFINER authenticated, 8 initplan warnings, protection mot de passe compromis désactivée. Analyse des 8 policies : expressions auth déjà encapsulées en sous-requêtes scalaires ; pas de réécriture aveugle.
+- Tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Les GRANTs effectifs restent à auditer.
+- Aucune modification de données métier ou de privilèges SQL effectuée pendant cet audit. Mise à jour documentaire du plan maître et du registre restant.
