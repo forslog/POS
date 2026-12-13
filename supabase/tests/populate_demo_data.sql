@@ -6,6 +6,11 @@ declare
   v_org uuid;
   v_store uuid;
   v_uid text;
+  v_slug text;
+  v_storefront jsonb;
+  v_public_products integer;
+  v_active_qty numeric;
+  v_purchased_qty numeric;
   v_result jsonb;
   v_replay jsonb;
   v_cleanup jsonb;
@@ -17,8 +22,8 @@ declare
   v_stock_rows integer;
   v_ledger_rows integer;
 begin
-  select o.id,s.id,m.firebase_uid
-    into v_org,v_store,v_uid
+  select o.id,s.id,m.firebase_uid,o.slug
+    into v_org,v_store,v_uid,v_slug
   from public.organizations o
   join public.stores s on s.organization_id=o.id and s.status='active' and s.deleted_at is null
   join public.warehouses w on w.organization_id=o.id and w.store_id=s.id and w.status='active'
@@ -82,6 +87,40 @@ begin
     or v_stock_rows<>12 or v_ledger_rows<12 then
     raise exception 'populate_persisted_fixture_invalid products=% orders=% active=% delivered=% stock=% ledger=%',
       v_products,v_orders,v_active,v_delivered,v_stock_rows,v_ledger_rows;
+  end if;
+
+  if exists(
+    select 1 from public.stock_balances b
+    where b.organization_id=v_org and b.product_id=any(
+      select p.id from public.products p where p.organization_id=v_org and p.metadata->>'demo_population_batch_id'=v_batch::text
+    )
+    and (b.quantity_on_hand<0 or b.quantity_reserved<0 or b.quantity_available<0
+      or b.quantity_on_hand<>coalesce((
+        select sum(m.quantity_delta) from public.stock_movements m
+        where m.organization_id=b.organization_id and m.warehouse_id=b.warehouse_id and m.product_id=b.product_id
+      ),0)
+      or b.quantity_reserved<>coalesce((
+        select sum(l.quantity) from public.web_order_lines l
+        join public.web_orders o on o.organization_id=l.organization_id and o.id=l.order_id
+        where l.organization_id=b.organization_id and l.product_id=b.product_id
+          and o.id=any(select unnest((select order_ids from public.demo_population_batches where id=v_batch)))
+          and o.status in ('placed','accepted','preparing','ready_for_dispatch')
+          and o.delivery_status not in ('delivered','returned_to_store')
+      ),0))
+  ) then
+    raise exception 'populate_stock_ledger_or_reservation_mismatch';
+  end if;
+
+  update public.organizations set public_storefront_enabled=true where id=v_org;
+  v_storefront := public.pos_get_public_storefront(v_slug);
+  select jsonb_array_length(coalesce(v_storefront->'products','[]'::jsonb)) into v_public_products;
+  select coalesce(sum((item->>'active_order_qty')::numeric),0),
+         coalesce(sum((item->>'purchased_qty')::numeric),0)
+    into v_active_qty,v_purchased_qty
+  from jsonb_array_elements(coalesce(v_storefront->'products','[]'::jsonb)) item;
+  if v_public_products<>12 or v_active_qty<=0 or v_purchased_qty<=0 then
+    raise exception 'populate_storefront_metrics_invalid products=% active=% purchased=%',
+      v_public_products,v_active_qty,v_purchased_qty;
   end if;
 
   v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
