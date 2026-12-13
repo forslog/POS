@@ -543,9 +543,9 @@ Liens de référence :
 ### Import CAD réellement exécuté sur Supabase
 - Projet : `mevzxtxsctuxmogywwyw` (PostgreSQL 17.12, eu-west-1).
 - Organisation cible choisie pour le lot plomberie : `Plomberie`, ID `dc233370-8176-41cb-9b09-ff23a21bc8b0`. L'organisation distincte `POS` n'a pas été modifiée.
-- Lot idempotent : `demo-import:20261213-cad-23-v1`.
-- Résultat RPC `pos_import_demo_products` : `created=23`, `skipped=0`, `demo_only=true`, `active=false`, `public=false`, `stock_movements_created=0`.
-- Vérification SQL post-import : 23 produits `DEMO-SCRAPE-*`; 0 actif, 0 public, 0 prix de vente non nul, 0 coût d'achat non nul. Aucun mouvement de stock créé.
+- Lots idempotents : `demo-import:20261213-cad-23-v1` (23 fiches CAD) et `demo-import:20261213-energical-5-v1` (5 fiches Energical).
+- Résultats RPC `pos_import_demo_products` : CAD `created=23`, Energical `created=5`, `skipped=0`, `demo_only=true`, `active=false`, `public=false`, `stock_movements_created=0`.
+- Vérification SQL post-import : 28 produits `DEMO-SCRAPE-*`; 0 actif/public, 0 prix de vente non nul, 0 coût d'achat non nul. Répartition : 23 CAD + 5 Energical. Aucun mouvement de stock créé.
 - Les URLs source et image sont des métadonnées de provenance uniquement ; aucune image n'a été réhébergée. Les droits de réutilisation restent non vérifiés. Ne pas activer/publiciser ces fiches ni les présenter comme prix commerciaux.
 
 ### Migrations et sécurité Supabase
@@ -561,11 +561,12 @@ Liens de référence :
 - Le code initial comptait les commandes web encore ouvertes dans les unités achetées et le bénéfice réalisé. Correction : elles restent dans la fréquence de demande, mais seules les commandes livrées/achevées contribuent aux unités achetées, au CA, au COGS et au bénéfice.
 - Le coût d'achat absent ne doit plus être estimé arbitrairement à 70 % du prix de vente dans les analytics dashboard. Les lignes sans coût sont signalées, exclues du bénéfice calculé et des recommandations de rentabilité.
 - Commits : `579d6747b2f2a42878c7b97fd170b7278294b499` (demand vs realized purchases), `53638de2fb6058ecc6e3b202d1de949e065c5a43` (cost completeness), `0cd804375d8229e590a0c9c75ae7f0df2911ef2b` (tests), `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b` (UI).
-- La CI doit encore prouver typecheck, tests domaine/scraper et builds après ces changements.
+- Le test SQL de contenu storefront rollback-only a été exécuté avec une fixture stock 12/réservé 3, commande ouverte 4, commande livrée 2 et vente POS 3 : assertions passées `available_stock=9`, `active_order_qty=4`, `purchased_qty=5`, sans PII/coûts ; transaction rollbackée. Commit `16ff425b2b1f270165995d81689274721825c174`.
+- CI du HEAD documentaire `c005efcfbdd22d1f723025602a946049a3b339ae` : run `49088711484` encore en cours au dernier contrôle ; Pages run `49088711514` pending. Le précédent run `49088467113` avait Web/typecheck/tests/build verts, mais Android/Windows annulés par les commits successifs.
 
 ### Chantiers encore ouverts — ordre conseillé
-1. Terminer la CI du HEAD et corriger tout échec avant nouvelle fonctionnalité.
-2. Finaliser le job Energical ; confirmer les URL MBB réelles/robots.txt et ajuster son adaptateur. Ne jamais contourner un WAF.
+1. Terminer la CI du HEAD et corriger tout échec ; obtenir un run non annulé des jobs Android et Windows.
+2. Confirmer les URL MBB réelles/robots.txt et ajuster son adaptateur ; MBB retourne actuellement `fetch failed`. Ne jamais contourner un WAF.
 3. Vérifier les conditions d'utilisation et droits de réutilisation des descriptions/images des sources. Conserver `demo_reuse_rights=unverified` tant que non confirmé.
 4. **Terminé** : test SQL rollback-only enrichi avec produit, solde, commande web ouverte, commande livrée et vente POS. Résultats vérifiés : stock disponible 9 (12 - 3 réservés), commandes en cours 4, unités achetées 5 (3 POS + 2 livrées), sans double comptage ni PII/coût. Commit test : `16ff425b2b1f270165995d81689274721825c174`.
 5. Extraire les références/dimensions des tableaux techniques CAD comme variantes structurées au lieu de laisser toutes les dimensions dans une description texte ; ajouter un contrôle humain de déduplication marque/référence.
