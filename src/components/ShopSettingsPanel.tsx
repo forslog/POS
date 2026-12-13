@@ -7,8 +7,8 @@ import type { OrganizationMember, ShopBrandConfig } from '../domain/types';
 interface ShopSettingsPanelProps {
   actor: OrganizationMember;
   shopConfig: ShopBrandConfig;
-  onSaveShopConfig: (next: ShopBrandConfig) => void;
-  onResetShopConfig: () => void;
+  onSaveShopConfig: (next: ShopBrandConfig) => Promise<void>;
+  onResetShopConfig: () => Promise<void>;
 }
 
 export function ShopSettingsPanel({
@@ -19,6 +19,7 @@ export function ShopSettingsPanel({
 }: ShopSettingsPanelProps) {
   const [draft, setDraft] = useState<ShopBrandConfig>(shopConfig);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setDraft(shopConfig);
@@ -46,21 +47,42 @@ export function ShopSettingsPanel({
     reader.readAsDataURL(file);
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setStatusMsg(null);
     try {
       const sanitized = sanitizeShopConfig(draft, shopConfig, actor, new Date().toISOString());
-      onSaveShopConfig(sanitized);
+      await onSaveShopConfig(sanitized);
       setStatusMsg({
         type: 'ok',
-        text: 'Boutique et modèle de ticket 80 mm mis à jour avec le nouveau logo.',
+        text: 'Configuration boutique enregistrée sur le serveur.',
       });
     } catch (err) {
       setStatusMsg({
         type: 'err',
         text: err instanceof Error ? err.message : 'Erreur de validation.',
       });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReset() {
+    if (saving) return;
+    setSaving(true);
+    setStatusMsg(null);
+    try {
+      await onResetShopConfig();
+      setStatusMsg({ type: 'ok', text: 'Configuration boutique réinitialisée sur le serveur.' });
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Réinitialisation refusée.',
+      });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -86,11 +108,8 @@ export function ShopSettingsPanel({
             </div>
             <button
               type="button"
-              onClick={() => {
-                onResetShopConfig();
-                setDraft(DEFAULT_SHOP_CONFIG);
-                setStatusMsg({ type: 'ok', text: 'Configuration boutique réinitialisée par défaut.' });
-              }}
+              disabled={saving}
+              onClick={() => void handleReset()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -311,10 +330,11 @@ export function ShopSettingsPanel({
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              <span>Enregistrer la configuration boutique</span>
+              <span>{saving ? 'Enregistrement…' : 'Enregistrer la configuration boutique'}</span>
             </button>
           </div>
         </form>
