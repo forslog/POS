@@ -78,6 +78,14 @@ Après suppression des quatre policies anon de catalogue, les deux policies publ
 
 Les autres policies publiques font appel aux helpers de rôle, de magasin ou d'entrepôt, ou à des conditions explicites d'identité/commande publique. Cette classification est une vérification de surface, pas une revue sémantique exhaustive de chaque expression.
 
+## Audit Storage et Realtime — état SQL
+
+- Buckets : `documents`, `imports-exports`, `organization-assets` et `receipts` sont privés ; seul `product-images` est public et limité aux images JPEG/PNG/WebP/AVIF.
+- Les policies `storage.objects` sont `authenticated` uniquement. Elles imposent un premier segment de chemin UUID d'organisation et `private.has_org_role` ; les droits de suppression sont limités Owner/Admin ou aux rôles prévus par bucket. Aucune policy Storage anon n'a été trouvée.
+- La publication `supabase_realtime` contient 11 tables du schéma public. Toutes ont RLS activé, anon n'a pas SELECT et authenticated ne reçoit que les lignes autorisées par les policies de chaque table.
+- Aucune policy `realtime.messages` n'est définie. Les Broadcast privés ne doivent pas être utilisés tant que leurs ACL ne sont pas conçues.
+- Reste : tester en navigateur les uploads/downloads, les URLs signées, le contenu réellement stocké dans le bucket public et l'absence de fuite d'événements entre deux organisations.
+
 ## État de la baseline migrations (chantier séparé)
 
 L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions distantes, 81 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les sept nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
@@ -90,7 +98,7 @@ L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions
 2. L'advisor Supabase signale `auth_leaked_password_protection`. Le connecteur disponible ne permet pas de modifier ce réglage Auth. L'activer dans Dashboard > Authentication > Settings > Password Security.
 3. Le test inter-tenant existant utilise des claims simulés ; il faut une recette navigateur avec deux sessions réelles non-Owner.
 4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
-5. Storage/Realtime et les default privileges du rôle plateforme supabase_admin restent hors de la portée modifiable du rôle postgres connecté.
+5. Le schéma Storage/Realtime est audité ; les tests navigateur des fichiers et des subscriptions restent ouverts. Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté.
 
 **Conclusion :** la surface de privilèges publics est durcie et les tests SQL ciblés passent. Le chantier P0 n'est pas marqué DONE tant que le compte Owner réel, la configuration Auth et la validation navigateur/semantique ne sont pas terminés.
 
