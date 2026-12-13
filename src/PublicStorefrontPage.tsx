@@ -35,6 +35,9 @@ interface PublicDeliveryZone {
   country_code: string;
   regions: string[];
   price_minor: number;
+  free_threshold_minor: number | null;
+  min_order_minor: number;
+  estimated_delay_label: string;
 }
 interface StorefrontPayload {
   organization: {
@@ -178,8 +181,18 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     ...line, product: storefront?.products.find((product) => product.id === line.productId),
   })).filter((line): line is CartLine & { product: PublicProduct } => Boolean(line.product)), [cart, storefront]);
   const subtotalMinor = cartItems.reduce((sum, line) => sum + Math.round(line.product.unit_price_minor * line.quantity), 0);
-  const deliveryZone = storefront?.delivery_zones.find((zone) => zone.regions.includes(wilaya));
-  const shippingMinor = deliveryZone?.price_minor ?? 0;
+  const deliveryZone = storefront?.delivery_zones
+    .filter((zone) =>
+      zone.regions[0]?.toLocaleLowerCase() === wilaya.trim().toLocaleLowerCase()
+      && (!zone.regions[1] || zone.regions[1].toLocaleLowerCase() === commune.trim().toLocaleLowerCase()),
+    )
+    .sort((left, right) => right.regions.length - left.regions.length)[0] ?? null;
+  const minimumOrderNotMet = Boolean(deliveryZone && subtotalMinor < deliveryZone.min_order_minor);
+  const shippingMinor = deliveryZone
+    ? deliveryZone.free_threshold_minor !== null && subtotalMinor >= deliveryZone.free_threshold_minor
+      ? 0
+      : deliveryZone.price_minor
+    : 0;
   const totalMinor = subtotalMinor + shippingMinor;
 
   function isProductAvailable(product: PublicProduct): boolean {
@@ -499,7 +512,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     <input required value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Téléphone" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
                     <select required value={wilaya} onChange={(event) => setWilaya(event.target.value)} className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
                       <option value="">Wilaya</option>
-                      {Array.from(new Set(storefront.delivery_zones.flatMap((zone) => zone.regions))).sort().map((region) => <option key={region} value={region}>{region}</option>)}
+                      {Array.from(new Set(storefront.delivery_zones.map((zone) => zone.regions[0]).filter(Boolean))).sort().map((region) => <option key={region} value={region}>{region}</option>)}
                     </select>
                     <input required value={commune} onChange={(event) => setCommune(event.target.value)} placeholder="Commune" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
                     <textarea required value={addressLine} onChange={(event) => setAddressLine(event.target.value)} placeholder="Adresse complète" rows={2} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
@@ -507,10 +520,17 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     <div className="space-y-2 border-t border-slate-100 pt-3 text-sm tabular-nums">
                       <div className="flex justify-between"><span>Sous-total</span><span>{money(subtotalMinor, storefront.organization.currency)}</span></div>
                       <div className="flex justify-between"><span>Livraison {deliveryZone ? `· ${deliveryZone.name}` : ''}</span><span>{deliveryZone ? money(shippingMinor, storefront.organization.currency) : 'Indisponible'}</span></div>
+                      {deliveryZone?.estimated_delay_label ? <p className="text-xs text-slate-500">Délai estimé : {deliveryZone.estimated_delay_label}</p> : null}
+                      {deliveryZone?.free_threshold_minor !== null && deliveryZone?.free_threshold_minor !== undefined && shippingMinor > 0 ? (
+                        <p className="text-xs text-slate-500">Livraison gratuite dès {money(deliveryZone.free_threshold_minor, storefront.organization.currency)}.</p>
+                      ) : null}
+                      {minimumOrderNotMet && deliveryZone ? (
+                        <p role="alert" className="text-xs font-medium text-red-700">Commande minimum pour cette zone : {money(deliveryZone.min_order_minor, storefront.organization.currency)}.</p>
+                      ) : null}
                       <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(totalMinor, storefront.organization.currency)}</span></div>
                     </div>
                     {!email ? <p className="text-xs text-amber-700">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-slate-500">Connecté : {email}</p>}
-                    <button type="submit" disabled={checkoutBusy || !deliveryZone} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
                       {checkoutBusy ? 'Validation…' : email ? 'Confirmer la commande' : 'Se connecter pour commander'}
                     </button>
                   </form>
