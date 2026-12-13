@@ -153,7 +153,7 @@ export function ShopSettingsPanel({
                 <span>Importer logo</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   aria-label="Importer un logo boutique"
                   onChange={handleLogoUpload}
                   className="sr-only"
