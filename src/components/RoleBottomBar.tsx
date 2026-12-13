@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
+  Building2,
   Boxes,
   CheckCircle2,
   ClipboardList,
@@ -291,6 +292,13 @@ export function RoleBottomBar({
         active: space === 'backoffice' && backofficeTab === 'orders',
         onSelect: () => onSelectBackofficeTab('orders'),
       },
+      {
+        id: 'bo-suppliers',
+        label: 'Fournisseurs & Achats',
+        icon: Building2,
+        active: space === 'backoffice' && backofficeTab === 'suppliers',
+        onSelect: () => onSelectBackofficeTab('suppliers'),
+      },
     );
   } else if (roleKey === 'admin') {
     overflowItems.push(
@@ -321,6 +329,13 @@ export function RoleBottomBar({
         icon: Store,
         active: space === 'backoffice' && backofficeTab === 'store_config',
         onSelect: () => onSelectBackofficeTab('store_config'),
+      },
+      {
+        id: 'bo-suppliers',
+        label: 'Fournisseurs & Achats',
+        icon: Building2,
+        active: space === 'backoffice' && backofficeTab === 'suppliers',
+        onSelect: () => onSelectBackofficeTab('suppliers'),
       },
       {
         id: 'space-pos',
@@ -373,6 +388,13 @@ export function RoleBottomBar({
         icon: Store,
         active: space === 'backoffice' && backofficeTab === 'store_config',
         onSelect: () => onSelectBackofficeTab('store_config'),
+      },
+      {
+        id: 'bo-suppliers',
+        label: 'Fournisseurs & Achats',
+        icon: Building2,
+        active: space === 'backoffice' && backofficeTab === 'suppliers',
+        onSelect: () => onSelectBackofficeTab('suppliers'),
       },
     );
     overflowItems.push({
