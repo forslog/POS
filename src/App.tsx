@@ -310,7 +310,7 @@ export default function App() {
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
         suppliersResult.error, purchaseOrdersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
         sessionsResult.error, salesResult.error, webOrdersResult.error,
-        webOrderLinesResult.error, webTrackingEventsResult.error, organizationSettingsResult.error,
+        webOrderLinesResult.error, webTrackingEventsResult.error,
       ].find(Boolean);
       if (failed) {
         console.error('Supabase workspace read failed:', failed.message);
@@ -318,12 +318,20 @@ export default function App() {
       }
       if (!active) return;
 
-      const shopSettingsPayload = isRecord(organizationSettingsResult.data) ? organizationSettingsResult.data : {};
-      const organizationName = typeof shopSettingsPayload.organization_name === 'string'
-        ? shopSettingsPayload.organization_name
-        : '';
-      setShopOrganizationName(organizationName);
-      setShopConfig(mapShopBrandConfig(shopSettingsPayload, organizationName));
+      if (organizationSettingsResult.error || !organizationSettingsResult.data) {
+        setShopOrganizationName('');
+        setShopConfig(DEFAULT_SHOP_CONFIG);
+        if (organizationSettingsResult.error && membership.role !== 'customer' && membership.role !== 'guest') {
+          console.warn('Shop brand settings unavailable:', organizationSettingsResult.error.message);
+        }
+      } else {
+        const shopSettingsPayload = isRecord(organizationSettingsResult.data) ? organizationSettingsResult.data : {};
+        const organizationName = typeof shopSettingsPayload.organization_name === 'string'
+          ? shopSettingsPayload.organization_name
+          : '';
+        setShopOrganizationName(organizationName);
+        setShopConfig(mapShopBrandConfig(shopSettingsPayload, organizationName));
+      }
 
       const warehouses = warehousesResult.data || [];
       const registers = registersResult.data || [];
