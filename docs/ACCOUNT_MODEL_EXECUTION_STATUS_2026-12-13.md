@@ -97,3 +97,8 @@ Le test `supabase/tests/cart_draft_multi_ticket.sql` ne dépend plus d'une sessi
 - Les dix sources historiques absentes sont listées dans `docs/MIGRATION_RECONCILIATION.md`.
 - Les deux fichiers locaux non appariés ont été sortis de la file active et archivés sous `supabase/patches/archive/` ; ils sont conservés pour audit et ne doivent pas être appliqués.
 - Les migrations locales actives correspondent maintenant toutes à une entrée de l'historique distant par nom/version. Cela ne reconstitue pas le SQL des dix migrations historiques manquantes et ne rend donc pas encore la baseline rejouable.
+
+
+## Correction — correspondance exacte des versions (13/12/2026)
+
+Le contrôle final est basé sur le couple exact version + nom, pas uniquement sur le nom de migration : 118 entrées distantes, 106 fichiers actifs locaux, 0 fichier local non apparié, 12 entrées distantes sans fichier local exact (11 noms distincts). Les 12 entrées manquantes sont les sept migrations fondatrices, deux migrations membership, les deux versions dupliquées d'affectation du premier administrateur et la migration multi-panier. Les 56 préfixes locaux décalés ont été réalignés atomiquement sur les versions attribuées par Supabase. La baseline reste bloquée par les 12 sources exactes manquantes ; aucun reset ou `db push` n'a été exécuté.
