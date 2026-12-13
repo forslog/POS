@@ -132,7 +132,9 @@ Les versions distantes correspondantes ont été contrôlées via list_migration
 - Le test inter-tenant SQL utilise des claims simulés dans une transaction rollbackée. Une recette navigateur avec deux sessions réelles non-Owner reste requise.
 - La présence de contrôles dans les 43 RPC est vérifiée statiquement, mais la revue sémantique fonction par fonction (tenant, rôle, transitions, champs mutables, idempotence et effets) reste à terminer.
 - Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté. Les migrations applicatives sont exécutées par postgres et leurs default privileges sont désormais durcis ; ne pas créer de tables applicatives sous supabase_admin.
-- L'audit Storage/Realtime complet et la baseline historique des migrations restent à suivre séparément.
+- Audit schéma Storage/Realtime réalisé : 5 buckets, seul product-images public ; documents, imports-exports, organization-assets et receipts privés. Les policies storage.objects sont authenticated-only, scoping par UUID d'organisation et private.has_org_role ; aucune policy anon.
+- Publication supabase_realtime : 11 tables public, toutes RLS=true, anon SELECT=false et authenticated SELECT soumis aux policies RLS. Aucune policy realtime.messages ; ne pas utiliser les Broadcast privés sans définir leurs ACL.
+- La recette navigateur des uploads/downloads, la validation du contenu du bucket product-images public et le test de non-fuite des subscriptions entre organisations restent ouverts. La baseline historique des migrations reste à suivre séparément.
 
 **Statut P0 : durcissement critique appliqué et vérifié en SQL ; non DONE tant que les blocages externes et la revue sémantique ne sont pas levés.**
 
@@ -196,7 +198,8 @@ Ne pas supposer que les timestamps distants sont identiques aux noms locaux ; v�
 - [ ] Exécuter une recette navigateur avec deux sessions réelles non-Owner, chacune sur son organisation, et vérifier les accès croisés.
 - [ ] Activer auth_leaked_password_protection dans Supabase Dashboard > Authentication > Settings > Password Security.
 - [ ] Revue sémantique des 43 RPC SECURITY DEFINER accessibles à authenticated : rôle, tenant, magasin/dépôt, transitions, champs mutables, idempotence, verrous et effets secondaires.
-- [ ] Revue Storage/Realtime/cross-tenant, y compris les buckets publics et les événements diffusés.
+- [x] Revue SQL Storage/Realtime : policies de storage.objects scoping UUID + private.has_org_role ; 4 buckets privés, product-images public ; 11 tables de la publication Realtime avec RLS et aucun SELECT anon.
+- [ ] Tester les téléchargements publics product-images, les URLs signées, les uploads et les subscriptions cross-tenant sur deux sessions réelles.
 - [ ] Ne pas modifier les memberships propriétaires existants sans nécessité démontrée.
 
 Les avertissements advisor sur l'exécution de SECURITY DEFINER par authenticated ne sont pas, à eux seuls, des vulnérabilités : ces RPC sont le canal d'écriture intentionnel. Leur sécurité dépend de la validation interne et des tests métier. Les deux fonctions SECURITY DEFINER exécutables par anon sont strictement les RPC de storefront publiques.
