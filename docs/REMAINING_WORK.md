@@ -1034,3 +1034,18 @@ Le nombre de 10 entrées distantes sans correspondance directe se décompose en 
 5. Ajouter ultérieurement des scénarios POS ventes/retours/achats seulement via leurs transactions métier officielles. Ne pas injecter directement des ventes ou des opérations financières par Populate tant que leur workflow transactionnel n'est pas réutilisé.
 
 **Statut : noyau Populate implémenté et testé côté SQL rollback-only ; recette UI/appareil et CI finale encore ouvertes.**
+
+
+
+## Compléments de sécurisation Populate — 13/12/2026
+
+- Migrations locales supplémentaires appliquées (versions distantes Supabase générées par le runner) :
+  - 20261213133000_populate_fulfillment_mode_alignment.sql → distante 20261213114012 : fulfillment_mode aligné sur home_delivery.
+  - 20261213134000_populate_cleanup_customer_cart_guard.sql → distante 20261213114123 : un client associé à un panier est protégé.
+  - 20261213135000_populate_cleanup_preserve_referenced_orders.sql → distante 20261213114248 : une commande dont un produit a une référence opérationnelle externe est protégée, afin de conserver aussi sa réservation.
+- Le test SQL a été étendu et réexécuté avec succès : vérification du fulfillment mode, du ledger et des réservations, métriques storefront, ACL anon, refus d'un non-membre, idempotence, nettoyage complet, protection d'un panier client et reprise d'un lot partiel.
+- Les presets Standard et Complet ont également été exécutés en rollback-only : 24 produits, 12/20 clients et 16/24 commandes ; cleanup complet réussi pour les deux.
+- Contrôle post-test : zéro lot Populate de test persistant et zéro produit Populate persistant dans l'organisation POS.
+- Retrait du workflow GitHub Actions scraper, du script npm demo:scrape, des deux fichiers scripts/scrape-demo-products* et de l'ancien panneau UI DemoProductImportPanel. Les documents scraper/import sont marqués ARCHIVÉS. Les fonctions/migrations historiques restent présentes pour ne pas casser le nettoyage des 28 anciens DEMO-SCRAPE-* ; ne pas les réutiliser pour les nouveaux jeux.
+- CI Web/typecheck/tests/build réussie sur run 49105416476 et run 49105475040 avec la nouvelle assertion Populate. Les jobs Android/Windows de ces runs ont été annulés par les commits successifs ; run final après stabilisation à vérifier.
+- Dernier commit courant à cette mise à jour : f176d52b5ae055f53db2eeefda61a182c478f6b2. Ne pas déclarer la CI complète verte tant que les jobs natifs et Pages n'ont pas une conclusion success.
