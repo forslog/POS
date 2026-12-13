@@ -131,6 +131,55 @@ begin
 end;
 $seed$;
 
+create temporary table tenant_review_fixture(
+  membership_request_id uuid not null,
+  role_change_request_id uuid not null
+) on commit drop;
+grant select on tenant_review_fixture to authenticated;
+
+do $review_fixture$
+declare
+  v_org uuid := current_setting('pos_test.org_b')::uuid;
+  v_requester text := 'tenant-review-rollback-'||txid_current()::text;
+  v_membership_request uuid;
+  v_role_request uuid;
+begin
+  insert into public.membership_requests(
+    organization_id,requester_uid,requester_email,display_name
+  ) values(
+    v_org,v_requester,'tenant-review@example.invalid','Tenant review rollback request'
+  ) returning id into v_membership_request;
+
+  insert into public.membership_role_change_requests(
+    organization_id,requester_uid,previous_role,requested_role,reason
+  ) values(
+    v_org,v_requester,'cashier','manager','Tenant review rollback test'
+  ) returning id into v_role_request;
+
+  insert into pg_temp.tenant_review_fixture values(v_membership_request,v_role_request);
+end;
+$review_fixture$;
+
+-- Static lock-order assertion: both reviewer RPCs must authorize before FOR UPDATE.
+do $review_lock_order$
+declare v_def text; v_auth integer; v_lock integer;
+begin
+  v_def:=pg_get_functiondef('public.pos_review_membership_request(uuid,text,text)'::regprocedure);
+  v_auth:=position('if not private.has_org_role' in lower(v_def));
+  v_lock:=position('for update' in lower(v_def));
+  if v_auth=0 or v_lock=0 or v_auth>v_lock then
+    raise exception 'membership_request_review_locks_before_authorization';
+  end if;
+
+  v_def:=pg_get_functiondef('public.pos_review_role_change_request(uuid,text)'::regprocedure);
+  v_auth:=position('if not private.has_org_role' in lower(v_def));
+  v_lock:=position('for update' in lower(v_def));
+  if v_auth=0 or v_lock=0 or v_auth>v_lock then
+    raise exception 'role_change_review_locks_before_authorization';
+  end if;
+end;
+$review_lock_order$;
+
 -- Anonymous clients must not read the organizations table directly.
 set local role anon;
 
@@ -186,6 +235,28 @@ begin
   perform set_config('request.jwt.claim.sub', v_uid, true);
   perform set_config('request.jwt.claims',
     jsonb_build_object('sub', v_uid, 'role', 'authenticated', 'email', v_email)::text, true);
+
+  -- Account A must not review requests belonging to organization B.
+  declare
+    v_review record;
+    v_message text;
+  begin
+    select * into v_review from pg_temp.tenant_review_fixture;
+    begin
+      perform public.pos_review_membership_request(v_review.membership_request_id,'reject',null);
+      raise exception 'CROSS_TENANT_MEMBERSHIP_REVIEW_WAS_ACCEPTED';
+    exception when insufficient_privilege then
+      get stacked diagnostics v_message=message_text;
+      if v_message<>'organization_admin_required' then raise; end if;
+    end;
+    begin
+      perform public.pos_review_role_change_request(v_review.role_change_request_id,'reject');
+      raise exception 'CROSS_TENANT_ROLE_CHANGE_REVIEW_WAS_ACCEPTED';
+    exception when insufficient_privilege then
+      get stacked diagnostics v_message=message_text;
+      if v_message<>'organization_admin_required' then raise; end if;
+    end;
+  end;
 
   select count(*) into v_own from public.organizations where id = v_org_a;
   select count(*) into v_other from public.organizations where id = v_org_b;
