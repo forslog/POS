@@ -4069,6 +4069,18 @@ export type Database = {
         Args: { p_organization_id: string; p_admin_email: string }
         Returns: Json
       }
+      pos_archive_organization: {
+        Args: { p_organization_id: string; p_confirmation_slug: string }
+        Returns: Json
+      }
+      pos_restore_organization: {
+        Args: { p_organization_id: string; p_confirmation_slug: string }
+        Returns: Json
+      }
+      pos_preview_organization_merge: {
+        Args: { p_source_organization_id: string; p_target_organization_id: string }
+        Returns: Json
+      }
       pos_list_joinable_organizations: {
         Args: Record<PropertyKey, never>
         Returns: { id: string; name: string; slug: string }[]
