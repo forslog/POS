@@ -228,7 +228,7 @@ begin
   begin
     perform public.pos_receive_purchase_order(req);
     raise exception 'TEST_DID_NOT_REJECT_MALFORMED_LINE';
-  exception when others then if sqlerrm<>'invalid_goods_receipt_item' then raise; end if; end;
+  exception when others then if sqlerrm<>'invalid_goods_receipt_item_shape' then raise; end if; end;
 
   req:=jsonb_build_object('organization_id',f.organization_id,'purchase_order_id',s.purchase_order_id,
     'idempotency_key',v_key||'-over',
