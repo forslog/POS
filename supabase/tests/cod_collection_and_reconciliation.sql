@@ -126,6 +126,17 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  begin
+    perform public.pos_record_cod_collection(v_order_id,1,'Client test',v_order->>'delivery_otp','invalid/path.png','sql-test',gen_random_uuid()::text);
+    raise exception 'unauthorized_cod_collection_not_rejected';
+  exception when insufficient_privilege then null;
+  end;
+
+  if (select count(*) from pg_policies where schemaname='storage' and tablename='objects'
+      and policyname in ('delivery_proofs_select_authorized','delivery_proofs_insert_authorized','delivery_proofs_update_authorized'))<>3 then
+    raise exception 'delivery_proof_storage_policies_missing';
+  end if;
+
   if has_function_privilege('anon','public.pos_record_cod_collection(uuid,bigint,text,text,text,text,text)','EXECUTE')
      or has_function_privilege('anon','public.pos_reconcile_courier_cod(uuid,uuid,text,bigint,text,text)','EXECUTE') then
     raise exception 'anon_cod_rpc_execution_must_be_revoked';
