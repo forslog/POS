@@ -413,13 +413,14 @@ export interface Supplier {
   isActive: boolean;
 }
 
-export type PurchaseOrderStatus = 'draft' | 'ordered' | 'received' | 'cancelled';
+export type PurchaseOrderStatus = 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
 
 export interface PurchaseOrderLine {
   productId: string;
   snapshotName: string;
   snapshotSku: string;
   quantity: number;
+  receivedQuantity?: number;
   unitCostMinor: number;
 }
 
