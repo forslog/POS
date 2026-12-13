@@ -37,7 +37,24 @@ interface PublicDeliveryZone {
   price_minor: number;
 }
 interface StorefrontPayload {
-  organization: { id: string; name: string; slug: string; currency: string; country_code: string; demo_checkout_enabled?: boolean };
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    currency: string;
+    country_code: string;
+    demo_checkout_enabled?: boolean;
+    shop_brand?: {
+      shop_name?: string;
+      tagline?: string;
+      logo_url?: string;
+      wilaya?: string;
+      commune?: string;
+      address?: string;
+      phone?: string;
+      email?: string;
+    };
+  };
   stores: PublicStore[];
   products: PublicProduct[];
   delivery_zones: PublicDeliveryZone[];
@@ -329,9 +346,32 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         {slug && storefront ? (
           <>
             <div className="rounded-2xl bg-[#1D3477] px-5 py-6 text-white sm:px-9 sm:py-8">
-              <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
-              <h1 className="mt-2 text-2xl sm:text-3xl font-bold">{storefront.organization.name}</h1>
-              <p className="mt-2 text-sm text-blue-100">Catalogue public · Paiement à la livraison</p>
+              <div className="flex flex-wrap items-center gap-4">
+                {storefront.organization.shop_brand?.logo_url ? (
+                  <img
+                    src={storefront.organization.shop_brand.logo_url}
+                    alt=""
+                    className="h-16 w-16 rounded-xl bg-white object-contain p-1.5"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : null}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
+                  <h1 className="mt-2 text-2xl sm:text-3xl font-bold">
+                    {storefront.organization.shop_brand?.shop_name || storefront.organization.name}
+                  </h1>
+                  {storefront.organization.shop_brand?.tagline ? (
+                    <p className="mt-1 text-sm text-blue-100">{storefront.organization.shop_brand.tagline}</p>
+                  ) : null}
+                </div>
+              </div>
+              <p className="mt-3 text-sm text-blue-100">Catalogue public · Paiement à la livraison</p>
+              {storefront.organization.shop_brand?.phone || storefront.organization.shop_brand?.email ? (
+                <p className="mt-2 text-xs text-blue-100">
+                  {[storefront.organization.shop_brand.phone, storefront.organization.shop_brand.email].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
               {storefront.organization.demo_checkout_enabled ? (
                 <p className="mt-2 inline-flex rounded-full bg-amber-300/15 px-3 py-1 text-xs font-semibold text-amber-100">Mode test activé · commandes démo isolées</p>
               ) : null}
