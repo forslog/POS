@@ -1318,6 +1318,10 @@ export default function App() {
       const code = String(data.error || 'cod_collection_rejected');
       if (code === 'delivery_otp_invalid') throw new Error('Code OTP incorrect. Vérifiez le code communiqué par le client.');
       if (code === 'delivery_otp_locked') throw new Error('Trop de codes incorrects. Réessayez après le délai de sécurité.');
+      if (code === 'cod_amount_exceeds_remaining_balance') throw new Error('Le montant dépasse le solde COD restant.');
+      if (code === 'web_order_not_collectible') throw new Error('Cette commande n’est plus éligible à un encaissement COD.');
+      if (code === 'cod_signature_proof_missing') throw new Error('La preuve de signature n’a pas été téléversée. Réessayez.');
+
       throw new Error(code);
     }
     const collectionRow = isRecord(data.collection) ? data.collection : {};
@@ -1391,7 +1395,11 @@ export default function App() {
       p_justification: justification?.trim() || null,
       p_idempotency_key: idempotencyKey,
     });
-    if (error) throw new Error(error.message || 'Rapprochement COD refusé.');
+    if (error) {
+      if (error.message.includes('nothing_to_reconcile')) throw new Error('Aucun encaissement en attente pour ce livreur et ce magasin.');
+      if (error.message.includes('cod_variance_justification_required')) throw new Error('Justification obligatoire pour tout écart de caisse.');
+      throw new Error(error.message || 'Rapprochement COD refusé.');
+    }
     if (!isRecord(data)) throw new Error('Réponse de rapprochement invalide.');
     const reconciliation: CourierReconciliation = {
       id: String(data.id || ''),
