@@ -575,3 +575,63 @@ Liens de référence :
 8. Continuer les autres chantiers P0/P1/P2 du registre : Owner système réel, baseline historique migrations, achats/fournisseurs/retours/COD, PostgreSQL local Windows/API Rust LAN, OAuth réel, notifications, Release et tests sur appareils physiques.
 
 **Règle de continuité :** chaque IA doit mettre à jour ce dossier, `docs/REMAINING_WORK.md` et `docs/WORKLOG.md` après chaque chantier ; ne jamais marquer une tâche terminée sans preuve commit + test + état distant lorsque concerné.
+
+
+## 13. Reprise — 13/12/2026 : boutique vide, disponibilité, filtres et cycle de vie des organisations
+
+### Règles métier permanentes — toutes les IA doivent les respecter
+
+#### E-commerce / boutique publique
+- Une boutique est une entité commerciale publiable indépendamment de la présence de produits. La publication exige une organisation active et au moins un magasin actif ; elle n'exige ni produit public, ni zone de livraison.
+- Une boutique publiée avec zéro produit reste listée dans l'annuaire et sa route publique retourne une organisation, ses magasins, des zones (éventuellement vides) et un tableau products=[]. L'interface affiche alors un état vide clair, jamais une erreur « boutique indisponible ».
+- La possibilité de passer commande est indépendante de la publication : le checkout reste refusé tant qu'un magasin, un produit commandable, un stock valide et une zone de livraison sont disponibles.
+- Les produits en rupture ou non commandables restent consultables, mais sont visuellement grisés (opacité + désaturation), marqués « Indisponible » et ne peuvent pas être ajoutés au panier. Le serveur reste l'autorité finale sur la disponibilité.
+- Sur chaque fiche publique : stock disponible pour le magasin sélectionné, quantités de commandes en cours et quantités achetées. Ne jamais exposer identité client, téléphone, adresse, coût d'achat, marge, bénéfice ou données de caisse.
+- Le stock par magasin est strict : si le magasin sélectionné n'a aucune ligne de stock, la disponibilité est zéro ; ne pas retomber sur le stock global d'un autre magasin.
+- Filtres obligatoires : recherche, catégorie et disponibilité (tous / disponibles / indisponibles). Sur petits écrans, les contrôles s'empilent et restent utilisables au toucher.
+
+#### Dashboard commercial
+- Distinguer fréquence de commandes, quantités réellement achetées, commandes actives, chiffre d'affaires HT, coût d'achat réel, bénéfice et marge.
+- Une commande ouverte compte dans la demande/fréquence et dans les quantités en cours, jamais dans les ventes, unités achetées ou bénéfices réalisés avant livraison/achèvement.
+- Les commandes annulées/rejetées sont exclues. Les retours/remboursements doivent être intégrés avant toute certification définitive du bénéfice net.
+- Un coût manquant ne doit jamais être estimé arbitrairement : afficher « coût d'achat manquant », exclure le produit du bénéfice et des recommandations de rentabilité.
+- Recommandations de réapprovisionnement basées sur fréquence + unités livrées + bénéfice/marge + stock disponible + commandes actives. Les seuils statiques sont provisoires ; cible future = couverture en jours et lead-time fournisseur.
+- Filtres dashboard : recherche SKU/nom, catégorie, disponibilité et tris bénéfice/fréquence/achetés/stock. Les tableaux doivent rester lisibles sur mobile via cartes ou scroll horizontal contrôlé.
+
+#### Organisations / administration plateforme
+- L'archivage est une suppression logique, jamais un DELETE SQL de l'organisation : désactiver la publication, suspendre les memberships, conserver ventes, commandes, stocks, audits et références ; journaliser l'acteur et l'horodatage.
+- La restauration réactive uniquement l'organisation ; les memberships restent suspendus et nécessitent une réactivation explicite.
+- Seul le System Owner peut archiver/restaurer ou préparer une fusion inter-organisations. Confirmation par saisie du slug exact, dialogue accessible et responsive.
+- Une fusion réelle exige un préflight puis une transaction de migration explicite : mapping produits/SKU, magasins/dépôts/caisses, utilisateurs/memberships, stocks, commandes, ventes, retours, fournisseurs, identifiants et outbox. Ne jamais fusionner par UPDATE générique de toutes les colonnes organization_id.
+- Tant que les mappings de chaque FK et contrainte unique ne sont pas prouvés, la fusion doit rester bloquée ; le préflight ne doit jamais laisser croire qu'une fusion a été effectuée.
+
+#### Qualité UI / UX transversale
+- Chaque écran, dialog, sheet, formulaire, filtre, état vide, confirmation et alerte doit être testé en mobile étroit, tablette et desktop.
+- Dialogs : focus visible, titre accessible, aria-modal, fermeture/annulation claire, boutons tactiles >= 40–44 px, contenu scrollable, confirmation destructive explicite.
+- Sur mobile, les confirmations peuvent devenir des bottom sheets ; sur tablette/desktop, elles restent centrées et limitées en largeur.
+- Utiliser états loading/empty/error/success distincts. Les alertes d'erreur doivent porter role=alert, les succès role=status. Ne pas utiliser window.alert pour les parcours critiques.
+- Performance : lazy loading des vues lourdes, listes paginées/virtualisées, images loading=lazy, useMemo pour filtres/agrégations et aucune requête N+1.
+
+### Exécution effective de cette reprise
+- HEAD audité au départ : 1822dffb3474a861b53354418e61460e92e254e6. Modifications poussées directement sur main.
+- Scraping/import distant : 23 fiches CAD + 5 fiches Energical = 28 produits DEMO-SCRAPE-* dans Plomberie. Tous restent is_demo=true, inactifs, non publics, prix et coût à zéro, sans mouvement de stock. POS reste séparée et inchangée. MBB non importé (échec réseau/WAF/TLS).
+- État distant vérifié après la reprise : Plomberie et POS actifs, un magasin actif chacun, une zone active chacun, zéro produit commercial public, publication des deux boutiques désactivée. Ne pas activer automatiquement les vraies boutiques.
+- Migration 20261213085201_public_empty_storefront_and_organization_lifecycle appliquée sur Supabase. Publication d'une boutique vide testée : RPC enablement, annuaire et route storefront retournent une boutique avec products=[] ; le flag réel a été remis à false après test.
+- Tests SQL distants supabase/tests/public_storefront_metrics.sql et supabase/tests/demo_product_import.sql exécutés sans exception après migration.
+- UI : filtres catégorie/disponibilité sur site public et vitrine interne ; cartes indisponibles grisées ; filtres catégorie/disponibilité dashboard ; dialogue mobile/desktop d'archivage et panneau de préflight de fusion.
+- RPC ajoutées : pos_archive_organization, pos_restore_organization, pos_preview_organization_merge. Archivage/restauration sont System Owner only. Le préflight de fusion est en lecture seule et renvoie explicitement can_merge=false jusqu'à la livraison d'un moteur de mapping.
+- L'archive/restore et le préflight privilégié ne sont pas encore testés avec une session réellement System Owner ; ne pas marquer ce sous-chantier terminé avant cette recette.
+- Commits UI / DB / types : 7d07886dad049fe9298366c6ed2e077581665d2e, 5f40fc5be347b488eb84ed438a50c126ecf77d9f, c2019a7f3c2ba9989a33bec6f6f84633486c6168, a3068ab8ed92caa88503afc0668077b074357c69, c64195d6413ff2c86bbfb5522c8422c49fd3ce89, 34c6756ee62aa3d5625aa44fe32b91823f16f764, 3e2050ae959ac9bcaadd90b65b918d7f5b258688, dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c.
+- CI du HEAD dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c : run 49089927199 (CI) et 49089927244 (Pages) en cours au dernier contrôle. Le HEAD précédent avait échoué au typecheck ; corrections des types AuthGate, Product et RPC engagées ensuite. Recontrôler le dernier run avant clôture.
+
+### Chantiers encore ouverts — priorité
+1. Confirmer CI du HEAD courant : typecheck, tests domaine/scraper, build web, Pages, APK Android et Windows Rust ; corriger tous les échecs et obtenir des jobs natifs non annulés.
+2. Faire la recette visuelle complète mobile/tablette/desktop : boutique vide, catalogue avec stock, rupture grisée, filtres, dialog archive, états erreur/loading/empty, clavier et accessibilité.
+3. Tester archive + restore + membership suspendu avec une véritable session System Owner ; vérifier que les membres d'une organisation archivée ne peuvent plus accéder à son workspace.
+4. Construire le vrai moteur de fusion par domaine et par mapping, tests rollback/idempotence/FK/unique constraints/tenant isolation ; la prévisualisation seule n'est pas une fusion.
+5. Recette e-commerce de stock par magasin, zéro stock, commandes ouvertes/livrées/annulées et checkout refusé sans zone de livraison.
+6. Dashboard : tests remises, TVA, retours/remboursements, ventes POS/Web et périodes ; ajouter couverture en jours, lead-time, conversion recommandation -> bon d'achat.
+7. Scraper : MBB robots/TLS/WAF, droits de réutilisation, variantes CAD structurées, déduplication marque/référence et import Energical/MBB si autorisé.
+8. Achats/fournisseurs/retours/COD, Owner système, audit RLS/Advisor, baseline migrations, PostgreSQL local Windows + API Rust LAN, OAuth, notifications et Release restent ouverts.
+
+Règle de reprise : refetcher main avant toute modification ; ne pas se baser sur un SHA ancien. Continuer à mettre à jour ce fichier, docs/REMAINING_WORK.md, docs/WORKLOG.md et les dossiers métier concernés après chaque chantier.
