@@ -303,7 +303,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (createError) throw new Error(createError.message);
       setOrganizationName('');
       const { data, error: listError } = await supabase.from('organizations')
-        .select('id, name, slug, status, created_at')
+        .select('id, name, slug, status, created_at, deleted_at')
         .order('created_at', { ascending: false });
       if (listError) throw listError;
       setPlatformOrganizations(data || []);
