@@ -1078,3 +1078,17 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Blocage concret : les 10 sources SQL manquantes empêchent de garantir un replay complet. Le connecteur ne fournit pas de dump PostgreSQL natif ni de projet jetable pour valider une baseline. La suite nécessite les sources historiques ou un dump schema officiel et un replay isolé.
 - Rapport détaillé : `docs/ACCOUNT_MODEL_EXECUTION_STATUS_2026-12-13.md`.
 - Ne pas appliquer de migration additive ni lancer le reset tant que la baseline n'a pas passé le replay isolé. Les docs de spécification ne constituent pas une preuve d'implémentation.
+
+
+## Implémentation additive du modèle compte acheteur — 13/12/2026
+
+- Trois migrations additives appliquées au projet Supabase et versionnées dans `supabase/migrations` : `20261213211033_customer_account_tenancy_and_account_admin.sql`, `20261213211133_harden_customer_account_assignment_and_owner_boundary.sql`, `20261213211246_founder_customer_account_provisioning_by_email.sql`. Une quatrième migration appliquée et versionnée : `20261213211355_customer_account_admin_management_and_fk_indexes.sql`.
+- Tables `customer_accounts`, `customer_account_licenses`, `customer_account_members`, FK nullable `organizations.customer_account_id`, RLS, quotas de licence, helper d'autorisation, RPC Founder de création de compte acheteur, RPC account_admin de création transactionnelle d'organisation, RPC Founder d'affectation d'organisation legacy, ajout d'administrateurs account_admin.
+- Le compte acheteur est distinct de l'organisation et du Founder. Les anciens enregistrements organisationnels restent non assignés ; aucune migration implicite des clients historiques.
+- Garde-fous : affectation du compte réservée au Founder ; attribution du rôle organisationnel `owner` réservée au Founder ; compte client ne peut pas s'auto-provisionner ; quota sérialisé par verrou de ligne licence.
+- UI : console Founder pour créer un compte acheteur depuis l'e-mail d'un utilisateur Auth confirmé et définir le quota ; écran account_admin pour créer la première organisation ; sélecteur multi-organisation persistant desktop/mobile ; AccountPanel pour ajouter des account_admin supplémentaires.
+- Types Supabase TypeScript régénérés depuis le schéma distant dans `src/lib/database.types.ts`.
+- Tests SQL transactionnels rollback-only exécutés : provisioning Founder -> account_admin -> organisation ; limite quota ; visibilité RLS account/organisation ; refus de provisioning par non-Founder ; refus de promotion owner ; refus de réaffectation organisation ; ajout d'un second account_admin et création d'organisation par ce second admin. Les transactions ont été annulées, aucune donnée de test n'a été ajoutée.
+- Security Advisor relancé. Les nouveaux RPC SECURITY DEFINER sont explicitement ACL authenticated et vérifient le rôle dans leur corps ; l'Advisor les classe dans ses avertissements génériques de RPC SECURITY DEFINER. Les 8 tables RLS sans policies sont des tables existantes/internes ; les 2 RPC anon sont les endpoints storefront publics intentionnels.
+- CI du commit initial AuthGate `363d87a` a échoué au typecheck parce que les types générés étaient obsolètes. Types régénérés depuis Supabase ; le CI du HEAD plus récent est en cours, à recontrôler après fin du workflow.
+- La baseline complète reste non reproductible (10 sources SQL historiques distantes manquantes). Reset des données et comptes Auth toujours non exécuté. Google OAuth et configuration du projet préservés.
