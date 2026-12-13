@@ -316,7 +316,7 @@ begin
       v_subtotal,25000,0,v_tax,v_total,
       jsonb_build_object('name',v_name,'phone',v_phone,'email',v_email,'payment_method','cash_on_delivery'),
       jsonb_build_object('method','delivery','label','Livraison démo'),
-      'populate:'||v_batch::text||':order:'||v_i,null,'delivery',v_delivery,v_payment,
+      'populate:'||v_batch::text||':order:'||v_i,null,'home_delivery',v_delivery,v_payment,
       jsonb_build_object('wilaya',v_wilayas[((v_i-1)%array_length(v_wilayas,1))+1],'commune','Centre-ville','address','Adresse fictive — démonstration'),
       25000
     ) returning id into v_order_id;
