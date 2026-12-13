@@ -139,3 +139,12 @@ Aucune donnée ancienne n'a été supprimée pendant cet audit.
 | SECURITY DEFINER / RLS | Audit de surface effectué ; revue sémantique des 43 RPC ouverte |
 | Tests Windows/Android/Web | CI verte ; parcours manuels/physiques BLOQUÉS |
 | Nettoyage anciens lots | Inventaire partiel ; dépendances à auditer, aucune suppression autorisée à ce stade |
+
+
+## Mise à jour du 13 décembre 2026 — contrôle replay et baseline
+
+Le contrôle approfondi de la fonction live a confirmé un cas non couvert par le trigger : `pos_create_web_order` lit `mutation_receipts` et retourne le résultat idempotent avant tout contrôle explicite de `public_storefront_enabled`. Une ancienne commande peut donc être rejouée après désactivation de la boutique si l'appelant détient la même clé et le token. Le trigger protège seulement le chemin d'insertion.
+
+Un patch complet dérivé de la fonction live est préparé dans `supabase/patches/checkout_storefront_replay_guard.sql`. Le contrôle est placé avant le verrou idempotent et le replay. Un test rollback-only dédié est ajouté dans `supabase/tests/checkout_storefront_disabled_replay.sql`. Ni patch ni test n'ont été exécutés/appliqués ; l'application attend la baseline.
+
+L'inventaire de migration est actualisé dans `docs/MIGRATION_RECONCILIATION.md` : 102 versions distantes, 92 fichiers locaux, 10 sources distantes absentes, un fichier local sans correspondance, six préfixes dupliqués. Aucun changement d'historique distant.
