@@ -1270,7 +1270,7 @@ export default function App() {
                 onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
                 className="inline-flex min-h-[36px] sm:min-h-[38px] max-w-[125px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-2.5 sm:px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
-                <span className="truncate">{ROLE_SPACE_TITLE[roleKey]}</span>
+                <span className="truncate">Espace établissement</span>
               </button>
             )}
           </div>
