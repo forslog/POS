@@ -1203,3 +1203,11 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Les 12 entrées absentes : 7 fondatrices, 2 membership, 2 versions dupliquées `system_owner_initial_organization_admin_assignment`, 1 multi-panier.
 - Les trois fichiers historiques non sûrs ou ambigus restent archivés hors de `supabase/migrations`. Aucun `db push`, `migration repair`, reset DB/Auth/Storage n'a été exécuté.
 - Cette correction rend le mapping des sources présentes exact, mais ne remplace pas les douze sources historiques absentes ; la baseline n'est donc toujours pas déclarée reproductible.
+
+
+## Contrôle d'accès multi-organisation à l'initialisation de session — 13/12/2026
+
+- Audit de `AuthGate.refreshSession` : la décision d'accès opérationnel ne regardait que `memberships[0]`. Un utilisateur membre de plusieurs organisations pouvait être bloqué si la première organisation n'avait aucun magasin actif alors qu'une autre en avait un ; inversement, un rôle courier dans la première organisation pouvait court-circuiter le contrôle des magasins pour les autres memberships.
+- Correction de `src/auth/AuthGate.tsx` : séparation des memberships courier (accès aux commandes explicitement assignées) et des memberships staff ; vérification des magasins actifs sur l'ensemble des organisations staff via un filtre `IN`. Les memberships restent tous présents dans le contexte et aucun scope magasin n'est inventé.
+- Contrôle Supabase en lecture seule : la table `member_store_scopes` existe, mais aucune ligne de scope n'est actuellement provisionnée. La correction n'interprète donc pas une liste vide comme une autorisation globale et ne change pas les permissions serveur/RLS.
+- Tests ciblés : à confirmer par le workflow CI du commit ; aucune validation navigateur multi-comptes n'a été exécutée.
