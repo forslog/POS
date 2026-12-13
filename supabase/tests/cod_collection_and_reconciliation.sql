@@ -2,7 +2,7 @@ begin;
 
 do $test$
 declare
-  v_org uuid; v_store uuid; v_uid text; v_wilaya text; v_commune text; v_batch uuid; v_product uuid;
+  v_org uuid; v_store uuid; v_uid text; v_courier_uid text; v_wilaya text; v_commune text; v_batch uuid; v_product uuid;
   v_order jsonb; v_request jsonb; v_invalid jsonb; v_valid jsonb; v_replay jsonb;
   v_reconciliation jsonb; v_replay_reconciliation jsonb;
   v_invalid_key text:=gen_random_uuid()::text; v_valid_key text:=gen_random_uuid()::text;
@@ -19,6 +19,10 @@ begin
   join public.delivery_zones z on z.organization_id=o.id and z.is_active and z.country_code=o.country_code and cardinality(z.regions)>0
   where o.status='active' and o.deleted_at is null order by o.created_at limit 1;
   if v_org is null or v_uid is null then raise exception 'cod_test_fixture_missing'; end if;
+  select firebase_uid into v_courier_uid from public.organization_members
+  where organization_id=v_org and is_active=true and status='active' and role='courier'
+  order by created_at limit 1;
+  v_courier_uid := coalesce(v_courier_uid,v_uid);
   perform set_config('request.jwt.claim.sub',v_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_uid,'role','authenticated','email','cod-test@example.invalid')::text,true);
 
@@ -63,7 +67,7 @@ begin
   end if;
   v_total := (v_order->>'total_minor')::bigint;
   v_amount := greatest(1,v_total/2);
-  update public.web_orders set assigned_courier_uid=v_uid,delivery_status='out_for_delivery'
+  update public.web_orders set assigned_courier_uid=v_courier_uid,delivery_status='out_for_delivery'
   where organization_id=v_org and id=v_order_id;
 
   v_path := v_org::text||'/'||v_order_id::text||'/'||v_invalid_key||'.png';
@@ -79,7 +83,7 @@ begin
   values('delivery-proofs',v_path,v_uid::uuid,jsonb_build_object('mimetype','image/png','size',100));
   v_valid := public.pos_record_cod_collection(v_order_id,v_amount,'Client test',v_order->>'delivery_otp',v_path,'sql-test',v_valid_key);
   if v_valid->>'ok'<>'true' or v_valid->>'replayed'<>'false'
-     or v_valid->'collection'->>'courier_uid'<>v_uid
+     or v_valid->'collection'->>'courier_uid'<>v_courier_uid
      or v_valid->'collection'->>'recorded_by_uid'<>v_uid
      or v_valid->'order'->>'payment_status'<>'partially_collected'
      or (v_valid->'order'->>'cod_collected_minor')::bigint<>v_amount then
@@ -101,7 +105,7 @@ begin
 
   v_handed := greatest(v_amount-100,0);
   begin
-    perform public.pos_reconcile_courier_cod(v_org,v_store,v_uid,v_handed,null,gen_random_uuid()::text);
+    perform public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed,null,gen_random_uuid()::text);
     raise exception 'cod_variance_without_justification_not_rejected';
   exception when invalid_parameter_value then null;
   end;
