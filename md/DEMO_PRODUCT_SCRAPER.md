@@ -88,3 +88,5 @@ Le workflow GitHub Actions peut être bloqué indépendamment du parseur :
 - Energical : HTTP 403 depuis le runner GitHub sur la page catalogue.
 - MBB : échec réseau `fetch failed` depuis le runner GitHub.
 Aucun contournement de WAF, TLS, robots.txt ou restriction d'accès n'est tenté. Le parseur MBB est testé avec une fixture représentative, mais son extraction en direct reste à confirmer depuis un réseau autorisé.
+
+Workflow GitHub Actions validé : CAD est borné à 100 fiches, Energical à 100 et MBB à 25, avec un délai minimal de 1000 ms entre requêtes produit. Le job échoue explicitement pour une source inaccessible ; le job CAD conserve son artefact même si les autres sources échouent.
