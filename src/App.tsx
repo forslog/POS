@@ -1514,7 +1514,7 @@ export default function App() {
             }
             onProcessReturn={handleProcessReturn}
             activeTab={backofficeTab}
-            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard')}
+            onTabChange={(tab) => setBackofficeTab(['dashboard', 'catalog', 'suppliers', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard')}
             shopConfig={shopConfig}
             onSaveShopConfig={(next) => setShopConfig(next)}
             onResetShopConfig={() => setShopConfig(DEFAULT_SHOP_CONFIG)}
