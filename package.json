@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('node:fs'); for (const p of ['dist','src-tauri/target']) fs.rmSync(p,{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/*.test.ts scripts/*.test.mjs",
+    "test": "node --import tsx --test src/domain/*.test.ts scripts/*.test.mjs",
     "demo:scrape": "node scripts/scrape-demo-products.mjs",
     "android:prepare": "node scripts/prepare-android.mjs",
     "android:sync": "cap sync android",
