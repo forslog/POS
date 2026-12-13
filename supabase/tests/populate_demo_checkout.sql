@@ -53,6 +53,8 @@ begin
   ));
   v_batch := (v_populate->>'batch_id')::uuid;
 
+  -- The test toggles the storefront only inside this rollback-only transaction.
+  update public.organizations set public_storefront_enabled=true where id=v_org;
   perform public.pos_set_demo_checkout_enabled(v_org,true);
 
   select p.id into v_product
