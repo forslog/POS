@@ -222,7 +222,7 @@ begin
     'batch_id', v_batch_key
   ));
 
-  if coalesce((v_cleanup->>'deleted')::int, -1) <> case when v_warehouse is not null then 1 else 2 end then
+  if coalesce((v_cleanup->>'deleted')::int, -1) <> (case when v_warehouse is not null then 1 else 2 end) then
     raise exception 'unexpected_demo_cleanup_deleted_count: %', v_cleanup;
   end if;
 
