@@ -50,7 +50,7 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing"; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing"; exit 1; }
-          npm install --no-audit --no-fund
+          npm ci
           npm run lint
           npm test
           npm run build
@@ -82,7 +82,7 @@ jobs:
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID || secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
           VITE_AUTH_REDIRECT_URL: https://forslog.github.io/POS/
         run: |
-          npm install --no-audit --no-fund
+          npm ci
           test -n "$VITE_SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing"; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing"; exit 1; }
           npm run build
@@ -112,7 +112,7 @@ jobs:
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID || secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
         shell: pwsh
         run: |
-          npm install --no-audit --no-fund
+          npm ci
           $env:APP_VERSION = "${{ needs.build-web.outputs.version }}"
           node scripts/set-release-version.mjs
           npx tauri icon public/icon.svg --output src-tauri/icons
@@ -161,13 +161,13 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing"; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing"; exit 1; }
-          npm install --no-audit --no-fund
+          npm ci
           npm run lint
           npm run build
           npx cap add android
           npx cap sync android
           npm run android:prepare
-      - name: Build signed APK (or debug APK when no signing key is configured)
+      - name: Build and verify signed production APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -175,19 +175,31 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required Android release signing secret $name is missing. Debug APKs are never published as releases."
+              exit 1
+            fi
+          done
           cd android
           chmod +x gradlew
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-keystore.jks
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file=app/release-keystore.jks \
-              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-            APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          else
-            ./gradlew assembleDebug
-            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+          trap 'rm -f app/release-keystore.jks' EXIT
+          keytool -list -keystore app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=app/release-keystore.jks \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK_SRC"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK_SRC"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK_SRC"
+          APK_SIZE="$(stat -c%s "$APK_SRC")"
+          if [ "$APK_SIZE" -gt 26214400 ]; then
+            echo "::error::Release APK is ${APK_SIZE} bytes; maximum allowed is 26214400 bytes."
+            exit 1
           fi
           mkdir -p ../release-apk
           cp "$APK_SRC" "../release-apk/pos-${{ needs.build-web.outputs.version }}.apk"
@@ -213,6 +225,9 @@ jobs:
           mkdir -p final-release
           find all-artifacts -type f \( -name "*.apk" -o -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" \) -exec cp {} final-release/ \;
           cd final-release
+          test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1 || { echo "::error::Expected exactly one signed Android APK"; exit 1; }
+          test "$(find . -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows installer"; exit 1; }
+          ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
       - name: Create GitHub Release
