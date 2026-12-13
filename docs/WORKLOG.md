@@ -876,3 +876,16 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Clarification : 20 entrées distantes utilisent le nom complet du fichier local comme champ name alors que leur version diffère ; 41 autres matchent le suffixe après timestamp ; 9 sources historiques sont absentes et 1 entrée de membership a un candidat de renommage non prouvé.
 - Un nom distant `system_owner_initial_organization_admin_assignment` apparaît sous deux versions ; le fichier local `20261212213000_membership_requests_multi_org_scope.sql` n'a pas de correspondance exacte.
 - Les cinq préfixes locaux dupliqués sont détaillés. Aucune migration distante exécutée.
+
+## 2026-12-13 — Chantier 1 : scraper, import et métriques produit
+
+- Re-fetch de `main`, audit de l'état Supabase et vérification des 28 produits scrapés persistants : 23 CAD + 5 Energical dans Plomberie. Tous restent démo/inactifs/non publics, sans prix/coût commercial, sans mouvements de stock ni soldes non nuls. Le scrape CAD redécouvre les mêmes 23 URLs ; aucun doublon ni nouvel import n'a été créé.
+- Correction MBB : adaptateur du catalogue mono-page, références fabricant en `sourceId`, ancres de provenance `#product-<REFERENCE>`. Tests de parseur et validation source partagée UI/Edge. Le test SQL rejette une ancre dont le `sourceId` ne correspond pas.
+- Migration additive appliquée via Supabase MCP : version distante `20261213110129`, nom `demo_product_import_mbb_homepage_anchor_urls`. Fichier local `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql` ; décalage de version documenté (129 secondes), aucune table ou donnée modifiée.
+- Edge Function `import-demo-products` déployée version 4, active, `verify_jwt=true`.
+- Exécution rollback-only réussie de `supabase/tests/demo_product_import.sql` et `supabase/tests/public_storefront_metrics.sql`.
+- Dashboard : suppression du fallback arbitraire de coût d'achat 70 % ; marge marquée non calculable si coût manquant. Tests unitaires ajoutés pour coût manquant, coût réel, stock disponible, commandes actives, achats livrés, fréquence POS/Web et annulation.
+- Workflow scraper `49101988334` : CAD 23/23 et artefact JSON ; Energical HTTP 403 ; MBB `fetch failed`. Le workflow marque désormais les sources bloquées en échec au lieu de renvoyer un succès trompeur.
+- Vérification storefront : les deux vitrines sont actuellement activées et listées, mais les deux payloads renvoient zéro produit. Aucun flag de publication n'a été modifié.
+- CI `49102015109` : TypeScript/tests/build Web verts, Android vert (APK debug 9,92 Mo), Windows NSIS en cours au dernier relevé ; Pages `49102015112` verte.
+- Limites restantes : accès réseau autorisé à Energical/MBB, droits de réutilisation, import Owner/Admin d'un nouveau lot, recette visuelle staging. Aucune donnée fictive supplémentaire ni activation de produits démo.
