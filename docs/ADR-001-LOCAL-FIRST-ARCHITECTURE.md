@@ -239,7 +239,7 @@ Ce workflow remplace le cycle de vie générique proposé ci-dessus pour les com
 1. **Commande confirmée** — commande enregistrée et acceptée.
 2. **Préparation en cours** — articles en cours de préparation.
 3. **Livreur sélectionné** — un livreur est affecté à la commande.
-4. **Étape à définir** — le numéro 4 a été laissé vide dans la définition reçue ; ne pas inventer de statut avant confirmation.
+4. **Aucune étape 4** — le numéro 4 provenait d'une faute de frappe dans la définition initiale ; il n'existe aucun jalon métier à cet emplacement.
 5. **Colis picked et expédié** — colis pris en charge par le livreur et expédié.
 6. **En transit** — événements de transport et localisation autorisée.
 7. **En cours de livraison** — le livreur effectue la livraison.
@@ -281,3 +281,34 @@ Date de confirmation : 13 décembre 2026.
 ### Ambiguïté métier restante
 
 Le choix « Livraison : both » est interprété comme livraison par livreur interne et expédition via un transporteur externe possible, tandis que « Transporteurs : internal » signifie que la première version ne développe que la flotte et le tracking internes, sans intégration API de transporteurs tiers. Cette interprétation devra être confirmée avant la conception finale des connecteurs.
+
+
+### Décision confirmée — validation de réception et traitement des retours
+
+Date de confirmation : 13 décembre 2026.
+
+L'étape 4 est supprimée : elle provenait d'une faute de frappe et ne représente ni statut ni action du workflow.
+
+Après le jalon **Livré**, la réception et les éventuels retours suivent les règles suivantes :
+
+1. **Validation numérique par le client (voie privilégiée)** : le client peut confirmer la réception depuis le site web ou l'application Android. Il peut également signaler une anomalie et demander un retour total ou partiel. La confirmation de réception ne vaut pas renonciation aux droits de retour applicables.
+2. **Remise sans accès numérique** : si le client ne dispose pas du site ou de l'application, le livreur enregistre une preuve alternative de remise. Selon la procédure activée par le tenant et les règles applicables, cette preuve peut être une photo du visage du réceptionnaire ou de sa pièce d'identité. La preuve est horodatée, liée à la livraison et à l'identité du livreur, et ne doit pas être rendue publique.
+3. **Traitement administratif** : un administrateur autorisé peut ouvrir, examiner et traiter un dossier de retour, y compris un retour partiel ou complet, même si le client n'a pas utilisé le site ou l'application. Toute décision doit indiquer l'acteur, la date, le motif, les lignes et quantités concernées, l'état d'inspection et la disposition des articles.
+4. **Séparation des décisions** : la preuve de remise du livreur établit la remise déclarée, mais ne constitue pas à elle seule une validation de satisfaction du client et ne déclenche pas automatiquement un paiement définitif ou le rejet d'un retour.
+5. **Effets métier** : le retour est enregistré comme un dossier/événement distinct ; l'inspection détermine si chaque article est remis en stock, déclaré endommagé ou mis au rebut. Le remboursement éventuel est une opération financière distincte, soumise aux autorisations et à la validation transactionnelle du serveur local, puis synchronisée.
+6. **Confidentialité et sécurité des preuves** : les photos de visage ou de documents d'identité sont des données sensibles du point de vue de la vie privée. Leur collecte doit être justifiée et configurable, limitée au strict nécessaire, protégée par stockage privé et contrôle d'accès, journalisée et soumise à une durée de conservation définie. Prévoir une alternative lorsque la collecte n'est pas autorisée ou refusée. Aucune image de pièce d'identité ou de visage ne doit apparaître dans le suivi public.
+
+### Workflow de livraison corrigé
+
+1. Commande confirmée
+2. Préparation en cours
+3. Livreur sélectionné
+4. *(Aucun jalon — numéro supprimé)*
+5. Colis pris en charge et expédié
+6. En transit
+7. En cours de livraison
+8. Livré — preuve de remise enregistrée
+9. Validation numérique du client, ou ouverture/traitement administratif d'un retour total ou partiel
+10. Paiement et rapprochement financier selon le mode de paiement configuré
+
+La chronologie logistique, la décision de réception/retour et l'état financier restent trois axes indépendants. Le suivi public n'expose que les événements logistiques et les informations client explicitement autorisées.
