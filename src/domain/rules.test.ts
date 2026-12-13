@@ -843,22 +843,39 @@ test('Dashboard analytics computes order frequency, realized profit, and restock
       },
     ],
   };
+  const deliveredOrder: WebOrder = {
+    ...TEST_WEB_ORDERS[0],
+    id: 'ord-hot-delivered-1',
+    orderStatus: 'completed',
+    deliveryStatus: 'delivered',
+    lines: [
+      {
+        id: 'wl-hot-delivered-1',
+        productId: hotProduct.id,
+        snapshotName: hotProduct.name,
+        snapshotSku: hotProduct.sku,
+        quantity: 2,
+        unitPriceMinor: hotProduct.unitPriceMinor,
+        lineTotalMinor: 2 * hotProduct.unitPriceMinor,
+      },
+    ],
+  };
 
   const analytics = computeProductDemandProfitAnalytics(
     [hotProduct, TEST_PRODUCTS[1]],
     sparseMovements,
     store.warehouseId,
     hotSales,
-    [hotOrder],
+    [hotOrder, deliveredOrder],
   );
 
   const row = analytics.rows.find((r) => r.productId === hotProduct.id)!;
-  assert.equal(row.totalOrderFrequency, 2);
-  assert.equal(row.unitsPurchased, 7);
+  assert.equal(row.totalOrderFrequency, 3);
+  assert.equal(row.unitsPurchased, 6);
   assert.equal(row.activeOrderUnits, 3);
-  assert.equal(row.revenueHtMinor, 7_000_000);
-  assert.equal(row.cogsMinor, 3_500_000);
-  assert.equal(row.profitMinor, 3_500_000);
+  assert.equal(row.revenueHtMinor, 6_000_000);
+  assert.equal(row.cogsMinor, 3_000_000);
+  assert.equal(row.profitMinor, 3_000_000);
   assert.equal(row.marginPercent, 50);
 
   assert.equal(analytics.recommendations.length >= 1, true);
