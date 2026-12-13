@@ -1,6 +1,6 @@
 # POS — Registre central des travaux restants
 
-> Dernière révision : 12 décembre 2026 (spécification UX caisse multi-paniers).
+> Dernière révision : 13 décembre 2026 (spécification UX caisse multi-paniers).
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : `main` uniquement.
 > Ce fichier est le document de reprise prioritaire pour toute IA ou développeur qui continue le projet. Le `docs/WORKLOG.md` conserve l'historique ; ce registre décrit l'état courant, les tâches ouvertes et les critères de clôture.
@@ -749,3 +749,32 @@ HEAD de cette mise à jour : `cbf4e667fa605057c5dd7d9d286262f83c9412ee` sur `mai
 - Supabase distant : 61 versions ; dépôt : 51 fichiers SQL de migration.
 - Les dix migrations historiques déjà identifiées restent sans source SQL locale. Plusieurs migrations plus récentes ont aussi des noms distants qui incorporent leur ancien timestamp dans le champ `name`, ce qui empêche une comparaison fiable par nom seul. Aucun historique n'a été réparé ou réécrit.
 - CI du commit précédent `4344c7a` a échoué au typecheck : setter `setFulfillmentMode` absent. Correction commise sur le HEAD `cbf4e66`. CI et Pages du nouveau HEAD étaient encore en attente au dernier contrôle ; ne pas déclarer le pipeline vert avant leur conclusion.
+
+
+## Reprise vérifiée — 13/12/2026 : garde de clôture multi-panier et frontière client/staff
+
+HEAD de cette mise à jour : `05c55181453e0ecc45a819462843687b75ace980` sur `main`.
+
+### Multi-panier — vérifications et correctif de test
+- [x] Recontrôle CI du commit précédent `435f6a10e062b4fef4204ff6d588701b6b2985dd` : Web, Windows (Rust + installateur NSIS), Android (APK debug) et GitHub Pages terminés avec succès — run CI `49042914977`, Pages `49042914999`.
+- [x] Réexécution sur le projet Supabase cible des tests rollback `cart_draft_multi_ticket.sql`, `cart_draft_idempotency.sql` et `cart_draft_sale_atomicity.sql` : les trois scripts terminent sans exception et rollbackent leurs écritures.
+- [x] Diagnostic d'un test de garde de clôture devenu obsolète : `register_unfinished_cart_guard.sql` référençait en dur une ancienne session fermée. Le test est maintenant construit à partir d'un Owner/Admin actif et d'une session réellement ouverte, avec identifiants de brouillons générés dans la transaction.
+- [x] Réexécution du test corrigé `register_unfinished_cart_guard.sql` sur Supabase : succès, transaction rollbackée. La session réelle n'a pas été fermée durablement.
+- [ ] Recette navigateur concurrente avec deux caissiers/postes, conflit de version, perte réseau et reprise simultanée.
+- [ ] Recette visuelle et scanner HID multi-ticket sur appareils réels.
+- [ ] La sauvegarde automatique ne remplace pas une file durable hors ligne : confirmer explicitement le comportement de perte réseau/fermeture brutale et ne jamais annoncer un ACK sans réponse Supabase.
+
+Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages de ce nouveau commit : runs `49044019241` et `49044019195`, encore en cours au moment de cette mise à jour documentaire.
+
+### Frontière identité client e-commerce / personnel
+- [x] Audit du routeur réel `src/main.tsx` : `#/`, `#/shop/{slug}` et `#/account` sont servis hors `AuthGate`; les routes POS/personnel passent par `AuthGate`.
+- [x] Audit `AuthGate.tsx` : seuls les memberships staff actifs sont chargés ; un compte sans membership reste sur l'écran d'accès en attente et ne reçoit pas le contexte applicatif POS.
+- [x] Audit types : `StaffRole` n'inclut pas `customer`; le client n'est pas un rôle de `organization_members`.
+- [x] Audit Supabase : zéro membership customer, zéro ligne customers, zéro commande et zéro ligne de commande dans le projet cible au moment du contrôle. Les RPC client `pos_list_my_web_orders`, `pos_create_web_order`, `pos_cancel_my_web_order` sont exécutables par `authenticated` seulement ; la lecture historique filtre par `auth.uid()` et l'annulation verrouille la commande du même utilisateur.
+- [ ] Recette avec vrais comptes client-only, staff-only et client+staff ; commandes réelles et test cross-tenant. Aucun jeu de données client/commande fictif n'a été créé.
+- [ ] Vérifier le cycle de demande de membership et de changement de rôle avec un compte staff réel, ainsi que le rejet des demandes par les rôles non autorisés.
+- [ ] Le checkout réel reste bloqué tant qu'aucune boutique publique n'est activée et qu'aucun produit réel éligible n'est publié.
+
+### Distribution
+- Le run CI produit un artefact `android-debug-apk` (9,9 MB) et `windows-nsis-installer` (8,9 MB). Aucun binaire signé de production ni tag de version n'a été validé ; aucune GitHub Release n'est créée à partir de ces seuls artefacts de build.
+- Le dépôt ne contient actuellement aucune GitHub Release publiée.

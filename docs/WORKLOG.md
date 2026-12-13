@@ -732,3 +732,14 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Audit Supabase après migration : `authenticated` peut exécuter `pos_create_web_order(jsonb)`, `anon` ne le peut pas ; la colonne `tracking_token_hash` existe ; la fonction utilise cette empreinte et renvoie le jeton à l'appelant.
 - Le test checkout rollback-only n'a pas pu être exécuté : le projet distant ne contient aucune organisation publiquement activée ni aucun produit actif éligible. Cette limite est un résultat d'audit, pas un test réussi.
 - Pages build du run `49042829854` a réussi, mais son déploiement était encore en cours au dernier contrôle ; ce run ne correspond pas au HEAD final.
+
+
+## 2026-12-13 — Reprise multi-panier, sécurité client/staff et CI
+
+- Vérification du run CI `49042914977` : Web/typecheck/tests/build, Windows Rust tests + NSIS, Android APK debug et Pages sont tous verts sur `435f6a10`.
+- Réexécution des tests SQL rollback multi-panier, idempotence et finalisation atomique : succès.
+- Le test de clôture caisse a révélé une fixture codée en dur vers une session historique fermée. Remplacement par une fixture dynamique basée sur un Owner/Admin et une session ouverte ; le test corrigé passe sur le projet cible. Commit : `05c55181453e0ecc45a819462843687b75ace980`.
+- Audit du routage : storefront et compte client hors AuthGate ; espace personnel POS derrière AuthGate et membership staff. `customer` n'est pas un rôle staff.
+- Audit Supabase : aucune donnée customer/commande réelle à date ; RPC client protégées pour les utilisateurs authentifiés et scoping par identité. La recette réelle demeure bloquée par l'absence de comptes/commandes et de boutique publiée.
+- CI/Pages du commit correctif : `49044019241` / `49044019195`, en cours au moment du relevé.
+- Aucun binaire de production signé ni version taguée n'étant disponible, aucun artefact debug n'a été publié comme Release.
