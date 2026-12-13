@@ -85,6 +85,15 @@ pub async fn record_cod_payment(
         .await
         .context("Ouverture transaction COD impossible")?;
 
+    // Serialize reuse of an idempotency key even when concurrent requests target
+    // different deliveries. The tenant prefix keeps independent tenants isolated.
+    let idempotency_lock = format!("{}:{}", input.tenant_id, input.idempotency_key);
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(idempotency_lock)
+        .execute(&mut *tx)
+        .await
+        .context("Verrouillage de la clé d'idempotence COD impossible")?;
+
     // Serialize all payments for this delivery before checking balance/idempotency.
     let delivery = sqlx::query(
         "SELECT cod_due::text AS cod_due, currency::text AS currency, status
