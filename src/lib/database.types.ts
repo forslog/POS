@@ -69,11 +69,13 @@ export type Database = {
           after_data: Json | null
           before_data: Json | null
           created_at: string
+          demo_population_batch_id: string | null
           device_id: string | null
           entity_id: string | null
           entity_type: string
           id: string
           ip_address: unknown
+          is_demo: boolean
           organization_id: string
           store_id: string | null
           updated_at: string
@@ -85,11 +87,13 @@ export type Database = {
           after_data?: Json | null
           before_data?: Json | null
           created_at?: string
+          demo_population_batch_id?: string | null
           device_id?: string | null
           entity_id?: string | null
           entity_type: string
           id?: string
           ip_address?: unknown
+          is_demo?: boolean
           organization_id: string
           store_id?: string | null
           updated_at?: string
@@ -100,11 +104,13 @@ export type Database = {
           after_data?: Json | null
           before_data?: Json | null
           created_at?: string
+          demo_population_batch_id?: string | null
           device_id?: string | null
           entity_id?: string | null
           entity_type?: string
           id?: string
           ip_address?: unknown
+          is_demo?: boolean
           organization_id?: string
           store_id?: string | null
           updated_at?: string
@@ -136,7 +142,9 @@ export type Database = {
       brands: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           id: string
+          is_demo: boolean
           name: string
           organization_id: string
           slug: string
@@ -145,7 +153,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           name: string
           organization_id: string
           slug: string
@@ -153,7 +163,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           name?: string
           organization_id?: string
           slug?: string
@@ -359,9 +371,11 @@ export type Database = {
         Row: {
           created_at: string
           deleted_at: string | null
+          demo_population_batch_id: string | null
           description: string | null
           id: string
           is_active: boolean
+          is_demo: boolean
           name: string
           organization_id: string
           parent_id: string | null
@@ -374,9 +388,11 @@ export type Database = {
         Insert: {
           created_at?: string
           deleted_at?: string | null
+          demo_population_batch_id?: string | null
           description?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           name: string
           organization_id: string
           parent_id?: string | null
@@ -388,9 +404,11 @@ export type Database = {
         Update: {
           created_at?: string
           deleted_at?: string | null
+          demo_population_batch_id?: string | null
           description?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           name?: string
           organization_id?: string
           parent_id?: string | null
@@ -602,6 +620,118 @@ export type Database = {
           },
         ]
       }
+      customer_account_licenses: {
+        Row: {
+          account_id: string
+          created_at: string
+          expires_at: string | null
+          id: string
+          max_organizations: number
+          starts_at: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          max_organizations: number
+          starts_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          max_organizations?: number
+          starts_at?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_account_licenses_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "customer_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_account_members: {
+        Row: {
+          account_id: string
+          created_at: string
+          created_by: string
+          id: string
+          role: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          role: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          role?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_account_members_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "customer_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_accounts: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customer_addresses: {
         Row: {
           address_line1: string
@@ -676,11 +806,13 @@ export type Database = {
         Row: {
           created_at: string
           customer_code: string | null
+          demo_population_batch_id: string | null
           email: string | null
           firebase_uid: string | null
           full_name: string
           id: string
           is_active: boolean
+          is_demo: boolean
           metadata: NonNullable<Json>
           notes: string | null
           organization_id: string
@@ -691,11 +823,13 @@ export type Database = {
         Insert: {
           created_at?: string
           customer_code?: string | null
+          demo_population_batch_id?: string | null
           email?: string | null
           firebase_uid?: string | null
           full_name: string
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           metadata?: NonNullable<Json>
           notes?: string | null
           organization_id: string
@@ -705,11 +839,13 @@ export type Database = {
         Update: {
           created_at?: string
           customer_code?: string | null
+          demo_population_batch_id?: string | null
           email?: string | null
           firebase_uid?: string | null
           full_name?: string
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           metadata?: NonNullable<Json>
           notes?: string | null
           organization_id?: string
@@ -1116,59 +1252,36 @@ export type Database = {
       goods_receipt_lines: {
         Row: {
           created_at: string
-          demo_population_batch_id: string | null
           goods_receipt_id: string
           id: string
-          is_demo: boolean
           organization_id: string
           product_id: string
           purchase_order_line_id: string
           quantity_received: number
           unit_cost_minor: number
-          variant_id: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
-          demo_population_batch_id?: string | null
           goods_receipt_id: string
           id?: string
-          is_demo?: boolean
           organization_id: string
           product_id: string
           purchase_order_line_id: string
           quantity_received: number
           unit_cost_minor: number
-          variant_id?: string | null
         }
         Update: {
           created_at?: string
-          demo_population_batch_id?: string | null
           goods_receipt_id?: string
           id?: string
-          is_demo?: boolean
           organization_id?: string
           product_id?: string
           purchase_order_line_id?: string
           quantity_received?: number
           unit_cost_minor?: number
-          variant_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "goods_receipt_lines_demo_batch_fk"
-            columns: ["demo_population_batch_id"]
-            isOneToOne: false
-            referencedRelation: "demo_population_batches"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "goods_receipt_lines_receipt_fk"
-            columns: ["organization_id", "goods_receipt_id"]
-            isOneToOne: false
-            referencedRelation: "goods_receipts"
-            referencedColumns: ["organization_id", "id"]
-          },
           {
             foreignKeyName: "goods_receipt_lines_organization_id_fkey"
             columns: ["organization_id"]
@@ -1191,10 +1304,17 @@ export type Database = {
             referencedColumns: ["organization_id", "id"]
           },
           {
-            foreignKeyName: "goods_receipt_lines_variant_fk"
-            columns: ["organization_id", "variant_id"]
+            foreignKeyName: "goods_receipt_lines_product_fk"
+            columns: ["organization_id", "product_id"]
             isOneToOne: false
-            referencedRelation: "product_variants"
+            referencedRelation: "storefront_products"
+            referencedColumns: ["organization_id", "product_id"]
+          },
+          {
+            foreignKeyName: "goods_receipt_lines_receipt_fk"
+            columns: ["organization_id", "goods_receipt_id"]
+            isOneToOne: false
+            referencedRelation: "goods_receipts"
             referencedColumns: ["organization_id", "id"]
           },
         ]
@@ -1510,10 +1630,12 @@ export type Database = {
       mutation_receipts: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           entity_id: string | null
           entity_type: string
           id: string
           idempotency_key: string
+          is_demo: boolean
           organization_id: string
           payload_hash: string
           result: NonNullable<Json>
@@ -1522,10 +1644,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           entity_id?: string | null
           entity_type: string
           id?: string
           idempotency_key: string
+          is_demo?: boolean
           organization_id: string
           payload_hash: string
           result?: NonNullable<Json>
@@ -1533,10 +1657,12 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           entity_id?: string | null
           entity_type?: string
           id?: string
           idempotency_key?: string
+          is_demo?: boolean
           organization_id?: string
           payload_hash?: string
           result?: NonNullable<Json>
@@ -1556,8 +1682,10 @@ export type Database = {
         Row: {
           changed_by: string | null
           created_at: string
+          demo_population_batch_id: string | null
           from_status: string | null
           id: string
+          is_demo: boolean
           note: string | null
           order_id: string
           organization_id: string
@@ -1568,8 +1696,10 @@ export type Database = {
         Insert: {
           changed_by?: string | null
           created_at?: string
+          demo_population_batch_id?: string | null
           from_status?: string | null
           id?: string
+          is_demo?: boolean
           note?: string | null
           order_id: string
           organization_id: string
@@ -1579,8 +1709,10 @@ export type Database = {
         Update: {
           changed_by?: string | null
           created_at?: string
+          demo_population_batch_id?: string | null
           from_status?: string | null
           id?: string
+          is_demo?: boolean
           note?: string | null
           order_id?: string
           organization_id?: string
@@ -1669,10 +1801,11 @@ export type Database = {
           country_code: string
           created_at: string
           currency: string
+          customer_account_id: string | null
           default_currency: string
           default_tax_bps: number
-          demo_checkout_enabled: boolean
           deleted_at: string | null
+          demo_checkout_enabled: boolean
           id: string
           name: string
           owner_uid: string
@@ -1688,10 +1821,11 @@ export type Database = {
           country_code?: string
           created_at?: string
           currency?: string
+          customer_account_id?: string | null
           default_currency?: string
           default_tax_bps?: number
-          demo_checkout_enabled?: boolean
           deleted_at?: string | null
+          demo_checkout_enabled?: boolean
           id?: string
           name: string
           owner_uid: string
@@ -1706,10 +1840,11 @@ export type Database = {
           country_code?: string
           created_at?: string
           currency?: string
+          customer_account_id?: string | null
           default_currency?: string
           default_tax_bps?: number
-          demo_checkout_enabled?: boolean
           deleted_at?: string | null
+          demo_checkout_enabled?: boolean
           id?: string
           name?: string
           owner_uid?: string
@@ -1720,7 +1855,15 @@ export type Database = {
           timezone?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "organizations_customer_account_id_fkey"
+            columns: ["customer_account_id"]
+            isOneToOne: false
+            referencedRelation: "customer_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       payments: {
         Row: {
@@ -2451,10 +2594,10 @@ export type Database = {
           expected_at: string | null
           id: string
           is_demo: boolean
+          notes: string | null
           order_number: string
           ordered_at: string | null
           organization_id: string
-          notes: string | null
           status: string
           store_id: string | null
           subtotal_minor: number
@@ -2473,10 +2616,10 @@ export type Database = {
           expected_at?: string | null
           id?: string
           is_demo?: boolean
+          notes?: string | null
           order_number: string
           ordered_at?: string | null
           organization_id: string
-          notes?: string | null
           status?: string
           store_id?: string | null
           subtotal_minor?: number
@@ -2490,13 +2633,14 @@ export type Database = {
           created_at?: string
           created_by?: string
           currency?: string
+          demo_population_batch_id?: string | null
           expected_at?: string | null
           id?: string
           is_demo?: boolean
+          notes?: string | null
           order_number?: string
           ordered_at?: string | null
           organization_id?: string
-          notes?: string | null
           status?: string
           store_id?: string | null
           subtotal_minor?: number
@@ -3267,7 +3411,9 @@ export type Database = {
       stock_balances: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           id: string
+          is_demo: boolean
           organization_id: string
           product_id: string
           quantity_available: number | null
@@ -3280,7 +3426,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           organization_id: string
           product_id: string
           quantity_available?: never
@@ -3292,7 +3440,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           organization_id?: string
           product_id?: string
           quantity_available?: never
@@ -3524,8 +3674,10 @@ export type Database = {
           actor_uid: string
           created_at: string
           currency: string
+          demo_population_batch_id: string | null
           id: string
           idempotency_key: string
+          is_demo: boolean
           movement_type: string
           occurred_at: string
           organization_id: string
@@ -3543,8 +3695,10 @@ export type Database = {
           actor_uid: string
           created_at?: string
           currency?: string
+          demo_population_batch_id?: string | null
           id?: string
           idempotency_key: string
+          is_demo?: boolean
           movement_type: string
           occurred_at?: string
           organization_id: string
@@ -3561,8 +3715,10 @@ export type Database = {
           actor_uid?: string
           created_at?: string
           currency?: string
+          demo_population_batch_id?: string | null
           id?: string
           idempotency_key?: string
+          is_demo?: boolean
           movement_type?: string
           occurred_at?: string
           organization_id?: string
@@ -3616,8 +3772,10 @@ export type Database = {
       stock_reservations: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           expires_at: string | null
           id: string
+          is_demo: boolean
           organization_id: string
           product_id: string
           quantity: number
@@ -3631,8 +3789,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           expires_at?: string | null
           id?: string
+          is_demo?: boolean
           organization_id: string
           product_id: string
           quantity: number
@@ -3645,8 +3805,10 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           expires_at?: string | null
           id?: string
+          is_demo?: boolean
           organization_id?: string
           product_id?: string
           quantity?: number
@@ -3699,8 +3861,10 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string
+          demo_population_batch_id: string | null
           from_warehouse_id: string
           id: string
+          is_demo: boolean
           organization_id: string
           received_at: string | null
           shipped_at: string | null
@@ -3713,8 +3877,10 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by: string
+          demo_population_batch_id?: string | null
           from_warehouse_id: string
           id?: string
+          is_demo?: boolean
           organization_id: string
           received_at?: string | null
           shipped_at?: string | null
@@ -3726,8 +3892,10 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string
+          demo_population_batch_id?: string | null
           from_warehouse_id?: string
           id?: string
+          is_demo?: boolean
           organization_id?: string
           received_at?: string | null
           shipped_at?: string | null
@@ -3871,9 +4039,11 @@ export type Database = {
           code: string | null
           contact_name: string
           created_at: string
+          demo_population_batch_id: string | null
           email: string | null
           id: string
           is_active: boolean
+          is_demo: boolean
           name: string
           notes: string | null
           organization_id: string
@@ -3888,9 +4058,11 @@ export type Database = {
           code?: string | null
           contact_name?: string
           created_at?: string
+          demo_population_batch_id?: string | null
           email?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           name: string
           notes?: string | null
           organization_id: string
@@ -3904,9 +4076,11 @@ export type Database = {
           code?: string | null
           contact_name?: string
           created_at?: string
+          demo_population_batch_id?: string | null
           email?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           name?: string
           notes?: string | null
           organization_id?: string
@@ -4213,7 +4387,9 @@ export type Database = {
       web_order_lines: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           id: string
+          is_demo: boolean
           line_total_minor: number
           name_snapshot: string
           order_id: string
@@ -4229,7 +4405,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           line_total_minor: number
           name_snapshot: string
           order_id: string
@@ -4244,7 +4422,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           id?: string
+          is_demo?: boolean
           line_total_minor?: number
           name_snapshot?: string
           order_id?: string
@@ -4299,10 +4479,12 @@ export type Database = {
         Row: {
           actor_uid: string | null
           delivery_status: string
+          demo_population_batch_id: string | null
           description: string
           event_type: string
           id: string
           is_customer_visible: boolean
+          is_demo: boolean
           location_label: string | null
           occurred_at: string
           order_id: string
@@ -4313,10 +4495,12 @@ export type Database = {
         Insert: {
           actor_uid?: string | null
           delivery_status: string
+          demo_population_batch_id?: string | null
           description: string
           event_type: string
           id?: string
           is_customer_visible?: boolean
+          is_demo?: boolean
           location_label?: string | null
           occurred_at?: string
           order_id: string
@@ -4326,10 +4510,12 @@ export type Database = {
         Update: {
           actor_uid?: string | null
           delivery_status?: string
+          demo_population_batch_id?: string | null
           description?: string
           event_type?: string
           id?: string
           is_customer_visible?: boolean
+          is_demo?: boolean
           location_label?: string | null
           occurred_at?: string
           order_id?: string
@@ -4358,10 +4544,12 @@ export type Database = {
           customer_uid: string | null
           delivery_fee_minor: number
           delivery_status: string
+          demo_population_batch_id: string | null
           discount_minor: number
           fulfillment_mode: string | null
           id: string
           idempotency_key: string
+          is_demo: boolean
           order_number: string
           organization_id: string
           payment_status: string
@@ -4387,10 +4575,12 @@ export type Database = {
           customer_uid?: string | null
           delivery_fee_minor?: number
           delivery_status?: string
+          demo_population_batch_id?: string | null
           discount_minor?: number
           fulfillment_mode?: string | null
           id?: string
           idempotency_key: string
+          is_demo?: boolean
           order_number: string
           organization_id: string
           payment_status?: string
@@ -4415,10 +4605,12 @@ export type Database = {
           customer_uid?: string | null
           delivery_fee_minor?: number
           delivery_status?: string
+          demo_population_batch_id?: string | null
           discount_minor?: number
           fulfillment_mode?: string | null
           id?: string
           idempotency_key?: string
+          is_demo?: boolean
           order_number?: string
           organization_id?: string
           payment_status?: string
@@ -4502,6 +4694,10 @@ export type Database = {
         }
         Returns: Json
       }
+      pos_add_customer_account_admin_by_email: {
+        Args: { p_account_id: string; p_admin_email: string }
+        Returns: Json
+      }
       pos_adjust_stock: { Args: { p_request: Json }; Returns: Json }
       pos_archive_organization: {
         Args: { p_confirmation_slug: string; p_organization_id: string }
@@ -4509,6 +4705,10 @@ export type Database = {
       }
       pos_assign_organization_admin: {
         Args: { p_admin_email: string; p_organization_id: string }
+        Returns: Json
+      }
+      pos_assign_organization_to_customer_account: {
+        Args: { p_account_id: string; p_organization_id: string }
         Returns: Json
       }
       pos_assign_web_order_courier: {
@@ -4527,15 +4727,34 @@ export type Database = {
         }
         Returns: Json
       }
+      pos_create_account_organization: {
+        Args: { p_account_id: string; p_organization_name: string }
+        Returns: Json
+      }
+      pos_create_customer_account: {
+        Args: {
+          p_admin_user_id: string
+          p_max_organizations?: number
+          p_name: string
+        }
+        Returns: Json
+      }
+      pos_create_customer_account_by_email: {
+        Args: {
+          p_admin_email: string
+          p_max_organizations?: number
+          p_name: string
+        }
+        Returns: Json
+      }
+      pos_create_demo_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
       }
       pos_create_product: { Args: { p_request: Json }; Returns: Json }
-      pos_create_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_create_purchase_order: { Args: { p_request: Json }; Returns: Json }
-      pos_receive_purchase_order: { Args: { p_request: Json }; Returns: Json }
-      pos_create_demo_web_order: { Args: { p_request: Json }; Returns: Json }
+      pos_create_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_finalize_sale: { Args: { p_request: Json }; Returns: Json }
       pos_finalize_sale_v1_internal: {
@@ -4640,6 +4859,7 @@ export type Database = {
         }
         Returns: Json
       }
+      pos_receive_purchase_order: { Args: { p_request: Json }; Returns: Json }
       pos_record_stock_count_line: { Args: { p_request: Json }; Returns: Json }
       pos_request_membership: {
         Args: { p_display_name?: string; p_organization_id: string }
@@ -4666,11 +4886,11 @@ export type Database = {
         Returns: Json
       }
       pos_save_cart_draft: { Args: { p_request: Json }; Returns: Json }
-      pos_set_public_storefront_enabled: {
+      pos_set_demo_checkout_enabled: {
         Args: { p_enabled: boolean; p_organization_id: string }
         Returns: Json
       }
-      pos_set_demo_checkout_enabled: {
+      pos_set_public_storefront_enabled: {
         Args: { p_enabled: boolean; p_organization_id: string }
         Returns: Json
       }
