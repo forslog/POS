@@ -52,7 +52,7 @@ end if;
     'public_storefront_enabled',p_enabled
   );
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.pos_list_public_storefronts()
  RETURNS jsonb
@@ -79,7 +79,7 @@ AS $function$
       select 1 from public.stores s
       where s.organization_id = o.id and s.status = 'active' and s.deleted_at is null
     )
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.pos_get_public_storefront(p_slug text)
  RETURNS jsonb
@@ -104,8 +104,7 @@ AS $function$
   from public.organizations o where lower(o.slug) = lower(trim(p_slug)) and o.status = 'active' and o.deleted_at is null and o.public_storefront_enabled = true
     and exists (select 1 from public.stores s where s.organization_id = o.id and s.status = 'active' and s.deleted_at is null)
   limit 1
-$function$
-
+$function$;
 
 -- Soft archive / restore is system-owner-only. Financial and operational history is preserved.
 create or replace function public.pos_archive_organization(p_organization_id uuid, p_confirmation_slug text)
