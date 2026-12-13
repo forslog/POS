@@ -58,8 +58,7 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     let whole = parts.next().unwrap_or_default();
     let fraction = parts.next();
     let whole_value = whole.parse::<u64>().unwrap_or(0);
-    let fraction_is_nonzero =
-        fraction.is_some_and(|value| value.bytes().any(|byte| byte != b'0'));
+    let fraction_is_nonzero = fraction.is_some_and(|value| value.bytes().any(|byte| byte != b'0'));
     if parts.next().is_some()
         || whole.is_empty()
         || whole.len() > 16
@@ -81,7 +80,10 @@ pub async fn record_cod_payment(
     input: CodPaymentInput,
 ) -> Result<CodPaymentReceipt> {
     validate_cod_input(&input)?;
-    let mut tx = pool.begin().await.context("Ouverture transaction COD impossible")?;
+    let mut tx = pool
+        .begin()
+        .await
+        .context("Ouverture transaction COD impossible")?;
 
     // Serialize all payments for this delivery before checking balance/idempotency.
     let delivery = sqlx::query(
@@ -119,12 +121,11 @@ pub async fn record_cod_payment(
 
     let payment_id = if let Some(row) = existing {
         let existing_amount: String = row.get("amount");
-        let amount_matches =
-            sqlx::query_scalar::<_, bool>("SELECT $1::numeric = $2::numeric")
-        .bind(&existing_amount)
-        .bind(&input.amount)
-        .fetch_one(&mut *tx)
-        .await?;
+        let amount_matches = sqlx::query_scalar::<_, bool>("SELECT $1::numeric = $2::numeric")
+            .bind(&existing_amount)
+            .bind(&input.amount)
+            .fetch_one(&mut *tx)
+            .await?;
         let matches = row.get::<Uuid, _>("delivery_id") == input.delivery_id
             && amount_matches
             && row.get::<String, _>("currency") == input.currency
