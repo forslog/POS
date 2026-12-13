@@ -210,3 +210,16 @@ Sécurité vérifiée sur les trois nouvelles RPC : propriétaires `postgres`, `
 ### Test de régression checkout — exécution pré-correctif
 
 Le test `supabase/tests/checkout_storefront_disabled_replay.sql` a été exécuté sur la base live avant application du patch. Il échoue exactement sur l'assertion attendue `disabled_storefront_idempotency_replay_was_accepted` : après création d'une commande et désactivation du storefront dans la même transaction de test, le replay idempotent retourne encore la commande. La transaction a été rollbackée ; contrôles après exécution : zéro produit TEST-REPLAY, zéro commande de test, zéro client synthétique résiduel. Le test est donc une preuve de régression actuelle, pas un test vert. Il devra passer après application contrôlée du patch.
+
+## Actualisation après audit SQL du 13/12/2026 — HEAD aed37cac
+
+- Historique distant : **103 migrations** (aucune nouvelle migration appliquée pendant cet audit).
+- Fichiers locaux : **94**.
+- Sources distantes absentes du dépôt : **10**.
+- Fichiers locaux sans correspondance distante : **2** :
+  - `20261212213000_membership_requests_multi_org_scope.sql` (écart historique déjà documenté) ;
+  - `20261213210000_harden_purchase_receipt_and_storefront_replay.sql` (nouveau correctif préparé, non déployé).
+- Préfixes locaux dupliqués : **6** (inchangés).
+- La nouvelle migration contient les correctifs checkout replay et achats/réceptions. Elle a été exécutée dans une transaction de validation globale sur la base live, avec rollback final. Les tests checkout et achats/réceptions ont réussi. Après rollback, les colonnes ajoutées et les nouveaux corps de fonctions n'existent pas en production.
+- Le correctif n'est donc **pas appliqué en production**. Son déploiement reste bloqué par la baseline : récupérer les dix sources distantes manquantes et un snapshot complet officiel, comparer le contenu SQL, puis établir une procédure de migration reproductible. Ne pas lancer `db push`, `migration repair`, `db reset` ou appliquer la migration persistante avant cette étape.
+- La validation transactionnelle prouve la syntaxe, la compatibilité avec le schéma courant et les scénarios testés ; elle ne prouve pas encore l'installation depuis une base vierge ni la reproductibilité de la baseline.
