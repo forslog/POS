@@ -120,9 +120,9 @@ Le connecteur MCP donne accès au schéma, à l'historique, aux types et aux req
 
 Cette section remplace les anciens totaux du résumé ci-dessus. Les tableaux historiques précédents sont conservés comme traces de l'analyse initiale ; ils ne constituent pas l'inventaire exhaustif des migrations récentes.
 
-- Historique distant Supabase : **102 entrées** ; aucune version distante dupliquée.
-- Fichiers locaux `supabase/migrations` : **92**.
-- 92 correspondances exactes ou par suffixe nom/version entre les 102 entrées et les 92 fichiers. Cela ne prouve pas l'équivalence du contenu SQL.
+- Historique distant Supabase : **103 entrées** ; aucune version distante dupliquée.
+- Fichiers locaux `supabase/migrations` : **93**.
+- 93 correspondances exactes ou par suffixe nom/version entre les 103 entrées et les 93 fichiers. Cela ne prouve pas l'équivalence du contenu SQL.
 - **10 sources distantes absentes** du dépôt :
 - `20261211212100` — `pos_core_schema_and_storage`
 - `20261211212229` — `pos_integrity_bootstrap_and_privileges`
@@ -173,6 +173,7 @@ Cette section remplace les anciens totaux du résumé ci-dessus. Les tableaux hi
 | 20261213184426 | `populate_cleanup_empty_count_manual_adjustments` | `20261213184426_populate_cleanup_empty_count_manual_adjustments.sql` |
 | 20261213184538 | `populate_cleanup_cancel_operator_owned_empty_stock_count` | `20261213184538_populate_cleanup_cancel_operator_owned_empty_stock_count.sql` |
 | 20261213184935 | `populate_cleanup_count_reason_accuracy` | `20261213184935_populate_cleanup_count_reason_accuracy.sql` |
+| 20261213193004 | `persistent_supplier_purchase_receipts` | `20261213200000_persistent_supplier_purchase_receipts.sql` (version distante MCP différente du préfixe local) |
 
 ### Correctif checkout préparé, non appliqué
 
@@ -187,3 +188,20 @@ Le contrôle live de `public.pos_create_web_order(jsonb)` confirme que la foncti
 ### Blocage inchangé
 
 Ne pas lancer `supabase db push`, `migration repair`, `db reset`, ni appliquer le patch checkout avant sauvegarde, récupération des dix sources absentes, snapshot du schéma, réconciliation de contenu et validation d'installation vierge. L'historique distant n'a pas été modifié pendant cette vérification.
+
+
+### Mise à jour après le chantier fournisseurs / réceptions — 13 décembre 2026, 19:33 UTC
+
+La migration locale `20261213200000_persistent_supplier_purchase_receipts.sql` est présente sur `main` et son application distante est confirmée dans `supabase_migrations.schema_migrations` sous la version `20261213193004`, nom `persistent_supplier_purchase_receipts`. L'historique distant est donc à **103 entrées** et le dépôt à **93 fichiers de migration**. Cette correspondance est documentée ; ne pas renuméroter ni réécrire la version distante.
+
+Le test rollback-only `supabase/tests/purchase_receipt_rpc_workflow.sql` a été exécuté sur la base live et a réussi : création fournisseur, création/replay de bon d'achat, réception partielle, replay de réception, deuxième réception, fermeture de commande, 2 lignes de réception, 2 mouvements append-only et projection stock reconstruite depuis le ledger. Contrôle après rollback : zéro fournisseur, bon d'achat ou réception de test résiduel.
+
+La revue du nouveau SQL laisse les corrections suivantes à préparer dans une migration additive future, sans modifier le fichier historique déjà appliqué :
+- `pos_create_purchase_order` et `pos_receive_purchase_order` doivent vérifier explicitement que l'organisation est active et non supprimée. Les helpers `has_store_access` / `has_warehouse_access` vérifient l'accès et l'appartenance, pas l'état de l'organisation.
+- `pos_receive_purchase_order` doit vérifier que le magasin et l'entrepôt sont toujours actifs ; actuellement, le PO est verrouillé avant l'autorisation et seul l'accès warehouse est contrôlé.
+- Le tableau `items` doit refuser les identifiants de lignes inconnus, les doublons et les objets mal formés. La sélection actuelle `LIMIT 1` ignore les doublons et les éléments non associés au PO.
+- La devise `DZD` est codée en dur pour les bons d'achat et mouvements ; utiliser `organizations.currency` (ou la source de devise canonique) pour éviter une incohérence multi-organisation.
+- `purchase_order_lines.variant_id` est ignoré lors de la création du PO et `goods_receipt_lines` ne possède pas de `variant_id`, alors que le mouvement de stock conserve cette dimension. La réception perd donc le détail de variante.
+- `goods_receipt_lines` n'a pas de lineage démo propre ; si Populate crée des lignes de réception, ajouter un marqueur ou une référence explicite au lot parent et un test de nettoyage.
+
+Sécurité vérifiée sur les trois nouvelles RPC : propriétaires `postgres`, `SECURITY DEFINER`, `search_path` vide, exécution `authenticated=true`, `anon=false`. `goods_receipt_lines` a RLS activé, une policy SELECT scoped, SELECT accordé à authenticated, aucun droit direct INSERT/UPDATE/DELETE.
