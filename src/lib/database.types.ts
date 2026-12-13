@@ -4955,6 +4955,10 @@ export type Database = {
         Args: { p_enabled: boolean; p_organization_id: string }
         Returns: Json
       }
+      pos_get_shop_brand_settings: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       pos_update_shop_brand_settings: {
         Args: { p_organization_id: string; p_settings: Json }
         Returns: Json
