@@ -29,12 +29,28 @@ pub struct CodPaymentReceipt {
     pub replayed: bool,
 }
 
+fn chrono_timestamp_is_invalid(value: &str) -> bool {
+    // Keep parsing strict and timezone-aware without adding a runtime date dependency.
+    let bytes = value.as_bytes();
+    !(bytes.len() >= 20
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && (bytes.get(10) == Some(&b'T') || bytes.get(10) == Some(&b' '))
+        && (value.ends_with('Z') || value.rfind(['+', '-']).is_some_and(|index| index > 10)))
+}
+
 fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     if input.idempotency_key.trim().len() < 8 || input.idempotency_key.len() > 200 {
         bail!("Clé d'idempotence invalide");
     }
-    if input.collected_by.trim().is_empty() {
-        bail!("L'identifiant du collecteur est obligatoire");
+    if input.collected_by.trim().is_empty() || input.collected_by.len() > 200 {
+        bail!("L'identifiant du collecteur est obligatoire et limité à 200 caractères");
+    }
+    if input.reference.as_ref().is_some_and(|value| value.len() > 200) {
+        bail!("La référence du paiement est limitée à 200 caractères");
+    }
+    if input.collected_at.len() > 64 || chrono_timestamp_is_invalid(&input.collected_at) {
+        bail!("Date d'encaissement COD invalide");
     }
     if !matches!(
         input.method.as_str(),
@@ -100,7 +116,8 @@ pub async fn record_cod_payment(
 
     let existing = sqlx::query(
         "SELECT id, delivery_id, amount::text AS amount, currency::text AS currency,
-                method, COALESCE(reference, '') AS reference
+                method, COALESCE(reference, '') AS reference, collected_by,
+                collected_at::text AS collected_at
          FROM pos_cod_payments
          WHERE tenant_id = $1 AND idempotency_key = $2",
     )
@@ -121,7 +138,9 @@ pub async fn record_cod_payment(
             && amount_matches
             && row.get::<String, _>("currency") == input.currency
             && row.get::<String, _>("method") == input.method
-            && row.get::<String, _>("reference") == input.reference.clone().unwrap_or_default();
+            && row.get::<String, _>("reference") == input.reference.clone().unwrap_or_default()
+            && row.get::<String, _>("collected_by") == input.collected_by
+            && row.get::<String, _>("collected_at") == input.collected_at;
         if !matches {
             bail!("Clé d'idempotence déjà utilisée avec des données différentes");
         }
@@ -280,6 +299,16 @@ mod tests {
         assert!(validate_cod_input(&value).is_err());
     }
 
+
+    #[test]
+    fn rejects_missing_collector_and_timezone_free_timestamp() {
+        let mut value = input();
+        value.collected_by = "  ".into();
+        assert!(validate_cod_input(&value).is_err());
+        value = input();
+        value.collected_at = "2026-12-13T10:00:00".into();
+        assert!(validate_cod_input(&value).is_err());
+    }
 
     #[test]
     fn rejects_amounts_that_would_be_rounded_or_overflow_numeric() {
