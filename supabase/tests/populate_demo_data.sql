@@ -339,6 +339,7 @@ begin
   if (select status from public.stock_counts where id=v_stock_count)<>'cancelled'
     or (select count(*) from public.stock_count_lines where stock_count_id=v_stock_count)<>13
     or not exists(select 1 from public.products where id=v_real_product and is_demo=false and is_active=true)
+    or (select cancel_reason from public.stock_counts where id=v_stock_count) not like 'Inventaire vide annulé%'
     or not exists(select 1 from public.stock_movements where id=v_manual_movement
       and source_type='manual_adjustment' and is_demo=false and quantity_delta=5)
     or not exists(select 1 from public.stock_movements where organization_id=v_org
