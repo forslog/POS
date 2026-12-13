@@ -187,7 +187,7 @@ export function CourierView({
       .filter((collection) => collection.orderId === selectedOrder.id)
       .reduce((sum, collection) => sum + collection.amountMinor, 0);
     const remaining = Math.max(0, selectedOrder.totalMinor - alreadyCollected);
-    if (!/^\\d{4}$/.test(otpInput)) {
+    if (!/^\d{4}$/.test(otpInput)) {
       setFeedback('Saisissez le code OTP à 4 chiffres communiqué par le client.');
       return;
     }
@@ -486,7 +486,7 @@ export function CourierView({
                 <input
                   id="cod-otp"
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\\D/g, '').slice(0, 4))}
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   inputMode="numeric"
                   pattern="[0-9]{4}"
                   maxLength={4}
