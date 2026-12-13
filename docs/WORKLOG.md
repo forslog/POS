@@ -1153,3 +1153,12 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Advisors après migrations : 8 tables sans policy RLS (tables privées/internes sans grants API), 2 RPC storefront SECURITY DEFINER exposées à anon (accès public intentionnel), 52 RPC SECURITY DEFINER authentifiées à revoir sémantiquement, protection Auth contre mots de passe compromis désactivée. Performance : 3 FK sans index, 8 findings auth_rls_initplan et 79 index non utilisés ; aucun index n'a été supprimé sans données de trafic.
 - Le modèle compte acheteur reste déployé et testé. Le Founder dispose de la création initiale du compte et de son quota ; le renouvellement/suspension/annulation depuis une console Founder reste à compléter.
 - Blocages de clôture : baseline Supabase non reproductible faute de dix sources SQL historiques ; absence de replay Supabase isolé ; reset global des données/Auth autorisé mais non exécuté ; configuration Google OAuth conservée. La remise à zéro reste interdite tant que la baseline n'a pas été rejouée et validée.
+
+
+## Sécurité du serveur loopback — CORS (13/12/2026)
+
+- Le serveur Axum local n'expose pour l'instant que `GET /health`, et il écoute uniquement sur `127.0.0.1:8765`.
+- La couche CORS permissive (`Any` pour les origines et les en-têtes) n'avait aucune utilité : l'interface Tauri lit l'état du runtime via IPC, pas par fetch HTTP.
+- Suppression des en-têtes CORS permissifs et de la dépendance `tower-http/cors`. L'API ne publie plus d'autorisation cross-origin pour les sites web ouverts dans le navigateur.
+- Cette réduction de surface ne remplace pas l'authentification : avant toute route métier ou écoute LAN, il faudra une session Rust vérifiée, une autorisation tenant/store, une protection CSRF/origin appropriée et des tests de sécurité.
+- Modification poussée sur `main` : `ed329e6` (runtime) et `f86dd03` (dépendance). CI à suivre sur le HEAD courant ; aucune route de vente ou de paiement n'a été exposée.
