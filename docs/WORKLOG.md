@@ -4,7 +4,7 @@
 > Dernière consolidation : 13 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD vérifié avant consolidation : f52162b977d03888543322524b4ecfa330bfacf9.
+> HEAD applicatif vérifié après correction Populate : 450b790e0bff7bd060fe0ceed79dfb035090b8d4.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -25,7 +25,7 @@
 ## 1. État vérifié du dépôt et du pipeline
 
 - Dépôt : forslog/POS, branche par défaut main.
-- Dernier commit observé à cette consolidation : f52162b977d03888543322524b4ecfa330bfacf9.
+- Dernier commit applicatif vérifié : 450b790e0bff7bd060fe0ceed79dfb035090b8d4. Les commits documentaires peuvent suivre sans relancer la CI filtrée.
 - Le commit précédent 725c2c5adca759a23b1bfd2e541866ebab5630f3 était le HEAD applicatif mentionné dans le dossier de passation.
 - Les workflows rapportés verts sur ce HEAD applicatif : Web, Android debug, Windows NSIS et GitHub Pages. Recontrôler leurs conclusions sur le HEAD actuel ; le commit documentaire ne prouve pas une nouvelle CI complète.
 - Aucune GitHub Release finale n'a été vérifiée.
@@ -910,5 +910,5 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Le mouvement manuel identifié (quantity_delta=+10, is_demo=false, source_type=manual_adjustment) est toujours présent à l'identique dans le ledger. Les écritures d'entrée/sortie du lot et l'historique des achats/réceptions restent conservés.
 - Migrations distantes appliquées et fichiers synchronisés : 20261213184426_populate_cleanup_empty_count_manual_adjustments.sql et 20261213184538_populate_cleanup_cancel_operator_owned_empty_stock_count.sql.
 - supabase/tests/populate_demo_data.sql étendu pour couvrir un inventaire mixte vide, un produit réel conservé, un mouvement manuel conservé, la compensation du stock et la confidentialité des métriques storefront. Test exécuté sur Supabase dans une transaction ROLLBACK : succès ([], aucune exception, aucune donnée de fixture persistante).
-- CI observée sur le commit de test 20ecf24afa209327c6c25980a3210da18b37efda : CI Validation & Tests en cours, Pages en attente au dernier contrôle. Ne pas déclarer CI verte avant vérification du SHA final après les commits documentaires.
+- CI déclenchée sur le commit applicatif 450b790e0bff7bd060fe0ceed79dfb035090b8d4 : run CI 49149092539 et Pages 49149092534 étaient pending au dernier contrôle. Ne pas déclarer CI verte avant lecture de leurs conclusions.
 - **Recette restante :** recharger le Backoffice et vérifier l'affichage cleaned du lot dans l'interface. Le résultat serveur et les invariants DB sont vérifiés ; la recette UI navigateur n'est pas encore attestée.
