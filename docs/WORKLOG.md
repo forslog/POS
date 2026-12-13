@@ -22,6 +22,14 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+## Annuaire des administrateurs de comptes acheteurs — 13/12/2026
+
+- Ajout de la RPC `pos_list_my_customer_account_admins()`, migration `20261213212355_list_customer_account_admins.sql`, appliquée au projet Supabase. Elle ne retourne que les administrateurs des comptes où l'appelant possède un membership `account_admin` actif ; elle ne prend aucun identifiant de compte fourni par le client.
+- `AccountPanel` affiche maintenant la liste des administrateurs du compte sélectionné, et recharge cette liste après l'ajout d'un administrateur.
+- Types Supabase TypeScript synchronisés pour la RPC.
+- Test `supabase/tests/customer_account_tenancy.sql` exécuté après ajout du scénario de listing : succès en transaction rollback-only ; vérifie notamment que les deux account_admin du compte sont visibles dans l'annuaire.
+- CI du commit applicatif le plus récent `1d121d96025f0c2c437bbf42b2ed2019f95abf3e` : en cours au dernier contrôle ; typecheck/build non encore déclarés verts.
+
 ## Verrouillage des demandes de membership après autorisation — 13/12/2026
 
 - L'audit de `supabase/tests/tenant_isolation.sql` a révélé un défaut de séquencement dans les deux RPC de revue : elles verrouillaient la demande (`FOR UPDATE`) avant de vérifier que l'appelant était Owner/Admin de l'organisation. Un utilisateur non autorisé connaissant un identifiant de demande pouvait donc provoquer une contention de verrou sans obtenir d'accès aux données.
