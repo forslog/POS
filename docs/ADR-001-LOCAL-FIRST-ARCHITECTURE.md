@@ -105,3 +105,64 @@ Le PostgreSQL local est donc un socle de runtime, pas encore le backend métier 
 - La synchronisation répétée est idempotente et les conflits financiers sont mis en quarantaine pour résolution.
 - Le changement ou la désactivation du projet Supabase ne modifie pas la capacité à utiliser la caisse.
 - La suite de tests couvre migrations vierges, mises à niveau, restauration, permissions, intégrité et panne réseau.
+
+
+## Addendum — séparation caisse locale / commandes e-commerce / application Android
+
+Cette précision complète et prévaut sur toute formulation ambiguë de la décision initiale.
+
+### Vente physique en magasin (POS caisse)
+
+- La caisse du magasin est locale-first et offline-first.
+- Une vente physique, son paiement, l'émission du reçu, la décrémentation du stock et l'écriture comptable locale doivent être finalisés sur le serveur local et PostgreSQL local, sans accès Internet.
+- La synchronisation cloud intervient après reconnexion. Elle ne bloque ni ne retarde la confirmation locale de la vente.
+- La caisse ne doit jamais afficher « vente réussie » avant le commit PostgreSQL local.
+- La vente confirmée est ajoutée à l'outbox dans la même transaction SQL que les lignes de vente, le paiement, les mouvements de stock et l'audit.
+
+### Website e-commerce
+
+- Le site e-commerce est un canal de prise de commande, pas une caisse distante et pas le système maître du stock.
+- Il transmet des commandes en attente vers l'espace de synchronisation du tenant dans Supabase.
+- Ces commandes sont importées dans la POS locale et/ou l'application Android du commerce.
+- À réception, la POS locale crée une commande locale avec identifiant d'origine distant et idempotency key ; les répétitions de synchronisation ne créent jamais de doublons.
+- Une commande web est distincte d'une vente physique : elle ne devient une vente POS qu'au moment du traitement/acceptation/encaissement défini par la configuration du commerce.
+- La disponibilité affichée sur le site est indicative et datée tant qu'elle n'a pas été confirmée par la POS locale. La réservation réelle de stock doit être arbitrée par le système local ou par un protocole de réservation distant explicitement défini, jamais par une simple lecture du stock cloud.
+- Les statuts et transitions des commandes web sont synchronisés avec une machine d'état documentée ; les conflits sont signalés, pas résolus par last-write-wins.
+
+### Application Android
+
+L'application Android peut fonctionner selon deux modes explicites :
+
+1. **Mode connecté au serveur local** : l'Android agit comme terminal de la POS et toutes les commandes métier passent par l'API locale.
+2. **Mode distant via Supabase** : l'Android peut consulter et traiter des commandes e-commerce et demander/autoriser un remboursement selon les droits du compte et les règles cloud dédiées.
+
+Pour un remboursement initié depuis Android alors que le serveur local est inaccessible :
+- Android enregistre une intention de remboursement cloud, identifiée de façon unique, avec vente d'origine, lignes, quantités, montant, devise, motif, utilisateur, appareil et preuve d'autorisation.
+- Cette intention n'est pas réputée avoir modifié le stock local.
+- À la prochaine synchronisation, le serveur local valide atomiquement l'intention : existence de la vente, quantités déjà remboursées/retournées, plafond remboursable, devise, statut, permissions, idempotence et éventuelle incompatibilité avec un autre remboursement.
+- Le serveur local inscrit le remboursement effectif, les écritures de caisse/financières et les mouvements de stock selon la disposition du retour.
+- En cas de conflit ou dépassement, la demande est mise en conflit/revue manuelle ; aucune écriture financière ou stock locale n'est appliquée partiellement.
+- Si l'entreprise exige un remboursement immédiatement définitif sans connexion au serveur local, il faut une autorité transactionnelle distante dédiée avec réservation atomique des montants remboursables et un protocole de rapprochement strict. Ce mode doit être activé explicitement et ne peut pas être simulé par un simple insert Supabase.
+
+Ainsi, « Android peut demander/autoriser » ne signifie pas que Supabase devient l'autorité du stock local. La validation finale de l'effet sur les livres locaux et le stock demeure une transaction du serveur local, sauf mode distant transactionnel explicitement choisi par le tenant.
+
+### Synchronisation : flux et idempotence
+
+- Les événements POS locaux vont de l'outbox locale vers Supabase après reconnexion.
+- Les commandes e-commerce et les intentions Android distantes entrent dans une inbox cloud puis sont importées localement.
+- Chaque message porte `tenant_id`, `origin_id`, `event_id`, `idempotency_key`, `schema_version`, `aggregate_type`, `aggregate_id`, `occurred_at`, `device_id` et un hash de payload.
+- La réception, l'enregistrement dans l'inbox et l'acquittement suivent un protocole durable. Un message rejoué est reconnu et ne produit pas une seconde vente, un second remboursement ou un second mouvement.
+- La synchronisation est bidirectionnelle mais les domaines ont des autorités explicites : POS locale pour ventes physiques, stock réel et clôtures ; canal e-commerce pour la création des demandes de commande ; Android distant pour les demandes/approbations autorisées ; serveur local pour l'application effective des effets sur stock et comptabilité locale.
+- Supabase inaccessible ne bloque jamais les ventes physiques en magasin.
+
+### Scénarios obligatoires de test
+
+1. Vente en magasin sans Internet, redémarrage brutal après commit, reconnexion et synchronisation : une vente et un seul mouvement de stock.
+2. Rejeu du même événement local plusieurs fois : aucun doublon.
+3. Commande e-commerce créée hors ligne côté magasin puis importée après reconnexion : une seule commande locale.
+4. Deux appareils importent la même commande web : une seule commande locale par tenant.
+5. Android demande deux fois le même remboursement : une seule intention et un seul remboursement effectif.
+6. Deux remboursements concurrents dépassant ensemble le solde remboursable : un seul est accepté, l'autre est mis en conflit/refusé.
+7. Remboursement Android en mode distant pendant que la POS est hors ligne : aucun mouvement de stock local avant validation/réconciliation par le serveur local.
+8. Supabase désactivé : vente physique, paiements locaux, gestion du stock, retours locaux et clôture restent fonctionnels.
+9. Connexion à un autre projet Supabase : aucune donnée locale n'est supprimée ni mélangée entre tenants.
