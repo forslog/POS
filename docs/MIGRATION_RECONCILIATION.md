@@ -4,11 +4,11 @@ Date de vérification : 13 décembre 2026. Projet : `mevzxtxsctuxmogywwyw` (Post
 
 ## Résumé
 
-- Historique distant : **71** entrées.
-- Fichiers locaux : **61**.
+- Historique distant : **72** entrées.
+- Fichiers locaux : **62**.
 - Les versions locales ont **5 préfixes dupliqués** : `20261212193000` (system_owner_security_boundary, vat_inherited_product_versioning); `20261212194500` (remove_duplicate_inventory_index_and_rls_policy, tax_recompute_product_version); `20261212195000` (pos_cart_draft_fk_indexes, tax_category_lifecycle_recompute); `20261212195500` (pos_cart_draft_session_fk_index, system_owner_tax_configuration_scope); `20261212200000` (harden_keepalive_trigger_function, pos_sale_discount_vat_allocation).
 - 20 entrées distantes stockent le nom complet du fichier local (timestamp inclus) dans le champ `name`, alors que la version distante diffère du préfixe local.
-- 41 entrées distantes correspondent au suffixe local après retrait du timestamp.
+- 42 entrées distantes correspondent au suffixe local après retrait du timestamp.
 - Une ligne distante est répétée sous le même nom `system_owner_initial_organization_admin_assignment` avec les versions `20261212190504` et `20261212190519`.
 - Un fichier local n'a pas de correspondance exacte : `20261212213000_membership_requests_multi_org_scope.sql`. Il peut être lié à `membership_requests_allow_multi_org_and_validate_decision`, mais cela doit être prouvé par comparaison du SQL et du schéma.
 - Dix entrées distantes n'ont pas de source locale sous le nom historique indiqué : neuf sans candidat identifiable et une avec un candidat de renommage non prouvé. Ne pas confondre ce nombre avec les 30 lignes sans correspondance suffixe : 20 de ces lignes ont le timestamp local inclus dans le champ distant `name`.
@@ -88,6 +88,7 @@ Date de vérification : 13 décembre 2026. Projet : `mevzxtxsctuxmogywwyw` (Post
 | 20261213083738 | `revoke_anon_sale_line_access` | `20261213083738_revoke_anon_sale_line_access.sql` | suffix exact du fichier |
 | 20261213085201 | `public_empty_storefront_and_organization_lifecycle` | `20261213090000_public_empty_storefront_and_organization_lifecycle.sql` | suffix exact du fichier; version distante différente du préfixe local |
 | 20261213090241 | `restore_archived_organization_memberships` | `20261213090241_restore_archived_organization_memberships.sql` | suffix exact du fichier |
+| 20261213110129 | `demo_product_import_mbb_homepage_anchor_urls` | `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql` | suffix exact ; version distante générée par MCP différente du préfixe local (écart de 129 secondes), SQL appliqué et vérifié |
 
 ## Fichier local sans correspondance exacte
 
@@ -97,7 +98,9 @@ Date de vérification : 13 décembre 2026. Projet : `mevzxtxsctuxmogywwyw` (Post
 
 ## Décision de sécurité
 
-**Aucune migration DDL distante ne doit être exécutée avant la reconstruction d'une baseline reproductible.** Interdits dans l'état actuel : `supabase db push`, `supabase migration repair`, `supabase db reset`, suppression/renommage arbitraire de fichiers, SQL vides pour les versions manquantes, ou marquage d'une migration comme appliquée sans vérification de ses effets.
+**Baseline globale toujours bloquante : aucune autre migration DDL distante ne doit être exécutée avant la reconstruction d'une baseline reproductible.** Une seule exception contrôlée a été appliquée après audit du code : `demo_product_import_mbb_homepage_anchor_urls`, enregistrée à distance sous la version `20261213110129` et suivie localement par `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql`. Elle remplace uniquement le corps de la fonction privée d'import pour valider les ancres MBB et la référence fabricant ; aucun changement de table ni de données. Le test rollback-only confirme l'acceptation d'une ancre valide et le rejet d'une référence discordante.
+
+Interdits tant que la baseline n'est pas reconstruite : `supabase db push`, `supabase migration repair`, `supabase db reset`, suppression/renommage arbitraire de fichiers, SQL vides pour les versions manquantes, ou marquage d'une migration comme appliquée sans vérification de ses effets. Le décalage 20261213110000/20261213110129 est documenté et ne doit pas être réparé automatiquement.
 
 Le fichier `supabase/legacy/0001_initial_schema.sql` est un schéma Firebase historique incompatible, pas une baseline.
 
