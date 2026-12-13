@@ -1218,3 +1218,13 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Cause isolée dans `src-tauri/Cargo.toml` : le code COD et le runtime lient des `uuid::Uuid` aux requêtes PostgreSQL SQLx, mais la feature `uuid` de SQLx n'était pas activée.
 - Correctif ciblé : activation de la feature SQLx `uuid`. Aucun changement de logique métier ni exposition d'endpoint.
 - Validation attendue : relancer l'ensemble du pipeline sur `main`; ne pas considérer la correction validée avant succès des tests Rust Windows et de l'installateur natif.
+
+
+## Validation native complète et clarification Android — 13/12/2026
+
+- Sur le commit applicatif `913ab9a6b9d20c28f08f46cc5b21bac67350cf1b`, les trois jobs du workflow CI `49170425758` sont terminés avec succès : validation TypeScript/tests/build Web, tests Rust + installateur Windows NSIS, build APK Android.
+- Le déploiement Pages `49170425780` du même SHA est également PASS. Le défaut SQLx UUID a donc été corrigé et la compilation native Windows est maintenant démontrée par CI.
+- Un audit de `.github/workflows/ci.yml`, `package.json` et `src-tauri/src/lib.rs` confirme que le job Android utilise Capacitor 8 + Gradle et ne compile pas le runtime Tauri/Rust. Le runtime PostgreSQL embarqué est démarré par le shell Tauri desktop ; l'APK Android généré ne fournit donc pas encore de base locale PostgreSQL ni de client API LAN.
+- Documentation corrigée dans `docs/LOCAL_POSTGRESQL.md` (commit `78ccc0d`) pour expliciter cette limite et éviter d'assimiler un APK compilé à un terminal Android local-first opérationnel.
+- L'introspection RLS live confirme que `stores` est filtrée par `private.has_store_access` et que `member_store_scopes` possède ses propres politiques de lecture/écriture. Aucun changement de permissions n'a été appliqué sans scénario de test et besoin prouvé.
+- État non terminé : aucune session locale Rust vérifiée, aucune API métier, aucun accès LAN, aucune transaction vente/stock/ledger, aucune synchronisation complète ni recette physique Android/Windows. Le COD reste un service interne non exposé. Ne pas ouvrir de route métier avant le pont d'authentification et les scopes tenant/store.
