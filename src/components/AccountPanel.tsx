@@ -40,6 +40,8 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const [selectedCustomerAccountId, setSelectedCustomerAccountId] = useState('');
   const [additionalAdminEmail, setAdditionalAdminEmail] = useState('');
   const [additionalAdminBusy, setAdditionalAdminBusy] = useState(false);
+  const [newOrganizationName, setNewOrganizationName] = useState('');
+  const [createOrganizationBusy, setCreateOrganizationBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,6 +59,25 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   }, [memberships]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function createAccountOrganization() {
+    const name = newOrganizationName.trim();
+    if (!selectedCustomerAccountId || name.length < 2 || name.length > 120) return;
+    setCreateOrganizationBusy(true);
+    setError('');
+    setFeedback('');
+    const { error: createError } = await supabase.rpc('pos_create_account_organization', {
+      p_account_id: selectedCustomerAccountId,
+      p_organization_name: name,
+    });
+    if (createError) setError(createError.message);
+    else {
+      setFeedback('Organisation créée. Le quota de licence a été contrôlé côté serveur.');
+      setNewOrganizationName('');
+      onRefresh();
+    }
+    setCreateOrganizationBusy(false);
+  }
 
   async function addAccountAdmin() {
     if (!selectedCustomerAccountId || !additionalAdminEmail.trim()) return;
@@ -155,6 +176,18 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                 {customerAccountIds.map((id) => <option key={id} value={id}>Compte {id.slice(0, 8)}</option>)}
               </select>
             ) : null}
+            <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
+              <label htmlFor="account-new-organization" className="block text-xs font-medium">Nouvelle organisation</label>
+              <input id="account-new-organization" value={newOrganizationName} maxLength={120}
+                onChange={(event) => setNewOrganizationName(event.target.value)}
+                placeholder="Nom du nouvel établissement"
+                className="mt-2 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
+              <button type="button" onClick={() => void createAccountOrganization()}
+                disabled={createOrganizationBusy || newOrganizationName.trim().length < 2}
+                className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                {createOrganizationBusy ? 'Création…' : 'Créer une organisation'}
+              </button>
+            </div>
             <input type="email" value={additionalAdminEmail} onChange={(event) => setAdditionalAdminEmail(event.target.value)}
               placeholder="nouvel-admin@entreprise.dz"
               className="mt-3 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
