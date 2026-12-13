@@ -28,6 +28,11 @@ declare
   v_invalid_fulfillment integer;
   v_stock_rows integer;
   v_ledger_rows integer;
+  v_suppliers integer;
+  v_purchase_orders integer;
+  v_goods_receipts integer;
+  v_purchase_lines integer;
+  v_purchase_movements integer;
 begin
   select o.id,s.id,m.firebase_uid,o.slug
     into v_org,v_store,v_uid,v_slug
@@ -68,6 +73,9 @@ begin
   if coalesce((v_result#>>'{counts,products}')::int,0)<>12
     or coalesce((v_result#>>'{counts,orders}')::int,0)<>8
     or coalesce((v_result#>>'{counts,customers}')::int,0)<>6
+    or coalesce((v_result#>>'{counts,suppliers}')::int,0)<>3
+    or coalesce((v_result#>>'{counts,purchase_orders}')::int,0)<>3
+    or coalesce((v_result#>>'{counts,goods_receipts}')::int,0)<>3
     or v_result->>'transactional'<>'true' then
     raise exception 'populate_result_counts_invalid: %',v_result;
   end if;
@@ -92,6 +100,22 @@ begin
   );
   select count(*) into v_ledger_rows from public.stock_movements m
   where m.organization_id=v_org and m.source_id=v_batch and m.source_type='demo_populate';
+
+  select cardinality(supplier_ids),cardinality(purchase_order_ids),cardinality(goods_receipt_ids)
+    into v_suppliers,v_purchase_orders,v_goods_receipts
+  from public.demo_population_batches where id=v_batch;
+  select count(*) into v_purchase_lines from public.purchase_order_lines l
+  where l.organization_id=v_org and l.purchase_order_id=any(
+    select purchase_order_ids from public.demo_population_batches where id=v_batch
+  );
+  select count(*) into v_purchase_movements from public.stock_movements m
+  where m.organization_id=v_org and m.source_type='demo_purchase_receipt'
+    and m.source_id=any(select goods_receipt_ids from public.demo_population_batches where id=v_batch);
+  if v_suppliers<>3 or v_purchase_orders<>3 or v_goods_receipts<>3
+    or v_purchase_lines<>12 or v_purchase_movements<>12 then
+    raise exception 'populate_supplier_purchase_fixture_invalid suppliers=% orders=% receipts=% lines=% movements=%',
+      v_suppliers,v_purchase_orders,v_goods_receipts,v_purchase_lines,v_purchase_movements;
+  end if;
 
   if v_products<>12 or v_orders<>8 or v_active<>6 or v_delivered<>2
     or v_stock_rows<>12 or v_ledger_rows<12 or v_invalid_fulfillment<>0 then
@@ -161,7 +185,10 @@ begin
     or (v_cleanup->>'deleted_customers')::int<>6
     or (v_cleanup->>'deleted_orders')::int<>8
     or v_cleanup->>'status'<>'cleaned'
-    or v_cleanup->>'ledger_preserved'<>'true' then
+    or v_cleanup->>'ledger_preserved'<>'true'
+    or coalesce((v_cleanup->>'deactivated_suppliers')::int,0)<>3
+    or coalesce((v_cleanup->>'preserved_purchase_orders')::int,0)<>3
+    or coalesce((v_cleanup->>'preserved_goods_receipts')::int,0)<>3 then
     raise exception 'populate_cleanup_result_invalid: %',v_cleanup;
   end if;
 
@@ -177,6 +204,18 @@ begin
   if not exists(select 1 from public.stock_movements where organization_id=v_org
       and source_id=v_batch and source_type='demo_populate') then
     raise exception 'populate_cleanup_removed_append_only_ledger';
+  end if;
+  if exists(select 1 from public.suppliers s
+      where s.organization_id=v_org and s.id=any(
+        select supplier_ids from public.demo_population_batches where id=v_batch
+      ) and s.is_active=true)
+    or (select count(*) from public.purchase_orders po where po.organization_id=v_org and po.id=any(
+      select purchase_order_ids from public.demo_population_batches where id=v_batch
+    ))<>3
+    or (select count(*) from public.goods_receipts gr where gr.organization_id=v_org and gr.id=any(
+      select goods_receipt_ids from public.demo_population_batches where id=v_batch
+    ))<>3 then
+    raise exception 'populate_cleanup_supplier_purchase_audit_not_preserved';
   end if;
 
   -- A cart reference is a real operational use: first cleanup must preserve it,
