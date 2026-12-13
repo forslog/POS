@@ -135,7 +135,7 @@ begin
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin::text,'role','authenticated')::text,true);
   perform public.pos_add_customer_account_admin_by_email(
-    v_account,(select email from auth.users where id=v_founder)
+    v_account,current_setting('pos_test.founder_email')
   );
   select count(*) into v_count from public.organization_members
   where organization_id=v_org and firebase_uid=v_founder::text and role='owner' and is_active;
