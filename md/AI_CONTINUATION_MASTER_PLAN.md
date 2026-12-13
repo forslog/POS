@@ -673,3 +673,35 @@ Règle de reprise : refetcher main avant toute modification ; ne pas se baser su
 ### Complément de contrôle des privilèges — 13/12/2026
 - Contrôle SQL effectif des cinq tables RLS sans policy (`cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`) : les seuls GRANTs explicites observés sont attribués à `service_role`. Aucun GRANT direct `anon`, `authenticated` ou `PUBLIC` trouvé. Ce sous-contrôle est clos ; conserver les tables sans policy et ne pas ajouter de policy client sans besoin métier démontré.
 - Le reste de l'audit des fonctions SECURITY DEFINER demeure ouvert : examiner les 40 fonctions authenticated une par une et les deux RPC storefront anon selon leur contrat public minimal.
+
+
+## Audit technique — 13/12/2026, reprise après rétablissement Supabase
+
+### État vérifié
+- Dépôt refetché sur `main` : HEAD de départ `39f98486d672fc0a4ffa2feb5845b700028688a1`. Déploiement Pages du HEAD documentaire précédent : succès. Le run CI `49091786607` a été annulé ; run `49091750077` : Web/TypeScript/tests et Windows Rust réussis, Android échoué sur des réponses HTTP 429 de Maven Central (dépendances Gradle), pas sur une erreur de compilation identifiée. Le job Android échoué a été relancé isolément ; attendre son résultat avant clôture.
+- Connecteur Supabase POS Plomberie rétabli. Projet `mevzxtxsctuxmogywwyw`, région `eu-west-1`, état `ACTIVE_HEALTHY`. Historique distant : 71 migrations, dernière version `20261213090241_restore_archived_organization_memberships`.
+- Correction de cohérence du dépôt : le fichier local `20261213090001_restore_archived_organization_memberships.sql` contient bien le SQL de la migration distante `20261213090241`. Le fichier local est renommé en `20261213090241_restore_archived_organization_memberships.sql` sans réappliquer le SQL distant. Ne pas ajouter une migration vide ni rejouer cette migration.
+
+### Audit SECURITY DEFINER / ACL — lecture seule
+- Inventaire SQL direct de `pg_proc` : 44 fonctions SECURITY DEFINER dans `public`; 40 exécutables par `authenticated`, 2 exécutables par `anon`. Les deux accès anon sont exclusivement `pos_get_public_storefront(text)` et `pos_list_public_storefronts()`, endpoints de vitrine publique attendus. Aucune autre fonction public SECURITY DEFINER n'est exécutable par anon.
+- Les 40 RPC authentifiées ne doivent pas être révoquées en bloc : les fonctions examinées appliquent des contrôles explicites d'identité, membership/role, store scope, propriétaire système ou propriété client. Les fonctions métier principales contrôlées comprennent stock, produits, caisse, commandes, livreur, membership, notifications, demandes de rôle et archive/restore. Poursuivre la revue fonction par fonction et conserver les tests inter-tenant avant toute modification ACL.
+- Les fonctions examinées utilisent `SET search_path TO ''` ou des chemins explicites `public, private, pg_temp` / `public, pg_temp`. Les rôles anon/authenticated n'ont pas le privilège CREATE sur les schémas public/private ; aucune injection d'objet par création de schéma n'a été observée.
+- Les helpers `private.has_org_role`, `private.has_store_access`, `private.is_system_owner` ont `search_path TO ''` et contrôlent le JWT/membership. Les fonctions internes de scraping/cleanup exigent elles-mêmes un membre actif owner/admin ; le schéma private est utilisable par authenticated mais non par anon.
+- Les 8 policies signalées par Advisor ont été relues dans `pg_policies` : tous les appels `auth.uid()`/`auth.jwt()` concernés sont déjà encapsulés dans des sous-requêtes scalaires ; les appels aux helpers sont également scalaires. L'alerte initplan semble donc stale ou issue du cache Advisor ; ne pas réécrire ces policies sans nouvelle preuve.
+- Le contrôle des cinq tables techniques sans policy reste valide : seuls les GRANTs service_role avaient été observés, aucun GRANT direct anon/authenticated/PUBLIC.
+- Le compte Auth `forslog@gmail.com` est toujours absent de `auth.users`. Le test System Owner archive/restore ne peut pas être exécuté ; ne pas créer une identité de substitution et ne pas affaiblir `private.is_system_owner()`.
+- Le contrôle Auth Advisor indique toujours « Leaked Password Protection Disabled » ; configuration à activer dans les paramètres Auth du projet, puis à recontrôler. Aucun réglage Auth n'a été modifié par SQL.
+
+### CI Android — diagnostic
+- Logs du job `151010065627` : échec Gradle pendant la résolution de dépendances depuis `repo.maven.apache.org`, plusieurs réponses HTTP 429 Too Many Requests. Ce signal correspond à une limitation de débit du dépôt Maven, pas à une erreur source démontrée. Le job a été relancé seul pour vérifier le caractère transitoire.
+
+### Chantiers restant ouverts
+1. Attendre et vérifier le résultat du rerun Android ; relancer le pipeline complet sur le HEAD post-audit si nécessaire.
+2. Provisionner/confirmer le compte Auth exact `forslog@gmail.com`, puis recette System Owner positive/négative archive/restore et isolation multi-tenant.
+3. Auditer intégralement les 40 RPC SECURITY DEFINER (contrats, entrées, scopes, effets, tests cross-tenant) ; aucun retrait ACL mécanique.
+4. Activer Leaked Password Protection via Auth settings et recontrôler.
+5. Fusion inter-organisations réelle toujours bloquée ; le preflight `can_merge=false` reste la seule fonctionnalité livrée.
+6. Recette responsive sur appareils réels, parcours e-commerce stock/checkout, dashboard retours/remises/TVA, achats/fournisseurs/COD.
+7. PostgreSQL local Windows + API Rust/LAN, OAuth physique, notifications, baseline migrations et release signée/validée restent ouverts.
+
+**Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet audit.**

@@ -834,3 +834,15 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Advisor : 2 RPC storefront SECURITY DEFINER anon, 40 fonctions SECURITY DEFINER authenticated, 8 initplan warnings, protection mot de passe compromis désactivée. Analyse des 8 policies : expressions auth déjà encapsulées en sous-requêtes scalaires ; pas de réécriture aveugle.
 - Tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Les GRANTs effectifs restent à auditer.
 - Aucune modification de données métier ou de privilèges SQL effectuée pendant cet audit. Mise à jour documentaire du plan maître et du registre restant.
+
+
+## 2026-12-13 — Reprise audit Supabase + diagnostic CI Android
+
+- Rétablissement confirmé du connecteur « POS Plomberie » ; projet `mevzxtxsctuxmogywwyw` `ACTIVE_HEALTHY`, PostgreSQL 17.12, 71 migrations distantes.
+- Réconciliation du décalage de migration : version distante `20261213090241_restore_archived_organization_memberships`, fichier local auparavant horodaté `20261213090001_...`. Le fichier est renommé au timestamp distant ; son SQL n'est pas rejoué.
+- Inventaire SQL réel : 44 fonctions SECURITY DEFINER dans public, 40 exécutables par authenticated, 2 par anon. Les 2 RPC anon sont les lectures storefront publiques attendues. Les fonctions authentifiées examinées appliquent des vérifications de membership, rôle, magasin, client ou System Owner ; poursuivre le contrôle exhaustif et ne pas révoquer les 40 fonctions en masse.
+- Contrôle des 8 policies Advisor : les expressions `auth.uid()` / `auth.jwt()` et helpers sont déjà encapsulés dans des sous-requêtes scalaires. Pas de migration de réécriture ; suspecter un résultat Advisor en cache.
+- Schémas public/private : aucun CREATE accordé à anon/authenticated. Compte Auth `forslog@gmail.com` absent ; la recette System Owner reste bloquée sans contournement.
+- Advisor Auth : protection contre mots de passe compromis désactivée, action manuelle requise dans Auth settings.
+- Diagnostic du job Android `151010065627` : Gradle échoue à résoudre plusieurs dépendances après HTTP 429 Maven Central. Rerun du job isolé déclenché pour vérifier un incident transitoire.
+- Aucune donnée métier ni aucun privilège SQL modifié pendant l'audit.

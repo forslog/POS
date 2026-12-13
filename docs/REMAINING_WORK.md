@@ -928,3 +928,20 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 
 - [x] Contrôle des GRANTs effectifs sur `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors` : seuls les privilèges `service_role` sont présents dans `information_schema.role_table_grants`. Aucun GRANT direct à `anon`, `authenticated` ou `PUBLIC` observé. Les cinq tables RLS sans policy restent fermées aux rôles API publics ; aucune migration corrective nécessaire.
 - [ ] Continuer l'audit individuel des 40 fonctions SECURITY DEFINER exécutables par authenticated ; pas de révocation en masse.
+
+
+## Contrôle de reprise — 13/12/2026
+
+| Domaine | État constaté | Action suivante |
+|---|---|---|
+| Supabase connexion | <badge>Rétablie</badge> Projet `mevzxtxsctuxmogywwyw` ACTIVE_HEALTHY | Continuer les vérifications sur ce projet uniquement |
+| Historique migrations | 71 distantes ; dernière `20261213090241_restore_archived_organization_memberships` | Fichier local réaligné sur le timestamp distant par renommage, sans réapplication |
+| SECURITY DEFINER anon | 2 RPC storefront publiques attendues ; aucune autre fonction publique anon exécutable | Tester le payload public et maintenir l'absence de PII/coûts |
+| SECURITY DEFINER authenticated | 40 RPC ; contrôles de rôle/scope observés sur les fonctions examinées | Terminer la revue individuelle + tests cross-tenant ; pas de révocation en masse |
+| RLS initplan | 8 alertes Advisor, mais les 8 définitions relues utilisent déjà les wrappers scalaires auth/helper | Suspecter cache/staleness ; demander nouveau scan avant correction |
+| Auth System Owner | Compte `forslog@gmail.com` absent de `auth.users` | Provisionner/confirmer l'identité attendue, puis recette archive/restore |
+| Leaked Password Protection | Désactivée selon Advisor | Activer dans Auth settings puis recontrôler |
+| CI Android | Échec Gradle sur HTTP 429 Maven Central, non compilation source identifiée | Rerun du job seul en cours ; vérifier conclusion |
+| Release | Pas de release vérifiée dans ce contrôle | Attendre CI complète + recette fonctionnelle + artefacts/checksums |
+
+Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet audit. Les chantiers métier déjà listés ci-dessous restent ouverts jusqu'à preuve de recette réelle.
