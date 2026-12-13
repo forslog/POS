@@ -1228,3 +1228,10 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Documentation corrigée dans `docs/LOCAL_POSTGRESQL.md` (commit `78ccc0d`) pour expliciter cette limite et éviter d'assimiler un APK compilé à un terminal Android local-first opérationnel.
 - L'introspection RLS live confirme que `stores` est filtrée par `private.has_store_access` et que `member_store_scopes` possède ses propres politiques de lecture/écriture. Aucun changement de permissions n'a été appliqué sans scénario de test et besoin prouvé.
 - État non terminé : aucune session locale Rust vérifiée, aucune API métier, aucun accès LAN, aucune transaction vente/stock/ledger, aucune synchronisation complète ni recette physique Android/Windows. Le COD reste un service interne non exposé. Ne pas ouvrir de route métier avant le pont d'authentification et les scopes tenant/store.
+
+
+## Durcissement du workflow de release — 13/12/2026
+
+- Revue de `.github/workflows/release.yml` : la version fournie par `workflow_dispatch` était interpolée directement dans un script Bash via `\u0024{{ inputs.version }}`. Le flux utilise maintenant des variables d'environnement et valide strictement le format SemVer `vMAJOR.MINOR.PATCH[-prerelease]` avant de produire les artefacts. Les tags sont également validés.
+- Contrôle de cohérence documentaire : `docs/RELEASE_PIPELINE.md` indiquait encore qu'un APK debug pouvait être généré pour une release, alors que le workflow exige désormais un keystore et vérifie signature, alignement et taille. Le document précise maintenant que toute absence de secret ou échec de vérification bloque la publication.
+- Commits sur `main` : `f3abbd2` (workflow) et `b4ace9e` (documentation). La CI complète précédente reste PASS sur `913ab9a6`; les commits récents modifient le workflow de release et la documentation, et doivent être revus avant toute création de tag. Aucune release n'a été publiée.
