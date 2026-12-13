@@ -51,19 +51,6 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
 /// Records a COD collection atomically. The delivery row lock serializes concurrent
 /// collectors; idempotency is scoped to the tenant; ledger and outbox commit together.
 pub async fn record_cod_payment(pool: &PgPool, input: CodPaymentInput) -> Result<CodPaymentReceipt> {
-    if input.idempotency_key.trim().len() < 8 || input.idempotency_key.len() > 200 {
-        bail!("Clé d'idempotence invalide");
-    }
-    if input.collected_by.trim().is_empty() {
-        bail!("L'identifiant du collecteur est obligatoire");
-    }
-    if !matches!(input.method.as_str(), "cash" | "card" | "transfer" | "other") {
-        bail!("Mode d'encaissement COD invalide");
-    }
-    if input.currency.len() != 3 || !input.currency.bytes().all(|b| b.is_ascii_uppercase()) {
-        bail!("Devise invalide");
-    }
-
     validate_cod_input(&input)?;
     let mut tx = pool.begin().await.context("Ouverture transaction COD impossible")?;
 
@@ -211,4 +198,52 @@ async fn cod_totals(
         "partially_collected"
     };
     Ok((collected, remaining, status.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input() -> CodPaymentInput {
+        CodPaymentInput {
+            tenant_id: Uuid::nil(),
+            delivery_id: Uuid::nil(),
+            idempotency_key: "cod-test-0001".into(),
+            amount: "1250.00".into(),
+            currency: "DZD".into(),
+            method: "cash".into(),
+            reference: None,
+            collected_by: "driver-01".into(),
+            collected_at: "2026-12-13T10:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn accepts_valid_cod_input() {
+        assert!(validate_cod_input(&input()).is_ok());
+    }
+
+    #[test]
+    fn rejects_short_idempotency_key() {
+        let mut value = input();
+        value.idempotency_key = "short".into();
+        assert!(validate_cod_input(&value).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_payment_method() {
+        let mut value = input();
+        value.method = "crypto".into();
+        assert!(validate_cod_input(&value).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_currency_and_negative_amount() {
+        let mut value = input();
+        value.currency = "dz".into();
+        assert!(validate_cod_input(&value).is_err());
+        value = input();
+        value.amount = "-1.00".into();
+        assert!(validate_cod_input(&value).is_err());
+    }
 }
