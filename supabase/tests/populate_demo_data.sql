@@ -468,7 +468,8 @@ begin
       or (v_cleanup->>'deleted_orders')::int<>v_expected_orders
       or (v_cleanup->>'deactivated_suppliers')::int<>3
       or (v_cleanup->>'preserved_purchase_orders')::int<>3
-      or (v_cleanup->>'preserved_goods_receipts')::int<>3 then
+      or (v_cleanup->>'preserved_goods_receipts')::int<>3
+      or coalesce((v_cleanup->>'cancelled_empty_stock_counts')::int,0)<>0 then
       raise exception 'populate_volume_cleanup_invalid preset=% result=%',v_preset,v_cleanup;
     end if;
   end loop;
