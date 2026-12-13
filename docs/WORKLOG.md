@@ -1064,3 +1064,17 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - rejouer les migrations depuis une base propre, puis exécuter les tests RLS/RBAC et les parcours applicatifs.
 
 **Statut :** reset autorisé par le propriétaire produit, non exécuté. Le blocage restant est la reconstruction du schéma/migrations, pas la conservation des données.
+
+
+## Audit d'exécution modèle de comptes — 13/12/2026 22:02 CET
+
+- HEAD refetché : `c20b57a29c489e8ac088f9698b72ce1d2038669b`.
+- Contrôle Supabase en lecture seule : 103 migrations distantes / 94 fichiers SQL locaux ; 10 migrations distantes sans source locale identifiable.
+- Schéma observé : 70 tables publiques, 201 policies RLS, 80 fonctions public/private, 99 triggers, 357 index, 5 buckets Storage ; 9 comptes Auth et 1 Founder enregistré.
+- Le schéma ne possède pas encore `customer_accounts`, `customer_account_members`, `customer_account_licenses` ni `organizations.customer_account_id`. Le scope account_admin n'est donc pas implémenté.
+- La colonne historique `organization_members.firebase_uid` contient les UUID Supabase Auth comparés au JWT `sub`; renommage à différer jusqu'à inventaire complet des dépendances.
+- Security Advisor : 8 tables RLS sans policy, 2 RPC storefront anon SECURITY DEFINER, 46 RPC authenticated SECURITY DEFINER et leaked-password protection désactivée. Pas de révocation globale appliquée.
+- Reset des données de test toujours autorisé mais non exécuté. Aucun DDL persistant, aucun utilisateur Auth, objet Storage, provider OAuth ou paramètre projet modifié.
+- Blocage concret : les 10 sources SQL manquantes empêchent de garantir un replay complet. Le connecteur ne fournit pas de dump PostgreSQL natif ni de projet jetable pour valider une baseline. La suite nécessite les sources historiques ou un dump schema officiel et un replay isolé.
+- Rapport détaillé : `docs/ACCOUNT_MODEL_EXECUTION_STATUS_2026-12-13.md`.
+- Ne pas appliquer de migration additive ni lancer le reset tant que la baseline n'a pas passé le replay isolé. Les docs de spécification ne constituent pas une preuve d'implémentation.
