@@ -1176,3 +1176,12 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 
 
 - Reprise du test multi-paniers : fixture transactionnelle autonome, création d'une session de caisse via RPC, deux brouillons créés puis park/resume, isolation des versions et quantités. `cart_draft_multi_ticket.sql` exécuté sur Supabase : PASS, transaction rollbackée.
+
+
+## Réconciliation des migrations locales/distance (13/12/2026)
+
+- Nouveau comptage : 118 migrations distantes, 108 fichiers actifs locaux.
+- Les 10 migrations distantes sans source locale restent les sept migrations fondatrices, deux migrations membership et la migration multi-panier ; leurs définitions ne sont pas reconstruites artificiellement.
+- Les deux fichiers locaux hors historique ont été déplacés vers `supabase/patches/archive/` après comparaison avec les fonctions live. Ils ne seront pas pris en compte par `supabase db push`.
+- Les deux migrations les plus récentes ont été renommées pour correspondre exactement aux versions attribuées par Supabase (`20261213214129`, `20261213214413`).
+- Contrôle de correspondance : toutes les migrations locales actives sont appariées à l'historique distant par nom/version ; aucun reset ou repair n'a été exécuté. Baseline encore bloquée par les 10 sources manquantes.
