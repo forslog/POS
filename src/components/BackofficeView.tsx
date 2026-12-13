@@ -146,7 +146,7 @@ interface BackofficeViewProps {
     minOrderMinor: number;
     estimatedDelayLabel: string;
     isActive: boolean;
-  }) => void;
+  }) => Promise<void>;
   onInitiatePosReturn?: (payload: {
     saleId: string;
     productId: string;
@@ -201,6 +201,7 @@ export function BackofficeView({
   onReceivePurchaseOrder,
   onOrderTransition,
   onAssignCourier,
+  onUpsertZone,
   onInitiatePosReturn,
   onProcessReturn,
   activeTab,
@@ -223,6 +224,16 @@ export function BackofficeView({
   const [stockQty, setStockQty] = useState('10');
   const [stockSaving, setStockSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [zoneId, setZoneId] = useState('');
+  const [zoneWilaya, setZoneWilaya] = useState('');
+  const [zoneCommune, setZoneCommune] = useState('');
+  const [zoneFeeDzd, setZoneFeeDzd] = useState('300');
+  const [zoneFreeThresholdDzd, setZoneFreeThresholdDzd] = useState('');
+  const [zoneMinOrderDzd, setZoneMinOrderDzd] = useState('0');
+  const [zoneDelay, setZoneDelay] = useState('1–3 jours');
+  const [zoneIsActive, setZoneIsActive] = useState(true);
+  const [zoneSaving, setZoneSaving] = useState(false);
+  const [zoneFeedback, setZoneFeedback] = useState<string | null>(null);
   const [activeZReport, setActiveZReport] = useState<SessionZReport | null>(null);
 
   // Quick POS return creator state
@@ -1369,33 +1380,118 @@ export function BackofficeView({
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-3">
+                <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold">Zones &amp; tarifs de livraison</h3>
-                    <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                      Lecture seule
+                    <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
+                      Enregistrement serveur
                     </span>
                   </div>
                   <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    L’édition des zones et tarifs de livraison est désactivée tant qu’une RPC transactionnelle Supabase dédiée n’est pas déployée.
+                    Les zones sont définies par wilaya et commune pour toute l’organisation. Les minimums et seuils de gratuité sont vérifiés au moment du checkout serveur.
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="space-y-1 text-xs">
+                      <span>Wilaya *</span>
+                      <input value={zoneWilaya} onChange={(e) => setZoneWilaya(e.target.value)} maxLength={80} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Commune *</span>
+                      <input value={zoneCommune} onChange={(e) => setZoneCommune(e.target.value)} maxLength={100} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Frais de livraison (DZD) *</span>
+                      <input type="number" min="0" step="0.01" value={zoneFeeDzd} onChange={(e) => setZoneFeeDzd(e.target.value)} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Minimum de commande (DZD)</span>
+                      <input type="number" min="0" step="0.01" value={zoneMinOrderDzd} onChange={(e) => setZoneMinOrderDzd(e.target.value)} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Livraison gratuite à partir de (DZD)</span>
+                      <input type="number" min="0" step="0.01" value={zoneFreeThresholdDzd} onChange={(e) => setZoneFreeThresholdDzd(e.target.value)} placeholder="Désactivé" className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span>Délai estimé</span>
+                      <input value={zoneDelay} onChange={(e) => setZoneDelay(e.target.value)} maxLength={80} required className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2" />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={zoneIsActive} onChange={(e) => setZoneIsActive(e.target.checked)} className="h-4 w-4 accent-[#2F684E]" />
+                      Zone active
+                    </label>
+                    <div className="flex gap-2">
+                      {zoneId && (
+                        <button type="button" onClick={() => { setZoneId(''); setZoneWilaya(''); setZoneCommune(''); setZoneFeeDzd('300'); setZoneFreeThresholdDzd(''); setZoneMinOrderDzd('0'); setZoneDelay('1–3 jours'); setZoneIsActive(true); setZoneFeedback(null); }} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs">
+                          Annuler modification
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!onUpsertZone || zoneSaving}
+                        onClick={async () => {
+                          const fee = Number(zoneFeeDzd);
+                          const minimum = Number(zoneMinOrderDzd);
+                          const free = zoneFreeThresholdDzd.trim() ? Number(zoneFreeThresholdDzd) : null;
+                          if (!zoneWilaya.trim() || !zoneCommune.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0 || (free !== null && (!Number.isFinite(free) || free < 0))) {
+                            setZoneFeedback('Vérifiez les champs et les montants saisis.');
+                            return;
+                          }
+                          setZoneSaving(true);
+                          setZoneFeedback(null);
+                          try {
+                            await onUpsertZone?.({
+                              zoneId: zoneId || undefined,
+                              wilaya: zoneWilaya.trim(),
+                              commune: zoneCommune.trim(),
+                              feeMinor: Math.round(fee * 100),
+                              freeThresholdMinor: free === null ? null : Math.round(free * 100),
+                              minOrderMinor: Math.round(minimum * 100),
+                              estimatedDelayLabel: zoneDelay.trim(),
+                              isActive: zoneIsActive,
+                            });
+                            setZoneId('');
+                            setZoneWilaya('');
+                            setZoneCommune('');
+                            setZoneFeeDzd('300');
+                            setZoneFreeThresholdDzd('');
+                            setZoneMinOrderDzd('0');
+                            setZoneDelay('1–3 jours');
+                            setZoneIsActive(true);
+                            setZoneFeedback('Zone enregistrée sur le serveur.');
+                          } catch (error) {
+                            setZoneFeedback(error instanceof Error ? error.message : 'Enregistrement de la zone impossible.');
+                          } finally {
+                            setZoneSaving(false);
+                          }
+                        }}
+                        className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        {zoneSaving ? 'Enregistrement…' : zoneId ? 'Enregistrer les modifications' : 'Ajouter la zone'}
+                      </button>
+                    </div>
+                  </div>
+                  {zoneFeedback && <p role="status" className="text-xs text-[#5F6C64] dark:text-[#A9B5AE]">{zoneFeedback}</p>}
                   <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] text-xs">
-                    {zones
-                      .filter((z) => z.storeId === activeStore.id)
-                      .map((z) => (
-                        <li key={z.id} className="py-2.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className={!z.isActive ? 'line-through opacity-60' : ''}>
-                              <strong>{z.wilaya}</strong> ({z.commune}) · {z.estimatedDelayLabel}
-                            </span>
-                            <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
-                              {formatMoneyDzd(z.feeMinor)}
-                              {z.freeThresholdMinor ? ` · gratuit ≥ ${formatMoneyDzd(z.freeThresholdMinor)}` : ''}
-                              {z.minOrderMinor > 0 ? ` · min ${formatMoneyDzd(z.minOrderMinor)}` : ''}
-                            </div>
+                    {zones.map((z) => (
+                      <li key={z.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className={!z.isActive ? 'line-through opacity-60' : ''}>
+                            <strong>{z.wilaya}</strong> ({z.commune}) · {z.estimatedDelayLabel}
+                          </span>
+                          <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                            {formatMoneyDzd(z.feeMinor)}
+                            {z.freeThresholdMinor !== null ? ` · gratuit ≥ ${formatMoneyDzd(z.freeThresholdMinor)}` : ''}
+                            {z.minOrderMinor > 0 ? ` · min ${formatMoneyDzd(z.minOrderMinor)}` : ''}
                           </div>
-                        </li>
-                      ))}
+                        </div>
+                        <button type="button" onClick={() => { setZoneId(z.id); setZoneWilaya(z.wilaya); setZoneCommune(z.commune); setZoneFeeDzd((z.feeMinor / 100).toFixed(2)); setZoneFreeThresholdDzd(z.freeThresholdMinor === null ? '' : (z.freeThresholdMinor / 100).toFixed(2)); setZoneMinOrderDzd((z.minOrderMinor / 100).toFixed(2)); setZoneDelay(z.estimatedDelayLabel); setZoneIsActive(z.isActive); setZoneFeedback(null); }} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 text-xs">
+                          Modifier
+                        </button>
+                      </li>
+                    ))}
+                    {zones.length === 0 && <li className="py-3 text-[#5F6C64] dark:text-[#94A199]">Aucune zone configurée.</li>}
                   </ul>
                 </div>
               </div>
