@@ -114,7 +114,8 @@ export function parseProductPage(html, pageUrl) {
     technicalSpecs,
   ].filter((part, index, all) => typeof part === 'string' && part.trim() && all.indexOf(part) === index)
     .join(' · ').trim() || plainText(bodyHtml);
-  const image = safeSourceUrl(firstImage(product?.image) || metaContent(html, 'og:image'), url.href);
+  const imageCandidate = firstImage(product?.image) || metaContent(html, 'og:image');
+  const image = imageCandidate ? safeSourceUrl(imageCandidate, url.href) : null;
   const brandValue = product?.brand;
   const brand = typeof brandValue === 'string' ? brandValue : brandValue?.name || '';
   const sku = product?.sku || product?.mpn || '';
