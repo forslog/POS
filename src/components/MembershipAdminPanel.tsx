@@ -97,7 +97,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
     const { error: reviewError } = await supabase.rpc('pos_review_membership_request', {
       p_request_id: requestId,
       p_decision: decision,
-      p_role: decision === 'approve' ? roles[requestId] || 'cashier' : null,
+      p_role: decision === 'approve' ? roles[requestId] || 'cashier' : undefined,
     });
     if (reviewError) setError(reviewError.message);
     else {
