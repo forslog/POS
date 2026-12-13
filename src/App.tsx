@@ -158,7 +158,7 @@ function mapStockMovementRows(rows: Array<Record<string, unknown>>): StockMoveme
 }
 
 export default function App() {
-  const { organizationId, user: authUser, membership, memberships } = useOrganizationContext();
+  const { organizationId, user: authUser, membership, memberships, setOrganizationId } = useOrganizationContext();
   const roleKey: ActorRole = membership.role;
   const [space, setSpace] = useState<AppSpace>(getDefaultSpaceForRole(membership.role));
   const [storeId, setStoreId] = useState<string>('');
@@ -200,6 +200,14 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStoreId('');
+    setSpace(getDefaultSpaceForRole(membership.role));
+    setBackofficeTab('dashboard');
+    setCourierTab('active');
+    setCart([]);
+  }, [organizationId, membership.role]);
 
   useEffect(() => {
     const updateNetworkState = () => setIsOnline(navigator.onLine);
@@ -1277,6 +1285,21 @@ export default function App() {
               </button>
             ))}
           </nav>
+
+          {memberships.length > 1 ? (
+            <label className="hidden sm:flex min-w-0 items-center gap-2 text-xs">
+              <span className="sr-only">Organisation active</span>
+              <select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}
+                aria-label="Changer d’organisation"
+                className="max-w-[220px] min-h-[36px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1.5 text-xs font-medium">
+                {memberships.map((item) => (
+                  <option key={item.id} value={item.organizationId}>
+                    {item.organizationName || item.organizationId.slice(0, 8)} · {item.role}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
 
           {/* Zone 3: 1 primary CTA matching dedicated role */}
           <div className="shrink-0 min-w-0 flex items-center gap-1.5 sm:gap-2">
