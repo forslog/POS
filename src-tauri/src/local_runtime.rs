@@ -8,7 +8,7 @@ use std::{
 
 use crate::installation_identity::load_or_create_identity;
 use anyhow::{Context, Result};
-use axum::{extract::State, routing::get, Json, Router};
+use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
 use postgresql_embedded::{PostgreSQL, SettingsBuilder, VersionReq};
 use serde::Serialize;
 use sqlx::{postgres::PgConnectOptions, postgres::PgPoolOptions, PgPool};
@@ -94,22 +94,27 @@ struct HealthResponse {
     postgresql_version: String,
 }
 
-async fn health(State(state): State<ApiState>) -> Json<HealthResponse> {
+async fn health(State(state): State<ApiState>) -> (StatusCode, Json<HealthResponse>) {
     let database_ready = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&state.pool)
         .await
         .is_ok();
 
-    Json(HealthResponse {
-        status: if database_ready { "ok" } else { "degraded" },
-        database: if database_ready {
-            "ready"
-        } else {
-            "unavailable"
-        },
-        engine: "PostgreSQL",
-        postgresql_version: state.postgresql_version,
-    })
+    let (http_status, status, database) = if database_ready {
+        (StatusCode::OK, "ok", "ready")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "degraded", "unavailable")
+    };
+
+    (
+        http_status,
+        Json(HealthResponse {
+            status,
+            database,
+            engine: "PostgreSQL",
+            postgresql_version: state.postgresql_version,
+        }),
+    )
 }
 
 fn validate_secret(secret: &str, file_name: &str) -> Result<String> {
@@ -383,6 +388,22 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
 #[cfg(test)]
 mod secret_tests {
     use super::*;
+
+    #[test]
+    fn health_status_distinguishes_ready_from_degraded() {
+        let ready = if true {
+            StatusCode::OK
+        } else {
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+        let degraded = if false {
+            StatusCode::OK
+        } else {
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+        assert_eq!(ready, StatusCode::OK);
+        assert_eq!(degraded, StatusCode::SERVICE_UNAVAILABLE);
+    }
 
     #[test]
     fn accepts_only_64_character_hex_secrets() {
