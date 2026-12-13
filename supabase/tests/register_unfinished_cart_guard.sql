@@ -3,25 +3,52 @@
 -- close are rolled back. No production session is permanently modified.
 begin;
 
-create temporary table pos_close_guard_fixture on commit drop as
-select m.organization_id,m.firebase_uid,s.store_id,s.register_id,s.id as session_id,
-       gen_random_uuid() as open_draft_id,gen_random_uuid() as parked_draft_id,
-       'test-close-guard-' || txid_current()::text as key_prefix
+create temporary table pos_close_guard_fixture (
+  organization_id uuid not null,
+  firebase_uid text not null,
+  store_id uuid not null,
+  register_id uuid not null,
+  session_id uuid,
+  open_draft_id uuid not null,
+  parked_draft_id uuid not null,
+  key_prefix text not null
+) on commit drop;
+
+insert into pg_temp.pos_close_guard_fixture (
+  organization_id,firebase_uid,store_id,register_id,open_draft_id,parked_draft_id,key_prefix
+)
+select m.organization_id,m.firebase_uid,st.id,r.id,
+       gen_random_uuid(),gen_random_uuid(),'test-close-guard-' || txid_current()::text
 from public.organization_members m
-join public.register_sessions s
-  on s.organization_id=m.organization_id and s.status='open'
+join public.stores st on st.organization_id=m.organization_id and st.status='active'
+join public.registers r on r.organization_id=m.organization_id and r.store_id=st.id and r.status='active'
 where m.is_active=true and m.status='active'
   and m.role in ('owner','admin')
-order by s.opened_at desc
+  and not exists (
+    select 1 from public.register_sessions rs
+    where rs.organization_id=m.organization_id and rs.register_id=r.id and rs.status='open'
+  )
+order by m.role,m.created_at
 limit 1;
 
-do $$
+do $
 begin
   if not exists(select 1 from pg_temp.pos_close_guard_fixture) then
-    raise exception 'Test requires an active Owner/Admin and an open register session';
+    raise exception 'Test requires an active Owner/Admin, active store and register without an open session';
   end if;
 end;
-$$;
+$;
+
+grant select, update on pos_close_guard_fixture to authenticated;
+set local role authenticated;
+select set_config('request.jwt.claim.sub',(select firebase_uid from pg_temp.pos_close_guard_fixture),true);
+select set_config('request.jwt.claims',
+  jsonb_build_object('sub',(select firebase_uid from pg_temp.pos_close_guard_fixture),'role','authenticated')::text,true);
+update pg_temp.pos_close_guard_fixture f
+set session_id = (public.pos_open_register_session(
+  f.organization_id,f.store_id,f.register_id,0
+)->>'id')::uuid;
+reset role;
 
 insert into public.pos_cart_drafts(
  id,organization_id,store_id,register_id,register_session_id,created_by,status,
