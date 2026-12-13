@@ -915,7 +915,7 @@ export function recordCodCollection(input: {
   if (!input.recipientName.trim()) {
     throw new DomainError('ERR_VALIDATION', 'Le nom du réceptionnaire est requis pour la preuve de livraison.');
   }
-  if (!/^\\d{4}$/.test(input.otpInput || '') || input.otpInput !== input.order.deliveryOtp) {
+  if (!/^\d{4}$/.test(input.otpInput || '') || input.otpInput !== input.order.deliveryOtp) {
     throw new DomainError('ERR_INVALID_DELIVERY_OTP', 'Le code OTP de remise est obligatoire et doit être exact.');
   }
   if (!input.signatureDataUrl?.startsWith('data:image/png;base64,')) {
