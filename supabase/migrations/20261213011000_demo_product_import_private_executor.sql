@@ -182,9 +182,9 @@ returns jsonb
 language sql
 security invoker
 set search_path = public, private, pg_temp
-as $
+as $$
   select private.pos_import_demo_products_internal(p_request);
-$;
+$$;
 
 revoke all on function public.pos_import_demo_products(jsonb) from public;
 revoke all on function public.pos_import_demo_products(jsonb) from anon;
