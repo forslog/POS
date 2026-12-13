@@ -864,3 +864,46 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 - Migrations distantes : `20261213083703`, `20261213083704`, `20261213083738`.
 
 **Ne clôturer aucun des chantiers marqués En cours/Bloqué/À faire sans nouvelle preuve datée et liée au HEAD courant.**
+
+
+## Reprise du 13/12/2026 — boutiques vides, filtres et cycle de vie des organisations
+
+### Terminé / preuve disponible
+- [x] Migration distante 20261213085201_public_empty_storefront_and_organization_lifecycle : publication, annuaire et lecture d'une boutique sans produit ni zone de livraison. Une boutique active avec catalogue vide retourne products=[].
+- [x] Test transactionnel de publication vide sur Plomberie : enablement, vérification annuaire + payload vide, désactivation en fin de test.
+- [x] Tests SQL distants storefront metrics et import démo exécutés sans exception.
+- [x] Filtres catégorie et disponibilité sur le site e-commerce public.
+- [x] Filtres disponibilité dans la vitrine interne et filtres catégorie/disponibilité du dashboard.
+- [x] Produits en rupture grisés et ajout au panier désactivé côté interface ; validation serveur conservée.
+- [x] Panneau System Owner : archivage réversible par saisie du slug, restauration, préflight de fusion en lecture seule.
+- [x] 28 produits de démonstration importés dans Plomberie : 23 CAD + 5 Energical. Tous inactifs/non publics et sans prix/coût/mouvement de stock. POS non modifiée.
+- [x] Source de vérité inter-IA enrichie dans md/AI_CONTINUATION_MASTER_PLAN.md.
+
+### Non terminé / ne pas déclarer clos
+- [ ] CI du HEAD dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c : run 49089927199 et Pages 49089927244 à contrôler. Le run précédent a révélé des erreurs TS ; corrections poussées mais non encore certifiées.
+- [ ] Recette responsive mobile/tablette/desktop et accessibilité réelle sur appareils.
+- [ ] Tester archivage/restauration et suspension/réactivation membership avec le vrai System Owner. Le compte utilisé pour la recette SQL n'est pas le System Owner déclaré ; ces RPC privilégiées n'ont donc pas été exécutées.
+- [ ] Fusion réelle indisponible : pos_preview_organization_merge compte les dépendances et retourne can_merge=false. Implémenter mappings transactionnels par table, contraintes FK/unique, outbox, ventes/commandes/stocks, puis tests rollback.
+- [ ] Vérifier qu'une organisation archivée n'est plus accessible via tous les chemins RPC/Realtime/Storage ; ajouter tests d'accès négatifs.
+- [ ] Checkout : refuser toute commande quand zone absente/inactive, magasin absent, stock insuffisant ou article démo.
+- [ ] Tests du dashboard avec retours, remboursements, remises, TVA et périodes ; la marge doit utiliser un coût réel connu.
+- [ ] MBB / droits d'extraction / variantes CAD structurées / déduplication.
+- [ ] Chantiers globaux précédents : Owner système, RLS/Advisor, achats fournisseurs, PostgreSQL Windows/API Rust, P2P LAN, OAuth, notifications, baseline migrations et Release.
+
+### État distant revalidé
+- Organisations Plomberie et POS : actives, publication publique désactivée, un magasin actif et une zone active chacune.
+- Plomberie : 28 produits scraper démo, 0 actif, 0 public.
+- POS : 0 produit scraper démo.
+- Ne pas activer une vraie boutique sans décision commerciale explicite ; la capacité technique d'activer une boutique vide ne signifie pas qu'il faut activer les organisations réelles.
+
+### Suggestions métier à intégrer ensuite
+1. Prévision de rupture par couverture en jours (moyenne mobile 7/30 jours) et délai fournisseur.
+2. Transformation d'une recommandation en brouillon de bon de commande.
+3. Transfert de stock inter-dépôts avant achat fournisseur.
+4. ABC/XYZ : classer les produits selon contribution au CA/bénéfice et variabilité de la demande.
+5. Détection des produits dormants et de la trésorerie immobilisée.
+6. Historique d'évolution du coût fournisseur et alerte d'érosion de marge.
+7. Liste d'attente / notification de retour en stock, avec consentement client.
+8. Gestion des promotions, prix B2B et paliers de quantité avec snapshots historiques.
+9. Analyse des retours, motifs de non-livraison et taux de conversion panier -> commande.
+10. Alertes de seuils et notifications persistantes/realtime, sans dépendance à des APIs non officielles.
