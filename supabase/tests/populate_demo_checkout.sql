@@ -16,7 +16,8 @@ declare
   v_cleanup jsonb;
   v_populate jsonb;
   v_order jsonb;
-  v_disabled_order jsonb;
+  v_replay jsonb;
+  v_checkout_request jsonb;
   v_zone_count integer;
 begin
   select o.id, s.id, m.firebase_uid, o.slug, z.regions[1]
@@ -64,7 +65,7 @@ begin
   limit 1;
   if v_product is null then raise exception 'demo_checkout_test_product_with_stock_missing'; end if;
 
-  v_order := public.pos_create_demo_web_order(jsonb_build_object(
+  v_checkout_request := jsonb_build_object(
     'organization_id',v_org,
     'store_id',v_store,
     'demo_batch_id',v_batch,
@@ -78,8 +79,15 @@ begin
     'landmark','Test SQL rollback',
     'fulfillment_mode','home_delivery',
     'items',jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1))
-  ));
+  );
+  v_order := public.pos_create_demo_web_order(v_checkout_request);
   v_order_id := (v_order->>'order_id')::uuid;
+  v_replay := public.pos_create_demo_web_order(v_checkout_request);
+  if v_replay->>'order_id'<>v_order_id::text or v_replay->>'replayed'<>'true'
+    or (select count(*) from public.stock_movements m
+        where m.organization_id=v_org and m.source_type='web_order' and m.source_id=v_order_id)<>1 then
+    raise exception 'demo_checkout_idempotency_replay_invalid: %',v_replay;
+  end if;
 
   select o.customer_id,c.firebase_uid into v_customer_id,v_customer_uid
   from public.web_orders o
