@@ -889,3 +889,18 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Vérification storefront : les deux vitrines sont actuellement activées et listées, mais les deux payloads renvoient zéro produit. Aucun flag de publication n'a été modifié.
 - CI `49102015109` : TypeScript/tests/build Web verts, Android vert (APK debug 9,92 Mo), Windows NSIS en cours au dernier relevé ; Pages `49102015112` verte.
 - Limites restantes : accès réseau autorisé à Energical/MBB, droits de réutilisation, import Owner/Admin d'un nouveau lot, recette visuelle staging. Aucune donnée fictive supplémentaire ni activation de produits démo.
+
+
+
+## 2026-12-13 — Chantier Populate : générateur transactionnel de démonstration
+
+- Recentrage confirmé : les sources CAD/Energical/MBB ne sont plus une dépendance ni une étape du POS. Les données de démo sont synthétiques et générées depuis PostgreSQL par le bouton Backoffice « Populate ».
+- Ajout de src/components/PopulatePanel.tsx avec presets Petit/Standard/Complet, affichage des lots, action de génération, confirmation de nettoyage et rechargement des données POS. Le module est lazy-loaded et réservé Owner/Admin.
+- BackofficeView.tsx remplace l'ancien onglet Import produits démo par Populate ; aucune exécution de scraper n'est requise par le parcours.
+- Migration 20261213130000_populate_demo_data appliquée au projet Supabase mevzxtxsctuxmogywwyw : catalogue synthétique 24 références plomberie, 7 catégories, 4 marques, clients fictifs, commandes web actives/livrées, stocks et RPC sécurisées. Produits actifs/publics uniquement pour les lots Populate ; le storefront exclut les anciens produits scraper.
+- Migrations correctives 20261213131500_populate_cleanup_preserve_ledger et 20261213132000_populate_cleanup_retry_status appliquées : nettoyage par compensation et archivage, jamais de DELETE sur le ledger stock append-only ; reprise des lots partiels idempotente.
+- Premier test sur Plomberie refusé par la garde stock_count_in_progress car un inventaire réel est in_progress sur son dépôt. Aucun contournement. Le test rollback-only complet a ensuite réussi sur l'organisation POS : 12 produits, 6 clients, 8 commandes (6 actives, 2 livrées), 12 soldes, au moins 12 mouvements ; cleanup a supprimé 8 commandes/6 clients, archivé 12 produits et préservé le ledger. Toute la fixture a été rollbackée.
+- Ajout de supabase/tests/populate_demo_data.sql, incluant une assertion de replay idempotent.
+- Le cleanup conserve les produits en base en statut archivé car le ledger stock est append-only ; il retire leur visibilité et compense le solde à zéro. Les références opérationnelles ultérieures protègent commandes/produits/clients.
+- Commits directs sur main : bd8a040, ad6d4c0, fdb4fe2, b5a5abd, 7de3772, 7bd2564, 2a66eee, c4c232e, 1a4186d, c1c9016, 13b0597, 9c8f0ce.
+- CI final du code en cours au dernier contrôle : run 49104508807 ; Pages 49104508798. Recette UI Owner/Admin et essais Windows/Android restent ouverts.
