@@ -73,7 +73,7 @@ export function MembershipRequestPanel({ displayName, onRefresh }: MembershipReq
     setFeedback('');
     const { error: requestError } = await supabase.rpc('pos_request_membership', {
       p_organization_id: organizationId,
-      p_display_name: displayName?.trim().slice(0, 120) || null,
+      p_display_name: displayName?.trim().slice(0, 120) || undefined,
     });
     if (requestError) {
       setError(requestError.message);
