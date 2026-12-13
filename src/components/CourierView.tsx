@@ -378,6 +378,8 @@ export function CourierView({
       ) : (
         <div className="space-y-4">
           {displayedDeliveries.map((ord) => {
+            const collectedMinor = Math.max(ord.codCollectedMinor || 0, collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0));
+            const remainingCodMinor = Math.max(0, ord.totalMinor - collectedMinor);
             const deliveredProof = [...ord.attempts]
               .reverse()
               .find((a) => a.outcome === 'delivered' && a.signatureDataUrl);
@@ -413,7 +415,7 @@ export function CourierView({
                   </div>
                   <div className="text-left sm:text-right">
                     <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Montant COD dû</div>
-                    <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(ord.totalMinor)}</div>
+                    <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(remainingCodMinor)}</div>
                     <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
                       Sync : {ord.syncState}
                     </div>
@@ -463,32 +465,31 @@ export function CourierView({
                       Démarrer la tournée
                     </button>
                   )}
+                  {(ord.deliveryStatus === 'out_for_delivery' || (ord.deliveryStatus === 'delivered' && ord.paymentStatus === 'partially_collected')) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOrder(ord);
+                        setRecipientName(ord.customerName);
+                        setAmountDzd(String(remainingCodMinor / 100));
+                        setOtpInput('');
+                        setCollectionIdempotencyKey(getCodIdempotencyKey(`pos:cod:${actor.organizationId}:${actor.id}:${ord.id}`));
+                      }}
+                      className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {ord.deliveryStatus === 'delivered' ? 'Encaisser le solde COD' : 'Livrer & Encaisser COD'}
+                    </button>
+                  )}
                   {ord.deliveryStatus === 'out_for_delivery' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedOrder(ord);
-                          setRecipientName(ord.customerName);
-                          const collected = Math.max(ord.codCollectedMinor || 0, collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0));
-                          setAmountDzd(String(Math.max(0, ord.totalMinor - collected) / 100));
-                          setOtpInput('');
-                          setCollectionIdempotencyKey(getCodIdempotencyKey(`pos:cod:${actor.organizationId}:${actor.id}:${ord.id}`));
-                        }}
-                        className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Livrer &amp; Encaisser COD
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFailOrderId(ord.id)}
-                        className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        Tentative échouée
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setFailOrderId(ord.id)}
+                      className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Tentative échouée
+                    </button>
                   )}
                 </div>
               </article>
