@@ -1,8 +1,8 @@
 -- Multi-tenant RLS isolation regression test.
 -- Run against a disposable/staging project or the target project in SQL Editor.
 -- All role/JWT changes are transaction-local and the transaction is rolled back.
--- This test uses two existing, confirmed Auth users with active memberships
--- in different organizations. It creates or changes no business records.
+-- Seeds a temporary confirmed non-system-owner Auth principal in a second
+-- organization plus the minimum store/product read fixture. Everything rolls back.
 
 begin;
 
