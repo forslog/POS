@@ -1283,3 +1283,9 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - La clé est maintenant persistée par organisation, membership livreur et commande dans sessionStorage ; elle reste identique après fermeture/réouverture de la modale et après erreur réseau. Un fallback mémoire est utilisé si sessionStorage est indisponible. La clé est supprimée uniquement après confirmation de la RPC serveur, puis une nouvelle clé sera créée pour un encaissement partiel ultérieur sur la même commande.
 - Commit : e0cd5a23d66af6925c18709e371d99ac59c40d9f. Validation TypeScript/tests/build et build natif en attente du pipeline déclenché sur main.
 - Recette externe toujours requise : simuler un timeout après commit, recharger la page, rejouer le même encaissement et vérifier qu'une seule ligne de collecte et un seul mouvement ledger existent. Le test SQL Rust/rollback ne remplace pas cette preuve de bout en bout.
+
+## Corrections CI — typage COD et membership livreur optionnel — 14/12/2026
+
+- Le premier pipeline après la persistance de la clé COD a détecté deux erreurs TypeScript : accès non gardé à la liste optionnelle `members` dans le rapprochement, et inférence trop étroite du type UUID de `useState` après élargissement de la clé récupérée depuis sessionStorage.
+- Corrections : `members?.find(...)` et `useState<string>(...)`. Aucun contournement du compilateur ni assouplissement des contrôles. Commits : `6b0571a31fb22b790332e88ab4a563b9f07e37d5`, `91968783fc5aaad169585ca547abe5992c07f394`.
+- Les runs intermédiaires ont été annulés par les commits successifs. Le pipeline sur le HEAD `9196878` est en attente ; validation finale à relever sur ce SHA ou un descendant contenant les deux corrections.
