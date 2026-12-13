@@ -29,7 +29,7 @@ begin
     raise exception 'authentication_required' using errcode = '28000';
   end if;
   if v_org is null or v_key is null or length(v_key) < 12 or length(v_key) > 200
-     or jsonb_typeof(v_products) <> 'array'
+     or v_products is null or jsonb_typeof(v_products) is distinct from 'array'
      or jsonb_array_length(v_products) < 1 or jsonb_array_length(v_products) > 50 then
     raise exception 'invalid_demo_import_request' using errcode = '22023';
   end if;
