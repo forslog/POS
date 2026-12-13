@@ -73,5 +73,60 @@ begin
   ) then
     raise exception 'rls_table_without_policy_has_direct_api_grants';
   end if;
+
+  -- No direct anon table access is permitted. The one intentional exception is
+  -- INSERT-only keepalive, protected by its narrow timestamp policy.
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relkind in ('r','p')
+      and (
+        has_table_privilege('anon',c.oid,'SELECT')
+        or has_table_privilege('anon',c.oid,'UPDATE')
+        or has_table_privilege('anon',c.oid,'DELETE')
+        or has_table_privilege('anon',c.oid,'TRUNCATE')
+        or has_table_privilege('anon',c.oid,'TRIGGER')
+        or has_table_privilege('anon',c.oid,'REFERENCES')
+        or has_table_privilege('anon',c.oid,'MAINTAIN')
+        or (c.relname <> 'keepalive_pings' and has_table_privilege('anon',c.oid,'INSERT'))
+      )
+  ) then
+    raise exception 'unexpected_anon_direct_public_table_privilege';
+  end if;
+
+  -- Authenticated clients are read-only on public tables; all writes go through
+  -- tenant-checked transactional RPCs.
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relkind in ('r','p')
+      and (
+        has_table_privilege('authenticated',c.oid,'INSERT')
+        or has_table_privilege('authenticated',c.oid,'UPDATE')
+        or has_table_privilege('authenticated',c.oid,'DELETE')
+        or has_table_privilege('authenticated',c.oid,'TRUNCATE')
+        or has_table_privilege('authenticated',c.oid,'TRIGGER')
+        or has_table_privilege('authenticated',c.oid,'REFERENCES')
+        or has_table_privilege('authenticated',c.oid,'MAINTAIN')
+      )
+  ) then
+    raise exception 'authenticated_direct_public_table_mutation_privilege_detected';
+  end if;
+
+  if exists (
+    select 1
+    from pg_default_acl d
+    cross join lateral aclexplode(d.defaclacl) a
+    join pg_roles r on r.oid=a.grantee
+    where d.defaclrole='postgres'::regrole
+      and d.defaclnamespace='public'::regnamespace
+      and (
+        (d.defaclobjtype='r' and r.rolname='anon')
+        or (d.defaclobjtype='r' and r.rolname='authenticated'
+            and a.privilege_type in ('INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'))
+        or (d.defaclobjtype='f' and r.rolname in ('anon','authenticated') and a.privilege_type='EXECUTE')
+        or (d.defaclobjtype='S' and r.rolname in ('anon','authenticated'))
+      )
+  ) then
+    raise exception 'unsafe_postgres_public_default_privileges';
+  end if;
 end
 $$;
