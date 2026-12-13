@@ -600,7 +600,7 @@ Liens de référence :
 
 #### Organisations / administration plateforme
 - L'archivage est une suppression logique, jamais un DELETE SQL de l'organisation : désactiver la publication, suspendre les memberships, conserver ventes, commandes, stocks, audits et références ; journaliser l'acteur et l'horodatage.
-- La restauration réactive uniquement l'organisation ; les memberships restent suspendus et nécessitent une réactivation explicite.
+- La restauration réactive l'organisation et restaure l'état précédent des memberships depuis l'instantané enregistré lors de l'archivage.
 - Seul le System Owner peut archiver/restaurer ou préparer une fusion inter-organisations. Confirmation par saisie du slug exact, dialogue accessible et responsive.
 - Une fusion réelle exige un préflight puis une transaction de migration explicite : mapping produits/SKU, magasins/dépôts/caisses, utilisateurs/memberships, stocks, commandes, ventes, retours, fournisseurs, identifiants et outbox. Ne jamais fusionner par UPDATE générique de toutes les colonnes organization_id.
 - Tant que les mappings de chaque FK et contrainte unique ne sont pas prouvés, la fusion doit rester bloquée ; le préflight ne doit jamais laisser croire qu'une fusion a été effectuée.
@@ -635,3 +635,8 @@ Liens de référence :
 8. Achats/fournisseurs/retours/COD, Owner système, audit RLS/Advisor, baseline migrations, PostgreSQL local Windows + API Rust LAN, OAuth, notifications et Release restent ouverts.
 
 Règle de reprise : refetcher main avant toute modification ; ne pas se baser sur un SHA ancien. Continuer à mettre à jour ce fichier, docs/REMAINING_WORK.md, docs/WORKLOG.md et les dossiers métier concernés après chaque chantier.
+
+### Correctif de réversibilité des organisations — 13/12/2026
+- Migration 20261213090001_restore_archived_organization_memberships appliquée : l'archivage capture un instantané des IDs, statuts et flags actifs des memberships ; la restauration rétablit ces états et journalise le nombre de memberships restaurés.
+- UI AuthGate mise à jour pour refléter ce comportement.
+- Commit migration : 3830a3ef79bdaa8f9c0f6daca4c5df5d12412f8e. La recette réelle reste à faire avec la session System Owner.
