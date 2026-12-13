@@ -1579,6 +1579,7 @@ export type Database = {
           currency: string
           default_currency: string
           default_tax_bps: number
+          demo_checkout_enabled: boolean
           deleted_at: string | null
           id: string
           name: string
@@ -1597,6 +1598,7 @@ export type Database = {
           currency?: string
           default_currency?: string
           default_tax_bps?: number
+          demo_checkout_enabled?: boolean
           deleted_at?: string | null
           id?: string
           name: string
@@ -1614,6 +1616,7 @@ export type Database = {
           currency?: string
           default_currency?: string
           default_tax_bps?: number
+          demo_checkout_enabled?: boolean
           deleted_at?: string | null
           id?: string
           name?: string
@@ -2100,6 +2103,7 @@ export type Database = {
           cost_price_minor: number
           created_at: string
           deleted_at: string | null
+          demo_population_batch_id: string | null
           description: string | null
           id: string
           is_active: boolean
@@ -2129,6 +2133,7 @@ export type Database = {
           cost_price_minor?: number
           created_at?: string
           deleted_at?: string | null
+          demo_population_batch_id?: string | null
           description?: string | null
           id?: string
           is_active?: boolean
@@ -2157,6 +2162,7 @@ export type Database = {
           cost_price_minor?: number
           created_at?: string
           deleted_at?: string | null
+          demo_population_batch_id?: string | null
           description?: string | null
           id?: string
           is_active?: boolean
@@ -4414,6 +4420,7 @@ export type Database = {
         Returns: Json
       }
       pos_create_product: { Args: { p_request: Json }; Returns: Json }
+      pos_create_demo_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_finalize_sale: { Args: { p_request: Json }; Returns: Json }
       pos_finalize_sale_v1_internal: {
@@ -4545,6 +4552,10 @@ export type Database = {
       }
       pos_save_cart_draft: { Args: { p_request: Json }; Returns: Json }
       pos_set_public_storefront_enabled: {
+        Args: { p_enabled: boolean; p_organization_id: string }
+        Returns: Json
+      }
+      pos_set_demo_checkout_enabled: {
         Args: { p_enabled: boolean; p_organization_id: string }
         Returns: Json
       }
