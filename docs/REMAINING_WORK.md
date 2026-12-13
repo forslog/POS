@@ -798,24 +798,32 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 
 ### DEMO-SCRAPER / DEMO-IMPORT
 
-**Statut : EN COURS — extraction CAD et import Supabase terminés ; multi-source, droits et recette staging ouverts.**
+**Statut : NOYAU FONCTIONNEL VALIDÉ — CAD/Energical importés (28 fiches) et métriques livrées ; extension MBB/Energical bloquée par l'accès réseau et droits non confirmés.**
 
 | Sous-tâche | Statut | Preuve / limite |
 |---|---|---|
-| Scraper CAD | Terminé | Workflow `49088105491` : 23 fiches découvertes, 23 parsées, 0 échec. |
+| Scraper CAD | Terminé | Workflow `49101988334` : 23 fiches découvertes, 23 parsées, 0 échec ; artefact `demo-catalog-cad-49101988334`. |
 | Import CAD en base | Terminé | Organisation Plomberie `dc233370-8176-41cb-9b09-ff23a21bc8b0`, lot `demo-import:20261213-cad-23-v1`, RPC `created=23, skipped=0`. |
 | Séparation des données | Terminé | 23 `is_demo=true`, `is_active=false`, `is_public=false`, prix/coût à 0, aucun mouvement de stock. Organisation POS non modifiée. |
 | Nettoyage sécurisé par lot | Terminé | Migration distante `20261213083703_demo_product_batch_cleanup`, test rollback-only corrigé et exécuté sans exception. |
-| Sources complémentaires | En cours | MBB : `fetch failed`, aucun import. Energical : job du run `49088105491` en attente au dernier contrôle ; une tentative antérieure a rencontré HTTP 403/WAF. Ne pas contourner les protections. |
+| Identité source MBB | Terminé côté code/DB | Migration distante `20261213110129_demo_product_import_mbb_homepage_anchor_urls` ; Edge Function `import-demo-products` version 4 active, `verify_jwt=true` ; sourceId et ancre doivent correspondre. |
+| Sources complémentaires | Bloqué externe | Workflow `49101988334` : Energical HTTP 403 ; MBB `fetch failed`. Adaptateur MBB mono-page ajouté et testé unitairement, mais le runner GitHub ne peut pas télécharger la page. Ne pas contourner WAF/TLS/robots. |
 | Droits de réutilisation | Bloqué externe | Conditions d'extraction et de réutilisation des textes/images non confirmées ; métadonnées `demo_reuse_rights=unverified`. |
 | Variantes produit | À faire | Les 23 fiches CAD sont des pages produits ; certaines contiennent plusieurs références/dimensions non encore modélisées comme variantes. |
 | Recette Backoffice staging | À faire | Vérifier `VITE_ENABLE_DEMO_IMPORT=true`, preview lazy, sélection, import et suppression par lot sur desktop/mobile. |
 
+- [x] Parseur MBB mono-page et tests de fixtures ; la source utilise des identifiants synthétiques `#product-<REFERENCE>`, pas des URLs de fiches individuelles.
+- [x] Validation partagée des sources dans panneau/Edge Function ; validation PostgreSQL indépendante et test de rejet des références MBB discordantes.
+- [x] Tests rollback Supabase `demo_product_import.sql` et `public_storefront_metrics.sql` exécutés après migration sans exception.
+- [ ] Accès autorisé au réseau Energical/MBB pour une extraction live ; droits d'utilisation des textes/images à confirmer.
+
+
 ### E-commerce — stock, commandes et achats
 
-**Statut : CODE LIVRÉ + MIGRATIONS DISTANTES APPLIQUÉES ; recette publique réelle incomplète.**
+**Statut : CODE LIVRÉ + TESTS SQL VALIDÉS ; vitrine publique listée mais catalogue réel vide, recette commerciale réelle incomplète.**
 
 - [x] RPC storefront enrichie par stock disponible, stock par magasin, quantités de commandes en cours et quantités achetées.
+- [x] Site public par fiche : stock disponible, unités en commandes actives, unités achetées ; tests rollback confirment 9 / 4 / 5 et l'absence de fuite PII/coûts.
 - [x] Frontière publique : pas de PII, coût d'achat ou marge interne dans la RPC storefront.
 - [x] Migrations appliquées : `20261213083704_public_storefront_product_metrics` et `20261213083738_revoke_anon_sale_line_access`.
 - [x] Test `supabase/tests/demo_product_import.sql` exécuté sans exception après correction de la comparaison CASE.
@@ -832,6 +840,7 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 - [x] Correction : une commande web ouverte contribue à la fréquence et à la demande, mais pas aux unités achetées, CA ou bénéfice réalisés avant livraison/achèvement.
 - [x] Correction : coût d'achat inconnu signalé explicitement ; article exclu du bénéfice calculé et des recommandations de rentabilité. Aucun fallback arbitraire de 70 %.
 - [x] Test domaine étendu avec commande en cours, commande livrée et produit sans coût.
+- [x] Test de tableau produit vérifiant stock disponible 9, commandes actives 4, achetés 5, fréquence POS/Web et exclusion des commandes annulées.
 - [ ] CI run `49088348688` (commit `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b`) encore en cours au dernier contrôle ; confirmer typecheck, tests et build.
 - [ ] Vérifier les calculs avec un jeu de données métier contrôlé incluant remises, TVA, commandes annulées/rejetées et retours.
 
@@ -916,7 +925,7 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 - [x] CI du HEAD `ac24f7ef9ee13814c40f021499d187985dd2a385` : run `49090550881` entièrement vert (Web/typecheck/tests, Windows Rust, Android APK).
 - [x] Déploiement GitHub Pages `49090550913` réussi.
 - [ ] Aucune GitHub Release publiée : vérifier les artefacts, checksums et notes avant création.
-- [ ] Supabase : 71 migrations distantes ; dernière `20261213090241_restore_archived_organization_memberships`. Écart à réconcilier avec le nom/version local `20261213090001`, sans falsifier l'historique.
+- [ ] Supabase : 72 migrations distantes ; dernière `20261213090241_restore_archived_organization_memberships`. Écart à réconcilier avec le nom/version local `20261213090001`, sans falsifier l'historique.
 - [ ] System Owner : `forslog@gmail.com` n'a pas de compte Auth confirmé. Ne pas contourner l'identité attendue ; recette archive/restore bloquée jusqu'à provisionnement/confirmation du compte.
 - [ ] Advisor actuel : 2 fonctions storefront SECURITY DEFINER exécutables par anon (exposition publique intentionnelle à vérifier), 40 SECURITY DEFINER par authenticated, 8 initplan warnings, leaked-password protection désactivée. Auditer les définitions et GRANTs individuellement ; pas de révocation en masse.
 - [ ] Cinq tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Vérifier GRANTs anon/authenticated et accès service.
@@ -949,7 +958,7 @@ Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet au
 
 ## Compléments d'audit — 13/12/2026
 
-- **Migration drift :** 61 fichiers SQL locaux / 71 migrations distantes ; 10 noms distants sans fichier local, 1 nom local non reconnu à distance, 5 timestamps locaux dupliqués. Stopper les nouvelles migrations de production jusqu'à reconstruction d'une baseline fiable. Aucun reset.
+- **Migration drift :** 62 fichiers SQL locaux / 72 migrations distantes ; 10 noms distants sans fichier local, 1 nom local non reconnu à distance, 5 timestamps locaux dupliqués. Stopper les nouvelles migrations de production jusqu'à reconstruction d'une baseline fiable. Aucun reset.
 - **SQL tests :** 13 scripts exécutés sans exception (ACL internes, tenant isolation, tests System Owner négatifs, storefront metrics, import démo, privilèges stock, paniers, vente atomique, membership, caisse, stock count, TVA). Le test tracking token est corrigé mais reste à réexécuter ; le premier essai a échoué sur l'accès de test à `mutation_receipts`, pas sur une fuite démontrée.
 - **Catalogue :** Plomberie = 28 scraper démo inactifs + 3 anciens seed démo actifs ; POS = 3 anciens seed démo actifs. Tous non publics. Les deux storefronts restent désactivés.
 - **Rôles :** séparation client / personnel présente dans `src/main.tsx`, `AuthGate` et `CustomerAccountPage`; la recette navigateur/OTP réelle reste à faire.
@@ -970,3 +979,12 @@ Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet au
 ## Migration reconciliation — état détaillé
 
 Le nombre de 10 entrées distantes sans correspondance directe se décompose en 9 sources absentes et 1 candidat de renommage possible (non prouvé). Vingt lignes distantes stockent le nom du fichier local complet, timestamp inclus, alors que leur version est différente. Un même nom distant apparaît sous deux versions. Le fichier local `20261212213000_membership_requests_multi_org_scope.sql` est le seul sans correspondance exacte. Consulter `docs/MIGRATION_RECONCILIATION.md` pour les 71 lignes et la procédure de récupération. Baseline toujours bloquante.
+
+## État vérifié après reprise du chantier 1 — 13/12/2026
+
+- Catalogue : 28 produits scrapés persistants dans Plomberie (23 CAD + 5 Energical), tous `is_demo=true`, inactifs, non publics, prix/coût commerciaux à zéro, sans mouvements ni soldes non nuls. Aucun nouvel enregistrement ajouté lors du dernier scrape CAD : les 23 URLs sont déjà présentes.
+- Les deux organisations possèdent `public_storefront_enabled=true` et sont listées publiquement, mais leurs RPC storefront renvoient zéro produit. Aucun flag de publication n'a été modifié. Les fiches démo sont exclues du catalogue public.
+- Workflow scraper run `49101988334` : CAD 23/23 ; Energical HTTP 403 ; MBB `fetch failed`. Le workflow échoue volontairement si une source est bloquée au lieu de masquer l'échec.
+- Edge Function `import-demo-products` active version 4 avec JWT obligatoire. Migration distante version `20261213110129`; fichier local préfixé `20261213110000` (écart horodatage documenté, ne pas réparer automatiquement).
+- CI run `49102015109` : TypeScript, tests domaine/scraper et build Web réussis ; APK Android réussi (artefact debug 9,92 Mo) ; Windows NSIS encore en cours au dernier contrôle. Pages run `49102015112` réussi.
+- Le chantier 1 est fonctionnellement livré pour CAD, les 28 produits existants, les métriques e-commerce et le dashboard. L'extension multi-source MBB/Energical et la recette réelle restent bloquées par l'accès réseau, les droits de réutilisation et l'import authentifié d'un nouveau lot.
