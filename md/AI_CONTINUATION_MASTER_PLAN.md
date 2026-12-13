@@ -785,3 +785,34 @@ HEAD de travail avant la présente mise à jour : `9a8a8d3b15054a5d57c4f6d55b608
 - CI run `49102015109` : TypeScript, tests domaine/scraper et build Web réussis ; Android réussi (APK debug 9,92 Mo) ; Windows NSIS en cours au dernier contrôle. Pages run `49102015112` réussi.
 
 **État : noyau fonctionnel du chantier 1 livré ; extension live MBB/Energical, droits de réutilisation et recette visuelle avec compte Owner/Admin restent bloqués par des prérequis externes.** Fournir un accès réseau/export/API explicitement autorisé pour poursuivre sans contourner les protections des sites.
+
+
+
+## Reprise prioritaire — Populate remplace le chantier Scraper (13/12/2026)
+
+Ne pas reprendre les anciens objectifs de scraping CAD/Energical/MBB. Le besoin validé est un bouton « Populate » dans le Backoffice qui génère les données de démonstration directement dans PostgreSQL. Les sources externes et les scrapers ne font plus partie du parcours fonctionnel.
+
+### État du code
+- src/components/PopulatePanel.tsx ajouté : presets Petit/Standard/Complet, génération, liste des lots, nettoyage confirmé et rechargement.
+- src/components/BackofficeView.tsx : onglet populate, lazy loading, Owner/Admin only.
+- Migration 20261213130000_populate_demo_data.sql : lots, produits/catégories/marques, stock, clients, commandes web actives/livrées, RPC Populate/list/cleanup et storefront autorisant uniquement les produits Populate.
+- Migration 20261213131500_populate_cleanup_preserve_ledger.sql : conservation du stock ledger append-only et archivage des produits au nettoyage.
+- Migration 20261213132000_populate_cleanup_retry_status.sql : nettoyage partiel reprenable.
+- Test supabase/tests/populate_demo_data.sql exécuté en rollback-only avec succès sur l'organisation POS, y compris l'idempotence et la conservation du ledger.
+
+### Contraintes non négociables
+- Populate est autonome : pas de fetch web, scraper, API externe ou données copiées de CAD/Energical/MBB.
+- RLS/RBAC et scope organisation côté serveur ; aucun service-role dans le frontend.
+- Transaction PostgreSQL complète, idempotence, audit et lot identifié.
+- Produits Populate actifs/publics pour la démonstration ; storefront ne les affiche que si la boutique est publiée. Les anciens produits scraper restent exclus.
+- Inventaire in_progress bloque les mouvements ; ne jamais contourner stock_movements_guard_active_count.
+- Le ledger stock_movements est append-only. Nettoyage = suppression des commandes sans activité, suppression des clients non référencés, mouvements compensatoires, soldes à zéro, archivage/dépublication des produits et désactivation des catégories. Ne jamais supprimer ou modifier les mouvements.
+- Les commandes qui ont un tracking postérieur, un retour, une collecte COD ou un historique sont protégées ; les produits utilisés par opérations métier non-Populate sont protégés.
+- Le lot historique DEMO-SCRAPE-* est distinct et doit être audité/nettoyé séparément.
+
+### Preuves et reste à faire
+- Test SQL rollback-only : 12 produits, 6 clients, 8 commandes (6 actives, 2 livrées), 12 stocks, mouvements initiaux/livraisons ; cleanup réussi et ledger conservé.
+- Le dépôt Plomberie avait un inventaire en cours ; Populate a correctement échoué stock_count_in_progress. La recette a été faite sur l'organisation POS sans inventaire actif.
+- Vérifier CI run 49104508807 et Pages 49104508798 sur le dernier HEAD.
+- Faire la recette UI Owner/Admin authentifiée et vérifier le storefront ; tester Windows Tauri et Android APK. Ne pas déclarer ces essais réels couverts par les tests SQL/CI.
+- Les ventes POS, achats et retours ne sont pas encore générés par Populate : ne pas insérer directement dans les tables financières. Ajouter ces scénarios uniquement en réutilisant les RPC métier atomiques.
