@@ -775,3 +775,20 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - **Domaine & Tests (`src/domain/reports.ts`, `src/domain/rules.test.ts`)** : implémentation et validation unitaire de `computeStorefrontProductStats` et `computeProductDemandProfitAnalytics`.
 - **Interfaces (`PublicStorefrontPage.tsx`, `StorefrontView.tsx`, `BackofficeView.tsx`, `App.tsx`)** : affichage par produit du stock disponible, des commandes en cours et du total acheté (avec blocage panier en rupture), tableau triable fréquence/achats/CA HT/bénéfice par article et recommandations priorisées d'augmentation pré-remplissant le réapprovisionnement ou l'édition tarifaire.
 
+
+
+## 2026-12-13 — Scrape CAD, import réel, migrations, sécurité et dashboard
+
+- Re-fetch du dépôt `forslog/POS` sur `main`. HEAD code audité avant les mises à jour documentaires : `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b`.
+- Workflow `.github/workflows/demo-catalog-scrape.yml` ajusté pour exécuter la découverte jusqu'à 100 fiches par source, avec délai 500 ms, artefacts JSON et sortie compacte pour transfert. Commit `336f9e8a669493487ced4316cb80f6066c9c7edd`.
+- Run scraper GitHub Actions `49088105491` : CAD Algérie = 23 fiches découvertes, 23 parsées, 0 échec. MBB = `fetch failed`, aucun fichier de données. Energical était encore en cours au dernier contrôle ; une tentative antérieure depuis le conteneur avait reçu HTTP 403/WAF. Aucune protection réseau n'a été contournée.
+- Import distant réel par RPC `pos_import_demo_products` dans l'organisation Plomberie (`dc233370-8176-41cb-9b09-ff23a21bc8b0`) : lot `demo-import:20261213-cad-23-v1`, 23 créés, 0 ignoré. Organisation POS distincte non modifiée.
+- Vérification post-import : 23 produits `DEMO-SCRAPE-*`, tous `is_demo=true`, `is_active=false`, `is_public=false`, prix de vente et coût à 0, aucun mouvement de stock. Les URLs images sont conservées comme métadonnées seulement ; pas de réhébergement et droits de réutilisation non confirmés.
+- Application distante des migrations de nettoyage, métriques storefront et ACL anon ; versions renvoyées par Supabase : `20261213083703`, `20261213083704`, `20261213083738`. Les noms de fichiers locaux ont été réalignés sur les versions réellement appliquées.
+- Le test SQL import a révélé une erreur syntaxique autour d'un `CASE` dans le test de comptage de cleanup. Correction commit `206a2550718b28ae127bfa93fcb66256cbd4e401`, puis `supabase/tests/demo_product_import.sql` exécuté sans exception (transaction rollback-only).
+- Le test SQL storefront a révélé un privilège direct `anon SELECT` sur `public.sale_lines`. Révocation de tous les privilèges anon commit `49e424b3ad58b0a9eb33bf72e2d30253bb5cc105`, migration appliquée. Le test `supabase/tests/public_storefront_metrics.sql` passe ensuite ; ses assertions payload sont cependant sautées faute de boutique publique activée. Vérification ACL : anon ne peut pas SELECT `stock_balances`, `sale_lines`, `web_orders`.
+- Audit logique du dashboard : les commandes web non livrées étaient comptées comme achats et bénéfices réalisés. Correction pour les conserver dans la fréquence de demande seulement, et ne comptabiliser unités/CA/COGS/bénéfice qu'après livraison/achèvement : commit `579d6747b2f2a42878c7b97fd170b7278294b499`.
+- Audit du coût d'achat : le fallback arbitraire de 70 % du prix de vente pouvait inventer un bénéfice. Les articles sans coût d'achat renseigné sont désormais signalés et exclus du bénéfice calculé et des recommandations de rentabilité ; tests étendus. Commits `53638de2fb6058ecc6e3b202d1de949e065c5a43`, `0cd804375d8229e590a0c9c75ae7f0df2911ef2b`, UI `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b`.
+- CI run `49088348688` et Pages run `49088348721` sur le commit `f36216b` étaient en cours au dernier contrôle. Ne pas annoncer de validation finale avant les conclusions.
+- Mise à jour de la source de vérité inter-IA `md/AI_CONTINUATION_MASTER_PLAN.md`, du registre `docs/REMAINING_WORK.md` et du présent journal. Les tâches de variants, droits, Energical/MBB, recette vitrine, Owner, achats, LAN, OAuth et Release restent ouvertes.
+
