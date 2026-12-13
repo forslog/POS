@@ -36,7 +36,6 @@ declare
   v_tax bigint := 0;
   v_total bigint;
   v_delivery_fee bigint := 0;
-  v_delivery_fee bigint := 0;
   v_order_id uuid := gen_random_uuid();
   v_order_number text;
   v_line_count integer := 0;
