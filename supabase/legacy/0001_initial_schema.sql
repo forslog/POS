@@ -1,9 +1,7 @@
--- ARCHIVED LEGACY SCHEMA — DO NOT APPLY TO THE CONNECTED POS PROJECT.
--- This Firebase-UID schema is superseded by the 7 timestamped migrations already
--- deployed in Supabase project mevzxtxsctuxmogywwyw. It is retained for historical
--- comparison only. The current remote schema has 62 public tables, 198 RLS
--- policies and 5 Storage buckets. Recover the canonical migration baseline with
--- Supabase CLI db pull before adding new migrations.
+-- ARCHIVED LEGACY SCHEMA — HISTORICAL DRAFT ONLY.
+-- This Firebase-UID schema is incompatible with the current Supabase POS project.
+-- It is NOT the current schema baseline and MUST NEVER be applied to the connected project.
+-- Recover the authoritative baseline from the live project with a controlled Supabase CLI db pull.
 
 -- Migration initiale PostgreSQL / Supabase — POS Multi-Postes, E-Commerce, COD, Retours & Immutabilité
 -- Respecte : isolation par organization_id, UID Firebase en text (claim sub), montants entiers (centimes DZD),

@@ -856,3 +856,15 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Données réelles : Plomberie 28 produits scraper démo inactifs/non publics + 3 produits seed démo actifs/non publics ; POS 3 produits seed démo actifs/non publics. Aucune boutique publiée, aucun produit test persistant.
 - Inspection routage : client e-commerce séparé du flux staff ; OTP et historique client présents ; recette réelle navigateur/OTP toujours requise.
 - CI Web réussi ; Android et Windows encore en cours au dernier relevé. Aucune GitHub Release ni aucun artefact final.
+
+
+## 2026-12-13 — Rafraîchissement du contrat et audit de cohérence du schéma
+
+- Supabase POS reconnecté et vérifié : projet ACTIVE_HEALTHY, PostgreSQL 17.12.
+- Inventaire SQL : 68 tables publiques, RLS sur les 68, 204 policies, 44 fonctions SECURITY DEFINER, 71 entrées d'historique migrations.
+- Les 5 tables RLS sans policy sont cloud_outbox, mutation_receipts, pos_cart_drafts, schema_versions, sync_cursors. Pas de policy générique ajoutée.
+- Génération des types TypeScript depuis le schéma live ; 68 tables et 45 fonctions typées. Fichier src/lib/database.types.ts actualisé dans commit 6321a3ada243b236aa8ee2524ee1a86819aec308.
+- Audit migration : 61 fichiers locaux contre 71 versions distantes, dix noms historiques sans fichiers correspondants, cinq timestamps dupliqués. Pas de source historique retrouvée dans l'historique Git pour ces dix noms. L'ancien fichier legacy/0001_initial_schema.sql est un schéma Firebase incompatible et n'est pas la baseline.
+- Aucun DDL ni changement de données exécuté dans cette reprise. Baseline à extraire via Supabase CLI authentifiée / dump PostgreSQL autorisé avant toute migration future.
+- Security Advisor : 2 RPC publiques catalogue SECURITY DEFINER, 40 fonctions métier SECURITY DEFINER accessibles à authenticated, 8 alertes initplan et protection leaked password désactivée. Aucune révocation globale ni modification Auth réalisée.
+- CI commit 6321a3a : Web/TypeScript/tests et APK Android réussis ; build Windows et Pages encore en cours au dernier relevé.

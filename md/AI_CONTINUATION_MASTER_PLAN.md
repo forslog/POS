@@ -751,3 +751,16 @@ Le test `web_order_private_tracking_token.sql` a d'abord exposé un défaut de s
 
 ### CI / publication
 Le commit de test SQL a déclenché une nouvelle CI ; Web/TypeScript/tests domaine/build web sont réussis, Android et Windows étaient encore en cours au dernier relevé. Pages était en cours. Aucune GitHub Release ni aucun artefact de livraison n'a été constaté.
+
+
+## Reprise du 13 décembre — schéma réel et contrat TypeScript
+
+- Refetch de `main` : HEAD avant cette reprise `07503af4090c5a82d2e8bca4deb8319952c7a4d8`.
+- Base réelle `mevzxtxsctuxmogywwyw`, ACTIVE_HEALTHY, PostgreSQL 17.12.
+- Catalogue : 68 tables publiques, RLS activé sur les 68, 204 policies, 44 fonctions SECURITY DEFINER, 71 entrées migration.
+- Tables RLS sans policy (5) : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Elles ne sont pas à ouvrir par une policy générique ; vérifier les GRANTs et les seuls chemins RPC/infrastructure.
+- `src/lib/database.types.ts` a été régénéré depuis la base réelle et commité. Validation structurelle : 68 tables et 45 fonctions, noms identiques à l'ancien fichier ; le contenu reflète les colonnes/relations/retours SQL actuels.
+- `supabase/legacy/0001_initial_schema.sql` est un schéma historique Firebase incompatible, pas une baseline. Son en-tête a été clarifié pour interdire toute réapplication.
+- Migrations : 61 fichiers locaux contre 71 entrées distantes, 10 noms historiques sans fichier correspondant, 5 timestamps locaux dupliqués. La baseline doit être extraite via `supabase db pull` avec CLI authentifiée ou dump PostgreSQL autorisé. Aucune migration distante n'a été exécutée durant cette reprise.
+- Security Advisor : 2 RPC catalogue publiques SECURITY DEFINER, 40 fonctions SECURITY DEFINER accessibles à authenticated, 8 alertes initplan, protection leaked password désactivée. Ne pas révoquer globalement les 40 RPC métier ; auditer leur contrôle interne une par une.
+- CI du commit types : Web réussi, Android réussi, Windows encore en cours ; Pages en cours au dernier relevé.

@@ -1,15 +1,15 @@
 # Supabase — source de vérité du schéma
 
-## État distant vérifié le 12 décembre 2026
+## État distant vérifié le 13 décembre 2026
 
 Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
 
 - 68 tables physiques dans `public`
-- 205 policies RLS dans `public`
+- 204 policies RLS dans `public`
 - RLS activé sur les 68 tables (aucune table sans RLS)
 - 5 buckets Storage : `product-images` (public), `organization-assets`, `receipts`, `documents`, `imports-exports` (privés)
-- 51 migrations retournées par `mcp__Supabase__list_migrations`
-- 41 fichiers SQL présents dans `supabase/migrations`
+- 71 entrées dans `supabase_migrations.schema_migrations` (vérifiées le 13 décembre)
+- 61 fichiers SQL présents dans `supabase/migrations`
 
 ### Écart migration local/distant
 
@@ -102,3 +102,26 @@ Les écritures directes anon/authenticated sur `web_orders` et `web_order_lines`
 - Intégration transporteur externe après obtention d'un contrat/API et secrets réels.
 - Baseline de migrations locale/distance à réconcilier avant usage de Supabase CLI en écriture.
 
+
+
+## Audit de cohérence — 13 décembre 2026
+
+Le contrôle direct du catalogue PostgreSQL confirme : 68 tables physiques dans `public`, RLS activé sur les 68, 204 policies, 44 fonctions `SECURITY DEFINER` dans `public` et 71 lignes dans l'historique de migrations. Cinq tables RLS n'ont aucune policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Leur exposition est réservée aux RPC et rôles d'infrastructure ; vérifier les GRANTs directs séparément avant toute modification.
+
+### Réconciliation migrations — statut bloquant
+
+- Dépôt : 61 fichiers dans `supabase/migrations`.
+- Base distante : 71 entrées dans `supabase_migrations.schema_migrations`.
+- Dix noms de migration distants ne disposent pas de fichier source sous ce nom dans le dépôt. Ils incluent le schéma POS initial, les privilèges/bootstrap, les règles RLS par magasin, les APIs catalogue et les évolutions initiales de paniers/membership.
+- Cinq préfixes de versions sont dupliqués dans les fichiers locaux : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`.
+- Plusieurs migrations locales sont enregistrées à distance sous une version différente du préfixe de leur fichier. Le nom seul ne suffit pas à prouver une correspondance ; comparer les effets SQL, objets et contraintes.
+
+Le fichier `supabase/legacy/0001_initial_schema.sql` est un ancien schéma Firebase incompatible et **ne constitue pas** la baseline du projet actuel. Il ne faut pas le réappliquer. La récupération fiable de la baseline nécessite Supabase CLI connecté au projet et un `supabase db pull` contrôlé, ou un dump complet du schéma depuis un accès PostgreSQL autorisé. Tant que cette opération n'est pas faite, ne pas lancer `db push`, `migration repair`, `db reset` ni aucune nouvelle migration DDL distante.
+
+### Types TypeScript
+
+Le 13 décembre, `src/lib/database.types.ts` a été régénéré depuis le schéma réel Supabase via MCP et commité. Le contrôle de structure confirme 68 tables et 45 fonctions typées, sans différence de noms entre les types régénérés et le contrat précédent. Le fichier régénéré est plus long car il reflète les définitions courantes des colonnes, vues, relations et fonctions.
+
+### Security Advisor
+
+Les avertissements observés restent : deux RPC publiques `SECURITY DEFINER` destinées au catalogue public (`pos_get_public_storefront`, `pos_list_public_storefronts`), 40 RPC `SECURITY DEFINER` exécutables par `authenticated` et la protection contre les mots de passe compromis désactivée. Les 40 RPC métier ne doivent pas être révoquées en bloc : leurs contrôles d'identité, de rôle, de tenant et de magasin doivent être audités individuellement. Les 8 alertes initplan concernent des policies spécifiques et nécessitent une correction ciblée si leurs expressions ne sont pas déjà optimisées.
