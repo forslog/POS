@@ -194,11 +194,13 @@ jobs:
           done
           cd android
           chmod +x gradlew
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
-          trap 'rm -f app/release-keystore.jks' EXIT
-          keytool -list -keystore app/release-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          # AGP resolves the injected store file relative to the :app module, so pass an absolute path.
+          KEYSTORE_PATH="$PWD/app/release-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=app/release-keystore.jks \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.store.type=PKCS12 \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
