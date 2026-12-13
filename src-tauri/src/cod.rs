@@ -306,7 +306,6 @@ mod tests {
         assert!(validate_cod_input(&value).is_err());
     }
 
-
     #[test]
     fn rejects_missing_collector_and_empty_timestamp() {
         let mut value = input();
