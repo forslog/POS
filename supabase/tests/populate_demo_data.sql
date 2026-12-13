@@ -14,7 +14,13 @@ declare
   v_result jsonb;
   v_replay jsonb;
   v_cleanup jsonb;
+  v_second jsonb;
+  v_partial jsonb;
+  v_retry jsonb;
   v_batch uuid;
+  v_cart uuid;
+  v_customer uuid;
+  v_product uuid;
   v_products integer;
   v_orders integer;
   v_active integer;
@@ -171,6 +177,40 @@ begin
   if not exists(select 1 from public.stock_movements where organization_id=v_org
       and source_id=v_batch and source_type='demo_populate') then
     raise exception 'populate_cleanup_removed_append_only_ledger';
+  end if;
+
+  -- A cart reference is a real operational use: first cleanup must preserve it,
+  -- then converge after that reference is explicitly removed.
+  v_second := public.pos_populate_demo_data(jsonb_build_object(
+    'organization_id',v_org,'store_id',v_store,'preset','small',
+    'idempotency_key','populate-protected-cart-test-20261213'
+  ));
+  select customer_ids[1],product_ids[1] into v_customer,v_product
+  from public.demo_population_batches where id=(v_second->>'batch_id')::uuid;
+  insert into public.carts(organization_id,customer_id,status,currency)
+  values(v_org,v_customer,'active','DZD') returning id into v_cart;
+  insert into public.cart_lines(organization_id,cart_id,product_id,quantity,unit_price_minor)
+  select v_org,v_cart,p.id,1,p.unit_price_minor from public.products p where p.id=v_product;
+
+  v_partial := public.pos_cleanup_demo_population(jsonb_build_object(
+    'organization_id',v_org,'batch_id',v_second->>'batch_id',
+    'idempotency_key','populate-protected-cart-clean-20261213'
+  ));
+  if v_partial->>'status'<>'partial'
+    or coalesce((v_partial->>'protected_products')::int,0)<1
+    or coalesce((v_partial->>'protected_customers')::int,0)<1 then
+    raise exception 'populate_cleanup_did_not_protect_cart_references: %',v_partial;
+  end if;
+
+  delete from public.cart_lines where organization_id=v_org and cart_id=v_cart;
+  delete from public.carts where organization_id=v_org and id=v_cart;
+  v_retry := public.pos_cleanup_demo_population(jsonb_build_object(
+    'organization_id',v_org,'batch_id',v_second->>'batch_id',
+    'idempotency_key','populate-protected-cart-retry-20261213'
+  ));
+  if v_retry->>'status'<>'cleaned'
+    or coalesce((v_retry->>'archived_products')::int,0)<>12 then
+    raise exception 'populate_cleanup_retry_did_not_converge: %',v_retry;
   end if;
 end
 $test$;
