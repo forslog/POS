@@ -136,3 +136,8 @@ Vérification SQL : wrapper public `pos_import_demo_products(jsonb)` SECURITY IN
 2. Les droits de réutilisation des textes et surtout des images restent à confirmer. Les images ne sont pas réhébergées.
 3. L'import en base d'un nouveau lot reste une action authentifiée Owner/Admin via Backoffice → Import produits démo. Le scraper ne détient aucun jeton utilisateur et ne peut pas contourner cette frontière.
 4. La recette visuelle du panneau d'import et du storefront sur desktop/tablette/mobile reste à effectuer avec une session Owner/Admin de staging.
+
+### État public et sécurité d'exposition — contrôle final
+
+Les deux vitrines Plomberie et POS ont actuellement `public_storefront_enabled=true` et sont retournées par l'annuaire public. La lecture storefront de chacune renvoie néanmoins `products=[]` : aucun produit réel public. Les 28 produits scrapés restent `is_demo=true`, inactifs, non publics, sans prix/coût commercial ni stock. Aucun paramètre de publication n'a été changé pendant cette reprise.
+L'Edge Function `import-demo-products` est déployée en version 4 avec `verify_jwt=true`. La migration privée MBB est enregistrée à distance en version `20261213110129`; le fichier local porte le préfixe `20261213110000`, écart d'horodatage documenté.
