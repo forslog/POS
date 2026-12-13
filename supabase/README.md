@@ -1,15 +1,18 @@
 # Supabase — source de vérité du schéma
 
-## État distant vérifié le 13 décembre 2026
+## État distant vérifié le 13 décembre 2026 — audit actualisé
 
-Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`).
+Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`). Dernière extraction : 13/12/2026.
 
-- 68 tables physiques dans `public`
-- 204 policies RLS dans `public`
-- RLS activé sur les 68 tables (aucune table sans RLS)
+- 70 tables physiques dans `public` (867 colonnes)
+- 201 policies RLS dans `public`; 19 policies Storage
+- 80 fonctions dans `public/private`, 99 triggers non internes et 357 index publics
 - 5 buckets Storage : `product-images` (public), `organization-assets`, `receipts`, `documents`, `imports-exports` (privés)
-- 72 entrées dans `supabase_migrations.schema_migrations` (vérifiées le 13 décembre)
-- 62 fichiers SQL présents dans `supabase/migrations`
+- 103 entrées dans l'historique distant des migrations
+- 94 fichiers SQL présents dans `supabase/migrations`; 10 migrations distantes n'ont pas de source SQL locale
+- 9 comptes Auth, 6 organisations et 7 memberships de test au moment de l'audit
+
+Le rapport détaillé et les gates de reset sont dans `docs/SUPABASE_BASELINE_AUDIT_2026-12-13.md`. Les anciens relevés ci-dessous sont historiques et ne remplacent pas cet état.
 
 ### Écart migration local/distant
 
