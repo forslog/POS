@@ -1287,11 +1287,11 @@ export default function App() {
           </nav>
 
           {memberships.length > 1 ? (
-            <label className="hidden sm:flex min-w-0 items-center gap-2 text-xs">
+            <label className="flex min-w-0 items-center gap-1.5 text-xs">
               <span className="sr-only">Organisation active</span>
               <select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}
                 aria-label="Changer d’organisation"
-                className="max-w-[220px] min-h-[36px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1.5 text-xs font-medium">
+                className="max-w-[132px] sm:max-w-[220px] min-h-[36px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1.5 text-xs font-medium">
                 {memberships.map((item) => (
                   <option key={item.id} value={item.organizationId}>
                     {item.organizationName || item.organizationId.slice(0, 8)} · {item.role}
