@@ -6,7 +6,9 @@ begin;
 create temporary table receipt_rpc_fixture on commit drop as
 select o.id organization_id,m.firebase_uid customer_uid,s.id store_id,
        w.id warehouse_id,p.id product_id,o.currency,
-       coalesce(sb.quantity_on_hand,0) initial_stock
+       coalesce((select sum(m.quantity_delta) from public.stock_movements m
+         where m.organization_id=o.id and m.warehouse_id=w.id
+           and m.product_id=p.id and m.variant_id is null),0) initial_stock
 from public.organizations o
 join public.organization_members m on m.organization_id=o.id
   and m.is_active and m.status='active' and m.role in ('owner','admin')
