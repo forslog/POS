@@ -1,8 +1,7 @@
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use serde_json::json;
-use sqlx::{PgPool, Row};
-use uuid::Uuid;
+use sqlx::{types::Uuid, PgPool, Row};
 
 #[derive(Clone, Debug)]
 pub struct CodPaymentInput {
