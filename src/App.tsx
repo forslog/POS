@@ -1642,6 +1642,7 @@ export default function App() {
       {accountOpen ? (
         <AccountPanel
           userEmail={authUser.email || authUser.id}
+          userId={authUser.id}
           memberships={memberships}
           onClose={() => setAccountOpen(false)}
           onSignOut={() => { void supabase.auth.signOut().then(({ error }) => { if (!error) window.location.hash = '#/'; }); }}
