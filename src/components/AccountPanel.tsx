@@ -56,7 +56,7 @@ export function AccountPanel({ userEmail, memberships, onClose, onSignOut, onRef
     const { error: requestError } = await supabase.rpc('pos_request_role_change', {
       p_organization_id: organizationId,
       p_requested_role: role,
-      p_reason: reasons[organizationId]?.trim() || null,
+      p_reason: reasons[organizationId]?.trim() || undefined,
     });
     if (requestError) setError(requestError.message);
     else {
