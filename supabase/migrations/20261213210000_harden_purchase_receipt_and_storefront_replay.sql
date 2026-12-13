@@ -187,6 +187,6 @@ end;
 $patch$;
 
 revoke all on function public.pos_create_web_order(jsonb) from public, anon;
-grant execute on function public.pos_create_web_order(jsonb) to anon, authenticated;
+grant execute on function public.pos_create_web_order(jsonb) to authenticated;
 
 -- Existing purchase/receipt grants are intentionally preserved.
