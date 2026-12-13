@@ -7,6 +7,7 @@ declare
   v_store uuid;
   v_uid text;
   v_result jsonb;
+  v_replay jsonb;
   v_cleanup jsonb;
   v_batch uuid;
   v_products integer;
@@ -44,6 +45,13 @@ begin
     'idempotency_key','populate-sql-test-20261213'
   ));
   v_batch := (v_result->>'batch_id')::uuid;
+  v_replay := public.pos_populate_demo_data(jsonb_build_object(
+    'organization_id',v_org,'store_id',v_store,'preset','small',
+    'idempotency_key','populate-sql-test-20261213'
+  ));
+  if v_replay->>'batch_id'<>v_batch::text or v_replay->>'replayed'<>'true' then
+    raise exception 'populate_idempotency_replay_invalid: %',v_replay;
+  end if;
 
   if coalesce((v_result#>>'{counts,products}')::int,0)<>12
     or coalesce((v_result#>>'{counts,orders}')::int,0)<>8
