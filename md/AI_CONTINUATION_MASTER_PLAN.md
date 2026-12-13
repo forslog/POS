@@ -1,3 +1,24 @@
+# POS — Architecture et décisions historiques
+
+> Ce document conserve le contexte d'architecture, les décisions métier et l'historique des audits antérieurs. Il n'est plus un registre de suivi actif.
+
+**État courant, chantiers ouverts, tâches non exécutées et preuves :** [docs/WORKLOG.md](../docs/WORKLOG.md)
+
+**Procédure de reprise pour les IA :** [md/AI_HANDOFF_POS.md](AI_HANDOFF_POS.md)
+
+Les états et métriques présents dans l'ancien contenu ci-dessous sont des instantanés datés du 13 décembre 2026. Ils ne doivent pas être considérés comme l'état actuel sans vérification du code, des migrations, de Supabase et de la CI sur main.
+
+## Règle de gouvernance documentaire
+
+- Le suivi actif est exclusivement dans docs/WORKLOG.md.
+- Les décisions architecturales durables sont conservées ici ; toute nouvelle décision doit être répercutée dans le registre central.
+- Ne plus ajouter de backlog, cases à cocher ou statuts concurrents dans ce document.
+- Re-fetch main et vérifier les faits avant de reprendre un chantier.
+
+---
+
+## Archive de l'ancien plan directeur
+
 # POS — Dossier de reprise et plan d'exécution pour agent IA
 
 > **Document de passation opérationnelle et source de vérité inter-IA.** Toute IA ou agent de code doit lire ce fichier avant toute modification, relire `docs/REMAINING_WORK.md` et les dernières entrées de `docs/WORKLOG.md`, puis y consigner ses décisions, règles métier, preuves et blocages. Ne jamais dépendre uniquement de l'historique de conversation ou d'une mémoire externe.
