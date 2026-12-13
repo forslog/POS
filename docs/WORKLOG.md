@@ -91,6 +91,7 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 3. **Grants directs dangereux sur les tables publiques.** Les anciens grants anon incluaient INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER sur des tables métier. Ils ont été révoqués. authenticated n'a plus de DML direct sur les tables public ; les clients sont en lecture seule et les mutations passent par RPC. Les privilèges TRUNCATE/TRIGGER/REFERENCES/MAINTAIN sont également révoqués.
 4. **Privilèges par défaut.** Les default privileges du rôle postgres dans public n'accordent plus de tables aux anon, ni de DML aux authenticated, ni EXECUTE aux anon/authenticated sur les nouvelles fonctions. Les nouvelles migrations doivent accorder explicitement les droits nécessaires.
 5. **Surface anon.** Les policies brands_public_catalog, categories_public_catalog, product_prices_public_catalog et products_public_catalog ont été supprimées : le catalogue public passe exclusivement par les deux RPC storefront.
+6. **Contournement checkout démo.** Le RPC standard pos_create_web_order acceptait auparavant des produits is_demo sans vérifier le contexte du checkout démo. Il exige maintenant un contexte transactionnel app.demo_checkout_batch_id/app.populate_org_id, un lot actif du même magasin et demo_checkout_enabled=true. Les produits réels sont refusés dans ce contexte ; les produits démo sont refusés hors du wrapper pos_create_demo_web_order.
 
 ### Migrations appliquées sur Supabase et présentes localement
 
@@ -100,6 +101,7 @@ Les statuts sont des états de suivi, pas une certification nouvelle. Les élém
 - 20261213171051_public_api_table_privilege_hardening.sql
 - 20261213171224_authenticated_rpc_only_table_writes.sql
 - 20261213171338_remove_dead_public_catalog_policies.sql
+- 20261213172216_web_order_demo_checkout_enforcement.sql
 
 Les versions distantes correspondantes ont été contrôlées via list_migrations. Les versions de migration ne doivent pas être réordonnées ni renommées.
 
@@ -112,6 +114,7 @@ Les versions distantes correspondantes ont été contrôlées via list_migration
 - Policies permissives USING true / WITH CHECK true : seule permissions_read_authenticated reste, limitée à SELECT du référentiel global.
 - Tests exécutés sans exception :
   - supabase/tests/public_storefront_privacy.sql
+  - supabase/tests/demo_checkout_rpc_boundary.sql — PASS (appel standard refusé, wrapper démo valide en transaction rollbackée, feature flag restauré à false)
   - supabase/tests/keepalive_insert_only.sql
   - supabase/tests/security_surface_regression.sql
   - supabase/tests/system_owner_security.sql
@@ -119,7 +122,7 @@ Les versions distantes correspondantes ont été contrôlées via list_migration
   - supabase/tests/security_definer_internal_acl.sql
   - supabase/tests/stock_ledger_privileges.sql
 - Les insertions de test heartbeat et les tests d'isolation sont rollbackés ; aucune donnée de test n'est conservée.
-- Le RPC pos_create_web_order valide l'identité, le stock disponible et les réservations côté serveur. Le frontend ne constitue pas l'autorité de stock.
+- Le RPC pos_create_web_order valide l'identité, le stock disponible et les réservations côté serveur ; il refuse aussi les produits Populate hors du contexte du wrapper démo. Le frontend ne constitue pas l'autorité de stock.
 
 ### Blocages qui empêchent de déclarer P0 entièrement terminé
 
@@ -199,7 +202,7 @@ Les avertissements advisor sur l'exécution de SECURITY DEFINER par authenticate
 
 ## 6. Migrations, données et sauvegardes
 
-- [ ] Réconcilier versions/noms locaux et distants ; audit du 13/12 : 86 fichiers locaux contre 96 versions distantes, 80 timestamps locaux uniques, 6 timestamps dupliqués localement, 10 migrations distantes historiques sans source locale et 1 nom local sans correspondance distante exacte.
+- [ ] Réconcilier versions/noms locaux et distants ; audit du 13/12 : 87 fichiers locaux contre 97 versions distantes, 81 timestamps locaux uniques, 6 timestamps dupliqués localement, 10 migrations distantes historiques sans source locale et 1 nom local sans correspondance distante exacte.
 - [ ] **Ne pas exécuter supabase db push ni migration repair** avant la baseline : les six timestamps dupliqués sont 20261212193000, 20261212194500, 20261212195000, 20261212195500, 20261212200000 et 20261213150000. Certains noms distants incluent l'ancien timestamp dans le champ name ; le mapping contenu/version n'est pas encore certifié.
 - [x] Les six migrations de durcissement sécurité 20261213170721 à 20261213171338 sont présentes localement et leurs six versions correspondantes sont enregistrées à distance.
 - [ ] Reconstituer une baseline reproductible depuis une source autorisée (db pull/dump), avec checksums et documentation.
