@@ -820,7 +820,7 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 - [x] Migrations appliquées : `20261213083704_public_storefront_product_metrics` et `20261213083738_revoke_anon_sale_line_access`.
 - [x] Test `supabase/tests/demo_product_import.sql` exécuté sans exception après correction de la comparaison CASE.
 - [x] Test `supabase/tests/public_storefront_metrics.sql` exécuté sans exception après révocation du SELECT anon sur `sale_lines`.
-- [ ] Ajouter une fixture rollback-only qui active temporairement une vitrine, un magasin, une zone, un produit et un solde ; valider réellement les valeurs JSON, pas uniquement les ACL. Le test courant saute les assertions payload car aucune boutique n'est publiée.
+- [x] Fixture rollback-only storefront exécutée : produit temporaire, stock 12 / réservé 3, commande ouverte 4, commande livrée 2, vente POS 3. Assertions réussies : stock disponible 9, commandes en cours 4, achetés 5, sans double comptage ni PII/coût. Commit test `16ff425b2b1f270165995d81689274721825c174`.
 - [ ] Recette UI vitrine avec produit commercial réel, stock positif, stock réservé, commande en cours, commande livrée, annulation et changement de magasin.
 - [ ] Ne jamais activer automatiquement les vitrines `Plomberie` ou `POS` : elles sont actuellement désactivées. Les 23 produits importés sont exclus de la vitrine.
 
@@ -857,6 +857,7 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 ### Preuves de commits et exécutions de cette reprise
 
 - `206a2550718b28ae127bfa93fcb66256cbd4e401` — correction test SQL import.
+- `16ff425b2b1f270165995d81689274721825c174` — fixture storefront rollback-only et assertions stock/commandes/achetés.
 - `49e424b3ad58b0a9eb33bf72e2d30253bb5cc105` — révocation anon sur sale_lines.
 - `336f9e8a669493487ced4316cb80f6066c9c7edd` — workflow scrape étendu et transfert JSON.
 - `579d6747b2f2a42878c7b97fd170b7278294b499`, `53638de2fb6058ecc6e3b202d1de949e065c5a43`, `0cd804375d8229e590a0c9c75ae7f0df2911ef2b`, `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b` — correction analytics et tests.
