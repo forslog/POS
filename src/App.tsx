@@ -315,7 +315,7 @@ export default function App() {
         supabase.from('suppliers').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
         supabase.from('purchase_orders').select('*, purchase_order_lines(*)').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
-        supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
+        supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
         supabase.from('register_sessions').select('*').eq('organization_id', organizationId).order('opened_at', { ascending: false }).range(0, 199),
         supabase.from('sales').select('*, sale_lines(*)').eq('organization_id', organizationId).eq('status', 'completed').order('created_at', { ascending: false }).range(0, 199),
