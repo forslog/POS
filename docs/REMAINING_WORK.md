@@ -792,46 +792,60 @@ Commit correctif test : `05c55181453e0ecc45a819462843687b75ace980`. CI et Pages 
 - CI et Pages doivent être revérifiés après les commits de synchronisation du fichier de migration.
 
 
-## Chantier DEMO-SCRAPER / DEMO-IMPORT — progression du 13/12/2026
+## Chantier DEMO-SCRAPER / DEMO-IMPORT — actualisation du 13/12/2026
 
-**Statut : EN COURS.** Scraper multi-source, UI lazy-loaded et import sécurisé livrés ; migrations appliquées et Edge Function active. Aucun scrape réseau réel ni import de produits n'a été exécuté. Nettoyage de lot et recette complète restent ouverts.
+**Statut : EN COURS — scraping CAD/Energical validé sur un petit lot ; import Supabase sécurisé déployé ; recette complète non validée.**
 
-### Livré et vérifié côté code
-- [x] Scraper Node.js avec sources CAD Algérie, Energical et MBB.
-- [x] Allow-list HTTPS, refus des ports/credentials/hôtes inconnus et des redirections inter-domaines.
-- [x] Contrôle robots.txt, timeout, limite 100 fiches, délai de crawl et taille HTML maximale.
-- [x] Extraction JSON-LD, meta, SKU/référence, marque, GTIN candidat, prix source, image URL et spécifications HTML.
-- [x] Champs absents conservés à null ; aucun GTIN, SKU fabricant ou prix inventé.
-- [x] Prévisualisation JSON, marque/source/provenance et photos distantes lazy-loaded dans le panneau.
-- [x] Module Backoffice lazy-loaded et opt-in via VITE_ENABLE_DEMO_IMPORT=true ; accès Owner/Admin uniquement.
-- [x] Edge Function import-demo-products déployée, verify_jwt=true, version 2.
-- [x] RPC d'import atomique/idempotente ; wrapper public SECURITY INVOKER, exécuteur SECURITY DEFINER dans private ; contrôle JWT/uid/membership Owner/Admin.
-- [x] Import limité à products : is_demo=true, is_active=false, is_public=false, track_stock=false, allow_offline_sale=false, prix commercial nul, aucun stock/mouvement.
-- [x] Sources autorisées dans scraper, Edge Function et RPC : CAD, Energical, MBB.
-- [x] Migrations 20261213010000, 20261213011000 et 20261213012000 appliquées sur Supabase POS.
-- [x] Contrôle ACL : public.pos_import_demo_products est SECURITY INVOKER, exécutable authenticated, non exécutable anon.
-- [x] Advisor : 37 fonctions SECURITY DEFINER accessibles authenticated, inchangé par rapport au comptage précédent ; la nouvelle RPC publique n'est pas listée comme SECURITY DEFINER.
-- [x] Aucune donnée réelle, aucun produit préexistant, aucune vente ou mouvement modifié.
+### Livré et vérifié
+- [x] Scraper Node.js multi-source : CAD Algérie, Energical et MBB.
+- [x] Sécurité URL : HTTPS, hôtes autorisés, pas de credentials/ports, redirections inter-domaines bloquées.
+- [x] robots.txt obligatoire, limite de taille HTML, timeout, délai de crawl et limite de 100 fiches.
+- [x] Extraction JSON-LD/meta, référence fabricant, marque, GTIN candidat, prix source, URL image et spécifications tabulaires.
+- [x] Valeurs absentes conservées à null ; aucun prix, SKU ou code-barres inventé.
+- [x] Correction du défaut image : une fiche sans image ne réutilise plus son URL de page comme image.
+- [x] Adaptateur MBB corrigé vers les URL officielles datées `/YYYY/MM/slug.html`, confirmé sur le site officiel.
+- [x] Tests unitaires ajoutés pour les trois sources et les spécifications techniques.
+- [x] Prévisualisation JSON, provenance, photos distantes lazy-loaded ; module Backoffice lazy-loaded et activable uniquement avec `VITE_ENABLE_DEMO_IMPORT=true`.
+- [x] Liste des imports filtrée sur `metadata.demo_source_url` : les anciens produits de démonstration sans provenance scraper ne sont plus présentés comme imports du scraper.
+- [x] Edge Function `import-demo-products` active, `verify_jwt=true`, version 3.
+- [x] RPC atomique/idempotente : wrapper public SECURITY INVOKER ; exécuteur SECURITY DEFINER dans le schéma privé ; contrôle auth.uid, membership Owner/Admin et organisation active.
+- [x] ACL vérifiées : wrapper exécutable par authenticated, non exécutable par anon ; exécuteur privé non exécutable par anon.
+- [x] Les imports scraper créent uniquement des fiches `is_demo=true`, inactives, non publiques, sans stock suivi, sans prix commercial et sans mouvement de stock.
+- [x] Migrations appliquées sur Supabase et noms de fichiers locaux alignés sur les versions distantes : `20261213080835`, `20261213081041`, `20261213081302`, `20261213081852`.
 
-### Validation CI
-- Run 49085930856 (commit 96ebe54432e5b2e13bc8ee019a3af46948308a48) : typecheck et tests domaine/scraper réussis ; build Web en cours au dernier contrôle.
-- Run 49085968233 (commit documentation 4dedf6daeda4f67613e2486fc35c815b4b0225ea) : en attente au dernier contrôle.
-- Ne pas considérer le build complet validé avant la conclusion du run CI sur le dernier commit.
+### Résultat du scraping réseau
+- CAD Algérie : 5 fiches extraites, 0 erreur, artefact GitHub Actions `16664212985`.
+- Energical : 5 fiches extraites, 0 erreur, artefact GitHub Actions `16664271784`.
+- MBB : accès réseau impossible depuis le runner GitHub Actions (`fetch failed`). Le format des URL produit est corrigé et testé unitairement, mais l'extraction réseau MBB et son robots.txt ne sont pas validés.
+- Workflow réseau `49086423988` terminé avec succès ; l'indisponibilité MBB est remontée en avertissement et ne bloque plus la CI.
+- Les artefacts de scraping ont une rétention de 7 jours. Aucun produit issu de ces fichiers n'a été importé en base ; aucune donnée commerciale ou image n'a été publiée.
 
-### Travaux restants
-- [ ] Exécuter CAD et Energical depuis un runner réseau ; contrôler les fiches extraites, la pagination et les caractéristiques réelles.
-- [ ] Confirmer le vrai chemin des fiches MBB et son robots.txt ; adaptateur MBB non validé sur le réseau.
-- [ ] Confirmer les conditions de réutilisation des données et photos auprès des trois sources ; aucune image n'est réhébergée.
-- [ ] Tester le build production sans flag et vérifier que le chunk Demo est absent ; tester le build staging avec VITE_ENABLE_DEMO_IMPORT=true.
-- [ ] Ajouter un nettoyage atomique par organisation + batch + is_demo=true, avec contrôle de toutes les FK ; conserver toute fiche référencée dans les ventes, commandes, achats, paniers, stock et inventaires.
-- [ ] Ajouter tests d'intégration Edge/RPC : non-auth, rôle interdit, cross-tenant, replay, payload conflict, doublon, rollback et références métier.
-- [ ] Vérifier explicitement que le storefront public ne retourne aucune fiche is_demo.
-- [ ] Recette staging sur un lot réel, puis seulement après validation envisager import production.
+### État réel des données existantes
+- Audit SQL : 6 produits `is_demo=true` préexistaient dans la base, répartis sur deux organisations (3 par organisation), créés le 12/12.
+- Ces 6 fiches ont des SKU `DEMO-*`, aucun `demo_source_url`, et sont actives avec suivi de stock et prix renseignés. Elles ne proviennent pas du nouveau scraper.
+- Aucune de ces fiches n'a été modifiée. Le panneau n'affiche désormais comme « imports scraper » que les fiches portant `metadata.demo_source_url`.
+- Ne pas nettoyer ni désactiver ces anciennes fiches sans audit des ventes, commandes, achats, inventaires et mouvements qui pourraient les référencer.
 
-### Commits principaux
-- Scraper initial : 2148e5521f139144b3b7eefb6dc4112f63f9dcef.
-- UI preview : 968e8a604aca06c7d3f0f7259ca5bef069b434fb.
-- RPC/import server : 1899dded52d46bec00d61d3d16c7dc3691ca828e et 958fae960fd2fb1407a524912f10d2c9fcaae37.
-- Hardening invoker/private : 9d09503f3ef173ee69d1dc0b42640a760334cfb1 puis migration corrective appliquée.
-- Sources multi-catalogue : 848effbd516311ce287814c1337578a030aab4d2, migration 20261213012000.
-- Documentation consolidée : 4dedf6daeda4f67613e2486fc35c815b4b0225ea.
+### État CI / publication
+- Run réseau `49086423988` : terminé avec succès, CAD et Energical validés, MBB indisponible mais non bloquant.
+- Le run CI complet le plus récent au moment de cette actualisation est `49086559763`, sur HEAD `3fe051b8597178a33786683f90e3e84fa754e2bd` ; il est en attente/en cours de traitement. Ne pas annoncer CI complète verte avant sa conclusion.
+- Pages du HEAD courant : run `49086559762`, en attente au dernier contrôle.
+
+### Synchronisation migrations — point de vigilance
+- 56 fichiers SQL locaux et 66 migrations distantes.
+- Après normalisation des noms, 10 migrations distantes historiques n'ont pas leur source SQL locale ; un fichier local `membership_requests_multi_org_scope` n'a pas de migration distante correspondante.
+- Les quatre migrations du chantier DEMO sont désormais nommées avec leurs versions distantes exactes.
+- Ne pas exécuter `migration repair`, `db reset`, `db push` ni reconstituer les 10 migrations historiques par conjecture. Réconcilier leurs sources et leurs effets avant toute modification de l'historique.
+
+### Travaux restant ouverts
+- [ ] Rendre MBB accessible depuis un runner autorisé ou documenter la restriction réseau ; ne pas contourner robots.txt.
+- [ ] Valider le robots.txt, les fiches et les caractéristiques MBB sur une connexion directe.
+- [ ] Confirmer les droits de réutilisation des données et images CAD, Energical et MBB ; les droits restent non vérifiés.
+- [ ] Contrôler un lot plus large (pagination, doublons, catégories, unités, références, GTIN et prix) avant import.
+- [ ] Tester le build production sans flag et prouver l'absence du chunk Demo ; tester le build staging avec le flag activé.
+- [ ] Ajouter les tests d'intégration Edge/RPC : non-auth, rôle interdit, cross-tenant, replay, payload conflict, doublon et rollback.
+- [ ] Vérifier avec un test dédié que le storefront public exclut toujours `is_demo=true`.
+- [ ] Concevoir le nettoyage atomique par organisation + batch + `is_demo=true`, avec garde FK couvrant ventes, commandes, achats, paniers, stock et inventaires.
+- [ ] Recette staging avec une organisation explicitement choisie ; ne pas importer automatiquement dans l'une des deux organisations existantes.
+- [ ] Confirmer CI Web/Android/Windows et Pages sur le HEAD final avant clôture.
+
