@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileJson, PackagePlus, Trash2, Upload } from 'lucide-react';
 import { supabase, supabaseConfigured } from '../auth/supabase';
+import { isAllowedDemoProductImage, isAllowedDemoProductSource } from '../../supabase/functions/_shared/demo-product-source';
 
 interface ScrapedDemoProduct {
   source: string;
@@ -48,15 +49,10 @@ function isScrapedProduct(value: unknown): value is ScrapedDemoProduct {
   if (!value || typeof value !== 'object') return false;
   const item = value as Record<string, unknown>;
   const sourceUrl = typeof item.sourceUrl === 'string' ? item.sourceUrl : '';
-  const mbbAnchor = sourceUrl.match(/^https:\/\/(www\.)?mbb-dz\.com\/#product-([A-Z0-9-]+)$/i);
-  const allowedSourceUrl =
-    /^https:\/\/(www\.)?cad-dz\.com\/produits\/plomberie\/[^?#\s]*$/i.test(sourceUrl) ||
-    /^https:\/\/(www\.)?energical\.com\/fr\/produit\/[^?#\s]*$/i.test(sourceUrl) ||
-    /^https:\/\/(www\.)?mbb-dz\.com\/\d{4}\/\d{2}\/[^?#\s]*\.html$/i.test(sourceUrl) ||
-    Boolean(mbbAnchor && typeof item.sourceId === 'string' && item.sourceId.toUpperCase() === mbbAnchor[2].toUpperCase());
-  const allowedImageUrl = item.imageUrl === null || (
-    typeof item.imageUrl === 'string' &&
-    /^https:\/\/(www\.)?(cad-dz\.com|energical\.com|mbb-dz\.com)\//i.test(item.imageUrl)
+  const sourceId = typeof item.sourceId === 'string' ? item.sourceId : '';
+  const allowedSourceUrl = isAllowedDemoProductSource(sourceUrl, sourceId);
+  const allowedImageUrl = isAllowedDemoProductImage(
+    typeof item.imageUrl === 'string' ? item.imageUrl : item.imageUrl === null ? null : undefined,
   );
   return item.isDemo === true
     && item.isPublic === false
