@@ -145,7 +145,7 @@ export function canAccessSpace(role: ActorRole, space: AppSpace): boolean {
     case 'admin':
       return space === 'backoffice';
     case 'owner':
-      return space === 'backoffice' || space === 'pos' || space === 'storefront';
+      return space === 'backoffice' || space === 'pos';
     default:
       return false;
   }
