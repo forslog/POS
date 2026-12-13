@@ -916,3 +916,15 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Vérification de persistance après tests : zéro lot de test dans demo_population_batches et zéro produit Populate persistant dans l'organisation POS.
 - Retrait du workflow de scraping, du script npm demo:scrape, des fichiers scripts/scrape-demo-products.mjs et .test.mjs, ainsi que de l'ancien panneau DemoProductImportPanel. Les documents associés sont explicitement archivés. Les fonctions SQL et Edge historiques restent uniquement pour traiter proprement les anciens lots DEMO-SCRAPE-* ; aucune dépendance du POS n'y fait appel.
 - CI Web/typecheck/tests/build : runs 49105416476 et 49105475040 verts. Les jobs natifs ont été annulés par les pushes successifs ; un run complet final reste nécessaire après stabilisation.
+
+
+## 2026-12-13 — Populate étendu aux fournisseurs et achats
+
+- Ajout de trois fournisseurs synthétiques par lot, avec codes uniques, contacts non routables `example.invalid` et adresses algériennes fictives.
+- Génération transactionnelle de trois bons de commande réceptionnés, douze lignes, trois réceptions et douze mouvements d'entrée `purchase_receipt`. Calcul des totaux DZD/TVA à partir des coûts de démonstration.
+- Mise à jour des soldes de stock par les quantités reçues et conservation de la cohérence avec le ledger append-only.
+- Extension de `demo_population_batches` pour tracer fournisseurs, bons et réceptions ; les compteurs apparaissent dans la réponse RPC et le panneau Populate.
+- Nettoyage sécurisé : désactivation des fournisseurs non réutilisés, conservation des bons/réceptions/lignes et du ledger comme historique d'audit ; archivage/dépublication des produits et compensation des soldes. Les fournisseurs liés à des achats hors lot ne sont pas désactivés.
+- Migrations distantes appliquées sur `mevzxtxsctuxmogywwyw` : `20261213143000`, `20261213144000`, `20261213144500`, `20261213145500` (noms documentés dans les fichiers SQL correspondants).
+- Test `supabase/tests/populate_demo_data.sql` exécuté en transaction rollback-only avec succès : vérification fournisseurs, bons, lignes, réceptions, mouvements, idempotence, RBAC, métriques storefront, protection des paniers et nettoyage. Aucune donnée de test n'est conservée.
+- Les jobs CI déclenchés pendant les commits intermédiaires ont été annulés ; une exécution complète sur le HEAD final reste requise.
