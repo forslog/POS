@@ -101,6 +101,7 @@ function mapSupplierRows(rows: Array<Record<string, unknown>>): Supplier[] {
     nif: typeof row.tax_number === 'string' ? row.tax_number : undefined,
     isActive: row.is_active === true,
   }));
+  return storeIds.flatMap((storeId) => mapped.map((zone) => ({ ...zone, storeId })));
 }
 
 function mapPurchaseOrderRows(
@@ -160,12 +161,12 @@ function mapStockMovementRows(rows: Array<Record<string, unknown>>): StockMoveme
 function mapDeliveryZoneRows(
   rows: Array<Record<string, unknown>>,
   organizationId: string,
-  storeId: string,
+  storeIds: string[],
 ): DeliveryZone[] {
-  return rows.map((row) => ({
+  const mapped = rows.map((row) => ({
     id: String(row.id),
     organizationId: String(row.organization_id || organizationId),
-    storeId,
+    storeId: '',
     wilaya: Array.isArray(row.regions) && typeof row.regions[0] === 'string' ? row.regions[0] : String(row.name || ''),
     commune: Array.isArray(row.regions) && typeof row.regions[1] === 'string' ? row.regions[1] : 'Toutes communes',
     feeMinor: Number(row.price_minor || 0),
@@ -421,7 +422,7 @@ export default function App() {
       setZones(mapDeliveryZoneRows(
         (zonesResult.data || []) as unknown as Array<Record<string, unknown>>,
         organizationId,
-        nextStores[0]?.id || '',
+        nextStores.map((store) => store.id),
       ));
 
       setStockMovements(mapStockMovementRows((movementsResult.data || []) as unknown as Array<Record<string, unknown>>));
@@ -1299,7 +1300,7 @@ export default function App() {
     setZones(mapDeliveryZoneRows(
       (data || []) as unknown as Array<Record<string, unknown>>,
       organizationId,
-      activeStore.id,
+      stores.map((store) => store.id),
     ));
   }
 
