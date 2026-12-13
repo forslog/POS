@@ -32,6 +32,7 @@ interface PopulateResult {
   deleted_customers?: number;
   protected_customers?: number;
   deactivated_suppliers?: number;
+  protected_suppliers?: number;
   preserved_purchase_orders?: number;
   preserved_goods_receipts?: number;
   status?: string;
@@ -143,7 +144,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
       if (error) throw error;
       const result = data as unknown as PopulateResult;
       setLastResult(result);
-      const protectedCount = Number(result.protected_products || 0) + Number(result.protected_customers || 0);
+      const protectedCount = Number(result.protected_products || 0) + Number(result.protected_customers || 0) + Number(result.protected_suppliers || 0);
       setFeedback({
         kind: protectedCount > 0 || result.status === 'partial' ? 'info' : 'success',
         text: `${result.deleted_orders || 0} commande(s) supprimée(s), ${result.archived_products || 0} produit(s) archivé(s), ${result.deleted_customers || 0} client(s) supprimé(s), ${result.deactivated_suppliers || 0} fournisseur(s) désactivé(s). Les bons de commande, réceptions et mouvements de stock sont conservés comme historique. ${protectedCount} élément(s) protégé(s) car utilisés par des opérations métier.`,
