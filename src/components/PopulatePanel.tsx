@@ -11,6 +11,9 @@ interface PopulateBatch {
     products?: number;
     categories?: number;
     brands?: number;
+    suppliers?: number;
+    purchase_orders?: number;
+    goods_receipts?: number;
     customers?: number;
     orders?: number;
     active_orders?: number;
@@ -28,6 +31,9 @@ interface PopulateResult {
   deleted_orders?: number;
   deleted_customers?: number;
   protected_customers?: number;
+  deactivated_suppliers?: number;
+  preserved_purchase_orders?: number;
+  preserved_goods_receipts?: number;
   status?: string;
   replayed?: boolean;
   transactional?: boolean;
@@ -41,9 +47,9 @@ interface PopulatePanelProps {
 }
 
 const PRESETS: Array<{ id: Preset; label: string; description: string }> = [
-  { id: 'small', label: 'Petit', description: '12 produits · 6 clients · 8 commandes' },
-  { id: 'standard', label: 'Standard', description: '24 produits · 12 clients · 16 commandes' },
-  { id: 'large', label: 'Complet', description: '24 produits · 20 clients · 24 commandes' },
+  { id: 'small', label: 'Petit', description: '12 produits · 3 fournisseurs · 6 clients · 8 commandes' },
+  { id: 'standard', label: 'Standard', description: '24 produits · 3 fournisseurs · 12 clients · 16 commandes' },
+  { id: 'large', label: 'Complet', description: '24 produits · 3 fournisseurs · 20 clients · 24 commandes' },
 ];
 
 function errorMessage(error: unknown): string {
@@ -140,7 +146,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
       const protectedCount = Number(result.protected_products || 0) + Number(result.protected_customers || 0);
       setFeedback({
         kind: protectedCount > 0 || result.status === 'partial' ? 'info' : 'success',
-        text: `${result.deleted_orders || 0} commande(s) supprimée(s), ${result.archived_products || 0} produit(s) archivé(s), ${result.deleted_customers || 0} client(s) supprimé(s). ${protectedCount} élément(s) protégé(s) car utilisés par des opérations métier.`,
+        text: `${result.deleted_orders || 0} commande(s) supprimée(s), ${result.archived_products || 0} produit(s) archivé(s), ${result.deleted_customers || 0} client(s) supprimé(s), ${result.deactivated_suppliers || 0} fournisseur(s) désactivé(s). Les bons de commande, réceptions et mouvements de stock sont conservés comme historique. ${protectedCount} élément(s) protégé(s) car utilisés par des opérations métier.`,
       });
       await refreshBatches();
     } catch (error) {
@@ -163,7 +169,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">DEMO</span>
             </div>
             <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#A9B5AE]">
-              Génération côté PostgreSQL de produits plomberie, catégories, marques, stocks, clients et commandes e-commerce.
+              Génération côté PostgreSQL de fournisseurs, bons de commande réceptionnés, produits, catégories, marques, stocks, clients et commandes e-commerce.
               Les produits sont actifs et visibles sur la boutique si elle est publiée. Aucune source externe ni donnée client réelle.
             </p>
           </div>
@@ -193,11 +199,11 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
           </div>
           <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
             <div className="text-[#5F6C64] dark:text-[#94A199]">Stock</div>
-            <div className="mt-1 font-semibold">Entrées · réservations · livraisons</div>
+            <div className="mt-1 font-semibold">Achats fournisseurs · réceptions · stocks</div>
           </div>
           <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#111714] p-3">
             <div className="text-[#5F6C64] dark:text-[#94A199]">E-commerce</div>
-            <div className="mt-1 font-semibold">Commandes actives · livrées</div>
+            <div className="mt-1 font-semibold">Clients · commandes actives · livrées</div>
           </div>
         </div>
 
@@ -277,7 +283,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
                         : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>{batch.status}</span>
                   </div>
                   <div className="mt-1 text-[11px] text-[#5F6C64] dark:text-[#94A199]">
-                    {batch.counts.products || 0} produits · {batch.counts.customers || 0} clients · {batch.counts.orders || 0} commandes · {new Date(batch.created_at).toLocaleString('fr-FR')}
+                    {batch.counts.products || 0} produits · {batch.counts.suppliers || 0} fournisseurs · {batch.counts.purchase_orders || 0} achats · {batch.counts.customers || 0} clients · {batch.counts.orders || 0} commandes · {new Date(batch.created_at).toLocaleString('fr-FR')}
                   </div>
                 </div>
                 {batch.status !== 'cleaned' && (
