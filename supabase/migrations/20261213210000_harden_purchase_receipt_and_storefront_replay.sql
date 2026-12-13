@@ -148,7 +148,7 @@ begin
   v_def := replace(v_def, v_old, v_replacement);
 
   v_old := E'      where item->>''purchase_order_line_id''=v_line.id::text\n      limit 1;';
-  v_replacement := E'      where item->>''purchase_order_line_id''=v_line.id::text;';
+  v_replacement := E'      where (item->>''purchase_order_line_id'')::uuid=v_line.id;';
   if position(v_old in v_def) = 0 then
     raise exception 'receipt_line_lookup_anchor_missing';
   end if;
