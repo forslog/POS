@@ -40,14 +40,6 @@ create index if not exists goods_receipt_lines_demo_batch_idx
   on public.goods_receipt_lines (demo_population_batch_id)
   where demo_population_batch_id is not null;
 
-create unique index if not exists goods_receipt_lines_one_po_line_per_receipt_uq
-  on public.goods_receipt_lines (organization_id, goods_receipt_id, purchase_order_line_id);
-
-drop trigger if exists goods_receipt_lines_stamp_populate_demo on public.goods_receipt_lines;
-create trigger goods_receipt_lines_stamp_populate_demo
-before insert on public.goods_receipt_lines
-for each row execute function private.stamp_populate_demo_row();
-
 do $patch$
 declare
   v_def text;
@@ -81,14 +73,14 @@ begin
   v_def := pg_get_functiondef('public.pos_create_purchase_order(jsonb)'::regprocedure);
 
   v_old := E'  v_number text;\n  v_result jsonb;';
-  v_replacement := E'  v_number text;\n  v_result jsonb;\n  v_currency text;\n  v_variant uuid := nullif(p_request->>''variant_id'','''')::uuid;\n  v_variant_row public.product_variants%rowtype;';
+  v_replacement := E'  v_number text;\n  v_result jsonb;\n  v_currency char(3);\n  v_variant uuid := nullif(p_request->>''variant_id'','''')::uuid;\n  v_variant_row public.product_variants%rowtype;';
   if position(v_old in v_def) = 0 then
     raise exception 'purchase_order_declaration_anchor_missing';
   end if;
   v_def := replace(v_def, v_old, v_replacement);
 
   v_old := E'  select * into v_member from public.organization_members m\n  where m.organization_id=v_org and m.firebase_uid=v_uid and m.is_active and m.status=''active''\n  for share;';
-  v_replacement := E'  select coalesce(nullif(trim(o.currency::text),''''),nullif(trim(o.default_currency::text),''''),''DZD'') into v_currency\n  from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n\n  select * into v_member from public.organization_members m\n  where m.organization_id=v_org and m.firebase_uid=v_uid and m.is_active and m.status=''active''\n  for share;';
+  v_replacement := E'  select o.currency into v_currency from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n\n  select * into v_member from public.organization_members m\n  where m.organization_id=v_org and m.firebase_uid=v_uid and m.is_active and m.status=''active''\n  for share;';
   if position(v_old in v_def) = 0 then
     raise exception 'purchase_order_org_anchor_missing';
   end if;
@@ -109,7 +101,7 @@ begin
   v_def := replace(v_def, v_old, v_replacement);
 
   v_old := E'    organization_id,purchase_order_id,product_id,description_snapshot,sku_snapshot,\n    quantity_ordered,quantity_received,unit_cost_minor,tax_rate\n  ) values (\n    v_org,v_po.id,v_product,v_product_row.name,v_product_row.sku,\n    v_qty,0,v_cost,v_product_row.tax_bps/10000.0';
-  v_replacement := E'    organization_id,purchase_order_id,product_id,variant_id,description_snapshot,sku_snapshot,\n    quantity_ordered,quantity_received,unit_cost_minor,tax_rate\n  ) values (\n    v_org,v_po.id,v_product,v_variant,\n    case when v_variant is null then v_product_row.name else v_variant_row.name end,\n    case when v_variant is null then v_product_row.sku else v_variant_row.sku end,\n    v_qty,0,v_cost,v_product_row.tax_bps/10000.0';
+  v_replacement := E'    organization_id,purchase_order_id,product_id,variant_id,description_snapshot,sku_snapshot,\n    quantity_ordered,quantity_received,unit_cost_minor,tax_rate\n  ) values (\n    v_org,v_po.id,v_product,v_variant,v_product_row.name,v_product_row.sku,\n    v_qty,0,v_cost,v_product_row.tax_bps/10000.0';
   if position(v_old in v_def) = 0 then
     raise exception 'purchase_order_line_variant_anchor_missing';
   end if;
@@ -141,24 +133,15 @@ begin
   end if;
   v_def := replace(v_def, v_old, v_replacement);
 
-  v_old := E'  select * into v_po from public.purchase_orders p\n  where p.organization_id=v_org and p.id=v_po_id\n  for update;';
-  v_replacement := E'  perform 1 from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n\n  select * into v_po from public.purchase_orders p\n  where p.organization_id=v_org and p.id=v_po_id\n  for update;';
-  if position(v_old in v_def) = 0 then\n    raise exception ''receipt_org_lock_anchor_missing'';
-  end if;\n  v_def := replace(v_def, v_old, v_replacement);\n\n  v_old := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  select * into v_member from public.organization_members m';
-  v_replacement := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  perform 1 from public.stores s\n  where s.organization_id=v_org and s.id=v_po.store_id and s.status=''active'' and s.deleted_at is null\n  for share;\n  if not found then raise exception ''goods_receipt_store_inactive'' using errcode=''22023''; end if;\n  perform 1 from public.warehouses w\n  where w.organization_id=v_org and w.id=v_po.warehouse_id and w.store_id=v_po.store_id and w.status=''active''\n  for share;\n  if not found then raise exception ''goods_receipt_warehouse_inactive'' using errcode=''22023''; end if;\n\n  select * into v_member from public.organization_members m';
+  v_old := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  select * into v_member from public.organization_members m';
+  v_replacement := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  perform 1 from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n  perform 1 from public.stores s\n  where s.organization_id=v_org and s.id=v_po.store_id and s.status=''active'' and s.deleted_at is null\n  for share;\n  if not found then raise exception ''goods_receipt_store_inactive'' using errcode=''22023''; end if;\n  perform 1 from public.warehouses w\n  where w.organization_id=v_org and w.id=v_po.warehouse_id and w.store_id=v_po.store_id and w.status=''active''\n  for share;\n  if not found then raise exception ''goods_receipt_warehouse_inactive'' using errcode=''22023''; end if;\n\n  select * into v_member from public.organization_members m';
   if position(v_old in v_def) = 0 then
     raise exception 'receipt_active_scope_anchor_missing';
   end if;
   v_def := replace(v_def, v_old, v_replacement);
 
-  v_old := E'  if v_items is not null and jsonb_typeof(v_items)<>''array'' then\n    raise exception ''invalid_goods_receipt_items'' using errcode=''22023'';
-  end if;';
-  v_replacement := E'  if p_request ? ''items'' then\n    if jsonb_typeof(v_items)<>''array'' or jsonb_array_length(v_items)=0 or jsonb_array_length(v_items)>500 then\n      raise exception ''invalid_goods_receipt_items'' using errcode=''22023'';
-    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      where jsonb_typeof(e.value)<>''object''\n        or coalesce(e.value->>''purchase_order_line_id'','''') !~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''\n        or jsonb_typeof(e.value->''quantity'')<>''number''\n    ) then\n      raise exception ''invalid_goods_receipt_item'' using errcode=''22023'';
-    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      group by (e.value->>''purchase_order_line_id'')::uuid having count(*)>1\n    ) then\n      raise exception ''duplicate_goods_receipt_line'' using errcode=''22023'';
-    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      where not exists (\n        select 1 from public.purchase_order_lines l\n        where l.organization_id=v_org and l.purchase_order_id=v_po.id\n          and l.id=(e.value->>''purchase_order_line_id'')::uuid\n          and l.quantity_received<l.quantity_ordered\n      )\n    ) then\n      raise exception ''goods_receipt_line_not_in_purchase_order'' using errcode=''22023'';
-    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      join public.purchase_order_lines l\n        on l.organization_id=v_org and l.purchase_order_id=v_po.id\n       and l.id=(e.value->>''purchase_order_line_id'')::uuid\n      where (e.value->>''quantity'')::numeric<=0\n         or (e.value->>''quantity'')::numeric>(l.quantity_ordered-l.quantity_received)\n    ) then\n      raise exception ''goods_receipt_quantity_invalid'' using errcode=''22023'';
-    end if;\n  end if;';
+  v_old := E'  if v_items is not null and jsonb_typeof(v_items)<>''array'' then\n    raise exception ''invalid_goods_receipt_items'' using errcode=''22023'';\n  end if;';
+  v_replacement := E'  if p_request ? ''items'' then\n    if jsonb_typeof(v_items)<>''array'' or jsonb_array_length(v_items)=0 or jsonb_array_length(v_items)>500 then\n      raise exception ''invalid_goods_receipt_items'' using errcode=''22023'';\n    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      where jsonb_typeof(e.value)<>''object''\n        or coalesce(e.value->>''purchase_order_line_id'','''') !~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''\n        or coalesce(e.value->>''quantity'','''') !~ ''^[0-9]+([.][0-9]+)?$''\n    ) then\n      raise exception ''invalid_goods_receipt_item'' using errcode=''22023'';\n    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      group by (e.value->>''purchase_order_line_id'')::uuid having count(*)>1\n    ) then\n      raise exception ''duplicate_goods_receipt_line'' using errcode=''22023'';\n    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      where not exists (\n        select 1 from public.purchase_order_lines l\n        where l.organization_id=v_org and l.purchase_order_id=v_po.id\n          and l.id=(e.value->>''purchase_order_line_id'')::uuid\n          and l.quantity_received<l.quantity_ordered\n      )\n    ) then\n      raise exception ''goods_receipt_line_not_in_purchase_order'' using errcode=''22023'';\n    end if;\n    if exists (\n      select 1 from jsonb_array_elements(v_items) e(value)\n      join public.purchase_order_lines l\n        on l.organization_id=v_org and l.purchase_order_id=v_po.id\n       and l.id=(e.value->>''purchase_order_line_id'')::uuid\n      where (e.value->>''quantity'')::numeric<=0\n         or (e.value->>''quantity'')::numeric>(l.quantity_ordered-l.quantity_received)\n    ) then\n      raise exception ''goods_receipt_quantity_invalid'' using errcode=''22023'';\n    end if;\n  end if;';
   if position(v_old in v_def) = 0 then
     raise exception 'receipt_payload_validation_anchor_missing';
   end if;
