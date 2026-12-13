@@ -218,8 +218,9 @@ async fn provision_application_role(admin_pool: &PgPool, application_password: &
         format!("GRANT CONNECT ON DATABASE {DATABASE_NAME} TO {DATABASE_APP}"),
         format!("REVOKE ALL ON SCHEMA public FROM {DATABASE_APP}"),
         format!("GRANT USAGE ON SCHEMA public TO {DATABASE_APP}"),
-        format!("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_APP}"),
-        format!("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_APP}"),
+        // Do not revoke table grants here: this runs on every startup, while
+        // SQLx migrations run only once. Table-level least-privilege grants are
+        // owned by versioned migrations and must survive subsequent restarts.
     ];
     for statement in grants {
         sqlx::raw_sql(sqlx::AssertSqlSafe(&*statement))
