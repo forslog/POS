@@ -369,8 +369,8 @@ $$;
 do $$
 declare
   v_definition text;
-  v_old text := 'and (e.event_type<>''order_placed'' or e.actor_uid is distinct from v_row.created_by)) then';
-  v_new text := 'and e.event_type<>''order_placed'') then';
+  v_old text := 'and (e.event_type<>''order_placed'' or e.actor_uid is distinct from v_row.created_by)';
+  v_new text := 'and e.event_type<>''order_placed''';
 begin
   v_definition := pg_get_functiondef('private.pos_cleanup_demo_population_internal(jsonb)'::regprocedure);
   if position(v_new in v_definition) = 0 then
