@@ -83,6 +83,75 @@ const ROLE_SPACE_TITLE: Record<ActorRole, string> = {
   guest: 'Boutique Publique',
 };
 
+
+function mapSupplierRows(rows: Array<Record<string, unknown>>): Supplier[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    name: String(row.name || ''),
+    contactName: String(row.contact_name || ''),
+    phone: String(row.phone || ''),
+    email: String(row.email || ''),
+    wilaya: String(row.wilaya || (row.address && typeof row.address === 'object' && !Array.isArray(row.address)
+      ? (row.address as Record<string, unknown>).wilaya || ''
+      : '')),
+    nif: typeof row.tax_number === 'string' ? row.tax_number : undefined,
+    isActive: row.is_active === true,
+  }));
+}
+
+function mapPurchaseOrderRows(
+  rows: Array<Record<string, unknown>>,
+  suppliers: Supplier[],
+): PurchaseOrder[] {
+  return rows.map((row) => {
+    const lineRows = Array.isArray(row.purchase_order_lines)
+      ? row.purchase_order_lines as Array<Record<string, unknown>>
+      : [];
+    const supplier = suppliers.find((item) => item.id === String(row.supplier_id));
+    return {
+      id: String(row.id),
+      poNumber: String(row.order_number || ''),
+      organizationId: String(row.organization_id),
+      storeId: String(row.store_id || ''),
+      warehouseId: String(row.warehouse_id || ''),
+      supplierId: String(row.supplier_id),
+      supplierName: supplier?.name || '',
+      status: String(row.status || 'draft') as PurchaseOrder['status'],
+      lines: lineRows.map((line) => ({
+        productId: String(line.product_id),
+        snapshotName: String(line.description_snapshot || ''),
+        snapshotSku: String(line.sku_snapshot || ''),
+        quantity: Number(line.quantity_ordered || 0),
+        receivedQuantity: Number(line.quantity_received || 0),
+        unitCostMinor: Number(line.unit_cost_minor || 0),
+      })),
+      totalCostMinor: Number(row.total_minor || 0),
+      createdByUid: String(row.created_by || ''),
+      createdAt: String(row.created_at || ''),
+      note: typeof row.notes === 'string' ? row.notes : undefined,
+    };
+  });
+}
+
+function mapStockMovementRows(rows: Array<Record<string, unknown>>): StockMovement[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    organizationId: String(row.organization_id),
+    warehouseId: String(row.warehouse_id),
+    productId: String(row.product_id),
+    delta: Number(row.quantity_delta),
+    reason: String(row.movement_type) as StockMovement['reason'],
+    referenceType: row.source_type === 'pos_sale' ? 'pos_sale'
+      : row.source_type === 'web_order' ? 'web_order'
+      : row.source_type === 'return' ? 'return' : 'manual',
+    referenceId: String(row.source_id || ''),
+    actorUid: String(row.actor_uid || ''),
+    idempotencyKey: String(row.idempotency_key || ''),
+    createdAt: String(row.occurred_at || ''),
+  }));
+}
+
 export default function App() {
   const { organizationId, user: authUser, membership, memberships } = useOrganizationContext();
   const roleKey: ActorRole = membership.role;
@@ -165,6 +234,7 @@ export default function App() {
         registersResult,
         productsResult,
         suppliersResult,
+        purchaseOrdersResult,
         membersResult,
         zonesResult,
         movementsResult,
@@ -179,6 +249,7 @@ export default function App() {
         supabase.from('registers').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
         supabase.from('products').select('*').eq('organization_id', organizationId).eq('is_active', true).is('deleted_at', null).order('name').range(0, 199),
         supabase.from('suppliers').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
+        supabase.from('purchase_orders').select('*, purchase_order_lines(*)').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
         supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
@@ -191,7 +262,7 @@ export default function App() {
 
       const failed = [
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
-        suppliersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
+        suppliersResult.error, purchaseOrdersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
         sessionsResult.error, salesResult.error, webOrdersResult.error,
         webOrderLinesResult.error, webTrackingEventsResult.error,
       ].find(Boolean);
@@ -248,17 +319,12 @@ export default function App() {
         };
       }));
 
-      setSuppliers((suppliersResult.data || []).map((row) => ({
-        id: row.id,
-        organizationId: row.organization_id,
-        name: row.name,
-        contactName: '',
-        phone: row.phone || '',
-        email: row.email || '',
-        wilaya: '',
-        nif: row.tax_number || undefined,
-        isActive: row.is_active,
-      })));
+      const supplierRows = mapSupplierRows((suppliersResult.data || []) as unknown as Array<Record<string, unknown>>);
+      setSuppliers(supplierRows);
+      setPurchaseOrders(mapPurchaseOrderRows(
+        (purchaseOrdersResult.data || []) as unknown as Array<Record<string, unknown>>,
+        supplierRows,
+      ));
 
       setMembers((membersResult.data || []).map((row) => ({
         id: row.id,
@@ -286,19 +352,7 @@ export default function App() {
         isActive: row.is_active,
       })));
 
-      setStockMovements((movementsResult.data || []).map((row) => ({
-        id: row.id,
-        organizationId: row.organization_id,
-        warehouseId: row.warehouse_id,
-        productId: row.product_id,
-        delta: row.quantity_delta,
-        reason: row.movement_type as StockMovement['reason'],
-        referenceType: row.source_type === 'pos_sale' ? 'pos_sale' : row.source_type === 'web_order' ? 'web_order' : row.source_type === 'return' ? 'return' : 'manual',
-        referenceId: row.source_id || '',
-        actorUid: row.actor_uid,
-        idempotencyKey: row.idempotency_key,
-        createdAt: row.occurred_at,
-      })));
+      setStockMovements(mapStockMovementRows((movementsResult.data || []) as unknown as Array<Record<string, unknown>>));
 
       const memberRows = membersResult.data || [];
       setSessions((sessionsResult.data || []).map((row) => ({
@@ -732,80 +786,130 @@ export default function App() {
     setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
   }
 
-  function handleCreateSupplier(payload: {
+  async function handleCreateSupplier(payload: {
     name: string;
     contactName: string;
     phone: string;
     email: string;
     wilaya: string;
     nif?: string;
-  }) {
-    const sup: Supplier = {
-      id: `sup-${Date.now()}`,
-      organizationId: organizationId,
-      name: payload.name.trim(),
-      contactName: payload.contactName.trim(),
-      phone: payload.phone.trim(),
-      email: payload.email.trim(),
-      wilaya: payload.wilaya.trim(),
-      nif: payload.nif?.trim() || undefined,
-      isActive: true,
+  }): Promise<void> {
+    const idempotencyKey = `supplier:${crypto.randomUUID()}`;
+    const { data, error } = await supabase.rpc('pos_create_supplier', {
+      p_request: {
+        organization_id: organizationId,
+        idempotency_key: idempotencyKey,
+        name: payload.name.trim(),
+        contact_name: payload.contactName.trim(),
+        phone: payload.phone.trim(),
+        email: payload.email.trim(),
+        wilaya: payload.wilaya.trim(),
+        tax_number: payload.nif?.trim() || null,
+      },
+    });
+    if (error) throw new Error(error.message);
+    const result = data as Record<string, unknown>;
+    const supplier: Supplier = {
+      id: String(result.supplier_id),
+      organizationId: String(result.organization_id),
+      name: String(result.name || ''),
+      contactName: String(result.contact_name || ''),
+      phone: String(result.phone || ''),
+      email: String(result.email || ''),
+      wilaya: String(result.wilaya || ''),
+      nif: typeof result.tax_number === 'string' ? result.tax_number : undefined,
+      isActive: result.is_active === true,
     };
-    setSuppliers((prev) => [sup, ...prev]);
+    if (!supplier.id || supplier.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
+    setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
   }
 
-  function handleCreatePurchaseOrder(payload: {
+  async function handleCreatePurchaseOrder(payload: {
     supplierId: string;
     productId: string;
     quantity: number;
     unitCostMinor: number;
     note?: string;
-  }) {
-    if (!activeStaffMember) return;
-    const sup = suppliers.find((s) => s.id === payload.supplierId);
-    const prod = products.find((p) => p.id === payload.productId);
-    if (!sup || !prod) return;
-    const po: PurchaseOrder = {
-      id: `po-${Date.now()}`,
-      poNumber: `BCF-2026-${String(302 + purchaseOrders.length).padStart(4, '0')}`,
-      organizationId: organizationId,
-      storeId: activeStore.id,
-      warehouseId: activeStore.warehouseId,
-      supplierId: sup.id,
-      supplierName: sup.name,
-      status: 'ordered',
-      lines: [
-        {
-          productId: prod.id,
-          snapshotName: prod.name,
-          snapshotSku: prod.sku,
-          quantity: payload.quantity,
-          unitCostMinor: payload.unitCostMinor,
-        },
-      ],
-      totalCostMinor: Math.round(payload.quantity * payload.unitCostMinor),
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session employé requise.');
+    if (!Number.isFinite(payload.quantity) || payload.quantity <= 0
+        || !Number.isSafeInteger(payload.unitCostMinor) || payload.unitCostMinor < 0) {
+      throw new Error('Quantité ou coût unitaire invalide.');
+    }
+    const { data, error } = await supabase.rpc('pos_create_purchase_order', {
+      p_request: {
+        organization_id: organizationId,
+        store_id: activeStore.id,
+        warehouse_id: activeStore.warehouseId,
+        supplier_id: payload.supplierId,
+        product_id: payload.productId,
+        quantity: payload.quantity,
+        unit_cost_minor: payload.unitCostMinor,
+        note: payload.note?.trim() || null,
+        idempotency_key: `purchase-order:${crypto.randomUUID()}`,
+      },
+    });
+    if (error) throw new Error(error.message);
+    const result = data as Record<string, unknown>;
+    const line = result.line as Record<string, unknown>;
+    const order: PurchaseOrder = {
+      id: String(result.purchase_order_id),
+      poNumber: String(result.order_number || ''),
+      organizationId,
+      storeId: String(result.store_id),
+      warehouseId: String(result.warehouse_id),
+      supplierId: String(result.supplier_id),
+      supplierName: String(result.supplier_name || ''),
+      status: String(result.status || 'ordered') as PurchaseOrder['status'],
+      lines: [{
+        productId: String(line.product_id),
+        snapshotName: String(line.name || ''),
+        snapshotSku: String(line.sku || ''),
+        quantity: Number(line.quantity_ordered || 0),
+        receivedQuantity: Number(line.quantity_received || 0),
+        unitCostMinor: Number(line.unit_cost_minor || 0),
+      }],
+      totalCostMinor: Number(result.total_minor || 0),
       createdByUid: activeStaffMember.authUserId,
-      createdAt: new Date().toISOString(),
-      note: payload.note?.trim() || undefined,
+      createdAt: String(result.created_at || new Date().toISOString()),
+      note: typeof result.notes === 'string' ? result.notes : undefined,
     };
-    setPurchaseOrders((prev) => [po, ...prev]);
+    if (!order.id || order.id === 'undefined') throw new Error('Réponse serveur bon de commande invalide.');
+    setPurchaseOrders((prev) => [order, ...prev.filter((item) => item.id !== order.id)]);
   }
 
-  function handleReceivePurchaseOrder(poId: string) {
-    if (!activeStaffMember) return;
+  async function handleReceivePurchaseOrder(poId: string): Promise<void> {
     const po = purchaseOrders.find((item) => item.id === poId);
-    if (!po) return;
-    const res = receivePurchaseOrder({
-      po,
-      actor: activeStaffMember,
-      isOnline,
-      deviceId: `bo-${activeStore.id}`,
-      nowIso: new Date().toISOString(),
+    if (!po) throw new Error('Bon de commande introuvable.');
+    const { data, error } = await supabase.rpc('pos_receive_purchase_order', {
+      p_request: {
+        organization_id: organizationId,
+        purchase_order_id: poId,
+        idempotency_key: `purchase-receipt:${crypto.randomUUID()}`,
+      },
     });
-    setPurchaseOrders((prev) => prev.map((item) => (item.id === poId ? res.updatedPo : item)));
-    setStockMovements((prev) => [...prev, ...res.movements]);
-    setOutbox((prev) => [res.outboxEvent, ...prev]);
-    setAuditLogs((prev) => [res.auditLog, ...prev]);
+    if (error) throw new Error(error.message);
+    const result = data as Record<string, unknown>;
+    const nextStatus = String(result.status || 'received') as PurchaseOrder['status'];
+    setPurchaseOrders((prev) => prev.map((item) => item.id === poId ? {
+      ...item,
+      status: nextStatus,
+      receivedAt: String(result.received_at || new Date().toISOString()),
+      lines: item.lines.map((line) => ({
+        ...line,
+        receivedQuantity: nextStatus === 'received'
+          ? line.quantity
+          : line.receivedQuantity || 0,
+      })),
+    } : item));
+    const { data: movementRows, error: movementError } = await supabase
+      .from('stock_movements')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .order('occurred_at', { ascending: false })
+      .range(0, 199);
+    if (movementError) throw new Error(movementError.message);
+    setStockMovements(mapStockMovementRows((movementRows || []) as unknown as Array<Record<string, unknown>>));
   }
 
   function handleInitiateReturn(payload: {
