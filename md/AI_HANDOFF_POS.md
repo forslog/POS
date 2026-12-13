@@ -52,7 +52,7 @@ Le 13/12/2026, le durcissement suivant a été appliqué sur le projet Supabase 
 - Les 48 fonctions SECURITY DEFINER publiques ont un search_path explicite ; 10 ont été passées à search_path vide.
 - Les tests SQL de surface de sécurité, storefront, heartbeat, isolation tenant, Owner négatif, ACL internes et ledger passent.
 
-Migrations concernées : 20261213170721, 20261213170809, 20261213170828, 20261213171051, 20261213171224, 20261213171338. Le détail et les limites sont dans docs/WORKLOG.md et docs/SECURITY_TENANT_MATRIX.md.
+Migrations concernées : 20261213170721, 20261213170809, 20261213170828, 20261213171051, 20261213171224, 20261213171338, 20261213172216. Le RPC standard pos_create_web_order refuse désormais les produits démo sans le contexte du wrapper pos_create_demo_web_order ; le test positif et négatif est rollbacké. Le détail et les limites sont dans docs/WORKLOG.md et docs/SECURITY_TENANT_MATRIX.md.
 
 **P0 n'est pas déclaré DONE :**
 - forslog@gmail.com est absent de auth.users du projet ; le vrai JWT Owner positif n'a pas été testé. Ne pas créer de compte substitut ni modifier des memberships existants.
