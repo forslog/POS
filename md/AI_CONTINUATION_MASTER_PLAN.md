@@ -816,3 +816,14 @@ Ne pas reprendre les anciens objectifs de scraping CAD/Energical/MBB. Le besoin 
 - Vérifier CI run 49104508807 et Pages 49104508798 sur le dernier HEAD.
 - Faire la recette UI Owner/Admin authentifiée et vérifier le storefront ; tester Windows Tauri et Android APK. Ne pas déclarer ces essais réels couverts par les tests SQL/CI.
 - Les ventes POS, achats et retours ne sont pas encore générés par Populate : ne pas insérer directement dans les tables financières. Ajouter ces scénarios uniquement en réutilisant les RPC métier atomiques.
+
+
+
+## Complément final — Populate et retrait de l'ancien scraper (13/12/2026)
+
+- Migrations supplémentaires : 20261213133000 (fulfillment_mode home_delivery), 20261213134000 (protection des clients référencés par un panier), 20261213135000 (protection des commandes dont les produits sont référencés hors Populate). Versions distantes respectives : 20261213114012, 20261213114123, 20261213114248.
+- Le test SQL rollback-only vérifie désormais les trois presets, l'idempotence, les ACL anon, le refus d'un utilisateur non membre, les quantités de stock et réservations, la somme du ledger, les métriques e-commerce publiques, le nettoyage complet, la protection des paniers et la reprise d'un cleanup partiel.
+- Standard et Complet testés en rollback-only avec succès ; aucune donnée de test n'est restée persistante.
+- Workflow scraper, commande npm demo:scrape, scripts de scraping et panneau DemoProductImportPanel supprimés. Les docs scraper/import sont archivés. Conserver uniquement les anciennes migrations/RPC nécessaires à l'audit et au nettoyage éventuel des anciens lots DEMO-SCRAPE-*.
+- CI Web/typecheck/tests/build a réussi sur runs 49105416476 et 49105475040. Les jobs Android/Windows ont été annulés par des commits ultérieurs ; déclencher et vérifier une CI complète sur le HEAD stabilisé, puis Pages.
+- Ne pas lancer Populate automatiquement : l'opération est explicite depuis le Backoffice. Ne pas insérer de ventes POS ou d'achats directement ; ces scénarios devront réutiliser leurs RPC transactionnelles et avoir une stratégie d'archivage/ledger spécifique.
