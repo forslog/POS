@@ -1426,7 +1426,6 @@ export default function App() {
         courierCounts={courierCounts}
         backofficeTab={backofficeTab}
         pendingOutboxCount={pendingOutboxCount}
-        demoImportEnabled={import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_IMPORT === 'true'}
         onSelectSpace={(nextSpace) => {
           if (canAccessSpace(roleKey, nextSpace)) {
             setSpace(nextSpace);
