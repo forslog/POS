@@ -6,7 +6,7 @@
 
 begin;
 
-do $$
+do $init$
 declare
   v_a record;
   v_b record;
@@ -54,7 +54,7 @@ begin
   perform set_config('pos_test.uid_b', v_b.uid, true);
   perform set_config('pos_test.email_b', coalesce(v_b.email, ''), true);
 end;
-$;
+$init$;
 
 -- The second organization currently has no store/product rows. Seed the minimum
 -- read fixture inside this transaction so both tenant principals can be tested.
