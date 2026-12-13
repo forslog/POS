@@ -28,7 +28,7 @@ Le nettoyage s'appuie maintenant sur `is_demo` et `demo_population_batch_id` pou
 
 ## Historique append-only
 
-Les lignes historiques déjà présentes dans `stock_movements` et `audit_logs` ne sont pas réécrites pour leur ajouter le flag : leurs triggers append-only interdisent toute modification. Leur lien de lot préexistant reste exploitable par `stock_movements.source_type/source_id` et `audit_logs.entity_type/entity_id`. Toutes les nouvelles écritures Populate/Cleanup sont marquées automatiquement à l'insertion.
+Les lignes historiques déjà présentes dans `stock_movements` et `audit_logs` ne sont pas réécrites pour leur ajouter le flag : leurs triggers append-only interdisent toute modification. Une table privée `private.demo_population_ledger_refs` conserve donc une association explicite entre chaque écriture immuable et son lot. Elle est alimentée par trigger pour les nouvelles écritures et backfillée à partir de `source_type/source_id` et `entity_type/entity_id` pour les anciens lots. Les écritures append-only restent intactes, mais sont retrouvables sans ambiguïté par UUID de lot.
 
 ## Vérification
 
