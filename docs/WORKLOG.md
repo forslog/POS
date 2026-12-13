@@ -1128,3 +1128,13 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Security Advisor relancé. Les nouveaux RPC SECURITY DEFINER sont explicitement ACL authenticated et vérifient le rôle dans leur corps ; l'Advisor les classe dans ses avertissements génériques de RPC SECURITY DEFINER. Les 8 tables RLS sans policies sont des tables existantes/internes ; les 2 RPC anon sont les endpoints storefront publics intentionnels.
 - CI du commit initial AuthGate `363d87a` a échoué au typecheck parce que les types générés étaient obsolètes. Types régénérés depuis Supabase ; le CI du HEAD plus récent est en cours, à recontrôler après fin du workflow.
 - La baseline complète reste non reproductible (10 sources SQL historiques distantes manquantes). Reset des données et comptes Auth toujours non exécuté. Google OAuth et configuration du projet préservés.
+
+
+## Reprise autonome — réconciliation de la documentation PostgreSQL locale (13/12/2026)
+
+- HEAD refetché sur `main` avant intervention : `2b731149c13ccec20e0878747df9a952c2e48cff`.
+- L'audit a révélé que `docs/LOCAL_POSTGRESQL.md` décrivait encore un futur PostgreSQL Windows service comme s'il s'agissait de l'état du dépôt, et affirmait à tort que le runtime PostgreSQL local n'existait pas.
+- Réécriture du document pour distinguer le runtime réellement présent (PostgreSQL 18 embarqué, identité persistante, secrets locaux, rôles SQL séparés, migrations SQLx, API health loopback) de la cible LAN non livrée (authentification, pairing, service Windows, routes métier, backup/restore, réplication).
+- Aucun changement de schéma Supabase ou de données métier dans ce chantier.
+- CI déclenchée sur le HEAD de départ `2b731149` : run `49167071134`, encore pending au moment de l'audit. La validation de cette mise à jour documentaire ne prouve pas les builds natifs ni le fonctionnement réel du runtime.
+- Prochaine action : auditer le contrat d'authentification côté frontend/Rust et les permissions réelles Supabase avant d'ajouter la première session locale ; aucune route métier ne doit être exposée avant ce prérequis.
