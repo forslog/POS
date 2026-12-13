@@ -378,7 +378,7 @@ export function CourierView({
 
                 {persistedProof?.signatureStoragePath && (
                   <div className="flex items-center gap-3 rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-2.5 text-xs">
-                    <div className="h-12 w-24 rounded border border-[#D7D1C3] bg-white flex items-center justify-center text-[#2F684E]"><CheckCircle2 className="h-5 w-5" /></div>
+                    {persistedProof.signatureUrl ? <img src={persistedProof.signatureUrl} alt={`Signature client ${ord.orderNumber}`} className="h-12 w-24 rounded border border-[#D7D1C3] bg-white object-contain" /> : <div className="h-12 w-24 rounded border border-[#D7D1C3] bg-white flex items-center justify-center text-[#2F684E]"><CheckCircle2 className="h-5 w-5" /></div>}
                     <div><div className="font-semibold text-[#2F684E] dark:text-[#7EC49E]">Preuve signée conservée</div><div className="text-[#5F6C64] dark:text-[#94A199]">Reçue par {persistedProof.recipientName || 'le réceptionnaire'}</div></div>
                   </div>
                 )}
