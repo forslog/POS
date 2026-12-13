@@ -99,7 +99,7 @@ where id=(select organization_id from pg_temp.receipt_hardening_fixture);
 -- Create the actual purchase order and verify variant + configured currency.
 set local role authenticated;
 do $$
-declare f record; s record; v_po jsonb; v_line uuid; v_currency text;
+declare f record; s record; v_po jsonb; v_line uuid; v_currency text; v_snapshot_name text; v_snapshot_sku text;
 begin
   select * into f from pg_temp.receipt_hardening_fixture;
   select * into s from pg_temp.receipt_hardening_state;
