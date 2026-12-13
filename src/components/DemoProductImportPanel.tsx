@@ -81,6 +81,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
         .select('id, sku, name, category, created_at, is_active, is_public, metadata')
         .eq('organization_id', organizationId)
         .eq('is_demo', true)
+        .not('metadata->>demo_source_url', 'is', null)
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .range(0, 99);
@@ -161,6 +162,7 @@ export function DemoProductImportPanel({ organizationId, canImport, isOnline }: 
         .select('id, sku, name, category, created_at, is_active, is_public, metadata')
         .eq('organization_id', organizationId)
         .eq('is_demo', true)
+        .not('metadata->>demo_source_url', 'is', null)
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .range(0, 99);
