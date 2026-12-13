@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_notifications: {
+        Row: {
+          created_at: string
+          entity_id: string | null
+          entity_type: string | null
+          id: string
+          message: string
+          notification_type: string
+          organization_id: string
+          read_at: string | null
+          recipient_uid: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          message: string
+          notification_type: string
+          organization_id: string
+          read_at?: string | null
+          recipient_uid: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          message?: string
+          notification_type?: string
+          organization_id?: string
+          read_at?: string | null
+          recipient_uid?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_notifications_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -1045,6 +1093,31 @@ export type Database = {
           },
         ]
       }
+      keepalive_pings: {
+        Row: {
+          created_at: string
+          id: number
+          label: string | null
+          note: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: number
+          label?: string | null
+          note?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: number
+          label?: string | null
+          note?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       media_assets: {
         Row: {
           bucket_id: string
@@ -1155,6 +1228,108 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "stores"
             referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      membership_requests: {
+        Row: {
+          assigned_role: string | null
+          created_at: string
+          display_name: string | null
+          id: string
+          organization_id: string
+          requested_at: string
+          requester_email: string
+          requester_uid: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_role?: string | null
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          organization_id: string
+          requested_at?: string
+          requester_email: string
+          requester_uid: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_role?: string | null
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          organization_id?: string
+          requested_at?: string
+          requester_email?: string
+          requester_uid?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      membership_role_change_requests: {
+        Row: {
+          id: string
+          organization_id: string
+          previous_role: string
+          reason: string | null
+          requested_at: string
+          requested_role: string
+          requester_uid: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          organization_id: string
+          previous_role: string
+          reason?: string | null
+          requested_at?: string
+          requested_role: string
+          requester_uid: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          previous_role?: string
+          reason?: string | null
+          requested_at?: string
+          requested_role?: string
+          requester_uid?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_role_change_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1455,6 +1630,106 @@ export type Database = {
           permission_key?: string
         }
         Relationships: []
+      }
+      pos_cart_drafts: {
+        Row: {
+          amount_tendered_minor: number
+          create_payload_hash: string | null
+          created_at: string
+          created_by: string
+          customer_name: string
+          discount_minor: number
+          id: string
+          idempotency_key: string
+          items: NonNullable<Json>
+          organization_id: string
+          payment_method: string
+          register_id: string
+          register_session_id: string
+          sale_id: string | null
+          status: string
+          store_id: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount_tendered_minor?: number
+          create_payload_hash?: string | null
+          created_at?: string
+          created_by: string
+          customer_name?: string
+          discount_minor?: number
+          id?: string
+          idempotency_key: string
+          items?: NonNullable<Json>
+          organization_id: string
+          payment_method?: string
+          register_id: string
+          register_session_id: string
+          sale_id?: string | null
+          status?: string
+          store_id: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          amount_tendered_minor?: number
+          create_payload_hash?: string | null
+          created_at?: string
+          created_by?: string
+          customer_name?: string
+          discount_minor?: number
+          id?: string
+          idempotency_key?: string
+          items?: NonNullable<Json>
+          organization_id?: string
+          payment_method?: string
+          register_id?: string
+          register_session_id?: string
+          sale_id?: string | null
+          status?: string
+          store_id?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_cart_drafts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_cart_drafts_register_fk"
+            columns: ["organization_id", "register_id"]
+            isOneToOne: false
+            referencedRelation: "registers"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "pos_cart_drafts_sale_fk"
+            columns: ["organization_id", "sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "pos_cart_drafts_session_fk"
+            columns: ["organization_id", "register_session_id"]
+            isOneToOne: false
+            referencedRelation: "register_sessions"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "pos_cart_drafts_store_fk"
+            columns: ["organization_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
       }
       product_barcodes: {
         Row: {
@@ -1803,6 +2078,7 @@ export type Database = {
           description?: string | null
           id?: string
           is_active?: boolean
+          is_demo?: boolean
           is_public?: boolean
           metadata?: NonNullable<Json>
           name?: string
@@ -2872,62 +3148,62 @@ export type Database = {
       }
       stock_count_lines: {
         Row: {
+          count_note: string | null
           counted_at: string | null
           counted_by: string | null
           counted_quantity: number | null
-          count_note: string | null
-          product_name_snapshot: string | null
-          product_sku_snapshot: string | null
-          unit_snapshot: string | null
-          variant_name_snapshot: string | null
-          variant_sku_snapshot: string | null
           created_at: string
           expected_quantity: number
           id: string
           organization_id: string
           product_id: string
+          product_name_snapshot: string | null
+          product_sku_snapshot: string | null
           stock_count_id: string
+          unit_snapshot: string | null
           updated_at: string
           variant_id: string | null
+          variant_name_snapshot: string | null
+          variant_sku_snapshot: string | null
         }
         ComputedFields: never
         Insert: {
+          count_note?: string | null
           counted_at?: string | null
           counted_by?: string | null
           counted_quantity?: number | null
-          count_note?: string | null
-          product_name_snapshot?: string | null
-          product_sku_snapshot?: string | null
-          unit_snapshot?: string | null
-          variant_name_snapshot?: string | null
-          variant_sku_snapshot?: string | null
           created_at?: string
           expected_quantity: number
           id?: string
           organization_id: string
           product_id: string
+          product_name_snapshot?: string | null
+          product_sku_snapshot?: string | null
           stock_count_id: string
+          unit_snapshot?: string | null
           updated_at?: string
           variant_id?: string | null
+          variant_name_snapshot?: string | null
+          variant_sku_snapshot?: string | null
         }
         Update: {
+          count_note?: string | null
           counted_at?: string | null
           counted_by?: string | null
           counted_quantity?: number | null
-          count_note?: string | null
-          product_name_snapshot?: string | null
-          product_sku_snapshot?: string | null
-          unit_snapshot?: string | null
-          variant_name_snapshot?: string | null
-          variant_sku_snapshot?: string | null
           created_at?: string
           expected_quantity?: number
           id?: string
           organization_id?: string
           product_id?: string
+          product_name_snapshot?: string | null
+          product_sku_snapshot?: string | null
           stock_count_id?: string
+          unit_snapshot?: string | null
           updated_at?: string
           variant_id?: string | null
+          variant_name_snapshot?: string | null
+          variant_sku_snapshot?: string | null
         }
         Relationships: [
           {
@@ -2969,20 +3245,20 @@ export type Database = {
       }
       stock_counts: {
         Row: {
-          completed_at: string | null
-          completed_by: string | null
           cancel_reason: string | null
           cancelled_at: string | null
           cancelled_by: string | null
-          final_result: Json | null
-          idempotency_key: string | null
-          notes: string | null
-          payload_hash: string | null
-          snapshot_at: string | null
+          completed_at: string | null
+          completed_by: string | null
           count_number: string
           created_at: string
+          final_result: Json | null
           id: string
+          idempotency_key: string | null
+          notes: string | null
           organization_id: string
+          payload_hash: string | null
+          snapshot_at: string | null
           started_at: string
           started_by: string
           status: string
@@ -2991,20 +3267,20 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          completed_at?: string | null
-          completed_by?: string | null
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
-          final_result?: Json | null
-          idempotency_key?: string | null
-          notes?: string | null
-          payload_hash?: string | null
-          snapshot_at?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
           count_number: string
           created_at?: string
+          final_result?: Json | null
           id?: string
+          idempotency_key?: string | null
+          notes?: string | null
           organization_id: string
+          payload_hash?: string | null
+          snapshot_at?: string | null
           started_at?: string
           started_by: string
           status?: string
@@ -3012,20 +3288,20 @@ export type Database = {
           warehouse_id: string
         }
         Update: {
-          completed_at?: string | null
-          completed_by?: string | null
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
-          final_result?: Json | null
-          idempotency_key?: string | null
-          notes?: string | null
-          payload_hash?: string | null
-          snapshot_at?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
           count_number?: string
           created_at?: string
+          final_result?: Json | null
           id?: string
+          idempotency_key?: string | null
+          notes?: string | null
           organization_id?: string
+          payload_hash?: string | null
+          snapshot_at?: string | null
           started_at?: string
           started_by?: string
           status?: string
@@ -3822,8 +4098,8 @@ export type Database = {
       web_order_tracking_events: {
         Row: {
           actor_uid: string | null
-          description: string
           delivery_status: string
+          description: string
           event_type: string
           id: string
           is_customer_visible: boolean
@@ -3833,10 +4109,11 @@ export type Database = {
           order_status: string
           organization_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_uid?: string | null
-          description: string
           delivery_status: string
+          description: string
           event_type: string
           id?: string
           is_customer_visible?: boolean
@@ -3848,8 +4125,8 @@ export type Database = {
         }
         Update: {
           actor_uid?: string | null
-          description?: string
           delivery_status?: string
+          description?: string
           event_type?: string
           id?: string
           is_customer_visible?: boolean
@@ -3866,7 +4143,7 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "web_orders"
             referencedColumns: ["organization_id", "id"]
-          }
+          },
         ]
       }
       web_orders: {
@@ -4024,156 +4301,189 @@ export type Database = {
           p_organization_name: string
         }
         Returns: Json
-      },
-      pos_is_system_owner: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
       }
-      pos_list_public_storefronts: {
-        Args: Record<PropertyKey, never>
+      pos_adjust_stock: { Args: { p_request: Json }; Returns: Json }
+      pos_archive_organization: {
+        Args: { p_confirmation_slug: string; p_organization_id: string }
         Returns: Json
       }
-      pos_get_public_storefront: {
-        Args: { p_slug: string }
-        Returns: Json
-      }
-      pos_list_my_web_orders: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      pos_create_web_order: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
-      pos_cancel_my_web_order: {
-        Args: { p_order_id: string }
-        Returns: Json
-      }
-      pos_transition_web_order: {
-        Args: { p_order_id: string; p_next_status: string; p_note?: string | null }
+      pos_assign_organization_admin: {
+        Args: { p_admin_email: string; p_organization_id: string }
         Returns: Json
       }
       pos_assign_web_order_courier: {
-        Args: { p_order_id: string; p_courier_uid: string }
+        Args: { p_courier_uid: string; p_order_id: string }
         Returns: Json
       }
-      pos_transition_web_delivery: {
-        Args: { p_order_id: string; p_next_delivery_status: string; p_note?: string | null }
+      pos_cancel_my_web_order: { Args: { p_order_id: string }; Returns: Json }
+      pos_cancel_stock_count: { Args: { p_request: Json }; Returns: Json }
+      pos_cleanup_demo_products: { Args: { p_request: Json }; Returns: Json }
+      pos_close_register_session: {
+        Args: {
+          p_closing_cash_minor: number
+          p_organization_id: string
+          p_session_id: string
+        }
         Returns: Json
       }
       pos_create_organization: {
         Args: { p_organization_name: string }
         Returns: Json
       }
-      pos_assign_organization_admin: {
-        Args: { p_organization_id: string; p_admin_email: string }
+      pos_create_product: { Args: { p_request: Json }; Returns: Json }
+      pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
+      pos_finalize_sale: { Args: { p_request: Json }; Returns: Json }
+      pos_finalize_sale_v1_internal: {
+        Args: { p_request: Json }
         Returns: Json
       }
-      pos_archive_organization: {
-        Args: { p_organization_id: string; p_confirmation_slug: string }
+      pos_finalize_stock_count: { Args: { p_request: Json }; Returns: Json }
+      pos_get_public_storefront: { Args: { p_slug: string }; Returns: Json }
+      pos_import_demo_products: { Args: { p_request: Json }; Returns: Json }
+      pos_is_system_owner: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      pos_list_admin_notifications: {
+        Args: { p_limit?: number }
         Returns: Json
       }
-      pos_restore_organization: {
-        Args: { p_organization_id: string; p_confirmation_slug: string }
-        Returns: Json
-      }
-      pos_preview_organization_merge: {
-        Args: { p_source_organization_id: string; p_target_organization_id: string }
+      pos_list_cart_drafts: {
+        Args: {
+          p_organization_id: string
+          p_register_id: string
+          p_register_session_id: string
+          p_store_id: string
+        }
         Returns: Json
       }
       pos_list_joinable_organizations: {
         Args: Record<PropertyKey, never>
-        Returns: { id: string; name: string; slug: string }[]
+        Returns: {
+          id: string
+          name: string
+          slug: string
+        }[]
       }
-      pos_request_membership: {
-        Args: { p_organization_id: string; p_display_name?: string | null }
+      pos_list_membership_requests: {
+        Args: { p_status?: string }
         Returns: Json
       }
-      pos_review_membership_request: {
-        Args: { p_request_id: string; p_decision: string; p_role?: string | null }
+      pos_list_my_membership_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      pos_list_my_role_change_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          organization_id: string
+          organization_name: string
+          previous_role: string
+          reason: string
+          requested_at: string
+          requested_role: string
+          reviewed_at: string
+          status: string
+        }[]
+      }
+      pos_list_my_web_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      pos_list_org_role_change_requests: {
+        Args: { p_organization_id: string; p_status?: string }
+        Returns: {
+          display_name: string
+          id: string
+          organization_id: string
+          previous_role: string
+          reason: string
+          requested_at: string
+          requested_role: string
+          requester_email: string
+          requester_uid: string
+          status: string
+        }[]
+      }
+      pos_list_public_storefronts: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       pos_mark_notification_read: {
         Args: { p_notification_id: string }
         Returns: boolean
       }
-      pos_list_my_membership_requests: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      pos_list_membership_requests: {
-        Args: { p_status?: string | null }
-        Returns: Json
-      }
-      pos_list_admin_notifications: {
-        Args: { p_limit?: number }
-        Returns: Json
-      }
-      pos_request_role_change: {
-        Args: { p_organization_id: string; p_requested_role: string; p_reason?: string | null }
-        Returns: Json
-      }
-      pos_list_my_role_change_requests: {
-        Args: Record<PropertyKey, never>
-        Returns: { id: string; organization_id: string; organization_name: string; previous_role: string; requested_role: string; reason: string | null; status: string; requested_at: string; reviewed_at: string | null }[]
-      }
-      pos_list_org_role_change_requests: {
-        Args: { p_organization_id: string; p_status?: string | null }
-        Returns: { id: string; organization_id: string; requester_uid: string; requester_email: string; display_name: string | null; previous_role: string; requested_role: string; reason: string | null; status: string; requested_at: string }[]
-      }
-      pos_review_role_change_request: {
-        Args: { p_request_id: string; p_decision: string }
-        Returns: Json
-      }
-      pos_set_public_storefront_enabled: {
-        Args: { p_organization_id: string; p_enabled: boolean }
-        Returns: Json
-      }
-      pos_list_cart_drafts: {
+      pos_open_register_session: {
         Args: {
+          p_opening_cash_minor: number
           p_organization_id: string
-          p_store_id: string
           p_register_id: string
-          p_register_session_id: string
+          p_store_id: string
         }
         Returns: Json
       }
-      pos_save_cart_draft: {
-        Args: { p_request: Json }
+      pos_preview_organization_merge: {
+        Args: {
+          p_source_organization_id: string
+          p_target_organization_id: string
+        }
         Returns: Json
       }
+      pos_record_stock_count_line: { Args: { p_request: Json }; Returns: Json }
+      pos_request_membership: {
+        Args: { p_display_name?: string; p_organization_id: string }
+        Returns: Json
+      }
+      pos_request_role_change: {
+        Args: {
+          p_organization_id: string
+          p_reason?: string
+          p_requested_role: string
+        }
+        Returns: Json
+      }
+      pos_restore_organization: {
+        Args: { p_confirmation_slug: string; p_organization_id: string }
+        Returns: Json
+      }
+      pos_review_membership_request: {
+        Args: { p_decision: string; p_request_id: string; p_role?: string }
+        Returns: Json
+      }
+      pos_review_role_change_request: {
+        Args: { p_decision: string; p_request_id: string }
+        Returns: Json
+      }
+      pos_save_cart_draft: { Args: { p_request: Json }; Returns: Json }
+      pos_set_public_storefront_enabled: {
+        Args: { p_enabled: boolean; p_organization_id: string }
+        Returns: Json
+      }
+      pos_set_tax_configuration: { Args: { p_request: Json }; Returns: Json }
+      pos_start_stock_count: { Args: { p_request: Json }; Returns: Json }
       pos_transition_cart_draft: {
-        Args: { p_organization_id: string; p_draft_id: string; p_expected_version: number; p_status: string }
+        Args: {
+          p_draft_id: string
+          p_expected_version: number
+          p_organization_id: string
+          p_status: string
+        }
         Returns: Json
       }
-      pos_set_tax_configuration: {
-        Args: { p_request: Json }
+      pos_transition_web_delivery: {
+        Args: {
+          p_next_delivery_status: string
+          p_note?: string
+          p_order_id: string
+        }
         Returns: Json
       }
-      pos_start_stock_count: {
-        Args: { p_request: Json }
+      pos_transition_web_order: {
+        Args: { p_next_status: string; p_note?: string; p_order_id: string }
         Returns: Json
       }
-      pos_record_stock_count_line: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
-      pos_finalize_stock_count: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
-      pos_cancel_stock_count: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
-      pos_import_demo_products: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
-      pos_cleanup_demo_products: {
-        Args: { p_request: Json }
-        Returns: Json
-      }
+      pos_update_product: { Args: { p_request: Json }; Returns: Json }
       seed_demo_catalog: {
         Args: { p_actor_uid: string; p_organization_id: string }
         Returns: Json
