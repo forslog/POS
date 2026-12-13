@@ -97,24 +97,25 @@ Vérification SQL : wrapper public `pos_import_demo_products(jsonb)` SECURITY IN
 
 ## Exécution réelle — 13/12/2026
 
-- Workflow GitHub Actions `49088105491` : CAD Algérie = 23 fiches découvertes, 23 parsées, 0 erreur. MBB = `fetch failed` (aucun résultat). Energical était encore en cours au dernier contrôle ; une exécution précédente avait reçu HTTP 403/WAF.
-- Import distant via RPC Owner/Admin dans l'organisation **Plomberie** (`dc233370-8176-41cb-9b09-ff23a21bc8b0`) : lot `demo-import:20261213-cad-23-v1`, 23 produits créés, 0 ignoré.
-- Vérification post-import : 23 produits `DEMO-SCRAPE-*`, tous `is_demo=true`, `is_active=false`, `is_public=false`, `unit_price_minor=0`, `cost_price_minor=0`, aucun mouvement de stock. L'organisation distincte `POS` n'a pas été modifiée.
+- Workflow GitHub Actions 49088105491 : CAD Algérie = 23 fiches découvertes, 23 parsées, 0 erreur ; Energical = 5 fiches parsées et importées ; MBB = échec réseau fetch failed / TLS/WAF, aucun contournement.
+- Import distant via RPC Owner/Admin dans Plomberie (dc233370-8176-41cb-9b09-ff23a21bc8b0) : lot demo-import:20261213-cad-23-v1 (23 créés) et demo-import:20261213-energical-5-v1 (5 créés), 0 ignoré.
+- Vérification distante : 28 produits DEMO-SCRAPE-*, tous is_demo=true, is_active=false, is_public=false, unit_price_minor=0, cost_price_minor=0, aucun mouvement de stock. POS n'a pas été modifiée.
 - Les URL image sont uniquement des métadonnées de provenance. Aucun média n'est réhébergé ; les droits de réutilisation restent non confirmés.
-- Les tests rollback-only `demo_product_import.sql` et `public_storefront_metrics.sql` ont été exécutés sans exception après correction du test SQL et révocation du SELECT anon sur `sale_lines`. Le test storefront crée désormais ses propres fixtures transactionnelles puis vérifie réellement `available_stock=9`, `active_order_qty=4` et `purchased_qty=5` (3 unités POS + 2 livrées), sans double comptage ni fuite de PII/coûts. La transaction est rollbackée et aucune vitrine réelle n'est activée.
+- Les tests rollback-only demo_product_import.sql et public_storefront_metrics.sql ont été exécutés sans exception. Le test storefront vérifie available_stock=9, active_order_qty=4 et purchased_qty=5 (3 unités POS + 2 livrées), sans double comptage ni fuite de PII/coûts.
+- La migration 20261213085201 permet la publication d'une boutique vide. Testé sur Plomberie : publication temporaire, présence dans l'annuaire et payload products=[] ; publication remise à false. Les deux boutiques réelles restent non publiées.
+- État actuel : Plomberie = 28 fiches démo, 0 active, 0 publique ; POS = 0 fiche scraper démo. Chaque organisation a un magasin et une zone actifs.
 
 ## Travaux encore ouverts
 
-1. Finaliser et consigner le résultat du job Energical du workflow `49088105491` ; aucun contournement de WAF.
-2. Confirmer les chemins réels des fiches MBB et vérifier robots.txt avant de valider l'adaptateur.
-3. Confirmer les conditions d'utilisation et les droits d'extraction/réutilisation des données et images auprès des trois sources.
-4. Vérifier la CI du HEAD courant : typecheck, tests domaine/scraper, build production sans flag et build staging avec flag.
-5. Ajouter une fixture SQL storefront rollback-only qui vérifie le contenu réel de la RPC (stock, commandes en cours, achetés, absence de PII/coûts) avec magasin, zone, produit et solde temporaires.
-6. Étendre l'extraction CAD des références/dimensions de tableaux en variantes structurées ; les 23 fiches importées sont des pages produit, pas 23 variantes.
-7. Ajouter/valider les tests d'intégration Edge Function/RPC : non authentifié, rôle interdit, cross-tenant, doublon, replay, rollback et protection FK.
-8. Recette staging visuelle desktop/mobile avec `VITE_ENABLE_DEMO_IMPORT=true`, puis tester preview, sélection, import et cleanup par lot.
-9. Garder les 23 produits démo inactifs/non publics jusqu'à validation commerciale ; ne pas activer les boutiques `Plomberie` ou `POS` automatiquement.
+1. MBB : confirmer les chemins réels des fiches et vérifier robots.txt/TLS depuis un réseau autorisé ; aucun contournement de WAF.
+2. Confirmer les conditions d'utilisation et droits d'extraction/réutilisation des données et images auprès des trois sources.
+3. Vérifier la CI du HEAD courant : typecheck, tests domaine/scraper, build production sans flag et build staging avec flag.
+4. Étendre l'extraction CAD des références/dimensions de tableaux en variantes structurées ; ajouter déduplication marque/référence et validation humaine.
+5. Ajouter/valider les tests d'intégration Edge Function/RPC : non authentifié, rôle interdit, cross-tenant, doublon, replay, rollback et protection FK.
+6. Recette staging visuelle desktop/tablette/mobile avec VITE_ENABLE_DEMO_IMPORT=true : preview, sélection, import et cleanup par lot.
+7. Maintenir les 28 produits démo inactifs/non publics jusqu'à validation commerciale et juridique ; ne pas activer les boutiques Plomberie ou POS automatiquement.
+8. Ajouter des tests de régression UI des filtres disponibilité/catégorie et de la boutique vide sur mobile/tablette/desktop.
 
 ## Statut
 
-**EN COURS.** Le scrape CAD, l'import de 23 fiches, le cleanup transactionnel et les migrations métriques sont exécutés sur le projet distant. Le scraper multi-source, la conformité des sources, les variantes structurées, la recette UI et la validation CI complète restent ouverts.
+**EN COURS.** Scrape CAD/Energical et import distant de 28 fiches vérifiés. Cleanup transactionnel et migrations métriques appliqués. Boutique vide techniquement publiable. MBB, droits de réutilisation, variantes structurées, tests Edge Function, recette UI multi-écrans et CI complète restent ouverts.
