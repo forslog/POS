@@ -282,7 +282,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         setError(message.includes('insufficient_stock') ? 'Stock insuffisant pour un ou plusieurs articles.' :
           message.includes('delivery_zone_unavailable') ? 'Cette zone de livraison n’est plus disponible.' :
           message.includes('store_warehouse_unavailable') ? 'Ce magasin ne dispose pas encore d’un dépôt actif.' :
-          message.includes('public_product_unavailable') ? 'Un produit du panier n’est plus disponible.' : message);
+          message.includes('public_product_unavailable') ? 'Un produit du panier n’est plus disponible.' :
+          message.includes('demo_checkout_not_enabled') ? 'Le mode de commande démo est désactivé par l’établissement.' :
+          message.includes('demo_population_batch_unavailable') ? 'Ce lot de démonstration n’est plus actif. Actualisez le catalogue.' :
+          message.includes('demo_products_must_belong_to_one_active_batch') ? 'Le panier doit contenir des produits d’un seul lot Populate.' : message);
       } else {
         const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string };
         if (result.tracking_token !== trackingTokenRef.current) {
