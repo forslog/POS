@@ -251,7 +251,13 @@ export function CourierView({
       setCollectionIdempotencyKey(crypto.randomUUID());
       setFeedback('Encaissement COD enregistré sur le serveur et preuve signée conservée.');
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Erreur COD.');
+      const message = err instanceof Error ? err.message : 'Erreur COD.';
+      setFeedback(message);
+      if (message.includes('Code OTP incorrect')) {
+        const idempotencyStorageKey = `pos:cod:${actor.organizationId}:${actor.id}:${selectedOrder.id}`;
+        clearCodIdempotencyKey(idempotencyStorageKey);
+        setCollectionIdempotencyKey(getCodIdempotencyKey(idempotencyStorageKey));
+      }
     } finally {
       setIsSubmittingCod(false);
     }
