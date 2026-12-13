@@ -5,7 +5,7 @@ import { parseProductPage, safeSourceUrl } from './scrape-demo-products.mjs';
 test('only HTTPS URLs on the three allow-listed Algerian catalogue domains are accepted', () => {
   assert.equal(safeSourceUrl('https://www.cad-dz.com/produits/plomberie/x')?.hostname, 'www.cad-dz.com');
   assert.equal(safeSourceUrl('https://energical.com/fr/produit/mitigeur-douche/')?.hostname, 'energical.com');
-  assert.equal(safeSourceUrl('https://www.mbb-dz.com/p/kit-douchette.html')?.hostname, 'www.mbb-dz.com');
+  assert.equal(safeSourceUrl('https://www.mbb-dz.com/2026/07/kit-douchette-de-douche-monaco-mbb.html')?.hostname, 'www.mbb-dz.com');
   assert.equal(safeSourceUrl('http://www.cad-dz.com/produits/plomberie/x'), null);
   assert.equal(safeSourceUrl('https://evil.example/produits/plomberie/x'), null);
   assert.equal(safeSourceUrl('https://www.cad-dz.com.evil.example/produits/plomberie/x'), null);
@@ -76,7 +76,7 @@ test('parses MBB product metadata without fabricating missing fields', () => {
   const html = '<meta property="og:title" content="KIT DOUCHETTE DE DOUCHE PORTO MBB">' +
     '<meta property="og:description" content="Kit douchette de douche.">' +
     '<meta property="og:image" content="https://www.mbb-dz.com/images/porto.jpg">';
-  const product = parseProductPage(html, 'https://www.mbb-dz.com/p/kit-douchette-porto.html');
+  const product = parseProductPage(html, 'https://www.mbb-dz.com/2026/07/kit-douchette-de-douche-monaco-mbb.html');
   assert.equal(product.source, 'MBB Algérie');
   assert.equal(product.name, 'KIT DOUCHETTE DE DOUCHE PORTO MBB');
   assert.equal(product.description, 'Kit douchette de douche.');
