@@ -402,7 +402,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function handleRestoreOrganization(organization: { id: string; slug: string }) {
-    if (!window.confirm(`Restaurer l’organisation ${organization.slug} ? Les memberships resteront suspendus jusqu’à leur réactivation.`)) return;
+    if (!window.confirm(`Restaurer l’organisation ${organization.slug} ? Les memberships et leurs états antérieurs seront restaurés depuis l’instantané d’archivage.`)) return;
     setOrganizationActionBusy(organization.id);
     setPlatformError('');
     const { error: actionError } = await supabase.rpc('pos_restore_organization', {
@@ -411,7 +411,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     });
     if (actionError) setPlatformError(actionError.message);
     else {
-      setOrganizationActionMessage(`Organisation ${organization.slug} restaurée. Réactivez explicitement ses memberships.`);
+      setOrganizationActionMessage(`Organisation ${organization.slug} restaurée avec l’état antérieur de ses memberships.`);
       await refreshPlatformOrganizations();
     }
     setOrganizationActionBusy('');
