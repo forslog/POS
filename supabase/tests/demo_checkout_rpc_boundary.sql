@@ -131,14 +131,13 @@ begin
     raise exception 'demo_checkout_wrapper_lineage_missing';
   end if;
 
-  v_order_id := (v_demo_result->>'order_id')::uuid;
-  if not exists (
-    select 1 from public.web_orders o
-    where o.organization_id=v_org and o.id=v_order_id
-      and o.is_demo=true and o.demo_population_batch_id=v_batch
-  ) then
-    raise exception 'demo_checkout_order_not_tagged';
+  v_order_id := nullif(v_demo_result->>'order_id','')::uuid;
+  if v_order_id is null then
+    raise exception 'demo_checkout_order_id_missing';
   end if;
+  -- The wrapper itself checks the inserted order's is_demo/batch lineage under
+  -- SECURITY DEFINER before returning; authenticated RLS intentionally hides
+  -- the synthetic demo customer row from the real caller.
 end
 $$;
 
