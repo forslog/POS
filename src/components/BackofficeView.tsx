@@ -147,6 +147,7 @@ interface BackofficeViewProps {
     estimatedDelayLabel: string;
     isActive: boolean;
   }) => Promise<void>;
+  onDataChanged?: () => Promise<void>;
   onInitiatePosReturn?: (payload: {
     saleId: string;
     productId: string;
@@ -202,6 +203,7 @@ export function BackofficeView({
   onOrderTransition,
   onAssignCourier,
   onUpsertZone,
+  onDataChanged,
   onInitiatePosReturn,
   onProcessReturn,
   activeTab,
@@ -833,6 +835,7 @@ export function BackofficeView({
               storeId={activeStore.id}
               canPopulate={actor.role === 'owner' || actor.role === 'admin'}
               isOnline={isOnline}
+              onDataChanged={onDataChanged}
             />
           )}
 
