@@ -83,7 +83,13 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: ({ request }) => request.destination === 'image',
+              // Cache only app-local assets and public Supabase objects.
+              // Never persist signed/private tenant media in a shared browser cache.
+              urlPattern: ({ request, url }) =>
+                request.destination === 'image' &&
+                (url.origin === self.location.origin ||
+                  (url.hostname.endsWith('.supabase.co') &&
+                    url.pathname.includes('/storage/v1/object/public/'))),
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'pos-image-cache',
