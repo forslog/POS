@@ -22,6 +22,14 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+## Verrouillage des demandes de membership après autorisation — 13/12/2026
+
+- L'audit de `supabase/tests/tenant_isolation.sql` a révélé un défaut de séquencement dans les deux RPC de revue : elles verrouillaient la demande (`FOR UPDATE`) avant de vérifier que l'appelant était Owner/Admin de l'organisation. Un utilisateur non autorisé connaissant un identifiant de demande pouvait donc provoquer une contention de verrou sans obtenir d'accès aux données.
+- Migration additive `20261213212020_authorize_membership_reviews_before_row_locks.sql` appliquée au projet Supabase et commitée sur `main` : lecture initiale du tenant sans verrou, vérification du rôle, verrouillage de la demande, puis revalidation du tenant et du rôle après verrouillage pour couvrir une modification concurrente.
+- Tests live en transaction rollback-only : `tenant_isolation.sql` PASS ; `membership_request_workflow.sql` PASS ; `security_surface_regression.sql` PASS. Le test tenant confirme aussi l'ordre autorisation/verrouillage.
+- Contrôle post-rollback : 0 demande membership de test, 0 demande de changement de rôle de test et 0 membership de test résiduel.
+- CI du commit `f086a77eb96867e51c60e4dafc055cfc4a2c6dca` encore en cours au dernier contrôle ; validation complète non présumée.
+
 ## Durcissement des rôles Founder / account_admin — 13/12/2026
 
 - Audit du code et de la base Supabase active `mevzxtxsctuxmogywwyw` : le RPC `pos_add_customer_account_admin_by_email` pouvait réécrire en `admin` un membership organisationnel existant dont le rôle était `owner`.
