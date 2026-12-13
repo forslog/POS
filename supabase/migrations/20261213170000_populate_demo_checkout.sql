@@ -388,7 +388,7 @@ $$;
 do $$
 declare
   v_definition text;
-  v_old text := 'delete from public.customers where organization_id=v_org and id=v_product and metadata->>''demo_population_batch_id''=v_batch::text;';
+  v_old text := 'delete from public.customers where organization_id=v_org and id=v_product' || chr(10) || '          and metadata->>''demo_population_batch_id''=v_batch::text;';
   v_new text := 'delete from public.customers where organization_id=v_org and id=v_product and is_demo=true and demo_population_batch_id=v_batch;';
 begin
   v_definition := pg_get_functiondef('private.pos_cleanup_demo_population_internal(jsonb)'::regprocedure);
