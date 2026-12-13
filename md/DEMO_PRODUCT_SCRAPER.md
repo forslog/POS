@@ -1,3 +1,9 @@
+# ARCHIVÉ — scraper hors périmètre du POS
+
+Le scraper décrit ci-dessous est obsolète pour le chantier de démonstration. Ne pas lancer ni étendre les sources CAD/Energical/MBB. Les données de test doivent désormais être générées par le bouton Backoffice « Populate » directement dans PostgreSQL, sans dépendance externe. Voir docs/REMAINING_WORK.md et md/AI_CONTINUATION_MASTER_PLAN.md pour le périmètre actuel.
+
+---
+
 # Scraper du catalogue démo — plomberie et sanitaire
 
 ## Objectif et sécurité
