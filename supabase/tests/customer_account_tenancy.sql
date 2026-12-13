@@ -9,6 +9,7 @@ declare
   v_founder_email text;
   v_admin_a uuid := gen_random_uuid();
   v_admin_b uuid := gen_random_uuid();
+  v_admin_c uuid := gen_random_uuid();
 begin
   select so.user_id,u.email into v_founder,v_founder_email
   from private.system_owners so join auth.users u on u.id=so.user_id limit 1;
@@ -21,12 +22,15 @@ begin
     (v_admin_a,'authenticated','authenticated','account-a-'||v_admin_a::text||'@example.invalid',now(),
      '{"provider":"google","providers":["google"]}'::jsonb,'{}'::jsonb,now(),now(),false,false),
     (v_admin_b,'authenticated','authenticated','account-b-'||v_admin_b::text||'@example.invalid',now(),
+     '{"provider":"google","providers":["google"]}'::jsonb,'{}'::jsonb,now(),now(),false,false),
+    (v_admin_c,'authenticated','authenticated','account-c-'||v_admin_c::text||'@example.invalid',now(),
      '{"provider":"google","providers":["google"]}'::jsonb,'{}'::jsonb,now(),now(),false,false);
 
   perform set_config('pos_test.founder',v_founder::text,true);
   perform set_config('pos_test.founder_email',v_founder_email,true);
   perform set_config('pos_test.admin_a',v_admin_a::text,true);
   perform set_config('pos_test.admin_b',v_admin_b::text,true);
+  perform set_config('pos_test.admin_c',v_admin_c::text,true);
 end;
 $fixtures$;
 
@@ -37,7 +41,9 @@ declare
   v_founder uuid := current_setting('pos_test.founder')::uuid;
   v_admin_a uuid := current_setting('pos_test.admin_a')::uuid;
   v_admin_b uuid := current_setting('pos_test.admin_b')::uuid;
+  v_admin_c uuid := current_setting('pos_test.admin_c')::uuid;
   v_account uuid;
+  v_account_b uuid;
   v_org uuid;
   v_result jsonb;
   v_count integer;
@@ -49,6 +55,24 @@ begin
   v_result := public.pos_create_customer_account('Rollback buyer account',v_admin_a,1);
   v_account := (v_result->>'account_id')::uuid;
   if v_account is null then raise exception 'FOUNDER_ACCOUNT_PROVISIONING_FAILED'; end if;
+
+  -- Provision a second independent customer account for negative cross-tenant checks.
+  perform set_config('request.jwt.claim.sub',v_founder::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
+  v_result := public.pos_create_customer_account('Rollback isolated buyer account',v_admin_c,1);
+  v_account_b := (v_result->>'account_id')::uuid;
+
+  -- A non-Founder cannot create another buyer account or operate another account.
+  perform set_config('request.jwt.claim.sub',v_admin_a::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_a::text,'role','authenticated')::text,true);
+  select count(*) into v_count from public.customer_accounts where id=v_account_b;
+  if v_count<>0 then raise exception 'CROSS_ACCOUNT_CUSTOMER_ACCOUNT_VISIBLE'; end if;
+  v_blocked := false;
+  begin
+    perform public.pos_create_account_organization(v_account_b,'Cross tenant forbidden organization');
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'ACCOUNT_ADMIN_CREATED_ORGANIZATION_IN_FOREIGN_ACCOUNT'; end if;
 
   -- A non-Founder cannot create another buyer account.
   perform set_config('request.jwt.claim.sub',v_admin_a::text,true);
