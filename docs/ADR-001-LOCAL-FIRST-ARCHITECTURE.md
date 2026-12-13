@@ -166,3 +166,67 @@ Ainsi, « Android peut demander/autoriser » ne signifie pas que Supabase devien
 7. Remboursement Android en mode distant pendant que la POS est hors ligne : aucun mouvement de stock local avant validation/réconciliation par le serveur local.
 8. Supabase désactivé : vente physique, paiements locaux, gestion du stock, retours locaux et clôture restent fonctionnels.
 9. Connexion à un autre projet Supabase : aucune donnée locale n'est supprimée ni mélangée entre tenants.
+
+
+## Addendum — suivi des commandes et livraisons (expérience de tracking type DHL)
+
+Le suivi doit être disponible dans l'application Android et sur le site e-commerce, avec une page de suivi publique adaptée au mobile. Il s'agit d'une expérience de tracking de colis/commandes inspirée des standards de clarté de DHL, sans prétendre être une intégration DHL.
+
+### Principes
+
+- Chaque commande expédiable reçoit un numéro de suivi unique, non séquentiel et non devinable, ainsi qu'un QR code et un code-barres.
+- Le client peut ouvrir le suivi depuis son compte, un lien sécurisé ou saisir le numéro de suivi sur le site.
+- L'application Android des opérateurs permet de scanner le code et d'enregistrer les événements autorisés.
+- Le site et l'application affichent la même chronologie synchronisée, avec statut actuel, date/heure, lieu si autorisé, événement, motif d'exception et prochaine étape lorsqu'elle est connue.
+- Le suivi reste disponible en lecture sur les données cloud les plus récentes ; les événements produits sur un terminal local hors ligne sont publiés après reconnexion et portent leur heure réelle d'événement et leur heure de synchronisation.
+- Ne jamais afficher au public l'adresse privée complète, le téléphone, les données de paiement, les notes internes ou les identifiants internes. Les lieux affichés doivent être des agences/points relais ou des libellés de zone configurés et autorisés.
+- Les événements de tracking sont append-only : une correction est un nouvel événement d'annulation/correction avec auteur et motif, pas une modification silencieuse de l'historique.
+- Un statut ne peut pas être avancé arbitrairement : chaque transition est validée selon le workflow, le rôle, l'affectation et les preuves exigées.
+- Le tracking est un sous-système logistique générique, activable par tenant et indépendant du secteur d'activité.
+
+### Cycle de vie initial configurable
+
+Le workflow de base proposé est :
+1. Commande reçue
+2. Commande confirmée
+3. Préparation en cours
+4. Prête à expédier
+5. Expédiée / prise en charge
+6. En transit
+7. Arrivée au centre de distribution
+8. En cours de livraison
+9. Livrée
+
+États d'exception : en attente de retrait, tentative de livraison échouée, adresse à clarifier, retard, colis endommagé, retour à l'expéditeur, annulée. Le tenant peut renommer, masquer ou adapter certains jalons, sans supprimer les événements d'audit ni casser les codes d'état canoniques.
+
+Les commandes à retrait en magasin utilisent un workflow distinct et ne doivent pas afficher des étapes de transport inexistantes.
+
+### Données et responsabilités
+
+- PostgreSQL local est la source de vérité des expéditions préparées/prises en charge localement et des événements créés par les opérateurs du magasin.
+- Le serveur local valide les transitions, les rôles, les scans, l'affectation du livreur, les preuves et l'horodatage.
+- Supabase transporte les événements et expose le dernier état synchronisé pour la page publique et l'application distante ; sa panne n'empêche ni les ventes ni les scans locaux.
+- Les commandes créées sur le site sont cloud-originated jusqu'à leur importation. Les commandes importées reçoivent un identifiant local stable et une correspondance avec l'identifiant cloud.
+- Les événements cloud entrants (ex. mise à jour d'un transporteur externe ou action Android distante autorisée) sont d'abord validés et dédupliqués. Les événements incompatibles sont mis en conflit, pas appliqués aveuglément.
+- Les intégrations transporteurs (DHL, autres transporteurs, API d'agrégateurs) sont des adaptateurs optionnels isolés. Chaque transporteur garde son propre numéro externe ; le POS conserve un numéro de suivi interne unifié.
+
+### Preuves de livraison et confidentialité
+
+Selon le workflow activé : scan QR/barcode, signature, nom du réceptionnaire, code OTP à usage unique, photo ou géolocalisation ponctuelle. Ces preuves sont configurables, minimisées et soumises aux règles de conservation et de consentement du tenant. Aucune géolocalisation continue du livreur ne doit être activée par défaut.
+
+### Notifications
+
+Notifications configurables par e-mail, SMS, push ou WhatsApp via fournisseurs connectés : commande confirmée, expédiée, en livraison, incident et livrée. Elles sont déclenchées par événements validés, envoyées via une file asynchrone avec idempotence, journal de livraison et reprise. Les notifications ne font jamais partie de la transaction critique de vente.
+
+### Tests d'acceptation tracking
+
+1. Création d'une commande web, import local, création du numéro de suivi et affichage de la chronologie sur site et Android.
+2. Scan de colis hors ligne sur Android connecté au serveur local : événement persisté localement puis synchronisé après reconnexion, sans doublon.
+3. Rejeu d'un même webhook transporteur ou scan : un seul événement.
+4. Transition invalide ou utilisateur sans rôle : refus serveur et aucune modification de l'historique.
+5. Livraison avec OTP incorrect : refus ; OTP valide : preuve horodatée et statut livré.
+6. Tentative de consultation avec numéro aléatoire/invalide : aucune fuite d'informations ni énumération.
+7. Page publique : aucune adresse complète, téléphone, paiement ou note interne.
+8. Synchronisation retardée : ordre chronologique basé sur occurred_at, indication de fraîcheur et gestion des horloges décalées.
+9. Annulation/correction d'événement : événement compensatoire audité, historique conservé.
+10. Site et Android affichent la même chronologie après synchronisation.
