@@ -1,4 +1,6 @@
--- Additive purchasing hardening. Do not deploy until migration baseline reconciliation is approved.
+-- ARCHIVE ONLY — superseded by applied migration:
+-- supabase/migrations/20261213213740_purchase_receipt_authorization_and_currency_hardening.sql
+-- Do not apply this patch file. Its receipt RPC ordering predates the authorization-before-lock fix.
 
 alter table public.goods_receipt_lines
   add column if not exists variant_id uuid,
