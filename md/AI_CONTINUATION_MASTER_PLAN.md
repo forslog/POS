@@ -1,6 +1,8 @@
 # POS — Dossier de reprise et plan d'exécution pour agent IA
 
-> **Document de passation opérationnelle.** L'agent qui reprend ce dépôt doit poursuivre les chantiers ouverts jusqu'à leur validation réelle, et non se limiter à proposer des plans ou à modifier la documentation.
+> **Document de passation opérationnelle et source de vérité inter-IA.** Toute IA ou agent de code doit lire ce fichier avant toute modification, relire `docs/REMAINING_WORK.md` et les dernières entrées de `docs/WORKLOG.md`, puis y consigner ses décisions, règles métier, preuves et blocages. Ne jamais dépendre uniquement de l'historique de conversation ou d'une mémoire externe.
+>
+> L'agent qui reprend ce dépôt doit poursuivre les chantiers ouverts jusqu'à leur validation réelle, et non se limiter à proposer des plans ou à modifier la documentation.
 >
 > Dernière mise à jour de cette passation : 2026-12-13. Les états et métriques ci-dessous sont un instantané d'audit ; ils doivent être revalidés sur le HEAD courant avant toute décision.
 
@@ -122,6 +124,8 @@ Un même individu peut éventuellement cumuler les deux catégories, mais les dr
      - **Commandes en cours** (`active_order_qty`) : somme des quantités des commandes web en cours de traitement (`status IN ('placed','accepted','preparing','ready_for_dispatch')` et `delivery_status NOT IN ('delivered','returned_to_store')`).
      - **Quantité achetée** (`purchased_qty`) : somme des lignes de ventes POS finalisées (`sales.status = 'completed'`) + commandes web livrées (`status = 'delivered'` ou `delivery_status = 'delivered'`), **sans double comptage** des commandes en cours et en excluant toujours les commandes annulées (`status = 'cancelled'`).
    - **Frontière sécurité `anon` :** la RPC `pos_get_public_storefront(p_slug)` ne doit JAMAIS exposer de données personnelles (`customer_*`), ni de coûts d'achat (`cost_price_minor`), ni de marges internes — uniquement des compteurs numériques agrégés non sensibles par produit public actif non démo.
+   - Les produits `is_demo=true`, inactifs ou non publiés ne doivent jamais apparaître sur la vitrine publique.
+   - Les commandes en cours et les achats finalisés sont deux métriques distinctes : une commande en cours ne doit jamais être additionnée aux unités achetées.
 
 2. **Pilotage rentabilité & recommandations au Tableau de bord Backoffice (`BackofficeView`, `src/domain/reports.ts`) :**
    - Le tableau de bord (`tab === 'dashboard'`) DOIT afficher pour chaque article :
@@ -129,7 +133,10 @@ Un même individu peut éventuellement cumuler les deux catégories, mais les dr
      - la **fréquence de commandes** (nombre de tickets POS + commandes web valides distincts contenant l'article) ;
      - la **quantité totale achetée** et le **chiffre d'affaires HT** (avec allocation proportionnelle déterministe des remises ticket POS) ;
      - le **bénéfice brut estimé** (DZD et taux de marge `%`).
-   - Il DOIT calculer et afficher les **recommandations d'augmentation prioritaires** (`Urgent`, `Prioritaire`, `Croissance`) ciblant les articles **à forte demande et fort bénéfice** (`increase_stock` en cas de rupture ou tension par rapport à la vélocité, `scale_winner` pour les vedettes rentables, `optimize_margin` pour les articles à forte rotation mais marge faible `< 15 %`).
+   - La **fréquence** compte les tickets POS finalisés et les commandes web valides distinctes contenant l'article ; exclure les brouillons, annulations et rejets.
+   - Les **unités achetées, CA, COGS et bénéfices web** ne sont comptabilisés qu'après livraison/achèvement confirmé. Les commandes ouvertes contribuent à la fréquence et restent visibles séparément dans `activeOrderUnits`, mais ne deviennent pas des ventes ou bénéfices réalisés.
+   - Le bénéfice n'est calculable que si le coût d'achat réel (`cost_price_minor > 0`) est renseigné. **Ne jamais inventer un coût ni appliquer une marge forfaitaire de 70 %**. Signaler « coût d'achat manquant », exclure ces articles du total de bénéfice calculé et des recommandations de rentabilité jusqu'à correction du coût.
+   - Il DOIT calculer et afficher les **recommandations d'augmentation prioritaires** (`Urgent`, `Prioritaire`, `Croissance`) ciblant les articles **à forte demande et fort bénéfice connu** (`increase_stock` en cas de rupture ou tension par rapport à la vélocité, `scale_winner` pour les vedettes rentables, `optimize_margin` pour les articles à forte rotation mais marge faible `< 15 %`).
    - Chaque recommandation de réapprovisionnement DOIT proposer un raccourci opérationnel pré-remplissant le produit et la quantité recommandée dans `Catalogue & Stock` (`tab === 'catalog'`).
    - Les métadonnées statiques suivent la discipline design sobre : chiffres tabulaires (`font-mono-tabular`), séparateurs typographiques `·`, sans badges/pilules décoratifs.
 
@@ -524,3 +531,46 @@ Liens de référence :
 8. Mets à jour le registre et continue avec le chantier suivant.
 
 **Objectif final : terminer le POS, pas simplement produire des rapports.** Chaque affirmation de clôture doit être accompagnée d'une preuve vérifiable.
+
+## 12. Reprise effective — 13/12/2026 (audit distant + exécution)
+
+### État vérifié du dépôt et du pipeline
+- Dépôt `forslog/POS`, branche `main`. HEAD code vérifié avant cette mise à jour documentaire : `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b`.
+- Pages run `49088348721` et CI run `49088348688` déclenchés sur ce HEAD ; état encore en cours au dernier contrôle. Ne pas marquer CI verte avant la conclusion de tous les jobs.
+- Workflow de découverte `.github/workflows/demo-catalog-scrape.yml` mis à jour pour un scrape borné à 100 fiches/source, délai 500 ms, artefact JSON et journal compact de transfert.
+- Run scraper `49088105491` : CAD réussi avec `discovered=23, parsed=23, failed=0`. MBB a échoué avec `fetch failed` et n'a produit aucun fichier. Energical restait en cours au dernier contrôle ; une ancienne tentative depuis le conteneur avait rencontré HTTP 403/WAF. Revalider le résultat final du job avant de fermer cette sous-tâche.
+
+### Import CAD réellement exécuté sur Supabase
+- Projet : `mevzxtxsctuxmogywwyw` (PostgreSQL 17.12, eu-west-1).
+- Organisation cible choisie pour le lot plomberie : `Plomberie`, ID `dc233370-8176-41cb-9b09-ff23a21bc8b0`. L'organisation distincte `POS` n'a pas été modifiée.
+- Lot idempotent : `demo-import:20261213-cad-23-v1`.
+- Résultat RPC `pos_import_demo_products` : `created=23`, `skipped=0`, `demo_only=true`, `active=false`, `public=false`, `stock_movements_created=0`.
+- Vérification SQL post-import : 23 produits `DEMO-SCRAPE-*`; 0 actif, 0 public, 0 prix de vente non nul, 0 coût d'achat non nul. Aucun mouvement de stock créé.
+- Les URLs source et image sont des métadonnées de provenance uniquement ; aucune image n'a été réhébergée. Les droits de réutilisation restent non vérifiés. Ne pas activer/publiciser ces fiches ni les présenter comme prix commerciaux.
+
+### Migrations et sécurité Supabase
+- Migrations appliquées avec succès ; versions distantes renvoyées par Supabase et fichiers locaux alignés :
+  - `20261213083703_demo_product_batch_cleanup`
+  - `20261213083704_public_storefront_product_metrics`
+  - `20261213083738_revoke_anon_sale_line_access`
+- Le test `supabase/tests/demo_product_import.sql` a d'abord révélé une erreur de syntaxe PL/pgSQL dans une comparaison `CASE`. Correction versionnée au commit `206a2550718b28ae127bfa93fcb66256cbd4e401`, puis test rollback-only exécuté sans exception.
+- Le test `supabase/tests/public_storefront_metrics.sql` a détecté un privilège direct SELECT de `anon` sur `public.sale_lines`. Révocation complète versionnée et appliquée ; le test rollback-only passe désormais. Vérification effective : `anon SELECT=false` sur `stock_balances`, `sale_lines` et `web_orders`.
+- Limite : aucune boutique publique n'est activée. Le test métriques valide le garde d'accès, mais saute les assertions de contenu de la RPC faute de fixture storefront active. Ne pas activer une vraie boutique pour contourner ce manque ; ajouter un test fixture transactionnel rollback-only.
+
+### Corrections dashboard rentabilité
+- Le code initial comptait les commandes web encore ouvertes dans les unités achetées et le bénéfice réalisé. Correction : elles restent dans la fréquence de demande, mais seules les commandes livrées/achevées contribuent aux unités achetées, au CA, au COGS et au bénéfice.
+- Le coût d'achat absent ne doit plus être estimé arbitrairement à 70 % du prix de vente dans les analytics dashboard. Les lignes sans coût sont signalées, exclues du bénéfice calculé et des recommandations de rentabilité.
+- Commits : `579d6747b2f2a42878c7b97fd170b7278294b499` (demand vs realized purchases), `53638de2fb6058ecc6e3b202d1de949e065c5a43` (cost completeness), `0cd804375d8229e590a0c9c75ae7f0df2911ef2b` (tests), `f36216b81070b2925ea3a5a5ff6c6a5e63070c2b` (UI).
+- La CI doit encore prouver typecheck, tests domaine/scraper et builds après ces changements.
+
+### Chantiers encore ouverts — ordre conseillé
+1. Terminer la CI du HEAD et corriger tout échec avant nouvelle fonctionnalité.
+2. Finaliser le job Energical ; confirmer les URL MBB réelles/robots.txt et ajuster son adaptateur. Ne jamais contourner un WAF.
+3. Vérifier les conditions d'utilisation et droits de réutilisation des descriptions/images des sources. Conserver `demo_reuse_rights=unverified` tant que non confirmé.
+4. Ajouter un test SQL de contenu storefront rollback-only avec une organisation, un magasin, une zone, un produit, un solde et une commande fixture ; vérifier les quatre métriques, le non-double-comptage et l'absence de PII/coûts.
+5. Extraire les références/dimensions des tableaux techniques CAD comme variantes structurées au lieu de laisser toutes les dimensions dans une description texte ; ajouter un contrôle humain de déduplication marque/référence.
+6. Vérifier l'écran Backoffice staging `VITE_ENABLE_DEMO_IMPORT=true` et le chargement lazy ; recette visuelle desktop/mobile.
+7. Garder le checkout e-commerce réel bloqué tant qu'une boutique n'est pas explicitement activée et qu'un catalogue commercial réel, des prix, des stocks et des zones de livraison validés ne sont pas configurés.
+8. Continuer les autres chantiers P0/P1/P2 du registre : Owner système réel, baseline historique migrations, achats/fournisseurs/retours/COD, PostgreSQL local Windows/API Rust LAN, OAuth réel, notifications, Release et tests sur appareils physiques.
+
+**Règle de continuité :** chaque IA doit mettre à jour ce dossier, `docs/REMAINING_WORK.md` et `docs/WORKLOG.md` après chaque chantier ; ne jamais marquer une tâche terminée sans preuve commit + test + état distant lorsque concerné.
