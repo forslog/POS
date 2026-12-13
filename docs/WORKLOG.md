@@ -935,3 +935,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Types Supabase régénérés depuis le schéma distant après ajout des colonnes de lots suppliers_ids, purchase_order_ids et goods_receipt_ids ; commit 512bc71d9103c99d7da1aae29ef8abbc00841932.
 - Test SQL Populate complet réexécuté après les dernières migrations distantes, y compris les presets, les achats/réceptions, le nettoyage et les protections de références ; succès, rollback intégral et aucun lot de test persistant.
 - CI run 49106675930 : Web/typecheck/tests/build success ; Android et Windows natifs en cours au dernier contrôle. Pages run 49106675886 en cours.
+
+
+## Historique — checkout démo Populate (13/12/2026)
+
+- Migration `populate_demo_checkout` appliquée à Supabase (version distante `20261213144313`) et fichier de migration local aligné sur cette version.
+- Ajout RPC dédié, toggle Owner/Admin désactivé par défaut, contrôles de batch et garde-fou du checkout standard.
+- Checkout utilise un UID client synthétique déterministe ; il ne modifie pas la fiche CRM liée à l'identité réelle.
+- Cleanup étendu pour supprimer le client temporaire via lineage explicite, autoriser uniquement l'événement initial `order_placed` et compenser les mouvements de stock sans supprimer le ledger.
+- Test rollback-only `supabase/tests/populate_demo_checkout.sql` exécuté deux fois sur Supabase avec succès après correction du cleanup.
+- UI storefront, Backoffice et types Supabase mis à jour. Recette manuelle Owner/Admin et validation CI/natifs restent à confirmer.
