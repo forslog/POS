@@ -199,7 +199,9 @@ Les avertissements advisor sur l'exécution de SECURITY DEFINER par authenticate
 
 ## 6. Migrations, données et sauvegardes
 
-- [ ] Réconcilier versions/noms locaux et distants ; les audits précédents divergeaient sur les comptes exacts et les renommages.
+- [ ] Réconcilier versions/noms locaux et distants ; audit du 13/12 : 86 fichiers locaux contre 96 versions distantes, 80 timestamps locaux uniques, 6 timestamps dupliqués localement, 10 migrations distantes historiques sans source locale et 1 nom local sans correspondance distante exacte.
+- [ ] **Ne pas exécuter supabase db push ni migration repair** avant la baseline : les six timestamps dupliqués sont 20261212193000, 20261212194500, 20261212195000, 20261212195500, 20261212200000 et 20261213150000. Certains noms distants incluent l'ancien timestamp dans le champ name ; le mapping contenu/version n'est pas encore certifié.
+- [x] Les six migrations de durcissement sécurité 20261213170721 à 20261213171338 sont présentes localement et leurs six versions correspondantes sont enregistrées à distance.
 - [ ] Reconstituer une baseline reproductible depuis une source autorisée (db pull/dump), avec checksums et documentation.
 - [ ] Ne jamais fabriquer des migrations historiques vides, reset la production, lancer repair à l'aveugle ou renommer automatiquement des versions appliquées.
 - [ ] Construire une base de test vierge et vérifier l'application complète.
