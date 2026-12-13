@@ -264,7 +264,8 @@ begin
     raise exception 'public_checkout_demo_product_guard_missing_or_disabled';
   end if;
   if position('demo_product_not_orderable' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0
-    or position('coalesce(v_is_demo, true)' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0 then
+    or position('coalesce(v_product_is_demo, true)' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0
+    or position('app.demo_checkout_batch_id' in pg_get_functiondef('private.guard_public_web_order_line()'::regprocedure))=0 then
     raise exception 'public_checkout_demo_product_guard_logic_regressed';
   end if;
   if position('public_storefront_enabled = true' in pg_get_functiondef('private.guard_public_web_order()'::regprocedure))=0 then
