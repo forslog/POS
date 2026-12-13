@@ -310,6 +310,8 @@ export default function App() {
         webOrdersResult,
         webOrderLinesResult,
         webTrackingEventsResult,
+        codCollectionsResult,
+        courierReconciliationsResult,
         organizationSettingsResult,
       ] = await Promise.all([
         supabase.from('stores').select('id, organization_id, name, phone, address').eq('organization_id', organizationId).eq('status', 'active').is('deleted_at', null).order('name').range(0, 99),
@@ -326,6 +328,8 @@ export default function App() {
         supabase.from('web_orders').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('web_order_lines').select('*').eq('organization_id', organizationId).range(0, 999),
         supabase.from('web_order_tracking_events').select('*').eq('organization_id', organizationId).order('occurred_at').range(0, 1999),
+        supabase.from('cod_collections').select('*').eq('organization_id', organizationId).order('collected_at', { ascending: false }).range(0, 499),
+        supabase.from('courier_reconciliations').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.rpc('pos_get_shop_brand_settings', { p_organization_id: organizationId }),
       ]);
 
@@ -333,7 +337,7 @@ export default function App() {
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
         suppliersResult.error, purchaseOrdersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
         sessionsResult.error, salesResult.error, webOrdersResult.error,
-        webOrderLinesResult.error, webTrackingEventsResult.error,
+        webOrderLinesResult.error, webTrackingEventsResult.error, codCollectionsResult.error, courierReconciliationsResult.error,
       ].find(Boolean);
       if (failed) {
         console.error('Supabase workspace read failed:', failed.message);
@@ -497,7 +501,7 @@ export default function App() {
       const webOrderLines = (webOrderLinesResult.data || []) as Array<Record<string, unknown>>;
       const trackingRows = (webTrackingEventsResult.data || []) as Array<Record<string, unknown>>;
       const courierName = (uid: string) => memberRows.find((member) => member.firebase_uid === uid)?.display_name || '';
-      setOrders(((webOrdersResult.data || []) as Array<Record<string, unknown>>).map((row) => {
+      const mappedOrders = ((webOrdersResult.data || []) as Array<Record<string, unknown>>).map((row) => {
         const customer = row.customer_snapshot && typeof row.customer_snapshot === 'object'
           ? row.customer_snapshot as Record<string, unknown> : {};
         const address = row.address_snapshot && typeof row.address_snapshot === 'object'
@@ -555,6 +559,45 @@ export default function App() {
           updatedAt: String(row.updated_at),
           syncState: 'synced' as const,
         };
+      });
+      setOrders(mappedOrders);
+      const ordersById = new Map(mappedOrders.map((order) => [order.id, order]));
+      setCollections(((codCollectionsResult.data || []) as Array<Record<string, unknown>>).map((row) => {
+        const courierUid = String(row.courier_uid || '');
+        const orderId = String(row.order_id || '');
+        return {
+          id: String(row.id),
+          organizationId: String(row.organization_id),
+          storeId: String(row.store_id || ''),
+          orderId,
+          orderNumber: ordersById.get(orderId)?.orderNumber || '',
+          courierUid,
+          courierName: courierName(courierUid),
+          deviceId: String(row.device_id || ''),
+          amountMinor: Number(row.amount_minor || 0),
+          idempotencyKey: String(row.idempotency_key || ''),
+          payloadHash: String(row.payload_hash || ''),
+          reconciled: row.reconciliation_id != null,
+          reconciliationId: typeof row.reconciliation_id === 'string' ? row.reconciliation_id : undefined,
+          collectedAt: String(row.collected_at || ''),
+        };
+      }));
+      setReconciliations(((courierReconciliationsResult.data || []) as Array<Record<string, unknown>>).map((row) => {
+        const courierUid = String(row.courier_uid || '');
+        return {
+          id: String(row.id),
+          organizationId: String(row.organization_id),
+          storeId: String(row.store_id),
+          courierUid,
+          courierName: courierName(courierUid),
+          expectedMinor: Number(row.expected_minor || 0),
+          handedOverMinor: Number(row.handed_over_minor || 0),
+          varianceMinor: Number(row.variance_minor || 0),
+          justification: typeof row.justification === 'string' ? row.justification : undefined,
+          verifiedByUid: String(row.verified_by_uid || ''),
+          collectionIds: Array.isArray(row.collection_ids) ? row.collection_ids.map(String) : [],
+          createdAt: String(row.created_at || ''),
+        };
       }));
     }
 
@@ -565,6 +608,8 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'suppliers', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'web_orders', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'web_order_tracking_events', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cod_collections', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'courier_reconciliations', filter: `organization_id=eq.${organizationId}` }, () => void loadWorkspace())
       .subscribe();
 
     return () => {
