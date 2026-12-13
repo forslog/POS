@@ -1,0 +1,493 @@
+# POS — Dossier de reprise et plan d'exécution pour agent IA
+
+> **Document de passation opérationnelle.** L'agent qui reprend ce dépôt doit poursuivre les chantiers ouverts jusqu'à leur validation réelle, et non se limiter à proposer des plans ou à modifier la documentation.
+>
+> Dernière mise à jour de cette passation : 2026-12-13. Les états et métriques ci-dessous sont un instantané d'audit ; ils doivent être revalidés sur le HEAD courant avant toute décision.
+
+## 1. Mission de l'agent
+
+Tu interviens sur le dépôt **`forslog/POS`**. Ta mission est de :
+
+1. Reprendre l'état réel du dépôt et de Supabase.
+2. Identifier les tâches ouvertes, non exécutées, partiellement exécutées, bloquées ou non vérifiées.
+3. Exécuter les chantiers un par un, dans l'ordre des dépendances et des risques.
+4. Corriger les causes racines, pas seulement les symptômes.
+5. Exécuter les tests adaptés et obtenir des preuves reproductibles.
+6. Mettre à jour le registre de travaux avec les résultats, les commits, les tests et les blocages.
+7. Continuer automatiquement avec le chantier suivant tant qu'une action sûre et réalisable est disponible.
+
+**Ne demande pas une confirmation pour chaque opération courante.** En revanche, ne réalise aucune opération destructive, aucune migration risquant des données, aucune modification de secrets ou de configuration de production à risque sans sauvegarde, plan de retour arrière et autorisation explicite si nécessaire.
+
+## 2. Règles impératives
+
+- Travailler exclusivement sur **`main`**. Ne pas créer de branche ni de PR, sauf instruction explicite ultérieure.
+- Toujours récupérer le HEAD courant avant d'intervenir. Ne jamais supposer que le SHA de l'audit est encore le HEAD.
+- Ne pas écraser les commits récents ou le travail d'un autre agent.
+- Ne jamais inventer un résultat de test, un état de CI, une migration appliquée, une release ou une fonctionnalité.
+- Ne jamais déclarer un chantier terminé sur la seule base d'une interface, d'un type TypeScript, d'une migration présente ou d'une documentation.
+- Préserver strictement les données existantes. Pas de `db reset`, suppression de données, truncate, réécriture de l'historique ou migration destructive non justifiée.
+- Ne pas ajouter de données fictives dans les organisations ou boutiques de production. Les fixtures de test doivent rester isolées dans les environnements de test.
+- Ne pas introduire Firebase. L'authentification retenue est Google Sign-In ; le backend distant est Supabase/PostgreSQL.
+- Respecter la séparation des identités : **client e-commerce** et **personnel de l'établissement** sont deux catégories d'accès différentes.
+- Maintenir l'alignement entre UI, logique métier, API/RPC, PostgreSQL, RLS/RBAC, types et tests.
+- Optimiser les performances sans sacrifier la cohérence : pagination/virtualisation des longues listes, chargement différé, requêtes ciblées, abonnements Realtime nettoyés et mises à jour UI minimales.
+- Pour chaque mutation, afficher un succès uniquement après confirmation durable du backend ou du stockage local faisant autorité.
+- Pour la synchronisation, ne jamais envoyer un ACK avant commit durable.
+- Ne jamais supprimer un index simplement parce que l'Advisor le marque inutilisé : vérifier les plans, les charges et les contraintes.
+- Ne pas neutraliser une alerte de sécurité sans démontrer pourquoi elle est un faux positif ou une exposition voulue et correctement bornée.
+
+## 3. Démarrage obligatoire à chaque reprise
+
+### 3.1 État GitHub
+
+1. Lire `main`, son SHA courant et les commits récents.
+2. Examiner les fichiers de suivi, notamment :
+   - `docs/REMAINING_WORK.md`
+   - `docs/WORKLOG.md`
+   - `README.md`
+   - les décisions d'architecture et contrats de données existants.
+3. Examiner les workflows CI, leurs derniers runs, les jobs et les logs des jobs en échec.
+4. Examiner les releases et artefacts ; distinguer un artefact CI d'une véritable GitHub Release.
+5. Vérifier les migrations locales, les scripts de test, les tests et les fichiers de configuration.
+6. Vérifier les changements non encore consignés dans le registre.
+
+### 3.2 État Supabase distant
+
+Le projet observé lors de l'audit était `mevzxtxsctuxmogywwyw`, région `eu-west-1`. Vérifier qu'il s'agit toujours du bon projet avant toute opération.
+
+Effectuer des contrôles en lecture seule en premier :
+- version PostgreSQL ;
+- tables, colonnes, contraintes, index, fonctions et triggers ;
+- politiques RLS et privilèges effectifs ;
+- migrations distantes ;
+- publications Realtime ;
+- buckets et policies Storage ;
+- advisors sécurité, performance et santé ;
+- état des données métier, avec des agrégats non sensibles.
+
+Ne jamais exposer de tokens, mots de passe, clés privées, données personnelles ou contenus de commandes dans les logs ou le document de suivi.
+
+### 3.3 Réconciliation des écarts
+
+L'audit du 2026-12-13 mentionnait 62 migrations distantes, dont la dernière était `20261213001257_optimize_rls_identity_lookups`. Il signalait aussi un écart historique entre les fichiers SQL locaux et les migrations distantes.
+
+**Ces chiffres sont un constat daté, pas une vérité permanente.** Recompter les migrations locales et distantes sur l'état courant. Comparer précisément les versions, noms et checksums disponibles. Ne pas créer de migrations factices pour faire correspondre les compteurs.
+
+## 4. Contexte produit et architecture cible
+
+### 4.1 Catégories d'utilisateurs
+
+Deux domaines d'accès indépendants doivent être maintenus :
+
+**Client e-commerce**
+- Accès au site e-commerce public et à son espace client.
+- Accès uniquement à ses propres données client, adresses, paniers et commandes.
+- Aucun accès aux écrans POS/backoffice ni aux données internes d'un établissement par défaut.
+
+**Personnel de l'établissement**
+- Accès au POS et au backoffice selon ses rôles et permissions.
+- Périmètre limité à l'organisation et, lorsque le modèle le prévoit, au magasin/établissement autorisé.
+- Les rôles internes ne doivent pas être attribués par auto-inscription publique.
+
+Un même individu peut éventuellement cumuler les deux catégories, mais les droits doivent être accordés et vérifiés séparément. Ne pas déduire un rôle staff d'un simple compte client ou d'une adresse e-mail.
+
+### 4.2 Cible technique documentée
+
+- Backend cloud : Supabase / PostgreSQL.
+- Authentification : Google Sign-In ; pas de Firebase.
+- Application Windows : Tauri 2 + Rust.
+- Application Android : Capacitor 8 avec authentification Google native.
+- Cible POS local : PostgreSQL local + service Rust/API LAN.
+- Synchronisation future : outbox transactionnelle, idempotence, autorité/lease et réplication contrôlée vers Supabase.
+- Pas de SQLite dans la cible d'architecture retenue.
+- Les choix exacts doivent être confirmés dans le code et les ADR actuels avant de changer une dépendance structurante.
+
+### 4.3 Invariants de données
+
+- Toute mutation métier critique est atomique.
+- Les clés d'idempotence sont liées à une empreinte du payload ; une réutilisation avec payload différent doit être rejetée.
+- Les ventes et écritures comptables/stock validées conservent leur historique ; corriger par des opérations compensatoires plutôt que réécrire le passé.
+- Les snapshots historiques (prix, TVA, libellés nécessaires) restent immuables après validation.
+- Les suppressions synchronisées utilisent des tombstones ou mécanismes équivalents, jamais une suppression silencieuse qui permet la résurrection d'une donnée.
+- Le scope organisation/magasin/utilisateur est vérifié côté serveur, même si l'UI masque les actions.
+- La restauration d'une sauvegarde doit être testée, pas seulement la création de l'archive.
+
+## 5. Priorités d'exécution
+
+Les priorités sont des dépendances de travail. Réévaluer leur ordre si l'audit du HEAD courant révèle un risque plus urgent.
+
+### P0 — Identité, autorisations et sécurité
+
+#### P0.1 Owner système
+
+Travail déjà décrit comme partiellement réalisé dans le registre :
+- protection serveur de l'Owner système ;
+- restrictions sur l'auto-attribution du rôle Owner ;
+- protections des propriétaires d'organisations ;
+- routage spécifique AuthGate.
+
+À terminer et prouver :
+- [ ] connexion réelle du compte Owner système ;
+- [ ] vérification de l'identité Auth et du mécanisme d'identification Owner ;
+- [ ] tests positifs et négatifs du parcours Owner ;
+- [ ] tests d'accès à plusieurs organisations et de refus cross-tenant ;
+- [ ] tests de changement, révocation et perte de privilèges ;
+- [ ] vérifier qu'aucun utilisateur ne peut se promouvoir Owner par API, RPC, client modifié ou appel direct.
+
+Critère de clôture : matrice de tests SQL/API automatisée, résultats positifs et négatifs, aucune élévation de privilège non autorisée.
+
+#### P0.2 Séparation customer / staff
+
+- [ ] Cartographier les tables, claims, rôles, memberships, customers et routes.
+- [ ] Tester un compte customer uniquement.
+- [ ] Tester un compte staff uniquement.
+- [ ] Tester un compte ayant les deux catégories, si ce cas est autorisé.
+- [ ] Tester l'accès direct aux RPC et endpoints, pas seulement la navigation UI.
+- [ ] Vérifier les opérations de changement de rôle et d'adhésion.
+- [ ] Vérifier l'isolation entre organisations et magasins.
+
+Critère de clôture : matrice RBAC/RLS validée côté serveur et tests de non-régression.
+
+#### P0.3 RLS, RPC et SECURITY DEFINER
+
+Instantané Advisor du 2026-12-13 :
+- 2 alertes WARN sur les RPC publiques storefront en SECURITY DEFINER ;
+- 37 alertes WARN sur des fonctions SECURITY DEFINER accessibles à authenticated ;
+- 8 alertes WARN de type `auth_rls_initplan` ;
+- 5 tables avec RLS activé sans policy ;
+- 126 index signalés INFO comme inutilisés ;
+- protection des mots de passe compromis signalée.
+
+Actions :
+- [ ] Inventorier les fonctions SECURITY DEFINER et leurs privilèges EXECUTE réels.
+- [ ] Pour chaque fonction, vérifier `search_path`, validation de l'identité, organisation, paramètres, tables touchées et escalade possible.
+- [ ] Retirer EXECUTE aux rôles qui n'en ont pas besoin ; ne pas casser les RPC légitimes.
+- [ ] Auditer explicitement les deux RPC storefront accessibles à anon et documenter leur exposition publique minimale.
+- [ ] Corriger les 8 policies initplan en évaluant `(select auth.uid())`, `(select auth.jwt())` ou la forme appropriée, après vérification de la sémantique.
+- [ ] Auditer les cinq tables sans policy et les privilèges SQL effectifs. Une table technique sans policy peut être intentionnelle si aucun rôle client ne peut la lire/écrire.
+- [ ] Examiner les 14 policies mentionnées par le précédent audit comme n'utilisant pas les helpers habituels ; ce n'est pas une preuve de vulnérabilité, examiner leur logique réelle.
+- [ ] Vérifier Storage et Realtime pour l'isolation inter-organisation.
+- [ ] Configurer la protection des mots de passe compromis si elle est pertinente au parcours d'authentification utilisé.
+- [ ] Ne supprimer aucun index sur la seule base de l'Advisor.
+
+Critère de clôture : rapport par fonction/policy, tests d'accès anon/authenticated, tests cross-tenant, advisors recontrôlés et aucune alerte critique inexpliquée.
+
+### P1 — Cohérence et reproductibilité PostgreSQL
+
+#### P1.1 Historique des migrations
+
+- [ ] Comparer tous les fichiers de migrations locaux avec les versions distantes.
+- [ ] Identifier les versions manquantes, divergentes, dupliquées ou appliquées hors migration.
+- [ ] Récupérer les sources historiques fiables depuis Git, sauvegardes ou environnements de référence.
+- [ ] Si une source est irrécupérable, établir une baseline documentée et vérifiable sans falsifier l'historique.
+- [ ] Vérifier le schéma résultant sur une base temporaire propre.
+- [ ] Exécuter les tests d'isolation SQL et les migrations dans un environnement non production.
+- [ ] Régénérer les types DB et vérifier les contrats API.
+- [ ] Ajouter un contrôle CI empêchant les dérives non documentées.
+
+**Interdictions :** pas de reset de production, pas de réparation aveugle de `schema_migrations`, pas de migration vide de compensation, pas de push non contrôlé.
+
+Critère de clôture : une base vierge de test peut être construite de façon reproductible et son schéma correspond au schéma attendu ; l'historique distant est expliqué.
+
+#### P1.2 Sauvegarde et restauration
+
+- [ ] Définir la politique de sauvegarde cloud et locale.
+- [ ] Vérifier rétention, chiffrement et contrôle d'accès.
+- [ ] Automatiser un test de restauration dans un environnement isolé.
+- [ ] Vérifier les volumes, séquences, contraintes, fonctions, policies et données restaurées.
+- [ ] Documenter RPO/RTO réellement mesurés.
+
+Critère de clôture : restauration réussie et preuve datée, sans modification de la production.
+
+### P1 — Modules métier
+
+Pour chaque module, auditer l'UI, les hooks, les repositories, RPC/API, policies, types, validations, tests et états d'erreur. Détecter les handlers qui simulent une mutation ou conservent seulement l'état React.
+
+#### P1.3 Caisse et multi-paniers
+
+Déjà décrits comme présents : brouillons persistants, idempotence, contrôle de version et conversion atomique en vente.
+
+À vérifier/terminer :
+- [ ] autosave à chaque mutation utile ;
+- [ ] reprise après crash, refresh, fermeture et perte réseau ;
+- [ ] file d'écriture durable et sérialisée ;
+- [ ] concurrence de plusieurs caissiers ;
+- [ ] double soumission et rejeu après timeout ;
+- [ ] séparation des paniers par caissier/poste ;
+- [ ] scanner HID USB/Bluetooth, Enter/Tab et codes rapides ;
+- [ ] prévention des doubles scans accidentels sans supprimer deux scans légitimes ;
+- [ ] tests responsive Android/Windows.
+
+Critère de clôture : tests de concurrence et de reprise démontrant qu'aucun panier ni ticket n'est perdu ou dupliqué.
+
+#### P1.4 TVA et facturation
+
+- [ ] Vérifier héritage organisation/catégorie/produit.
+- [ ] Vérifier permissions Owner/Admin/Manager/Cashier.
+- [ ] Tester taux nuls, exonérations, limites, arrondis et quantités décimales.
+- [ ] Tester changement du taux pendant une vente.
+- [ ] Vérifier snapshots immuables des ventes.
+- [ ] Vérifier calculs UI = calculs backend.
+- [ ] Documenter les règles fiscales applicables ; ne pas revendiquer une conformité réglementaire sans validation.
+
+#### P1.5 Inventaire
+
+- [ ] Finaliser les sessions de comptage et leurs transitions.
+- [ ] Tester comptages partiels, variantes et unités décimales.
+- [ ] Tester concurrence vente/réception/comptage.
+- [ ] Vérifier mouvements immuables et projections de stock.
+- [ ] Ajouter scan, notes et export si absents.
+- [ ] Définir la valorisation et les corrections compensatoires.
+- [ ] Concevoir clôture annuelle sans réinitialiser le ledger.
+
+#### P1.6 Fournisseurs et achats
+
+- [ ] Fiche fournisseur et contacts persistants.
+- [ ] Commandes d'achat et lignes.
+- [ ] Réceptions partielles/complètes.
+- [ ] Mouvements de stock liés à la réception.
+- [ ] Retours fournisseurs et avoirs.
+- [ ] Historique et pièces jointes.
+- [ ] Permissions et audit log.
+- [ ] Tests transactionnels et d'idempotence.
+
+#### P1.7 Clients, commandes et livraison
+
+- [ ] Adresses client et validation.
+- [ ] Paramètres de boutique.
+- [ ] Zones et frais de livraison.
+- [ ] Transitions d'état des commandes.
+- [ ] Affectation livreur.
+- [ ] Paiement à la livraison (COD).
+- [ ] Annulation, remboursement et retour.
+- [ ] Journal d'audit et notifications.
+- [ ] Contrôle strict de l'accès aux commandes du client.
+
+### P1 — E-commerce réel
+
+Le précédent contrôle SQL avait trouvé zéro boutique activée et zéro produit public éligible dans les données interrogées. Cela signifie que la recette publique réelle n'était pas réalisable à cet instant, pas que le code checkout était absent.
+
+- [ ] Vérifier le modèle storefront et les fonctions publiques.
+- [ ] Vérifier les tokens de suivi privé et leur non-prédictibilité.
+- [ ] Vérifier réservation/libération du stock.
+- [ ] Tester checkout transactionnel et idempotence.
+- [ ] Tester timeout réseau et rejeu.
+- [ ] Tester annulation, remboursement et COD.
+- [ ] Vérifier que le client ne lit que ses propres commandes.
+- [ ] Préparer la recette avec une boutique et des produits **réels**, seulement après autorisation métier.
+- [ ] Ne pas créer de faux établissement ni de données de démonstration en production.
+
+Critère de clôture : commande réelle de test explicitement autorisée, suivie de bout en bout dans un environnement adapté, sans fuite de données.
+
+### P1 — Import de produits de démonstration (outil isolé)
+
+Le chantier antérieur mentionnait six produits démo déjà présents, trois par organisation, dépubliés. Ne pas supprimer ces produits sans vérifier leurs références.
+
+- [ ] Revalider l'état des six produits sur la base courante.
+- [ ] Créer un module isolé `src/dev/demo-product-import/` si toujours absent.
+- [ ] Limiter son activation à development/staging.
+- [ ] Ajouter aperçu, validation, progression et import par lots.
+- [ ] Ajouter endpoint/RPC dédié avec contrôle d'organisation et rôle.
+- [ ] Rendre l'import idempotent.
+- [ ] Ne jamais importer vers une organisation arbitraire.
+- [ ] Protéger les produits référencés par ventes/commandes.
+- [ ] Respecter licences et droits des images.
+- [ ] Vérifier l'exclusion du build production.
+
+Sources envisagées dans le travail précédent : CAD Algérie, MBB Algérie et Energical. Vérifier les références, produits, prix et droits avant usage ; ne pas inventer de SKU, prix ou image.
+
+### P1 — POS local Windows, Rust et PostgreSQL
+
+Le précédent registre indiquait que le service Rust existait mais que `GET /health` était le seul endpoint connu/documenté. Revalider le code avant de conclure.
+
+- [ ] Cartographier le runtime Tauri/Rust existant.
+- [ ] Installer PostgreSQL comme service Windows reproductible.
+- [ ] Initialiser le schéma local sans perte des données existantes.
+- [ ] Implémenter les repositories et endpoints métier manquants.
+- [ ] Authentifier les appareils et utilisateurs.
+- [ ] Appliquer le même modèle de permissions organisation/magasin.
+- [ ] Protéger les secrets Windows avec DPAPI ou mécanisme adapté.
+- [ ] Définir TLS et les règles réseau LAN.
+- [ ] Implémenter sauvegarde/restauration locale.
+- [ ] Tester installation, mise à jour, redémarrage, panne disque et restauration.
+- [ ] Tester sur machine Windows propre.
+
+Critère de clôture : parcours POS complet utilisable sans dépendre d'un navigateur ou d'un backend cloud pour les opérations locales prévues.
+
+### P1 — Multipostes LAN et synchronisation cloud
+
+Ne pas confondre Supabase Realtime avec un protocole de réplication durable.
+
+- [ ] Définir l'identité persistante du cluster et des postes.
+- [ ] Enrôler un poste par preuve/secret d'appairage contrôlé.
+- [ ] Découvrir les postes sur LAN (mDNS/DNS-SD) sans faire confiance à une annonce non authentifiée.
+- [ ] Définir autorité, lease, epoch et fencing pour empêcher deux autorités concurrentes.
+- [ ] Définir reprise/transfert de l'autorité.
+- [ ] Créer outbox transactionnelle et receipts idempotents.
+- [ ] Définir ordre, causalité, tombstones et rétention.
+- [ ] Répliquer uniquement après commit local durable.
+- [ ] Traiter conflits et rejets avec règles métier explicites.
+- [ ] Afficher les états local/en attente/synchronisé/erreur.
+- [ ] Tester coupure réseau, crash, duplication, messages retardés, split-brain et reprise.
+- [ ] Tester synchronisation vers Supabase et événements UI sur les autres clients.
+
+Critère de clôture : tests de panne démontrant absence de perte, duplication non maîtrisée, ACK prématuré et double autorité.
+
+### P2 — Google Sign-In et distribution native
+
+- [ ] Vérifier configuration OAuth Web et Android.
+- [ ] Tester le callback Windows `pos://auth/callback`.
+- [ ] Tester Google Sign-In sur Android physique.
+- [ ] Tester refresh, expiration et révocation de session.
+- [ ] Tester les comptes customer, staff et Owner.
+- [ ] Vérifier les redirect URIs et empreintes Android.
+- [ ] Installer Windows sur machine propre.
+- [ ] Tester mise à jour/désinstallation sans perte de données.
+- [ ] Tester APK Release et signature.
+- [ ] Vérifier permissions caméra/scanner.
+
+### P2 — Notifications
+
+- [ ] Alertes de seuil de stock et rupture.
+- [ ] Notifications persistantes et Realtime.
+- [ ] Déduplication et préférences par utilisateur.
+- [ ] Outbox, retry, erreurs et ACK.
+- [ ] Lien WhatsApp utilisateur `wa.me` si demandé.
+- [ ] Préparer WhatsApp Business API seulement avec fournisseur et configuration valides.
+- [ ] Ne pas présenter un lien WhatsApp comme un envoi automatique.
+
+### P2 — CI/CD et Releases
+
+- [ ] Vérifier workflows CI et tous les jobs, pas seulement le statut global.
+- [ ] Vérifier typecheck, lint, tests unitaires/intégration, contrats et build.
+- [ ] Vérifier build Windows NSIS et APK Release.
+- [ ] Vérifier signature, version et provenance.
+- [ ] Tester les binaires sur machines/appareils propres.
+- [ ] Créer une vraie GitHub Release pour chaque version distribuable, y compris alpha/beta/RC.
+- [ ] Joindre les binaires pertinents, notes de version et SHA-256.
+- [ ] Ne pas confondre artefact temporaire CI et Release publiée.
+
+### P3 — Performance, ergonomie et qualité
+
+- [ ] Profiler les longues listes et utiliser pagination/virtualisation.
+- [ ] Supprimer les fetchs redondants et N+1.
+- [ ] Vérifier index à partir de plans EXPLAIN ANALYZE représentatifs.
+- [ ] Optimiser RLS sans changer sa sémantique.
+- [ ] Nettoyer abonnements Realtime et listeners.
+- [ ] Profiler les re-renders React.
+- [ ] Vérifier mémoire et cycle de vie caméra/scanner.
+- [ ] Tester français, arabe, anglais et RTL.
+- [ ] Vérifier responsive mobile et desktop.
+- [ ] Mesurer les performances avant/après.
+
+## 6. Protocole d'exécution chantier par chantier
+
+Pour chaque chantier :
+
+1. **Relecture** : examiner le code et la documentation existants. Ne pas réimplémenter ce qui existe déjà.
+2. **Reproduction** : écrire ou exécuter un test qui révèle le défaut ou prouve le manque.
+3. **Cause racine** : identifier la couche fautive (UI, domaine, repository, API/RPC, SQL, RLS, CI).
+4. **Correction minimale cohérente** : préserver les contrats et compatibilités.
+5. **Tests** : unitaires, intégration, SQL/RLS, E2E ou tests de panne selon le risque.
+6. **Validation** : typecheck, lint, build et CI concernés.
+7. **Revue sécurité/données** : vérifier permissions, idempotence, transaction, migrations et rollback.
+8. **Commit sur main** : commit atomique, message explicite.
+9. **Vérification distante** : confirmer le SHA, CI, migration distante si applicable, et release si livrable.
+10. **Registre** : mettre à jour `docs/REMAINING_WORK.md` et `docs/WORKLOG.md` avec preuves.
+11. **Continuité** : commencer le prochain chantier ouvert sans attendre une nouvelle demande, tant qu'il est sûr et techniquement possible.
+
+Si un chantier dépend d'un accès externe indisponible, terminer toutes les tâches locales préparatoires, isoler précisément l'action distante manquante, fournir la commande/script reproductible et le test attendu. Marquer uniquement cette partie comme bloquée ; ne pas déclarer tout le chantier terminé.
+
+## 7. Critères de statut
+
+Utiliser ces statuts de manière stricte :
+
+- **À faire** : aucune implémentation suffisante ni preuve d'exécution.
+- **En cours** : implémentation partielle ou tests incomplets.
+- **Bloqué** : dépendance externe ou décision réellement indispensable ; indiquer le propriétaire et l'action exacte attendue.
+- **Terminé** : code livré, tests adaptés réussis, CI verte, sécurité/données vérifiées et preuve liée au commit.
+- **À revalider** : ancien résultat positif qui n'a pas été vérifié sur le HEAD ou l'environnement courant.
+
+Une tâche peut avoir des sous-tâches terminées et rester ouverte. Ne pas convertir un chantier entier en « terminé » si une seule étape essentielle manque.
+
+## 8. Format obligatoire du registre
+
+Pour chaque chantier, consigner :
+
+| Champ | Contenu attendu |
+|---|---|
+| ID | Identifiant stable (ex. SEC-OWNER-01) |
+| Statut | À faire / En cours / Bloqué / Terminé / À revalider |
+| Objectif | Résultat métier/technique précis |
+| État constaté | Ce qui existe réellement |
+| Travail exécuté | Fichiers et comportement modifiés |
+| Tests | Commandes, suites, résultats et limites |
+| Sécurité/données | Contrôles RLS, transaction, sauvegarde, rollback |
+| Preuve | SHA commit, run CI, migration/version ou rapport |
+| Blocage | Dépendance exacte, si applicable |
+| Prochaine action | Une action concrète, exécutable |
+
+Ne pas écrire « tests OK » sans indiquer les tests réellement exécutés.
+
+## 9. Définition de la recette globale
+
+Le POS ne peut être considéré prêt à la production que lorsque les points suivants sont démontrés :
+
+- [ ] Customer et staff isolés côté serveur.
+- [ ] Owner système protégé et testé.
+- [ ] Aucune faille critique RLS/RPC/Storage non expliquée.
+- [ ] Base vierge reproductible par migrations.
+- [ ] Sauvegarde et restauration vérifiées.
+- [ ] Caisse, multi-paniers, vente et stock cohérents en concurrence.
+- [ ] TVA et snapshots historiques cohérents.
+- [ ] Achats, fournisseurs, retours et commandes réellement persistés.
+- [ ] E-commerce testé de bout en bout avec données de recette autorisées.
+- [ ] POS local Windows opérationnel avec PostgreSQL et API Rust.
+- [ ] Synchronisation LAN/cloud résiliente aux pannes, sans perte.
+- [ ] Google Sign-In testé sur les plateformes distribuées.
+- [ ] APK et installateur Windows testés sur machines propres.
+- [ ] CI verte sur le commit final.
+- [ ] GitHub Release publiée avec binaires, notes et checksums.
+- [ ] Documentation d'exploitation, sauvegarde, mise à jour et reprise disponible.
+
+## 10. Instantané de l'audit du 2026-12-13
+
+Ces informations proviennent des contrôles effectués à cette date et doivent être revalidées :
+
+- Dépôt : `https://github.com/forslog/POS`.
+- Branche de référence : `main`.
+- SHA examiné : `639535bb247422b3c5c37c8b594148ed7a013333`.
+- CI du commit : run `49044495161`, indiqué success lors de l'audit.
+- Pages : run `49044495149`, indiqué success lors de l'audit.
+- Aucune GitHub Release trouvée lors de l'audit.
+- Projet Supabase observé : `mevzxtxsctuxmogywwyw`.
+- PostgreSQL : version rapportée `17.12`.
+- 68 tables publiques, 204 policies RLS et 11 tables dans la publication Realtime au moment du contrôle.
+- 62 migrations distantes au moment du contrôle ; dernière version observée `20261213001257`.
+- Données métier interrogées : aucune boutique active/public storefront ni produit public éligible trouvé au moment de la requête.
+- Advisor : 8 alertes `auth_rls_initplan`, 37 fonctions SECURITY DEFINER accessibles à authenticated, 2 fonctions SECURITY DEFINER accessibles à anon, 5 tables RLS sans policy et 126 index INFO inutilisés.
+- Les alertes Advisor sont des signaux à analyser, pas la preuve automatique d'une vulnérabilité.
+- Les tables techniques RLS sans policy peuvent être correctes si les privilèges directs des rôles clients sont retirés.
+
+Liens de référence :
+- [Dépôt](https://github.com/forslog/POS)
+- [Commit audité](https://github.com/forslog/POS/commit/639535bb247422b3c5c37c8b594148ed7a013333)
+- [CI auditée](https://github.com/forslog/POS/actions/runs/49044495161)
+- [Pages audité](https://github.com/forslog/POS/actions/runs/49044495149)
+- [Registre des tâches](https://github.com/forslog/POS/blob/main/docs/REMAINING_WORK.md)
+- [Journal de travail](https://github.com/forslog/POS/blob/main/docs/WORKLOG.md)
+
+## 11. Première action à effectuer par l'agent qui reprend
+
+**Ne commence pas par modifier le code.**
+
+1. Re-fetch `main` et identifie son SHA courant.
+2. Lis intégralement `docs/REMAINING_WORK.md` et les dernières entrées de `docs/WORKLOG.md`.
+3. Vérifie les changements depuis le SHA de l'audit et les runs CI les plus récents.
+4. Revalide en lecture seule les migrations, advisors et schéma Supabase.
+5. Compare ces résultats à ce dossier et corrige les statuts obsolètes.
+6. Sélectionne le premier chantier ouvert ayant des dépendances satisfaites.
+7. Exécute-le de bout en bout selon le protocole de la section 6.
+8. Mets à jour le registre et continue avec le chantier suivant.
+
+**Objectif final : terminer le POS, pas simplement produire des rapports.** Chaque affirmation de clôture doit être accompagnée d'une preuve vérifiable.
