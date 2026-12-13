@@ -3,18 +3,42 @@
 -- itself is executed with authenticated JWT claims. No business data survives.
 begin;
 
-create temporary table pos_cart_draft_idempotency_fixture on commit drop as
-select m.organization_id,m.firebase_uid,s.store_id,s.register_id,s.id as session_id,p.id as product_id
+create temporary table pos_cart_draft_idempotency_fixture (
+  organization_id uuid not null,
+  firebase_uid text not null,
+  store_id uuid not null,
+  register_id uuid not null,
+  session_id uuid,
+  product_id uuid not null
+) on commit drop;
+
+insert into pg_temp.pos_cart_draft_idempotency_fixture (
+  organization_id,firebase_uid,store_id,register_id,product_id
+)
+select m.organization_id,m.firebase_uid,st.id,r.id,p.id
 from public.organization_members m
-join public.register_sessions s on s.organization_id=m.organization_id and s.status='open'
+join public.stores st on st.organization_id=m.organization_id and st.status='active'
+join public.registers r on r.organization_id=m.organization_id and r.store_id=st.id and r.status='active'
 join public.products p on p.organization_id=m.organization_id and p.is_active=true and p.deleted_at is null
 where m.is_active=true and m.status='active'
   and m.role in ('owner','admin','manager','cashier')
-order by s.opened_at desc
+  and not exists (
+    select 1 from public.register_sessions rs
+    where rs.organization_id=m.organization_id and rs.register_id=r.id and rs.status='open'
+  )
+order by m.role,m.created_at
 limit 1;
 
-grant select on pos_cart_draft_idempotency_fixture to authenticated;
+grant select, update on pos_cart_draft_idempotency_fixture to authenticated;
 set local role authenticated;
+select set_config('request.jwt.claim.sub',(select firebase_uid from pg_temp.pos_cart_draft_idempotency_fixture),true);
+select set_config('request.jwt.claims',
+  jsonb_build_object('sub',(select firebase_uid from pg_temp.pos_cart_draft_idempotency_fixture),'role','authenticated')::text,true);
+update pg_temp.pos_cart_draft_idempotency_fixture f
+set session_id = (public.pos_open_register_session(
+  f.organization_id,f.store_id,f.register_id,0
+)->>'id')::uuid;
+reset role;
 
 do $$
 declare
