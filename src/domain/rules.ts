@@ -890,8 +890,8 @@ export function recordCodCollection(input: {
   courier: OrganizationMember;
   amountMinor: number;
   recipientName: string;
-  otpInput?: string;
-  signatureDataUrl?: string;
+  otpInput: string;
+  signatureDataUrl: string;
   deviceId: string;
   idempotencyKey: string;
   existingCollections: CodCollection[];
