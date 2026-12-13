@@ -174,3 +174,10 @@ Tests SQL réussis sur la base live :
 `tenant_isolation.sql` n'a pas pu être validé car le projet ne fournit pas deux utilisateurs Auth confirmés actifs dans deux organisations distinctes ; le test s'arrête sur son prérequis. Prévoir un environnement de test dédié avec deux identités et deux tenants.
 
 Les Security Issues Supabase signalent également la protection des mots de passe compromis désactivée. Aucun changement Auth n'a été fait ; vérifier d'abord si le flux mot de passe est activé, car le projet utilise notamment Google Sign-In.
+
+
+## Validation du mode recette Populate
+
+Le test rollback-only `supabase/tests/populate_demo_checkout.sql` a réussi sur la base live après isolation du flag storefront dans la transaction de test. Il valide le cycle complet Populate → checkout dédié → idempotence → lineage du client synthétique/commande/lignes/ledger → rejet du checkout standard → rejet du mode recette désactivé → cleanup avec compensation et ledger préservé.
+
+Après rollback, les flags storefront et demo checkout sont restés désactivés et aucun batch, produit ou commande de test n'a persisté. Le mode recette backend est donc fonctionnel dans ce scénario de test. La vulnérabilité indépendante du replay standard après désactivation reste prouvée et non corrigée.
