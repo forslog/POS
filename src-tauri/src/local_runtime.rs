@@ -309,6 +309,14 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             .await
             .context("Connexion d'administration PostgreSQL impossible")?;
 
+        // Run versioned business migrations with the database owner before
+        // provisioning the restricted application role. Migrations are tracked
+        // by SQLx and are safe to re-check on every application startup.
+        sqlx::migrate!("./migrations")
+            .run(&admin_pool)
+            .await
+            .context("Application des migrations PostgreSQL locales impossible")?;
+
         provision_application_role(&admin_pool, &app_password).await?;
         admin_pool.close().await;
 
@@ -326,7 +334,7 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
         control
             .update(
                 "engine_ready",
-                "PostgreSQL local est prêt. Le schéma métier et les routes LAN restent à installer.",
+                "PostgreSQL local et son schéma versionné sont prêts. Les opérations métier restent à activer.",
                 Some(postgresql_version.clone()),
             )
             .await;
