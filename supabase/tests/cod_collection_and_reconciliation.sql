@@ -133,7 +133,7 @@ begin
   end;
 
   if (select count(*) from pg_policies where schemaname='storage' and tablename='objects'
-      and policyname in ('delivery_proofs_select_authorized','delivery_proofs_insert_authorized','delivery_proofs_update_authorized'))<>3 then
+      and policyname in ('delivery_proofs_select_authorized','delivery_proofs_insert_authorized'))<>2 then
     raise exception 'delivery_proof_storage_policies_missing';
   end if;
 
@@ -150,13 +150,12 @@ begin
   if (select b.public from storage.buckets b where b.id='delivery-proofs') is distinct from false then
     raise exception 'delivery_proofs_bucket_must_be_private';
   end if;
-  if not exists(
+  if exists(
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
       and policyname='delivery_proofs_update_authorized'
-      and qual ilike '%NOT (EXISTS%' and with_check ilike '%NOT (EXISTS%'
   ) then
-    raise exception 'committed_cod_signature_must_be_immutable';
+    raise exception 'delivery_proofs_must_not_have_an_update_policy';
   end if;
 end;
 $test$;
