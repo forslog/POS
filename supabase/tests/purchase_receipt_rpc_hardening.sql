@@ -6,7 +6,7 @@ begin;
 create temporary table receipt_hardening_fixture on commit drop as
 select o.id organization_id, m.firebase_uid actor_uid, s.id store_id,
        w.id warehouse_id, p.id product_id, o.currency original_currency,
-       null::uuid variant_id
+       null::uuid variant_id, null::uuid batch_id
 from public.organizations o
 join public.organization_members m on m.organization_id=o.id
   and m.is_active and m.status='active' and m.role in ('owner','admin')
@@ -29,7 +29,7 @@ grant select on receipt_hardening_fixture to authenticated;
 grant select,insert,update on receipt_hardening_state to authenticated;
 
 do $$
-declare f record; v_variant uuid;
+declare f record; v_variant uuid; v_batch uuid;
 begin
   select * into f from pg_temp.receipt_hardening_fixture;
   if not found then raise exception 'NO_ACTIVE_ADMIN_FIXTURE'; end if;
@@ -39,7 +39,12 @@ begin
     f.organization_id,f.product_id,'AUDIT-VARIANT-'||txid_current()::text,
     'Rollback audit variant','{"audit":true}'::jsonb,'piece',true
   ) returning id into v_variant;
-  update pg_temp.receipt_hardening_fixture set variant_id=v_variant;
+  insert into public.demo_population_batches(
+    organization_id,store_id,batch_key,created_by,status
+  ) values(
+    f.organization_id,f.store_id,'audit-receipt-lineage-'||txid_current()::text,f.actor_uid,'active'
+  ) returning id into v_batch;
+  update pg_temp.receipt_hardening_fixture set variant_id=v_variant,batch_id=v_batch;
   update public.organizations set currency='EUR' where id=f.organization_id;
 end $$;
 
@@ -157,6 +162,8 @@ begin
   select * into s from pg_temp.receipt_hardening_state;
   perform set_config('request.jwt.claim.sub',f.actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',f.actor_uid,'role','authenticated')::text,true);
+  perform set_config('app.populate_org_id',f.organization_id::text,true);
+  perform set_config('app.populate_batch_id',f.batch_id::text,true);
 
   req:=jsonb_build_object('organization_id',f.organization_id,'purchase_order_id',s.purchase_order_id,
     'idempotency_key',v_key||'-unknown',
@@ -212,7 +219,7 @@ begin
   select count(*) into v_count from public.goods_receipt_lines
   where organization_id=f.organization_id
     and goods_receipt_id in ((result->>'goods_receipt_id')::uuid,(final_result->>'goods_receipt_id')::uuid)
-    and variant_id=f.variant_id and is_demo=false and demo_population_batch_id is null;
+    and variant_id=f.variant_id and is_demo=true and demo_population_batch_id=f.batch_id;
   if v_count<>2 then raise exception 'RECEIPT_LINE_VARIANT_OR_DEMO_LINEAGE_FAILED'; end if;
 
   select count(*) into v_count from public.stock_movements
