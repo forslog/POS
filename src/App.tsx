@@ -1387,18 +1387,7 @@ export default function App() {
     if (!isOnline) throw new Error('Connexion Internet requise pour rapprocher la caisse livreur.');
     const courier = members.find((member) => member.authUserId === courierUid);
     if (!courier) throw new Error('Livreur introuvable dans cette organisation.');
-    const reconcileRpc = supabase.rpc as unknown as (
-      name: string,
-      args: {
-        p_organization_id: string;
-        p_store_id: string;
-        p_courier_uid: string;
-        p_handed_over_minor: number;
-        p_justification: string | null;
-        p_idempotency_key: string;
-      },
-    ) => Promise<{ data: unknown; error: { message: string } | null }>;
-    const { data, error } = await reconcileRpc('pos_reconcile_courier_cod', {
+    const { data, error } = await supabase.rpc('pos_reconcile_courier_cod', {
       p_organization_id: organizationId,
       p_store_id: activeStore.id,
       p_courier_uid: courierUid,
@@ -1431,6 +1420,7 @@ export default function App() {
       ? { ...item, reconciled: true, reconciliationId: reconciliation.id }
       : item));
     setActionError(null);
+    await refreshWorkspace();
   }
 
   async function handleUpsertZone(payload: {
