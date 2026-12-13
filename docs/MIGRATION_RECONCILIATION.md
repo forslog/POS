@@ -4,9 +4,8 @@ Date de vérification : 13 décembre 2026. Projet : `mevzxtxsctuxmogywwyw` (Post
 
 ## Résumé
 
-- Historique distant : **72** entrées.
-- Fichiers locaux : **62**.
-- Les versions locales ont **5 préfixes dupliqués** : `20261212193000` (system_owner_security_boundary, vat_inherited_product_versioning); `20261212194500` (remove_duplicate_inventory_index_and_rls_policy, tax_recompute_product_version); `20261212195000` (pos_cart_draft_fk_indexes, tax_category_lifecycle_recompute); `20261212195500` (pos_cart_draft_session_fk_index, system_owner_tax_configuration_scope); `20261212200000` (harden_keepalive_trigger_function, pos_sale_discount_vat_allocation).
+- Dernière vérification initiale : 72 entrées distantes et 62 fichiers locaux (voir la section d'actualisation en fin de document : les chiffres courants sont 102/92).
+- Les versions locales avaient **5 préfixes dupliqués** : `20261212193000` (system_owner_security_boundary, vat_inherited_product_versioning); `20261212194500` (remove_duplicate_inventory_index_and_rls_policy, tax_recompute_product_version); `20261212195000` (pos_cart_draft_fk_indexes, tax_category_lifecycle_recompute); `20261212195500` (pos_cart_draft_session_fk_index, system_owner_tax_configuration_scope); `20261212200000` (harden_keepalive_trigger_function, pos_sale_discount_vat_allocation).
 - 20 entrées distantes stockent le nom complet du fichier local (timestamp inclus) dans le champ `name`, alors que la version distante diffère du préfixe local.
 - 42 entrées distantes correspondent au suffixe local après retrait du timestamp.
 - Une ligne distante est répétée sous le même nom `system_owner_initial_organization_admin_assignment` avec les versions `20261212190504` et `20261212190519`.
@@ -115,3 +114,76 @@ Le fichier `supabase/legacy/0001_initial_schema.sql` est un schéma Firebase his
 7. Seulement après cette preuve, décider comment normaliser les versions locales sans réécrire l'historique distant.
 
 Le connecteur MCP donne accès au schéma, à l'historique, aux types et aux requêtes de contrôle, mais ne fournit pas ici l'accès CLI/dump nécessaire pour récupérer les sources historiques. La baseline reste **non terminée**.
+
+
+## Vérification actualisée — 13 décembre 2026, 19:25 UTC
+
+Cette section remplace les anciens totaux du résumé ci-dessus. Les tableaux historiques précédents sont conservés comme traces de l'analyse initiale ; ils ne constituent pas l'inventaire exhaustif des migrations récentes.
+
+- Historique distant Supabase : **102 entrées** ; aucune version distante dupliquée.
+- Fichiers locaux `supabase/migrations` : **92**.
+- 92 correspondances exactes ou par suffixe nom/version entre les 102 entrées et les 92 fichiers. Cela ne prouve pas l'équivalence du contenu SQL.
+- **10 sources distantes absentes** du dépôt :
+- `20261211212100` — `pos_core_schema_and_storage`
+- `20261211212229` — `pos_integrity_bootstrap_and_privileges`
+- `20261211212325` — `pos_compat_returns_expenses_and_bootstrap`
+- `20261211212348` — `lock_down_admin_rpc_and_helpers`
+- `20261211212449` — `pos_store_scoped_rls_storefront_and_realtime`
+- `20261211212614` — `pos_public_catalog_and_scoped_access`
+- `20261211212831` — `pos_updated_at_and_ledger_immutability`
+- `20261212190030` — `pending_membership_requests_and_admin_notifications`
+- `20261212190052` — `membership_requests_allow_multi_org_and_validate_decision`
+- `20261212191404` — `20261212230000_pos_multi_cart_drafts`
+- **1 fichier local sans correspondance distante** : `20261212213000_membership_requests_multi_org_scope.sql`.
+- **6 préfixes locaux dupliqués** : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`, `20261213150000`.
+- Le nom distant `system_owner_initial_organization_admin_assignment` est présent sous deux versions distinctes ; conserver cette anomalie historique et retrouver les sources avant toute décision.
+- 23 noms distants incluent le timestamp local complet ; 69 utilisent un suffixe sans timestamp ou un nom direct. La correspondance de nom ne suffit pas à établir une correspondance de contenu.
+
+### Migrations récentes — correspondance distante / locale
+
+| Version distante | Nom distant | Fichier local candidat |
+|---|---|---|
+| 20261213112853 | `populate_demo_data` | `20261213130000_populate_demo_data.sql` |
+| 20261213113052 | `populate_cleanup_preserve_ledger` | `20261213131500_populate_cleanup_preserve_ledger.sql` |
+| 20261213113345 | `populate_cleanup_retry_status` | `20261213132000_populate_cleanup_retry_status.sql` |
+| 20261213114012 | `populate_fulfillment_mode_alignment` | `20261213133000_populate_fulfillment_mode_alignment.sql` |
+| 20261213114123 | `populate_cleanup_customer_cart_guard` | `20261213134000_populate_cleanup_customer_cart_guard.sql` |
+| 20261213114248 | `populate_cleanup_preserve_referenced_orders` | `20261213135000_populate_cleanup_preserve_referenced_orders.sql` |
+| 20261213114653 | `populate_suppliers_and_purchases` | `20261213143000_populate_suppliers_and_purchases.sql` |
+| 20261213114738 | `populate_supplier_result_counts` | `20261213144000_populate_supplier_result_counts.sql` |
+| 20261213114837 | `populate_home_delivery_alignment` | `20261213144500_populate_home_delivery_alignment.sql` |
+| 20261213114907 | `populate_customer_cart_guard` | `20261213145500_populate_customer_cart_guard.sql` |
+| 20261213114951 | `populate_cleanup_purchase_order_reference_guard` | `20261213150000_populate_cleanup_purchase_order_reference_guard.sql` |
+| 20261213115047 | `populate_cleanup_protected_supplier_count` | `20261213150000_populate_cleanup_protected_supplier_count.sql` |
+| 20261213115148 | `populate_order_product_reference_guard` | `20261213151500_populate_order_product_reference_guard.sql` |
+| 20261213133122 | `populate_explicit_demo_lineage` | `20261213160000_populate_explicit_demo_lineage.sql` |
+| 20261213133321 | `populate_cleanup_explicit_lineage` | `20261213161000_populate_cleanup_explicit_lineage.sql` |
+| 20261213133534 | `populate_immutable_ledger_lineage` | `20261213162000_populate_immutable_ledger_lineage.sql` |
+| 20261213133608 | `fix_populate_ledger_trigger_row_types` | `20261213163000_fix_populate_ledger_trigger_row_types.sql` |
+| 20261213144313 | `populate_demo_checkout` | `20261213144313_populate_demo_checkout.sql` |
+| 20261213170721 | `public_storefront_inventory_privacy` | `20261213170721_public_storefront_inventory_privacy.sql` |
+| 20261213170809 | `critical_security_boundary_hardening` | `20261213170809_critical_security_boundary_hardening.sql` |
+| 20261213170828 | `keepalive_policy_timestamp_compat` | `20261213170828_keepalive_policy_timestamp_compat.sql` |
+| 20261213171051 | `public_api_table_privilege_hardening` | `20261213171051_public_api_table_privilege_hardening.sql` |
+| 20261213171224 | `authenticated_rpc_only_table_writes` | `20261213171224_authenticated_rpc_only_table_writes.sql` |
+| 20261213171338 | `remove_dead_public_catalog_policies` | `20261213171338_remove_dead_public_catalog_policies.sql` |
+| 20261213172216 | `web_order_demo_checkout_enforcement` | `20261213172216_web_order_demo_checkout_enforcement.sql` |
+| 20261213175710 | `20261213190000_correct_system_owner_email` | `20261213190000_correct_system_owner_email.sql` |
+| 20261213175855 | `20261213193000_system_owner_registry` | `20261213193000_system_owner_registry.sql` |
+| 20261213184426 | `populate_cleanup_empty_count_manual_adjustments` | `20261213184426_populate_cleanup_empty_count_manual_adjustments.sql` |
+| 20261213184538 | `populate_cleanup_cancel_operator_owned_empty_stock_count` | `20261213184538_populate_cleanup_cancel_operator_owned_empty_stock_count.sql` |
+| 20261213184935 | `populate_cleanup_count_reason_accuracy` | `20261213184935_populate_cleanup_count_reason_accuracy.sql` |
+
+### Correctif checkout préparé, non appliqué
+
+Le contrôle live de `public.pos_create_web_order(jsonb)` confirme que la fonction vérifie l'organisation active, puis effectue le replay de `mutation_receipts` sans vérifier `public_storefront_enabled`. Le trigger `private.guard_public_web_order()` protège les nouvelles insertions, mais ne s'exécute pas lors d'un replay idempotent. C'est donc un chemin de contournement réel de la désactivation, limité au rejeu d'une commande déjà créée.
+
+- Correctif non migration : `supabase/patches/checkout_storefront_replay_guard.sql`.
+- Test rollback-only : `supabase/tests/checkout_storefront_disabled_replay.sql`.
+- Le test doit échouer sur la fonction live pré-correctif et réussir après application du patch. Il n'a pas encore été exécuté.
+- Le patch ajoute un contrôle `public_storefront_enabled IS TRUE` immédiatement après le chargement de l'organisation et avant le verrou idempotent / la lecture du reçu.
+- Le patch est volontairement hors de `supabase/migrations` et **n'a pas été appliqué**. Après baseline, il devra être converti en migration additive unique et testée sur une base de validation avant production.
+
+### Blocage inchangé
+
+Ne pas lancer `supabase db push`, `migration repair`, `db reset`, ni appliquer le patch checkout avant sauvegarde, récupération des dix sources absentes, snapshot du schéma, réconciliation de contenu et validation d'installation vierge. L'historique distant n'a pas été modifié pendant cette vérification.
