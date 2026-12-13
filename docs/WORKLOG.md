@@ -1194,3 +1194,12 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Correction purement formatage commitée sur `main` : `db03b6c6fd08aceb1788b8e60c79d641f3b75719`. Le workflow du nouveau HEAD doit confirmer le passage de rustfmt puis de la compilation native.
 - Le job Android du run précédent était encore en cours au dernier relevé ; son statut final reste à contrôler. Ne pas considérer Android validé sur la seule base de ce run.
 - Le runtime local reste volontairement limité à `GET /health`. L'authentification Rust, la vérification du membership et des magasins, les sessions locales et les opérations métier ne sont pas encore livrées. Aucun endpoint de vente/COD n'est exposé.
+
+
+## Alignement exact des versions SQL — résultat vérifié (13/12/2026)
+
+- Après comparaison exacte du nom de fichier `<version>_<name>.sql` avec les lignes Supabase, les 56 fichiers qui avaient un préfixe local différent ont été renommés atomiquement en une opération Git sur `main`.
+- État final du contrôle : **118** entrées de migration distantes, **106** fichiers actifs locaux, **0** fichier local non apparié, **12** entrées distantes sans source locale exacte (**11 noms distincts**).
+- Les 12 entrées absentes : 7 fondatrices, 2 membership, 2 versions dupliquées `system_owner_initial_organization_admin_assignment`, 1 multi-panier.
+- Les trois fichiers historiques non sûrs ou ambigus restent archivés hors de `supabase/migrations`. Aucun `db push`, `migration repair`, reset DB/Auth/Storage n'a été exécuté.
+- Cette correction rend le mapping des sources présentes exact, mais ne remplace pas les douze sources historiques absentes ; la baseline n'est donc toujours pas déclarée reproductible.
