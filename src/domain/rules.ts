@@ -287,9 +287,6 @@ export function resolveAssetUrl(path?: string): string | undefined {
 export function sanitizeShopLogoUrl(rawUrl: string | undefined, fallbackUrl: string): string {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return fallbackUrl;
-  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) {
-    return trimmed;
-  }
   if (/^https:\/\//i.test(trimmed) || /^http:\/\/localhost[:/]/i.test(trimmed)) {
     return trimmed;
   }
