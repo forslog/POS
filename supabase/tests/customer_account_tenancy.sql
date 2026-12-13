@@ -74,6 +74,26 @@ begin
   perform set_config('pos_test.account_id',v_account::text,true);
   perform set_config('pos_test.organization_id',v_org::text,true);
 
+  -- A Founder-controlled Owner membership must not be demoted when that user
+  -- is also added as an account administrator.
+  perform set_config('request.jwt.claim.sub',v_founder::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
+  insert into public.organization_members(
+    organization_id,firebase_uid,email,display_name,role,status,joined_at,is_active
+  )
+  select v_org,v_founder::text,u.email,coalesce(u.raw_user_meta_data->>'full_name',u.email),
+         'owner','active',now(),true
+  from auth.users u where u.id=v_founder;
+
+  perform set_config('request.jwt.claim.sub',v_admin_b::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_b::text,'role','authenticated')::text,true);
+  perform public.pos_add_customer_account_admin_by_email(
+    v_account,(select email from auth.users where id=v_founder)
+  );
+  select count(*) into v_count from public.organization_members
+  where organization_id=v_org and firebase_uid=v_founder::text and role='owner' and is_active;
+  if v_count<>1 then raise exception 'ACCOUNT_ADMIN_DEMOTED_FOUNDER_OWNER'; end if;
+
   select count(*) into v_count from public.organization_members
   where organization_id=v_org and firebase_uid=v_admin_b::text and role='admin' and is_active;
   if v_count<>1 then raise exception 'ACCOUNT_ADMIN_LOCAL_ADMIN_MEMBERSHIP_MISSING'; end if;
