@@ -14,6 +14,26 @@ where o.status='active' and o.deleted_at is null
 order by o.created_at
 limit 1;
 
+do $
+begin
+  if not exists (
+    select 1 from storage.buckets b
+    where b.id='product-images' and b.public=true
+      and b.allowed_mime_types @> array['image/png','image/jpeg','image/webp','image/avif']::text[]
+  ) then
+    raise exception 'public_shop_logo_bucket_not_configured';
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='storage' and tablename='objects'
+      and policyname='product_images_upload_manager' and cmd='INSERT'
+      and roles @> array['authenticated']::name[]
+  ) then
+    raise exception 'organization_scoped_logo_upload_policy_missing';
+  end if;
+end;
+$;
+
 grant select on shop_brand_settings_fixture to authenticated;
 set local role authenticated;
 
@@ -40,21 +60,6 @@ begin
   if not has_function_privilege('authenticated','public.pos_update_shop_brand_settings(uuid,jsonb)','EXECUTE')
      or not has_function_privilege('authenticated','public.pos_get_shop_brand_settings(uuid)','EXECUTE') then
     raise exception 'authenticated_shop_settings_rpc_execute_missing';
-  end if;
-  if not exists (
-    select 1 from storage.buckets b
-    where b.id='product-images' and b.public=true
-      and b.allowed_mime_types @> array['image/png','image/jpeg','image/webp','image/avif']::text[]
-  ) then
-    raise exception 'public_shop_logo_bucket_not_configured';
-  end if;
-  if not exists (
-    select 1 from pg_policies
-    where schemaname='storage' and tablename='objects'
-      and policyname='product_images_upload_manager' and cmd='INSERT'
-      and roles @> array['authenticated']::name[]
-  ) then
-    raise exception 'organization_scoped_logo_upload_policy_missing';
   end if;
 
   v_saved := public.pos_update_shop_brand_settings(f.organization_id,jsonb_build_object(
