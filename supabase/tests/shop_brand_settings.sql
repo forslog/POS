@@ -97,6 +97,14 @@ begin
   exception when sqlstate '22023' then
     null;
   end;
+
+  begin
+    perform public.pos_update_shop_brand_settings(f.organization_id,
+      jsonb_build_object('shopName','Invalid','logoUrl','data:image/png;base64,AAAA'));
+    raise exception 'inline_shop_logo_payload_was_accepted';
+  exception when sqlstate '22023' then
+    null;
+  end;
 end;
 $$;
 
