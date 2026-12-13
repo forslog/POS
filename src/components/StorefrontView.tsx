@@ -124,6 +124,7 @@ export function StorefrontView({
         wilaya,
         subtotalMinor,
         fulfillmentMode,
+        commune,
       );
       return {
         feeMinor,
@@ -142,7 +143,7 @@ export function StorefrontView({
   const totalMinor = subtotalMinor + deliveryPreview.feeMinor;
 
   const availableWilayas = useMemo(() => {
-    return zones.filter((z) => z.storeId === activeStore.id && z.isActive).map((z) => z.wilaya);
+    return [...new Set(zones.filter((z) => z.storeId === activeStore.id && z.isActive).map((z) => z.wilaya))];
   }, [zones, activeStore.id]);
 
   async function handleConfirmOrder(e: React.FormEvent) {
