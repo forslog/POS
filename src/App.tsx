@@ -1389,6 +1389,7 @@ export default function App() {
         courierCounts={courierCounts}
         backofficeTab={backofficeTab}
         pendingOutboxCount={pendingOutboxCount}
+        demoImportEnabled={import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_IMPORT === 'true'}
         onSelectSpace={(nextSpace) => {
           if (canAccessSpace(roleKey, nextSpace)) {
             setSpace(nextSpace);
@@ -1415,7 +1416,7 @@ export default function App() {
         onSelectBackofficeTab={(tab) => {
           if (canAccessSpace(roleKey, 'backoffice')) {
             setSpace('backoffice');
-            setBackofficeTab(['dashboard', 'catalog', 'reports'].includes(tab) ? tab : 'dashboard');
+            setBackofficeTab(['dashboard', 'catalog', 'demo_import', 'reports'].includes(tab) ? tab : 'dashboard');
           }
         }}
       />
