@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   completePendingIdempotencyKey,
   getPendingIdempotencyKey,
@@ -20,8 +21,8 @@ class MemoryStorage {
   }
 }
 
-describe('pending mutation idempotency', () => {
-  it('reuses the same key across retries and reconstructed app state', () => {
+
+test('reuses the same key across retries and reconstructed app state', () => {
     const storage = new MemoryStorage();
     const first = getPendingIdempotencyKey('receipt:org:po', '{"qty":2}', {
       storage,
@@ -34,26 +35,27 @@ describe('pending mutation idempotency', () => {
       now: () => 200,
     });
 
-    expect(retry).toBe(first);
-    expect(first).toBe('receipt:org:po:request-1');
+    assert.equal(retry, first);
+    assert.equal(first, 'receipt:org:po:request-1');
   });
 
-  it('blocks a different payload while the previous operation is unresolved', () => {
+test('blocks a different payload while the previous operation is unresolved', () => {
     const storage = new MemoryStorage();
     getPendingIdempotencyKey('purchase-order:org:store', '{"qty":2}', {
       storage,
       createId: () => 'request-1',
     });
 
-    expect(() =>
-      getPendingIdempotencyKey('purchase-order:org:store', '{"qty":3}', {
+    assert.throws(
+      () => getPendingIdempotencyKey('purchase-order:org:store', '{"qty":3}', {
         storage,
         createId: () => 'request-2',
       }),
-    ).toThrow(/opération précédente n’est pas encore confirmée/);
+      /opération précédente n’est pas encore confirmée/,
+    );
   });
 
-  it('allows a new operation after successful completion', () => {
+test('allows a new operation after successful completion', () => {
     const storage = new MemoryStorage();
     const first = getPendingIdempotencyKey('supplier:org', '{"name":"A"}', {
       storage,
@@ -65,11 +67,11 @@ describe('pending mutation idempotency', () => {
       createId: () => 'request-2',
     });
 
-    expect(second).not.toBe(first);
-    expect(second).toBe('supplier:org:request-2');
+    assert.notEqual(second, first);
+    assert.equal(second, 'supplier:org:request-2');
   });
 
-  it('isolates different operation scopes', () => {
+test('isolates different operation scopes', () => {
     const storage = new MemoryStorage();
     const first = getPendingIdempotencyKey('receipt:org:po-1', '{"qty":1}', {
       storage,
@@ -80,6 +82,5 @@ describe('pending mutation idempotency', () => {
       createId: () => 'request-2',
     });
 
-    expect(second).not.toBe(first);
+    assert.notEqual(second, first);
   });
-});
