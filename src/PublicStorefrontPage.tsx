@@ -304,7 +304,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           message.includes('demo_products_must_belong_to_one_active_batch') ? 'Le panier doit contenir des produits d’un seul lot Populate.' : message);
       } else {
         const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string; delivery_otp: string };
-        if (result.tracking_token !== trackingTokenRef.current || !/^\\d{4}$/.test(result.delivery_otp || '')) {
+        if (result.tracking_token !== trackingTokenRef.current || !/^\d{4}$/.test(result.delivery_otp || '')) {
           throw new Error('Le jeton de suivi sécurisé n’a pas été retourné. La commande peut avoir été enregistrée ; consultez votre espace client avant toute nouvelle tentative.');
         }
         setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token, deliveryOtp: result.delivery_otp });
