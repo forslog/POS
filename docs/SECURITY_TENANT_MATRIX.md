@@ -80,7 +80,7 @@ Les autres policies publiques font appel aux helpers de rôle, de magasin ou d'e
 
 ## État de la baseline migrations (chantier séparé)
 
-L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions distantes, 81 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les six nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
+L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions distantes, 81 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les sept nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
 
 **Ne pas exécuter `supabase db push`, `migration repair` ou un reset** avant réconciliation contrôlée des contenus et de l'historique. La sécurité de la base en place a été durcie par les migrations ciblées, mais la reproductibilité complète d'une installation vierge n'est pas prouvée.
 
