@@ -1434,7 +1434,7 @@ export function BackofficeView({
                           const fee = Number(zoneFeeDzd);
                           const minimum = Number(zoneMinOrderDzd);
                           const free = zoneFreeThresholdDzd.trim() ? Number(zoneFreeThresholdDzd) : null;
-                          if (!zoneWilaya.trim() || !zoneCommune.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0 || (free !== null && (!Number.isFinite(free) || free < 0))) {
+                          if (!zoneWilaya.trim() || !zoneCommune.trim() || !zoneDelay.trim() || !Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0 || (free !== null && (!Number.isFinite(free) || free < 0))) {
                             setZoneFeedback('Vérifiez les champs et les montants saisis.');
                             return;
                           }
