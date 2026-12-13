@@ -112,7 +112,7 @@ Le contrôle direct du catalogue PostgreSQL confirme : 68 tables physiques dans 
 
 - Dépôt : 61 fichiers dans `supabase/migrations`.
 - Base distante : 71 entrées dans `supabase_migrations.schema_migrations`.
-- Dix noms de migration distants ne disposent pas de fichier source sous ce nom dans le dépôt. Ils incluent le schéma POS initial, les privilèges/bootstrap, les règles RLS par magasin, les APIs catalogue et les évolutions initiales de paniers/membership.
+- Neuf noms distants n'ont aucune source locale identifiable, et un nom distant de membership a un candidat local de renommage non prouvé. Vingt entrées distantes incluent le timestamp local complet dans leur champ `name` alors que leur `version` diffère du préfixe local. Un nom distant est enregistré deux fois sous deux versions. Voir `docs/MIGRATION_RECONCILIATION.md` pour la table complète.
 - Cinq préfixes de versions sont dupliqués dans les fichiers locaux : `20261212193000`, `20261212194500`, `20261212195000`, `20261212195500`, `20261212200000`.
 - Plusieurs migrations locales sont enregistrées à distance sous une version différente du préfixe de leur fichier. Le nom seul ne suffit pas à prouver une correspondance ; comparer les effets SQL, objets et contraintes.
 
@@ -125,3 +125,6 @@ Le 13 décembre, `src/lib/database.types.ts` a été régénéré depuis le sch�
 ### Security Advisor
 
 Les avertissements observés restent : deux RPC publiques `SECURITY DEFINER` destinées au catalogue public (`pos_get_public_storefront`, `pos_list_public_storefronts`), 40 RPC `SECURITY DEFINER` exécutables par `authenticated` et la protection contre les mots de passe compromis désactivée. Les 40 RPC métier ne doivent pas être révoquées en bloc : leurs contrôles d'identité, de rôle, de tenant et de magasin doivent être audités individuellement. Les 8 alertes initplan concernent des policies spécifiques et nécessitent une correction ciblée si leurs expressions ne sont pas déjà optimisées.
+
+
+Détail exhaustif du rapprochement : `docs/MIGRATION_RECONCILIATION.md`.

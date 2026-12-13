@@ -764,3 +764,8 @@ Le commit de test SQL a déclenché une nouvelle CI ; Web/TypeScript/tests domai
 - Migrations : 61 fichiers locaux contre 71 entrées distantes, 10 noms historiques sans fichier correspondant, 5 timestamps locaux dupliqués. La baseline doit être extraite via `supabase db pull` avec CLI authentifiée ou dump PostgreSQL autorisé. Aucune migration distante n'a été exécutée durant cette reprise.
 - Security Advisor : 2 RPC catalogue publiques SECURITY DEFINER, 40 fonctions SECURITY DEFINER accessibles à authenticated, 8 alertes initplan, protection leaked password désactivée. Ne pas révoquer globalement les 40 RPC métier ; auditer leur contrôle interne une par une.
 - CI du commit types : Web réussi, Android réussi, Windows encore en cours ; Pages en cours au dernier relevé.
+
+
+### Rectification du rapprochement migrations — table exhaustive
+
+Le rapprochement par nom exact ou suffixe révèle une nuance : 20 lignes distantes ont le nom local complet (timestamp inclus) stocké dans la colonne `name`, tandis que 41 lignes correspondent au suffixe local. Il reste 10 entrées distantes sans correspondance directe, dont un candidat de renommage possible vers `membership_requests_multi_org_scope`. Un nom distant `system_owner_initial_organization_admin_assignment` est présent sous deux versions. Le détail des 71 lignes est dans `docs/MIGRATION_RECONCILIATION.md`. Les 5 préfixes locaux dupliqués et l'unique fichier local non mappé sont explicités. La baseline n'est pas récupérable via le connecteur MCP seul : il faut un `db pull` ou dump autorisé, sans push/reset/repair.

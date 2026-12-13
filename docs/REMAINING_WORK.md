@@ -965,3 +965,8 @@ Aucune donnée métier ni aucun privilège SQL n'a été modifié pendant cet au
 - Baseline migration toujours bloquante : 61 fichiers locaux / 71 entrées distantes, 10 noms historiques sans fichier source, 5 timestamps dupliqués. Besoin d'un `db pull` contrôlé ou d'un dump autorisé. Ne pas appliquer l'ancien fichier `supabase/legacy/0001_initial_schema.sql`.
 - Security Advisor : 2 RPC publiques catalogue SECURITY DEFINER (intentionnelles à confirmer), 40 fonctions métier SECURITY DEFINER exécutables par authenticated, 8 alertes initplan, leaked-password protection désactivée. Revue individuelle nécessaire.
 - CI du commit types : Web et Android réussis ; Windows et Pages non terminés au dernier relevé.
+
+
+## Migration reconciliation — état détaillé
+
+Le nombre de 10 entrées distantes sans correspondance directe se décompose en 9 sources absentes et 1 candidat de renommage possible (non prouvé). Vingt lignes distantes stockent le nom du fichier local complet, timestamp inclus, alors que leur version est différente. Un même nom distant apparaît sous deux versions. Le fichier local `20261212213000_membership_requests_multi_org_scope.sql` est le seul sans correspondance exacte. Consulter `docs/MIGRATION_RECONCILIATION.md` pour les 71 lignes et la procédure de récupération. Baseline toujours bloquante.

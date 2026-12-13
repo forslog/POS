@@ -868,3 +868,11 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Aucun DDL ni changement de données exécuté dans cette reprise. Baseline à extraire via Supabase CLI authentifiée / dump PostgreSQL autorisé avant toute migration future.
 - Security Advisor : 2 RPC publiques catalogue SECURITY DEFINER, 40 fonctions métier SECURITY DEFINER accessibles à authenticated, 8 alertes initplan et protection leaked password désactivée. Aucune révocation globale ni modification Auth réalisée.
 - CI commit 6321a3a : Web/TypeScript/tests et APK Android réussis ; build Windows et Pages encore en cours au dernier relevé.
+
+
+## 2026-12-13 — matrice détaillée des migrations
+
+- Produit `docs/MIGRATION_RECONCILIATION.md` avec les 71 lignes de l'historique distant et le meilleur rapprochement par nom exact/suffixe.
+- Clarification : 20 entrées distantes utilisent le nom complet du fichier local comme champ name alors que leur version diffère ; 41 autres matchent le suffixe après timestamp ; 9 sources historiques sont absentes et 1 entrée de membership a un candidat de renommage non prouvé.
+- Un nom distant `system_owner_initial_organization_admin_assignment` apparaît sous deux versions ; le fichier local `20261212213000_membership_requests_multi_org_scope.sql` n'a pas de correspondance exacte.
+- Les cinq préfixes locaux dupliqués sont détaillés. Aucune migration distante exécutée.
