@@ -17,9 +17,9 @@ interface CourierViewProps {
     amountMinor: number;
     recipientName: string;
     otpInput: string;
-    signatureDataUrl?: string;
+    signatureDataUrl: string;
     idempotencyKey: string;
-  }) => void;
+  }) => Promise<void>;
   activeTab?: CourierFilterTab;
   onTabChange?: (tab: CourierFilterTab) => void;
 }
@@ -49,6 +49,8 @@ export function CourierView({
   const [failReason, setFailReason] = useState('');
   const [failOrderId, setFailOrderId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isSubmittingCod, setIsSubmittingCod] = useState(false);
+  const [collectionIdempotencyKey, setCollectionIdempotencyKey] = useState(() => crypto.randomUUID());
 
   // Signature pad state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -172,34 +174,53 @@ export function CourierView({
     [myCollections],
   );
 
-  function submitCod(e: React.FormEvent) {
+  async function submitCod(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedOrder) return;
     setFeedback(null);
+    if (!isOnline) {
+      setFeedback('Connexion Internet obligatoire : aucun encaissement COD hors ligne ne sera confirmé.');
+      return;
+    }
+    const minor = Math.round((Number(amountDzd) || 0) * 100);
+    const alreadyCollected = collections
+      .filter((collection) => collection.orderId === selectedOrder.id)
+      .reduce((sum, collection) => sum + collection.amountMinor, 0);
+    const remaining = Math.max(0, selectedOrder.totalMinor - alreadyCollected);
+    if (!/^\\d{4}$/.test(otpInput)) {
+      setFeedback('Saisissez le code OTP à 4 chiffres communiqué par le client.');
+      return;
+    }
+    if (!hasSignature || !canvasRef.current) {
+      setFeedback('La signature du réceptionnaire est obligatoire.');
+      return;
+    }
+    if (!recipientName.trim() || minor <= 0 || minor > remaining) {
+      setFeedback(`Vérifiez le réceptionnaire et le montant. Solde restant : ${formatMoneyDzd(remaining)}.`);
+      return;
+    }
+    setIsSubmittingCod(true);
     try {
-      const minor = Math.round((Number(amountDzd) || 0) * 100);
-      const signatureDataUrl =
-        hasSignature && canvasRef.current ? canvasRef.current.toDataURL('image/png') : undefined;
-
-      onRecordCodCollection({
+      const signatureDataUrl = canvasRef.current.toDataURL('image/png');
+      await onRecordCodCollection({
         orderId: selectedOrder.id,
         amountMinor: minor,
-        recipientName,
+        recipientName: recipientName.trim(),
         otpInput,
         signatureDataUrl,
-        idempotencyKey: `cod-${selectedOrder.id}-${selectedOrder.attempts.length + 1}`,
+        idempotencyKey: collectionIdempotencyKey,
       });
       setSelectedOrder(null);
       setRecipientName('');
       setOtpInput('');
+      setAmountDzd('');
       setHasSignature(false);
-      setFeedback(
-        isOnline
-          ? 'Livraison confirmée, preuve signée et encaissement COD synchronisé.'
-          : 'Livraison, signature et encaissement enregistrés dans la file Outbox locale.',
-      );
+      setCollectionIdempotencyKey(crypto.randomUUID());
+      setFeedback('Encaissement COD enregistré sur le serveur et preuve signée conservée.');
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Erreur COD.');
+    } finally {
+      setIsSubmittingCod(false);
     }
   }
 
@@ -396,8 +417,10 @@ export function CourierView({
                         onClick={() => {
                           setSelectedOrder(ord);
                           setRecipientName(ord.customerName);
-                          setAmountDzd(String(ord.totalMinor / 100));
-                          setOtpInput(ord.deliveryOtp);
+                          const collected = collections.filter((item) => item.orderId === ord.id).reduce((sum, item) => sum + item.amountMinor, 0);
+                          setAmountDzd(String(Math.max(0, ord.totalMinor - collected) / 100));
+                          setOtpInput('');
+                          setCollectionIdempotencyKey(crypto.randomUUID());
                         }}
                         className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
                       >
@@ -429,6 +452,7 @@ export function CourierView({
             className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4"
           >
             <h3 className="text-lg font-semibold">Encaissement COD · {selectedOrder.orderNumber}</h3>
+            {!isOnline && <p role="alert" className="text-xs text-red-700 dark:text-red-300">Connexion Internet obligatoire pour valider et conserver la preuve COD.</p>}
             <div>
               <label htmlFor="cod-recipient" className="block text-xs font-medium mb-1">
                 Nom du réceptionnaire *
@@ -462,7 +486,11 @@ export function CourierView({
                 <input
                   id="cod-otp"
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value)}
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\\D/g, '').slice(0, 4))}
+                  inputMode="numeric"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
+                  required
                   className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
                 />
               </div>
@@ -472,7 +500,7 @@ export function CourierView({
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <PenTool className="h-3.5 w-3.5 text-[#2F684E]" />
-                  Signature client (preuve de remise)
+                  Signature client (preuve de remise) *
                 </span>
                 <button
                   type="button"
@@ -504,8 +532,8 @@ export function CourierView({
               >
                 Annuler
               </button>
-              <button type="submit" className="min-h-[42px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
-                Confirmer l’encaissement
+              <button type="submit" disabled={!isOnline || isSubmittingCod} className="min-h-[42px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                {isSubmittingCod ? 'Enregistrement…' : 'Confirmer l’encaissement'}
               </button>
             </div>
           </form>
