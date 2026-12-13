@@ -8,7 +8,6 @@ import {
   Info,
   Lock,
   MoreHorizontal,
-  Menu,
   PackageSearch,
   Percent,
   ReceiptText,
@@ -80,13 +79,11 @@ export function RoleBottomBar({
   onSelectBackofficeTab,
 }: RoleBottomBarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // Close drawer whenever role or space switches
   useEffect(() => {
     setDrawerOpen(false);
-    setDesktopDrawerOpen(false);
   }, [roleKey, space]);
 
   const primaryItems: BottomBarItem[] = [];
@@ -195,7 +192,7 @@ export function RoleBottomBar({
       },
       {
         id: 'bo-catalog',
-        label: 'Catalogue & Stock',
+        label: 'Catalogue',
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
@@ -206,13 +203,6 @@ export function RoleBottomBar({
         icon: ClipboardList,
         active: space === 'backoffice' && backofficeTab === 'inventory',
         onSelect: () => onSelectBackofficeTab('inventory'),
-      },
-      {
-        id: 'bo-reports',
-        label: 'Rapports',
-        icon: BarChart3,
-        active: space === 'backoffice' && backofficeTab === 'reports',
-        onSelect: () => onSelectBackofficeTab('reports'),
       },
       {
         id: 'space-pos',
@@ -233,7 +223,7 @@ export function RoleBottomBar({
       },
       {
         id: 'bo-catalog',
-        label: 'Catalogue & Stock',
+        label: 'Catalogue',
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
@@ -244,13 +234,6 @@ export function RoleBottomBar({
         icon: ClipboardList,
         active: space === 'backoffice' && backofficeTab === 'inventory',
         onSelect: () => onSelectBackofficeTab('inventory'),
-      },
-      {
-        id: 'bo-tax',
-        label: 'TVA',
-        icon: Percent,
-        active: space === 'backoffice' && backofficeTab === 'tax',
-        onSelect: () => onSelectBackofficeTab('tax'),
       },
       {
         id: 'bo-reports',
@@ -261,7 +244,7 @@ export function RoleBottomBar({
       },
     );
   } else {
-    // Owner: only transactionally persisted workspace modules are exposed.
+    // Owner: keep 4 primary slots + Plus so bottom bar stays a crisp single row across all screens.
     primaryItems.push(
       {
         id: 'bo-dashboard',
@@ -272,7 +255,7 @@ export function RoleBottomBar({
       },
       {
         id: 'bo-catalog',
-        label: 'Catalogue & Stock',
+        label: 'Catalogue',
         icon: Boxes,
         active: space === 'backoffice' && backofficeTab === 'catalog',
         onSelect: () => onSelectBackofficeTab('catalog'),
@@ -283,20 +266,6 @@ export function RoleBottomBar({
         icon: ClipboardList,
         active: space === 'backoffice' && backofficeTab === 'inventory',
         onSelect: () => onSelectBackofficeTab('inventory'),
-      },
-      {
-        id: 'bo-tax',
-        label: 'TVA',
-        icon: Percent,
-        active: space === 'backoffice' && backofficeTab === 'tax',
-        onSelect: () => onSelectBackofficeTab('tax'),
-      },
-      {
-        id: 'bo-reports',
-        label: 'Rapports',
-        icon: BarChart3,
-        active: space === 'backoffice' && backofficeTab === 'reports',
-        onSelect: () => onSelectBackofficeTab('reports'),
       },
       {
         id: 'space-pos',
@@ -309,15 +278,31 @@ export function RoleBottomBar({
   }
 
   if (roleKey === 'manager') {
-    overflowItems.push({
-      id: 'bo-orders',
-      label: 'Commandes Web',
-      icon: Truck,
-      active: space === 'backoffice' && backofficeTab === 'orders',
-      onSelect: () => onSelectBackofficeTab('orders'),
-    });
+    overflowItems.push(
+      {
+        id: 'bo-reports',
+        label: 'Rapports',
+        icon: BarChart3,
+        active: space === 'backoffice' && backofficeTab === 'reports',
+        onSelect: () => onSelectBackofficeTab('reports'),
+      },
+      {
+        id: 'bo-orders',
+        label: 'Commandes Web',
+        icon: Truck,
+        active: space === 'backoffice' && backofficeTab === 'orders',
+        onSelect: () => onSelectBackofficeTab('orders'),
+      },
+    );
   } else if (roleKey === 'admin') {
     overflowItems.push(
+      {
+        id: 'bo-tax',
+        label: 'TVA',
+        icon: Percent,
+        active: space === 'backoffice' && backofficeTab === 'tax',
+        onSelect: () => onSelectBackofficeTab('tax'),
+      },
       {
         id: 'bo-orders',
         label: 'Commandes Web',
@@ -358,6 +343,20 @@ export function RoleBottomBar({
     }
   } else if (roleKey === 'owner') {
     overflowItems.push(
+      {
+        id: 'bo-tax',
+        label: 'TVA',
+        icon: Percent,
+        active: space === 'backoffice' && backofficeTab === 'tax',
+        onSelect: () => onSelectBackofficeTab('tax'),
+      },
+      {
+        id: 'bo-reports',
+        label: 'Rapports',
+        icon: BarChart3,
+        active: space === 'backoffice' && backofficeTab === 'reports',
+        onSelect: () => onSelectBackofficeTab('reports'),
+      },
       {
         id: 'bo-orders',
         label: 'Commandes Web',
@@ -423,65 +422,6 @@ export function RoleBottomBar({
           </section>
         </div>
       )}
-      <button
-        type="button"
-        aria-label="Ouvrir le menu principal"
-        onClick={() => setDesktopDrawerOpen(true)}
-        className="no-print hidden md:flex fixed left-4 top-24 z-40 items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2.5 text-xs font-semibold shadow-lg hover:border-[#2F684E]"
-      >
-        <Menu className="h-4 w-4" />
-        Menu
-      </button>
-
-      {desktopDrawerOpen && (
-        <div
-          className="no-print fixed inset-0 z-50 hidden bg-black/40 md:flex"
-          onClick={() => setDesktopDrawerOpen(false)}
-        >
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label="Navigation principale"
-            onClick={(e) => e.stopPropagation()}
-            className="m-auto flex h-[min(680px,90vh)] w-[min(920px,94vw)] overflow-hidden rounded-[28px] border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] shadow-2xl"
-          >
-            <nav aria-label={`Navigation rapide ${roleKey}`} className="flex w-[76px] shrink-0 flex-col items-center gap-3 bg-[#20202E] px-2 py-5 text-white">
-              <div className="mb-3 grid h-10 w-10 place-items-center rounded-2xl bg-white/10 text-sm font-black uppercase">{roleKey.slice(0,1)}</div>
-              {[...primaryItems].slice(0,7).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button key={item.id} type="button" title={item.label} aria-label={item.label} onClick={() => { item.onSelect(); setDesktopDrawerOpen(false); }}
-                    className={`grid h-11 w-11 place-items-center rounded-2xl transition-colors ${item.active ? 'bg-[#2F684E] text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
-                    <Icon className="h-5 w-5" />
-                  </button>
-                );
-              })}
-              <div className="mt-auto">
-                <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="grid h-10 w-10 place-items-center rounded-xl text-white/70 hover:bg-white/10"><X className="h-4 w-4" /></button>
-              </div>
-            </nav>
-            <section className="min-w-0 flex-1 overflow-y-auto p-6 sm:p-8">
-              <div className="mb-6 flex items-center justify-between">
-                <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2F684E]">Espace de travail</p><h2 className="mt-1 text-xl font-bold">Navigation · {roleKey}</h2><p className="mt-1 text-xs text-[#78827B]">Accès adaptés aux autorisations de votre rôle</p></div>
-                <button type="button" aria-label="Fermer le menu" onClick={() => setDesktopDrawerOpen(false)} className="rounded-xl border border-[#D7D1C3] p-2 hover:bg-[#EFECE4]"><X className="h-4 w-4" /></button>
-              </div>
-              <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-                {[...primaryItems, ...overflowItems].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button key={item.id} type="button" onClick={() => { item.onSelect(); setDesktopDrawerOpen(false); }}
-                      className={`group flex min-h-[126px] flex-col items-start justify-between rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${item.active ? 'border-[#2F684E] bg-[#2F684E]/10' : 'border-[#E3E0D8] bg-white dark:border-[#2C3731] dark:bg-[#1B221E]'}`}>
-                      <span className={`grid h-11 w-11 place-items-center rounded-2xl ${item.active ? 'bg-[#2F684E] text-white' : 'bg-[#F0F1F5] text-[#24243A] dark:bg-white/10 dark:text-white'}`}><Icon className="h-5 w-5" /></span>
-                      <span className="flex w-full items-center justify-between gap-2 text-sm font-semibold"><span className="truncate">{item.label}</span>{item.badge !== undefined && <span className="rounded-full bg-[#2F684E]/15 px-2 py-0.5 text-[10px]">{item.badge}</span>}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          </aside>
-        </div>
-      )}
-
       {drawerOpen && overflowItems.length > 0 && (
         <div
           className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-3 sm:p-4"
@@ -492,7 +432,7 @@ export function RoleBottomBar({
             aria-modal="true"
             aria-label="Autres fonctionnalités du rôle"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg mb-16 lg:mb-20 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] p-4 shadow-2xl space-y-3"
+            className="w-full max-w-lg max-h-[82vh] overflow-y-auto mb-16 md:mb-20 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#161C19] p-4 shadow-2xl space-y-3"
           >
             <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-2.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-[#5F6C64] dark:text-[#94A199]">
@@ -502,12 +442,12 @@ export function RoleBottomBar({
                 type="button"
                 aria-label="Fermer le menu"
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1 text-[#5F6C64] hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg p-1 text-[#5F6C64] hover:bg-[#EFECE4] dark:hover:bg-[#1F2722]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-2">
               {overflowItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -518,7 +458,7 @@ export function RoleBottomBar({
                       item.onSelect();
                       setDrawerOpen(false);
                     }}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                    className={`min-h-[44px] flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                       item.active
                         ? 'border-[#2F684E] bg-[#2F684E] text-white'
                         : 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] text-[#1D2420] dark:text-[#EEF1EE] hover:border-[#2F684E]'
@@ -541,10 +481,10 @@ export function RoleBottomBar({
 
       <nav
         aria-label="Barre de navigation par rôle"
-        className="no-print fixed bottom-0 inset-x-0 z-40 border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden lg:bottom-4 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:w-auto lg:min-w-[460px] lg:max-w-3xl lg:rounded-2xl lg:border lg:shadow-xl"
+        className="no-print fixed bottom-0 inset-x-0 z-40 border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:bottom-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-auto md:min-w-[480px] md:max-w-3xl md:rounded-2xl md:border md:pb-0 md:shadow-xl"
       >
         <div
-          className={`mx-auto grid gap-1 px-2 py-1.5 sm:px-3 ${
+          className={`mx-auto grid gap-1 px-1.5 py-1 md:px-2.5 md:py-1.5 ${
             overflowItems.length > 0
               ? 'grid-cols-5'
               : primaryItems.length === 3
@@ -563,7 +503,7 @@ export function RoleBottomBar({
                   item.onSelect();
                 }}
                 aria-current={item.active ? 'page' : undefined}
-                className={`relative flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap ${
+                className={`relative min-h-[44px] md:min-h-[40px] flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 rounded-xl px-1.5 md:px-3 py-1.5 text-[11px] md:text-xs font-semibold whitespace-nowrap ${
                   item.active
                     ? 'bg-[#2F684E] text-white'
                     : item.danger
@@ -575,7 +515,7 @@ export function RoleBottomBar({
                   <Icon className="h-4 w-4 shrink-0" />
                   {item.badge !== undefined && (
                     <span
-                      className={`sm:hidden rounded-md px-1 py-0.2 font-mono-tabular text-[10px] font-bold leading-tight ${
+                      className={`md:hidden rounded-md px-1 font-mono-tabular text-[10px] font-bold leading-tight ${
                         item.active
                           ? 'bg-white/25 text-white'
                           : 'bg-[#2F684E]/15 text-[#2F684E] dark:text-[#7EC49E]'
@@ -588,7 +528,7 @@ export function RoleBottomBar({
                 <span className="truncate max-w-full">{item.label}</span>
                 {item.badge !== undefined && (
                   <span
-                    className={`hidden sm:inline-block rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold ${
+                    className={`hidden md:inline-block rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold ${
                       item.active
                         ? 'bg-white/20 text-white'
                         : 'bg-[#2F684E]/15 text-[#2F684E] dark:text-[#7EC49E]'
@@ -606,7 +546,7 @@ export function RoleBottomBar({
               type="button"
               onClick={() => setDrawerOpen((prev) => !prev)}
               aria-expanded={drawerOpen}
-              className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] md:min-h-[40px] flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 rounded-xl px-1.5 md:px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-colors whitespace-nowrap ${
                 drawerOpen || hasOverflowActive
                   ? 'bg-[#1D2420] text-white dark:bg-[#2F684E]'
                   : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'

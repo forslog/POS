@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { BookOpen } from 'lucide-react';
 import { supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
 import { getLocalRuntimeStatus, type LocalRuntimeStatus } from './localRuntime';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
+import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
 export interface Membership {
   id: string;
@@ -73,8 +75,8 @@ async function requestSession(user: User): Promise<Membership[]> {
 
 function Panel({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#F3EFE5] dark:bg-[#151A17] p-5">
-      <section className="w-full max-w-md rounded-2xl border border-[#E2DDD0] dark:border-[#354239] bg-white dark:bg-[#202923] p-7 shadow-xl">
+    <main className="min-h-screen flex items-center justify-center bg-[#F3EFE5] dark:bg-[#151A17] p-4 sm:p-6">
+      <section className="w-full max-w-md rounded-2xl border border-[#E2DDD0] dark:border-[#354239] bg-white dark:bg-[#202923] p-5 sm:p-7 shadow-xl text-[#1D2420] dark:text-[#EEF1EE]">
         {children}
       </section>
     </main>
@@ -119,6 +121,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [seedMessage, setSeedMessage] = useState('');
   const [hasOperationalStore, setHasOperationalStore] = useState(false);
   const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
@@ -376,7 +379,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Identité et privilèges vérifiés par Supabase. Accès transversal sans membership organisationnel.
       </p>
-      <div className="mt-5 rounded-xl border p-4">
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
         {platformError ? <p role="alert" className="mt-2 text-sm text-red-600">{platformError}</p> : null}
@@ -384,7 +387,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <label htmlFor="initial-admin-email" className="text-xs font-medium">Compte existant confirmé à désigner Admin initial</label>
           <input id="initial-admin-email" type="email" value={initialAdminEmail}
             onChange={(event) => setInitialAdminEmail(event.target.value)}
-            className="mt-1 w-full rounded-lg border p-2.5 bg-transparent text-sm"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 bg-transparent text-sm"
             placeholder="admin@exemple.com" />
           <p className="mt-1 text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">
             Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Aucun Owner organisationnel n’est créé.
@@ -397,7 +400,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <div className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{organization.slug} · {organization.status}</div>
               <button type="button" onClick={() => void handleAssignInitialAdmin(organization.id)}
                 disabled={!initialAdminEmail.trim() || adminAssignmentBusy === organization.id}
-                className="mt-2 rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50">
+                className="mt-2 min-h-[40px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] px-3 py-1.5 text-xs font-medium disabled:opacity-50">
                 {adminAssignmentBusy === organization.id ? 'Attribution…' : 'Attribuer Admin initial'}
               </button>
             </li>
@@ -405,17 +408,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </ul>
         {adminAssignmentMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{adminAssignmentMessage}</p> : null}
       </div>
-      <div className="mt-4 rounded-xl border p-4">
+      <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Créer une organisation</div>
         <input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)}
-          maxLength={120} className="mt-3 w-full rounded-lg border p-3 bg-transparent" placeholder="Nom de l’organisation" />
+          maxLength={120} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 bg-transparent" placeholder="Nom de l’organisation" />
         <button onClick={() => void handleCreateOrganization()} disabled={busy}
-          className="mt-3 w-full rounded-lg bg-[#2F684E] text-white p-3 disabled:opacity-50">
+          className="mt-3 min-h-[44px] w-full rounded-lg bg-[#2F684E] text-white p-3 font-medium disabled:opacity-50">
           {busy ? 'Création…' : 'Créer sans membership Owner'}
         </button>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
+      <button onClick={() => void handleSignOut()} className="mt-5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
     </Panel>;
   }
 
@@ -441,40 +444,62 @@ export function AuthGate({ children }: { children: ReactNode }) {
         Aucun magasin actif n’est configuré dans cette organisation. Créez les données d’exemple ou configurez un magasin avant d’ouvrir l’espace métier.
       </p>
       {['owner', 'admin'].includes(membership.role) ? (
-        <div className="mt-4 rounded-xl border p-4">
+        <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
           <div className="font-medium text-sm">Jeu de données d’exemple (facultatif)</div>
           <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
             Insère dans cette organisation Supabase un magasin, un dépôt, une caisse, trois produits et une zone. Aucun client, vente ou paiement fictif n’est créé.
           </p>
-          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 w-full rounded-lg border p-3 disabled:opacity-50">
+          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 font-medium disabled:opacity-50">
             {seedBusy ? 'Insertion dans Supabase…' : 'Créer les données d’exemple dans Supabase'}
           </button>
           {seedMessage ? <p className="mt-2 text-xs text-emerald-700">{seedMessage}</p> : null}
         </div>
       ) : null}
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <button onClick={() => void handleSignOut()} className="mt-5 w-full rounded-lg border p-3">Se déconnecter</button>
-    </Panel></OrganizationContext.Provider>;
+      <button
+        type="button"
+        onClick={() => setTutorialOpen(true)}
+        className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
+      >
+        <BookOpen className="h-3.5 w-3.5" />
+        <span>Guide nouvel utilisateur</span>
+      </button>
+      <button onClick={() => void handleSignOut()} className="mt-2.5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
+    </Panel>
+    <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
+    </OrganizationContext.Provider>;
   }
 
   if (state.status === 'loading' || state.status === 'checking_session') {
-    return <Panel><p className="text-sm text-[#5F6C64]">Vérification sécurisée de la session…</p></Panel>;
+    return <Panel><p className="text-sm text-[#5F6C64] dark:text-[#B6C1B9]">Vérification sécurisée de la session…</p></Panel>;
   }
 
   if (state.status === 'configuration_error') {
-    return <Panel>
-      <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
-      <p className="text-sm text-[#5F6C64]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build, puis appliquez les migrations Supabase.</p>
-    </Panel>;
+    return <>
+      <Panel>
+        <h1 className="text-xl font-semibold mb-3">Configuration Supabase requise</h1>
+        <p className="text-sm text-[#5F6C64] dark:text-[#B6C1B9]">Définissez VITE_SUPABASE_URL et VITE_SUPABASE_PUBLISHABLE_KEY dans l’environnement de build, puis appliquez les migrations Supabase.</p>
+        <button
+          type="button"
+          onClick={() => setTutorialOpen(true)}
+          className="mt-5 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          <span>Guide nouvel utilisateur</span>
+        </button>
+      </Panel>
+      <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
+    </>;
   }
 
-  return <Panel>
+  return <>
+  <Panel>
     <div className="mb-6">
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">POS · Compte sécurisé</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">
         {state.status === 'no_membership' ? 'Accès en attente' : 'Connexion'}
       </h1>
-      <p className="text-sm mt-2 text-[#5F6C64] dark:text-[#B6C1B9]">
+      <p className="mt-2 break-words text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {state.status === 'no_membership'
           ? `Compte connecté : ${state.user.email || state.user.id}. Aucun membership actif n’est associé à ce compte. Demandez à l’administrateur de votre organisation de vous inviter ou d’approuver votre accès.`
           : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
@@ -488,10 +513,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
       />
     ) : null}
     {state.status === 'no_membership' ? (
-      <button onClick={() => void handleSignOut()} className="w-full p-2 text-sm underline">Changer de compte</button>
+      <button onClick={() => void handleSignOut()} className="min-h-[44px] w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
       <button onClick={() => void handleGoogleSignIn()} disabled={busy}
-        className="w-full rounded-lg border border-[#D8D3C7] p-3 font-medium disabled:opacity-50">
+        className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E] disabled:opacity-50">
         {busy ? 'Redirection vers Google…' : 'Continuer avec Google'}
       </button>
     )}
@@ -499,7 +524,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p role="alert" className="mt-4 text-sm text-red-600">{state.status === 'error' ? state.message : error}</p>
     )}
     {state.status === 'error' && state.user && (
-      <button onClick={() => void refreshSession(state.user!)} className="mt-3 text-sm underline">Réessayer</button>
+      <button onClick={() => void refreshSession(state.user!)} className="mt-3 min-h-[44px] text-sm underline">Réessayer</button>
     )}
-  </Panel>;
+    <div className="mt-5 border-t border-[#E2DDD0] dark:border-[#354239] pt-4">
+      <button
+        type="button"
+        onClick={() => setTutorialOpen(true)}
+        className="min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
+      >
+        <BookOpen className="h-3.5 w-3.5" />
+        <span>Guide nouvel utilisateur</span>
+      </button>
+    </div>
+  </Panel>
+  <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
+  </>;
 }

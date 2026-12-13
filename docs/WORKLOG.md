@@ -774,6 +774,8 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - **SQL & Sécurité vitrine (`20261213100000_public_storefront_product_metrics.sql` + `supabase/tests/public_storefront_metrics.sql`)** : enrichissement de `pos_get_public_storefront(p_slug)` avec `available_stock`, `stock_by_store`, `active_order_qty`, `purchased_qty`, `track_stock` et `allow_negative_stock`, sans exposition des coûts d'achat ni données personnelles. À pousser sur `mevzxtxsctuxmogywwyw` hors sandbox.
 - **Domaine & Tests (`src/domain/reports.ts`, `src/domain/rules.test.ts`)** : implémentation et validation unitaire de `computeStorefrontProductStats` et `computeProductDemandProfitAnalytics`.
 - **Interfaces (`PublicStorefrontPage.tsx`, `StorefrontView.tsx`, `BackofficeView.tsx`, `App.tsx`)** : affichage par produit du stock disponible, des commandes en cours et du total acheté (avec blocage panier en rupture), tableau triable fréquence/achats/CA HT/bénéfice par article et recommandations priorisées d'augmentation pré-remplissant le réapprovisionnement ou l'édition tarifaire.
+- **Tutoriel nouveaux utilisateurs (`OnboardingTutorialModal.tsx`, `docs/GUIDE_NOUVEAUX_UTILISATEURS.md`)** : ajout d’un guide interactif en 5 parcours par profil (Client e-commerce, Nouveau membre, Caisse POS, Back-office & Profit, Livreur COD) branché sur `PublicStorefrontPage`, `AuthGate` et `App`.
+
 
 
 

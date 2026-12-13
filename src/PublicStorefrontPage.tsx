@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { supabase, supabaseConfigured } from './auth/supabase';
+import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 
 interface PublicStore {
   id: string;
@@ -81,6 +83,8 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [loading, setLoading] = useState(true);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [error, setError] = useState('');
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string } | null>(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
   const trackingTokenRef = useRef(`trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`);
@@ -265,51 +269,75 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     }
   }
 
+  const totalCartUnits = cartItems.reduce((sum, line) => sum + line.quantity, 0);
+
   return (
-    <main className="min-h-screen bg-[#F8F9FC] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="text-lg font-bold tracking-tight text-[#1D3477]">Boutiques</a>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onOpenAccount} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-[#1D3477]">{email || 'Mon compte'}</button>
-            <button type="button" onClick={onOpenStaff} className="rounded-xl bg-[#1D3477] px-4 py-2.5 text-sm font-semibold text-white">Espace établissement</button>
+    <main className="min-h-screen bg-[#F8F9FC] text-slate-900 pb-20 lg:pb-0">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
+          <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="text-base sm:text-lg font-bold tracking-tight text-[#1D3477] whitespace-nowrap shrink-0">Boutiques</a>
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setTutorialOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="h-4 w-4 text-[#1D3477]" />
+              <span className="hidden min-[380px]:inline">Guide</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              title={email || 'Mon compte'}
+              className="min-h-[40px] max-w-[115px] sm:max-w-[200px] truncate rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-[#1D3477] shrink-0"
+            >
+              {email || 'Mon compte'}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenStaff}
+              className="min-h-[40px] rounded-xl bg-[#1D3477] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0"
+            >
+              <span className="hidden sm:inline">Espace établissement</span>
+              <span className="sm:hidden">Équipe</span>
+            </button>
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
         {slug && storefront ? (
           <>
-            <div className="rounded-2xl bg-[#1D3477] px-6 py-8 text-white sm:px-9">
+            <div className="rounded-2xl bg-[#1D3477] px-5 py-6 text-white sm:px-9 sm:py-8">
               <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
-              <h1 className="mt-2 text-3xl font-bold">{storefront.organization.name}</h1>
+              <h1 className="mt-2 text-2xl sm:text-3xl font-bold">{storefront.organization.name}</h1>
               <p className="mt-2 text-sm text-blue-100">Catalogue public · Paiement à la livraison</p>
             </div>
             {confirmation ? (
-              <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+              <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:p-6">
                 <h2 className="text-lg font-bold text-emerald-900">Commande enregistrée</h2>
                 <p className="mt-2 text-sm text-emerald-800">Référence : <strong>{confirmation.orderNumber}</strong></p>
-                <p className="mt-1 text-sm text-emerald-800">Total à régler à la livraison : <strong>{money(confirmation.totalMinor, confirmation.currency)}</strong></p>
+                <p className="mt-1 text-sm text-emerald-800">Total à régler à la livraison : <strong className="tabular-nums">{money(confirmation.totalMinor, confirmation.currency)}</strong></p>
                 <div className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
                   <p className="text-xs font-semibold text-emerald-900">Jeton privé de suivi — conservez-le</p>
                   <code className="mt-1 block break-all text-xs text-emerald-950">{confirmation.trackingToken}</code>
                   <p className="mt-1 text-xs text-emerald-800">Ce jeton n’est affiché qu’à la confirmation. Le serveur ne conserve que son empreinte SHA-256.</p>
                 </div>
-                <button type="button" onClick={onOpenAccount} className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Suivre ma commande</button>
+                <button type="button" onClick={onOpenAccount} className="mt-4 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white">Suivre ma commande</button>
               </section>
             ) : null}
-            <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-              <section>
+            <div className="mt-6 grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <section className="min-w-0">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <h2 className="text-lg font-semibold">Catalogue ({products.length})</h2>
                   <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm sm:max-w-sm" />
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm sm:max-w-sm" />
                 </div>
                 {storefront.stores.length > 1 ? (
-                  <select value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className="mt-4 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                  <select value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className="mt-4 min-h-[44px] w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
                     {storefront.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
                   </select>
                 ) : storefront.stores[0] ? <p className="mt-3 text-sm text-slate-500">{storefront.stores[0].name}</p> : null}
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                <div className="mt-5 grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
                   {products.map((product) => {
                     const stock = getProductStock(product);
                     const inCartQty = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
@@ -317,18 +345,26 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     const cartAtLimit = isProductOrderBlocked(product, inCartQty + 1);
                     const activeOrdersQty = Number(product.active_order_qty ?? 0);
                     const purchasedQty = Number(product.purchased_qty ?? 0);
+                    const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
-                      <article key={product.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4">
+                      <article key={product.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
                         <div>
-                          <div className="flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">
-                            {product.metadata?.image_url ? (
-                              <img src={product.metadata.image_url} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
+                          <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">
+                            {hasImage ? (
+                              <img
+                                src={product.metadata?.image_url}
+                                alt={product.name}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                onError={() => setBrokenImages((prev) => ({ ...prev, [product.id]: true }))}
+                                className="h-full w-full object-cover"
+                              />
                             ) : (
                               product.name.slice(0, 1).toUpperCase()
                             )}
                           </div>
                           <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold">{product.name}</p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 truncate text-xs text-slate-500">
                             {[product.category, product.sku].filter(Boolean).join(' · ')}
                           </p>
                           <dl className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-600">
@@ -350,9 +386,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                             type="button"
                             disabled={outOfStock || cartAtLimit}
                             onClick={() => addToCart(product)}
-                            className="mt-3 w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                            className="mt-3 min-h-[42px] w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                           >
-                            {outOfStock ? 'Rupture de stock' : cartAtLimit ? 'Maximum en stock' : 'Ajouter au panier'}
+                            {outOfStock ? 'Rupture de stock' : cartAtLimit ? 'Maximum en stock' : inCartQty > 0 ? `Ajouter (${inCartQty})` : 'Ajouter au panier'}
                           </button>
                         </div>
                       </article>
@@ -361,7 +397,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 </div>
                 {!products.length ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">Aucun produit public disponible.</p> : null}
               </section>
-              <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5">
+              <aside id="public-checkout-panel" className="h-fit rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 lg:sticky lg:top-20">
                 <h2 className="text-lg font-bold">Votre panier ({cartItems.length})</h2>
                 {cartItems.length ? (
                   <ul className="mt-4 space-y-3">
@@ -369,11 +405,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                       const canIncrement = !isProductOrderBlocked(line.product, line.quantity + 1);
                       return (
                         <li key={line.product.id} className="border-b border-slate-100 pb-3">
-                          <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.product.name}</span><span className="tabular-nums">{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
+                          <div className="flex justify-between gap-3 text-sm"><span className="min-w-0 font-medium">{line.product.name}</span><span className="shrink-0 tabular-nums">{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
                           <div className="mt-2 flex items-center gap-2">
-                            <button type="button" onClick={() => updateQuantity(line.product, line.quantity - 1)} className="h-8 w-8 rounded-lg border">−</button>
-                            <span className="min-w-6 text-center text-sm tabular-nums">{line.quantity}</span>
-                            <button type="button" disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="h-8 w-8 rounded-lg border disabled:opacity-40">+</button>
+                            <button type="button" aria-label={`Diminuer ${line.product.name}`} onClick={() => updateQuantity(line.product, line.quantity - 1)} className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-slate-200 font-semibold">−</button>
+                            <span className="min-w-7 text-center text-sm tabular-nums">{line.quantity}</span>
+                            <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-slate-200 font-semibold disabled:opacity-40">+</button>
                           </div>
                         </li>
                       );
@@ -383,22 +419,22 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 {cartItems.length ? (
                   <form onSubmit={(event) => void placeOrder(event)} className="mt-5 space-y-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Livraison à domicile · paiement COD</p>
-                    <input required value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Nom complet" className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <input required value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Téléphone" className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <select required value={wilaya} onChange={(event) => setWilaya(event.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
+                    <input required value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Nom complet" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+                    <input required value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Téléphone" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+                    <select required value={wilaya} onChange={(event) => setWilaya(event.target.value)} className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
                       <option value="">Wilaya</option>
                       {Array.from(new Set(storefront.delivery_zones.flatMap((zone) => zone.regions))).sort().map((region) => <option key={region} value={region}>{region}</option>)}
                     </select>
-                    <input required value={commune} onChange={(event) => setCommune(event.target.value)} placeholder="Commune" className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+                    <input required value={commune} onChange={(event) => setCommune(event.target.value)} placeholder="Commune" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
                     <textarea required value={addressLine} onChange={(event) => setAddressLine(event.target.value)} placeholder="Adresse complète" rows={2} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <input value={landmark} onChange={(event) => setLandmark(event.target.value)} placeholder="Repère (facultatif)" className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
+                    <input value={landmark} onChange={(event) => setLandmark(event.target.value)} placeholder="Repère (facultatif)" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
+                    <div className="space-y-2 border-t border-slate-100 pt-3 text-sm tabular-nums">
                       <div className="flex justify-between"><span>Sous-total</span><span>{money(subtotalMinor, storefront.organization.currency)}</span></div>
                       <div className="flex justify-between"><span>Livraison {deliveryZone ? `· ${deliveryZone.name}` : ''}</span><span>{deliveryZone ? money(shippingMinor, storefront.organization.currency) : 'Indisponible'}</span></div>
                       <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(totalMinor, storefront.organization.currency)}</span></div>
                     </div>
-                    {!email ? <p className="text-xs text-amber-700">Connexion client requise pour valider la commande.</p> : <p className="text-xs text-slate-500">Connecté : {email}</p>}
-                    <button type="submit" disabled={checkoutBusy || !deliveryZone} className="w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    {!email ? <p className="text-xs text-amber-700">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-slate-500">Connecté : {email}</p>}
+                    <button type="submit" disabled={checkoutBusy || !deliveryZone} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
                       {checkoutBusy ? 'Validation…' : email ? 'Confirmer la commande' : 'Se connecter pour commander'}
                     </button>
                   </form>
@@ -408,18 +444,20 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           </>
         ) : !slug ? (
           <>
-            <div className="rounded-2xl bg-[#1D3477] px-6 py-10 text-white sm:px-10">
+            <div className="rounded-2xl bg-[#1D3477] px-5 py-8 text-white sm:px-10 sm:py-10">
               <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Commerce en ligne</p>
-              <h1 className="mt-2 text-3xl font-bold sm:text-4xl">Découvrez nos boutiques</h1>
+              <h1 className="mt-2 text-2xl font-bold sm:text-4xl">Découvrez nos boutiques</h1>
               <p className="mt-3 max-w-2xl text-sm text-blue-100">Consultez les catalogues publics des établissements disponibles.</p>
             </div>
             <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {listings.map((listing) => (
-                <article key={listing.organization_id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <h2 className="text-lg font-semibold">{listing.organization_name}</h2>
-                  <p className="mt-1 text-xs text-slate-500">{listing.stores.length} magasin(s)</p>
-                  <ul className="mt-3 space-y-2">{listing.stores.map((store) => <li key={store.id} className="text-sm text-slate-600">{store.name}</li>)}</ul>
-                  <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-4 inline-flex rounded-lg bg-[#1D3477] px-4 py-2 text-sm font-semibold text-white">Voir la boutique</a>
+                <article key={listing.organization_id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
+                  <div>
+                    <h2 className="text-lg font-semibold">{listing.organization_name}</h2>
+                    <p className="mt-1 text-xs text-slate-500 tabular-nums">{listing.stores.length} magasin(s)</p>
+                    <ul className="mt-3 space-y-2">{listing.stores.map((store) => <li key={store.id} className="text-sm text-slate-600">{store.name}</li>)}</ul>
+                  </div>
+                  <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#1D3477] px-4 py-2 text-sm font-semibold text-white">Voir la boutique</a>
                 </article>
               ))}
             </section>
@@ -438,7 +476,27 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         {loading ? <p className="py-12 text-center text-sm text-slate-500">Chargement du catalogue…</p> : null}
         {error ? <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p> : null}
       </div>
+      {slug && storefront && cartItems.length > 0 ? (
+        <div className="fixed bottom-3 inset-x-3.5 z-30 mx-auto max-w-md lg:hidden">
+          <button
+            type="button"
+            onClick={() => document.getElementById('public-checkout-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white shadow-xl"
+          >
+            <span className="tabular-nums">{totalCartUnits} article(s) · {money(totalMinor, storefront.organization.currency)}</span>
+            <span className="whitespace-nowrap shrink-0">Voir panier →</span>
+          </button>
+        </div>
+      ) : null}
       <footer className="mt-12 border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">Commandes enregistrées dans Supabase · Livraison à domicile · Paiement à la réception</footer>
+      <OnboardingTutorialModal
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        initialTrack="client"
+        onPrimaryAction={(track) => {
+          if (track === 'team') onOpenStaff();
+        }}
+      />
     </main>
   );
 }

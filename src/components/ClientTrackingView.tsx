@@ -113,9 +113,9 @@ export function ClientTrackingView({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-10">
+    <div className="mx-auto max-w-6xl px-3.5 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-8 sm:space-y-10">
       {/* Token Tracking Lookup */}
-      <section className="rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-6 sm:p-8 space-y-6">
+      <section className="rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-4 sm:p-6 lg:p-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1">
             <h1 className="font-display text-2xl sm:text-3xl font-semibold">{t.trackOrderTitle}</h1>
@@ -134,7 +134,7 @@ export function ClientTrackingView({
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
                 placeholder="trk_..."
-                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] py-2.5 pl-9 pr-3 font-mono-tabular text-xs"
+                className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] py-2.5 pl-9 pr-3 font-mono-tabular text-xs"
               />
             </div>
           </div>
@@ -142,14 +142,14 @@ export function ClientTrackingView({
 
         {/* Quick demo tokens selector for immediate verification */}
         {orders.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5F6C64] dark:text-[#94A199]">
-            <span>Commandes récentes :</span>
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar pb-1 text-xs text-[#5F6C64] dark:text-[#94A199]">
+            <span className="whitespace-nowrap shrink-0">Commandes récentes :</span>
             {orders.slice(0, 4).map((o) => (
               <button
                 key={o.id}
                 type="button"
                 onClick={() => setTokenInput(o.trackingToken)}
-                className={`rounded-lg border px-2.5 py-1 font-mono-tabular transition-colors ${
+                className={`min-h-[36px] rounded-lg border px-2.5 py-1 font-mono-tabular transition-colors whitespace-nowrap shrink-0 ${
                   tokenInput === o.trackingToken
                     ? 'border-[#2F684E] bg-[#2F684E]/10 text-[#2F684E] dark:text-[#7EC49E]'
                     : 'border-[#E2DDD0] dark:border-[#26302B] hover:border-[#2F684E]'
@@ -343,20 +343,20 @@ export function ClientTrackingView({
                     onChange={(e) => setAddrLabel(e.target.value)}
                     className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                   />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       required
                       placeholder="Wilaya *"
                       value={addrWilaya}
                       onChange={(e) => setAddrWilaya(e.target.value)}
-                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      className="min-h-[38px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                     />
                     <input
                       required
                       placeholder="Commune *"
                       value={addrCommune}
                       onChange={(e) => setAddrCommune(e.target.value)}
-                      className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                      className="min-h-[38px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                     />
                   </div>
                   <input
@@ -364,15 +364,15 @@ export function ClientTrackingView({
                     placeholder="Adresse complète *"
                     value={addrLine}
                     onChange={(e) => setAddrLine(e.target.value)}
-                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                    className="min-h-[38px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                   />
                   <input
                     placeholder="Repère (optionnel)"
                     value={addrLandmark}
                     onChange={(e) => setAddrLandmark(e.target.value)}
-                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
+                    className="min-h-[38px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                   />
-                  <button type="submit" className="w-full rounded-lg bg-[#2F684E] py-1.5 font-semibold text-white">
+                  <button type="submit" className="min-h-[40px] w-full rounded-lg bg-[#2F684E] py-1.5 font-semibold text-white">
                     Enregistrer l’adresse
                   </button>
                 </form>
@@ -392,7 +392,7 @@ export function ClientTrackingView({
                       type="button"
                       aria-label={`Supprimer ${addr.label}`}
                       onClick={() => onRemoveAddress(addr.id)}
-                      className="text-[#6B7870] hover:text-red-600 p-1 shrink-0"
+                      className="text-[#6B7870] hover:text-red-600 p-1.5 shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -402,7 +402,7 @@ export function ClientTrackingView({
             </div>
           </div>
 
-          <div className="lg:col-span-8 rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-6 space-y-4">
+          <div className="lg:col-span-8 rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl font-semibold">Historique des commandes &amp; retours</h2>
               <PackageCheck className="h-5 w-5 text-[#2F684E]" />
@@ -410,47 +410,69 @@ export function ClientTrackingView({
             {customerOrders.length === 0 ? (
               <p className="text-sm text-[#5F6C64] dark:text-[#94A199]">Aucune commande associée à ce compte.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      <th className="py-2 pr-4">Commande</th>
-                      <th className="py-2 pr-4">Livraison</th>
-                      <th className="py-2 pr-4">Paiement</th>
-                      <th className="py-2 pr-4 text-right">Montant</th>
-                      <th className="py-2 text-right">Suivi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
-                    {customerOrders.map((ord) => (
-                      <tr key={ord.id}>
-                        <td className="py-3 pr-4 font-mono-tabular font-medium">{ord.orderNumber}</td>
-                        <td className="py-3 pr-4">{DELIVERY_LABELS[ord.deliveryStatus]}</td>
-                        <td className="py-3 pr-4">{PAYMENT_LABELS[ord.paymentStatus]}</td>
-                        <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(ord.totalMinor)}</td>
-                        <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setTokenInput(ord.trackingToken)}
-                            className="text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:underline"
-                          >
-                            Voir timeline
-                          </button>
-                        </td>
+              <>
+                <div className="sm:hidden space-y-2.5">
+                  {customerOrders.map((ord) => (
+                    <div key={ord.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tabular font-semibold">{ord.orderNumber}</span>
+                        <span className="font-mono-tabular font-semibold">{formatMoneyDzd(ord.totalMinor)}</span>
+                      </div>
+                      <div className="text-[#5F6C64] dark:text-[#94A199]">
+                        {DELIVERY_LABELS[ord.deliveryStatus]} · {PAYMENT_LABELS[ord.paymentStatus]}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTokenInput(ord.trackingToken)}
+                        className="min-h-[38px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E]"
+                      >
+                        Voir timeline
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-xs text-[#5F6C64] dark:text-[#94A199]">
+                        <th className="py-2 pr-4">Commande</th>
+                        <th className="py-2 pr-4">Livraison</th>
+                        <th className="py-2 pr-4">Paiement</th>
+                        <th className="py-2 pr-4 text-right">Montant</th>
+                        <th className="py-2 text-right">Suivi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
+                      {customerOrders.map((ord) => (
+                        <tr key={ord.id}>
+                          <td className="py-3 pr-4 font-mono-tabular font-medium whitespace-nowrap">{ord.orderNumber}</td>
+                          <td className="py-3 pr-4">{DELIVERY_LABELS[ord.deliveryStatus]}</td>
+                          <td className="py-3 pr-4">{PAYMENT_LABELS[ord.paymentStatus]}</td>
+                          <td className="py-3 pr-4 text-right font-mono-tabular whitespace-nowrap">{formatMoneyDzd(ord.totalMinor)}</td>
+                          <td className="py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setTokenInput(ord.trackingToken)}
+                              className="text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:underline"
+                            >
+                              Voir timeline
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
 
             {returns.length > 0 && (
               <div className="pt-4 border-t border-[#E2DDD0] dark:border-[#26302B] space-y-2">
                 <div className="text-xs font-semibold text-[#5F6C64] dark:text-[#94A199]">Retours en cours</div>
                 {returns.map((ret) => (
-                  <div key={ret.id} className="flex items-center justify-between text-xs rounded-xl bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2">
+                  <div key={ret.id} className="flex flex-wrap items-center justify-between gap-2 text-xs rounded-xl bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2">
                     <span className="font-mono-tabular font-medium">{ret.returnNumber} · {ret.sourceReference}</span>
-                    <span>Statut : {ret.status} · {formatMoneyDzd(ret.refundAmountMinor)}</span>
+                    <span className="tabular-nums">Statut : {ret.status} · {formatMoneyDzd(ret.refundAmountMinor)}</span>
                   </div>
                 ))}
               </div>
@@ -461,10 +483,10 @@ export function ClientTrackingView({
 
       {/* Return Modal */}
       {returnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={submitReturn}
-            className="w-full max-w-md rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-6 space-y-4"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4"
           >
             <h3 className="font-display text-lg font-semibold">
               Demande de retour · {returnTarget.order.orderNumber}

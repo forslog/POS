@@ -439,10 +439,10 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
       {history.length ? (
         <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4">
           <h3 className="font-semibold">Historique des comptages</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-nowrap overflow-x-auto no-scrollbar gap-2 pb-1">
             {history.map((count) => (
               <button key={count.id} type="button" onClick={() => { setSelectedCountId(count.id); setPage(0); setHighlightedLineId(null); }}
-                className={`rounded-lg border px-3 py-2 text-xs ${selectedCountId === count.id ? 'border-[#2F684E] bg-[#2F684E]/10' : ''}`}>
+                className={`min-h-[40px] rounded-lg border px-3 py-2 text-xs whitespace-nowrap shrink-0 ${selectedCountId === count.id ? 'border-[#2F684E] bg-[#2F684E]/10 font-semibold' : 'border-[#D7D1C3] dark:border-[#2C3731]'}`}>
                 {count.count_number} · {count.status}
               </button>
             ))}
@@ -461,17 +461,17 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void exportCsv()} disabled={exporting || lineCount === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-50">
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 min-h-[40px] text-xs font-medium disabled:opacity-50 whitespace-nowrap">
                 <Download className="h-3.5 w-3.5" /> {exporting ? 'Export…' : 'Export CSV'}
               </button>
               {isEditable ? (
                 <>
                   <button type="button" onClick={() => void cancelCount()} disabled={busy}
-                    className="inline-flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-xs text-red-700 disabled:opacity-50">
+                    className="inline-flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 min-h-[40px] text-xs text-red-700 disabled:opacity-50 whitespace-nowrap">
                     <XCircle className="h-4 w-4" /> Annuler
                   </button>
                   <button type="button" onClick={() => void finalizeCount()} disabled={busy || loading || lineCount===0 || countedCount!==lineCount}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-medium text-white disabled:opacity-50">
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#2F684E] px-3 py-2 min-h-[40px] text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap">
                     {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     Valider l’inventaire
                   </button>
@@ -485,11 +485,11 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
           </p> : null}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
               <input value={search} onChange={(event) => setSearch(event.target.value)}
                 placeholder="Filtrer cette page…" aria-label="Filtrer les articles"
-                className="w-full sm:w-56 rounded-lg border bg-transparent px-3 py-2 text-sm" />
-              <div className="relative flex-1 sm:w-64">
+                className="w-full sm:w-56 min-h-[42px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2 text-sm" />
+              <div className="relative w-full sm:w-64">
                 <ScanBarcode className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F6C64]" />
                 <input
                   value={scanInput}
@@ -507,11 +507,11 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
                   spellCheck={false}
                   placeholder="Scanner code-barres / SKU (Entrée)"
                   aria-label="Scanner un article pour inventaire"
-                  className="w-full rounded-lg border bg-transparent pl-8 pr-3 py-2 font-mono-tabular text-sm uppercase"
+                  className="w-full min-h-[42px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent pl-8 pr-3 py-2 font-mono-tabular text-sm uppercase"
                 />
               </div>
             </div>
-            <span className="text-xs text-[#5F6C64]">Page {page + 1} · {lineCount} lignes</span>
+            <span className="text-xs text-[#5F6C64] font-mono-tabular">Page {page + 1} · {lineCount} lignes</span>
           </div>
 
           {loading ? <p className="mt-4 text-sm">Chargement des lignes…</p> : (
@@ -519,7 +519,7 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
               {filteredLines.map((line) => (
                 <div
                   key={line.id}
-                  className={`grid grid-cols-1 gap-3 py-3 md:grid-cols-[minmax(0,1fr)_96px_96px_auto] md:items-center ${
+                  className={`grid grid-cols-1 gap-2.5 sm:gap-3 py-3 md:grid-cols-[minmax(0,1fr)_96px_96px_auto] md:items-center ${
                     highlightedLineId === line.id ? 'rounded-xl bg-[#2F684E]/10 px-2' : ''
                   }`}
                 >
@@ -532,16 +532,18 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
                     </div>
                     {!isEditable && line.count_note ? <div className="mt-1 text-xs text-[#5F6C64]">{line.count_note}</div> : null}
                   </div>
-                  <div className="text-xs">
-                    <span className="text-[#5F6C64]">Compté : </span>
-                    <strong>{line.counted_quantity === null ? '—' : line.counted_quantity}</strong>
-                  </div>
-                  <div className="text-xs">
-                    <span className="text-[#5F6C64]">Écart : </span>
-                    <strong>{line.counted_quantity === null ? '—' : line.counted_quantity - line.expected_quantity}</strong>
+                  <div className="flex items-center gap-4 md:contents">
+                    <div className="text-xs">
+                      <span className="text-[#5F6C64]">Compté : </span>
+                      <strong className="font-mono-tabular">{line.counted_quantity === null ? '—' : line.counted_quantity}</strong>
+                    </div>
+                    <div className="text-xs">
+                      <span className="text-[#5F6C64]">Écart : </span>
+                      <strong className="font-mono-tabular">{line.counted_quantity === null ? '—' : line.counted_quantity - line.expected_quantity}</strong>
+                    </div>
                   </div>
                   {isEditable ? (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <label className="sr-only" htmlFor={`stock-count-line-${line.id}`}>Quantité comptée</label>
                       <input
                         ref={(el) => { qtyInputRefs.current[line.id] = el; }}
@@ -551,7 +553,7 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
                         step="0.001"
                         value={drafts[line.id] ?? ''}
                         onChange={(event) => setDrafts((current) => ({ ...current, [line.id]: event.target.value }))}
-                        className="w-24 rounded-lg border bg-transparent px-2 py-2 text-right text-sm font-mono-tabular"
+                        className="w-24 shrink-0 min-h-[42px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-2 py-2 text-right text-sm font-mono-tabular"
                       />
                       <label className="sr-only" htmlFor={`stock-count-note-${line.id}`}>Note de comptage</label>
                       <input
@@ -561,10 +563,10 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
                         placeholder="Note (optionnel)"
                         value={noteDrafts[line.id] ?? ''}
                         onChange={(event) => setNoteDrafts((current) => ({ ...current, [line.id]: event.target.value }))}
-                        className="w-40 rounded-lg border bg-transparent px-2 py-2 text-xs"
+                        className="flex-1 min-w-[110px] sm:w-40 min-h-[42px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-2 py-2 text-xs"
                       />
                       <button type="button" onClick={() => void saveLine(line)} disabled={savingLine===line.id}
-                        aria-label="Enregistrer quantité" className="rounded-lg border p-2 disabled:opacity-50">
+                        aria-label="Enregistrer quantité" className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-2 disabled:opacity-50 hover:border-[#2F684E]">
                         {savingLine===line.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                       </button>
                     </div>
@@ -577,9 +579,9 @@ export function StockCountPanel({ organizationId, role, products = [] }: StockCo
 
           <div className="mt-4 flex justify-between gap-2">
             <button type="button" disabled={page===0 || loading} onClick={() => setPage((value) => Math.max(0,value-1))}
-              className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Précédent</button>
+              className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 text-xs disabled:opacity-40">Précédent</button>
             <button type="button" disabled={(page+1)*PAGE_SIZE>=lineCount || loading} onClick={() => setPage((value) => value+1)}
-              className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Suivant</button>
+              className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 text-xs disabled:opacity-40">Suivant</button>
           </div>
         </div>
       ) : null}

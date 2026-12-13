@@ -790,37 +790,35 @@ export function PosView({
   const liveVariancePreview = countedMinorPreview - liveZPreview.expectedCashMinor;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-4 sm:px-6 space-y-4">
+    <div className="mx-auto max-w-[1440px] px-3.5 py-4 sm:px-6 space-y-4">
       {/* Compact POS Session Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-4 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold">{activeStore.name} · {activeStore.registerId}</span>
-          <span className="text-[#5F6C64] dark:text-[#94A199]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 sm:px-4 py-2.5 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="font-semibold truncate">{activeStore.name} · {activeStore.registerId}</span>
+          <span className="hidden sm:inline text-[#5F6C64] dark:text-[#94A199]">
             Caissier : {actor.displayName} (plafond remise {(actor.maxDiscountBps / 100).toFixed(0)}%)
           </span>
           <span className="font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
             Fond : {formatMoneyDzd(session.openingCashMinor)}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowHistory(!showHistory)}
-            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
+            className="min-h-[38px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-1.5 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722] whitespace-nowrap shrink-0"
           >
             {showHistory ? 'Retour caisse' : `Tickets (${storeSales.length})`}
           </button>
           <button
             type="button"
             onClick={openCloseSessionModal}
-            className="rounded-lg border border-red-300 dark:border-red-900 px-3 py-1.5 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30"
+            className="min-h-[38px] rounded-lg border border-red-300 dark:border-red-900 px-3 py-1.5 font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap shrink-0"
           >
             {t.posCloseSession}
           </button>
         </div>
       </div>
-
-
 
       {errorMsg && (
         <div role="alert" className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-300 space-y-2">
@@ -837,7 +835,7 @@ export function PosView({
                   key={draft.id}
                   type="button"
                   onClick={() => void resumeCartDraft(draft)}
-                  className="rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-[#161C19] px-2.5 py-1 text-xs font-semibold text-red-800 dark:text-red-200 hover:border-red-500"
+                  className="min-h-[36px] rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-[#161C19] px-2.5 py-1 text-xs font-semibold text-red-800 dark:text-red-200 hover:border-red-500"
                 >
                   Reprendre #{draft.id.slice(0, 6)} · {draft.customer_name || 'Client comptoir'} ({draft.status === 'parked' ? 'Suspendu' : 'En cours'})
                 </button>
@@ -848,17 +846,60 @@ export function PosView({
       )}
 
       {showHistory ? (
-        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+        <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold">Ventes finalisées du magasin</h2>
               <p className="text-xs text-[#5F6C64] dark:text-[#94A199] flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5" />
+                <Lock className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.immutableNotice}</span>
               </p>
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <div className="sm:hidden space-y-2.5">
+            {storeSales.map((s) => (
+              <div key={s.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tabular font-semibold">{s.receiptNumber}</span>
+                  <span className="font-mono-tabular font-bold text-[#2F684E] dark:text-[#7EC49E]">{formatMoneyDzd(s.totalMinor)}</span>
+                </div>
+                <div className="text-[#5F6C64] dark:text-[#94A199]">
+                  {s.cashierName} · <span className="capitalize">{s.paymentMethod}</span> · {s.syncState}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setLastReceipt(s)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1.5 text-xs font-medium"
+                  >
+                    Ticket
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => testImmutabilityLock(s)}
+                    className="min-h-[38px] flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1.5 text-xs text-[#5F6C64]"
+                  >
+                    Verrou
+                  </button>
+                  {allowReturns && hasPermission(actor, 'sales.refund') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReturnSale(s);
+                        setReturnProductId(s.lines[0]?.productId || '');
+                        setReturnQty(1);
+                      }}
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs text-white"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Retour
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[#E2DDD0] dark:border-[#26302B] text-xs text-[#5F6C64] dark:text-[#94A199]">
@@ -873,25 +914,25 @@ export function PosView({
               <tbody className="divide-y divide-[#F0ECE2] dark:divide-[#222B26]">
                 {storeSales.map((s) => (
                   <tr key={s.id}>
-                    <td className="py-3 pr-4 font-mono-tabular font-semibold">{s.receiptNumber}</td>
+                    <td className="py-3 pr-4 font-mono-tabular font-semibold whitespace-nowrap">{s.receiptNumber}</td>
                     <td className="py-3 pr-4">{s.cashierName}</td>
                     <td className="py-3 pr-4 capitalize">{s.paymentMethod}</td>
                     <td className="py-3 pr-4 text-xs">{s.syncState}</td>
-                    <td className="py-3 pr-4 text-right font-mono-tabular font-semibold">
+                    <td className="py-3 pr-4 text-right font-mono-tabular font-semibold whitespace-nowrap">
                       {formatMoneyDzd(s.totalMinor)}
                     </td>
-                    <td className="py-3 text-right space-x-2">
+                    <td className="py-3 text-right space-x-2 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setLastReceipt(s)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs"
+                        className="min-h-[34px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs"
                       >
                         Ticket
                       </button>
                       <button
                         type="button"
                         onClick={() => testImmutabilityLock(s)}
-                        className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs text-[#5F6C64]"
+                        className="min-h-[34px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs text-[#5F6C64]"
                       >
                         Vérifier verrou
                       </button>
@@ -903,7 +944,7 @@ export function PosView({
                             setReturnProductId(s.lines[0]?.productId || '');
                             setReturnQty(1);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-2.5 py-1 text-xs text-white"
+                          className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-2.5 py-1 text-xs text-white"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Retour
@@ -918,7 +959,7 @@ export function PosView({
         </div>
       ) : (
         <>
-          <div className="flex lg:hidden items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-1">
+          <div className="flex md:hidden items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-1">
             {[
               { id: 'catalog' as const, label: 'Catalogue' },
               { id: 'cart' as const, label: `Ticket (${cart.reduce((sum, item) => sum + item.quantity, 0)})` },
@@ -928,7 +969,7 @@ export function PosView({
                 key={pane.id}
                 type="button"
                 onClick={() => setMobilePane(pane.id)}
-                className={`flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[40px] flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   mobilePane === pane.id
                     ? 'bg-[#2F684E] text-white'
                     : 'text-[#5F6C64] dark:text-[#94A199]'
@@ -939,8 +980,32 @@ export function PosView({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className={`min-w-0 lg:col-span-2 ${mobilePane === 'tickets' ? 'block' : 'hidden lg:block'}`}>
+          {/* Tablet left-pane switcher: always keep Cart visible alongside either Catalog or Drafts */}
+          <div className="hidden md:flex lg:hidden items-center gap-2">
+            {[
+              { id: 'catalog' as const, label: 'Catalogue articles' },
+              { id: 'tickets' as const, label: `Paniers sauvegardés (${cartDrafts.length})` },
+            ].map((pane) => {
+              const active = mobilePane === 'cart' ? pane.id === 'catalog' : mobilePane === pane.id;
+              return (
+                <button
+                  key={pane.id}
+                  type="button"
+                  onClick={() => setMobilePane(pane.id)}
+                  className={`min-h-[38px] rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#2F684E] text-white'
+                      : 'border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] text-[#5F6C64] dark:text-[#94A199]'
+                  }`}
+                >
+                  {pane.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div className={`min-w-0 ${mobilePane === 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-2' : 'hidden lg:block lg:col-span-2'}`}>
             <section className="h-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3 space-y-3">
               <div className="space-y-1">
                 <h2 className="text-sm font-semibold">Tickets de caisse</h2>
@@ -1022,10 +1087,10 @@ export function PosView({
             </section>
           </div>
           {/* Center: Fast Product Grid */}
-          <div className={`min-w-0 lg:col-span-6 xl:col-span-6 space-y-3 ${mobilePane === 'catalog' ? 'block' : 'hidden lg:block'}`}>
-            <div className="flex flex-col sm:flex-row gap-2">
+          <div className={`min-w-0 space-y-3 ${mobilePane !== 'tickets' ? 'block md:col-span-7 lg:block lg:col-span-6' : 'hidden lg:block lg:col-span-6'} ${mobilePane === 'cart' ? 'hidden md:block' : ''}`}>
+            <div className="flex flex-col gap-2">
               <div className="flex flex-1 gap-2">
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                   <label htmlFor="pos-search" className="sr-only">
                     Recherche produit ou scan code-barres
                   </label>
@@ -1041,25 +1106,25 @@ export function PosView({
                     spellCheck={false}
                     inputMode="search"
                     placeholder="SCANNER CODE-BARRES / QR OU RECHERCHER…"
-                    className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+                    className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 py-2.5 text-xs font-semibold hover:border-[#2F684E] whitespace-nowrap shrink-0"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 py-2.5 text-xs font-semibold hover:border-[#2F684E] whitespace-nowrap shrink-0"
                 >
                   <ScanBarcode className="h-4 w-4 text-[#2F684E]" />
                   <span>Scanner</span>
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-nowrap gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {categories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`rounded-xl px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[38px] rounded-xl px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       category === cat
                         ? 'bg-[#1D2420] text-white dark:bg-[#2F684E]'
                         : 'bg-white dark:bg-[#161C19] border border-[#D7D1C3] dark:border-[#2C3731]'
@@ -1071,7 +1136,7 @@ export function PosView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
               {filteredProducts.map((p) => {
                 const stock = computeStockBalance(stockMovements, activeStore.warehouseId, p.id);
                 const disabled = stock <= 0 && (isOnline || !p.allowOfflineSale);
@@ -1081,7 +1146,7 @@ export function PosView({
                     type="button"
                     disabled={disabled}
                     onClick={() => addProduct(p)}
-                    className="flex flex-col justify-between rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 text-left hover:border-[#2F684E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors min-h-[116px]"
+                    className="flex flex-col justify-between rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3.5 sm:p-4 text-left hover:border-[#2F684E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors min-h-[112px]"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
@@ -1100,17 +1165,17 @@ export function PosView({
           </div>
 
           {/* Right: Always-Visible Ticket / Cart Panel */}
-          <aside className={`min-w-0 lg:col-span-4 xl:col-span-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-col justify-between space-y-4 ${mobilePane === 'cart' ? 'block' : 'hidden lg:flex'}`}>
+          <aside className={`min-w-0 md:col-span-5 lg:col-span-4 md:sticky md:top-20 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-5 flex-col justify-between space-y-4 ${mobilePane === 'cart' ? 'flex' : 'hidden md:flex'}`}>
             <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center justify-between gap-2 border-b border-[#E2DDD0] dark:border-[#26302B] pb-3">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <h2 className="text-base font-semibold">Ticket en cours</h2>
                   {draftBusy ? (
-                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">Sauvegarde…</span>
+                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">· Sauvegarde…</span>
                   ) : hasUnsavedChanges ? (
-                    <span className="rounded-full bg-slate-200/70 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">Non sauvegardé</span>
+                    <span className="text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">· Non sauvegardé</span>
                   ) : activeDraftId ? (
-                    <span className="rounded-full bg-[#2F684E]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2F684E]">Sauvegardé v{activeDraftVersion}</span>
+                    <span className="text-[11px] font-medium text-[#2F684E] dark:text-[#7EC49E]">· Sauvegardé v{activeDraftVersion}</span>
                   ) : null}
                 </div>
                 {cart.length > 0 && (
@@ -1118,7 +1183,7 @@ export function PosView({
                     type="button"
                     onClick={() => setAbandonConfirmOpen(true)}
                     disabled={draftBusy || isSubmitting}
-                    className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline disabled:opacity-40"
+                    className="min-h-[34px] inline-flex items-center gap-1 text-xs text-red-600 hover:underline disabled:opacity-40 whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Vider
@@ -1131,7 +1196,7 @@ export function PosView({
                   Sélectionnez un article à gauche ou scannez un code-barres.
                 </p>
               ) : (
-                <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] max-h-64 overflow-y-auto">
+                <ul className="divide-y divide-[#F0ECE2] dark:divide-[#222B26] max-h-60 overflow-y-auto">
                   {cart.map((item) => (
                     <li key={item.product.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
                       <div className="min-w-0">
@@ -1145,7 +1210,7 @@ export function PosView({
                           type="button"
                           aria-label={`Diminuer ${item.product.name}`}
                           onClick={() => updateQty(item.product.id, item.quantity - 1)}
-                          className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1"
+                          className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
@@ -1156,7 +1221,7 @@ export function PosView({
                           type="button"
                           aria-label={`Augmenter ${item.product.name}`}
                           onClick={() => updateQty(item.product.id, item.quantity + 1)}
-                          className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1"
+                          className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
@@ -1168,7 +1233,7 @@ export function PosView({
             </div>
 
             <div className="space-y-3 border-t border-[#E2DDD0] dark:border-[#26302B] pt-4">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                 <div>
                   <label htmlFor="pos-customer" className="block text-[11px] font-medium mb-1">
                     Client (optionnel)
@@ -1178,7 +1243,7 @@ export function PosView({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Comptoir"
-                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 text-xs"
+                    className="min-h-[38px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 text-xs"
                   />
                 </div>
                 <div>
@@ -1191,7 +1256,7 @@ export function PosView({
                     min={0}
                     value={discountDzd}
                     onChange={(e) => setDiscountDzd(e.target.value)}
-                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-xs"
+                    className="min-h-[38px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-xs"
                   />
                 </div>
               </div>
@@ -1202,7 +1267,7 @@ export function PosView({
                     key={method}
                     type="button"
                     onClick={() => setPaymentMethod(method)}
-                    className={`rounded-lg py-2 text-xs font-medium border ${
+                    className={`min-h-[38px] rounded-lg py-2 text-xs font-medium border ${
                       paymentMethod === method
                         ? 'border-[#2F684E] bg-[#2F684E]/10 text-[#2F684E] dark:text-[#7EC49E]'
                         : 'border-[#D7D1C3] dark:border-[#2C3731]'
@@ -1225,14 +1290,14 @@ export function PosView({
                     value={tenderedDzd}
                     onChange={(e) => setTenderedDzd(e.target.value)}
                     placeholder={String(totalMinor / 100)}
-                    className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
+                    className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
                   />
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#2F684E]/25 bg-[#2F684E]/5 dark:bg-[#2F684E]/15 px-4 py-4">
+              <div className="rounded-2xl border border-[#2F684E]/25 bg-[#2F684E]/5 dark:bg-[#2F684E]/15 px-4 py-3.5">
                 <div className="text-xs font-semibold uppercase tracking-wide text-[#5F6C64] dark:text-[#B8C6BD]">Montant à payer</div>
-                <div className="mt-1 font-mono-tabular text-4xl lg:text-6xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums">
+                <div className="mt-1 font-mono-tabular text-3xl sm:text-4xl xl:text-5xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums truncate">
                   {formatMoneyDzd(totalMinor)}
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-[#5F6C64] dark:text-[#B8C6BD]">
@@ -1249,7 +1314,7 @@ export function PosView({
                 type="button"
                 disabled={cart.length === 0 || isSubmitting}
                 onClick={handleCheckout}
-                className="w-full rounded-xl bg-[#2F684E] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+                className="min-h-[46px] w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
               >
                 {isSubmitting ? 'Enregistrement sécurisé…' : `${t.posPayNow} (F2) · ${formatMoneyDzd(totalMinor)}`}
               </button>
@@ -1261,8 +1326,8 @@ export function PosView({
 
       {/* Receipt Modal (80mm Thermal Print Ready) */}
       {lastReceipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={`Ticket ${lastReceipt.receiptNumber}`}>
-          <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label={`Ticket ${lastReceipt.receiptNumber}`}>
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between no-print">
               <div className="flex items-center gap-2 font-semibold">
                 <Printer className="h-4 w-4 text-[#2F684E]" />
@@ -1369,8 +1434,8 @@ export function PosView({
 
       {/* Close Session Modal with Expected Cash & Z-Report Generation */}
       {closingModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Clôture de caisse">
-          <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Clôture de caisse">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
             <h3 className="text-lg font-semibold">Clôture Z de caisse</h3>
             <div className="rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-3.5 text-xs space-y-1.5 font-mono-tabular">
               <div className="flex justify-between">
@@ -1400,7 +1465,7 @@ export function PosView({
                 min={0}
                 value={closingInputDzd}
                 onChange={(e) => setClosingInputDzd(e.target.value)}
-                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+                className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
               />
             </div>
             <div>
@@ -1411,14 +1476,14 @@ export function PosView({
                 id="closing-note"
                 value={varianceNote}
                 onChange={(e) => setVarianceNote(e.target.value)}
-                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+                className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
               />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setClosingModalOpen(false)}
-                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+                className="min-h-[40px] rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
               >
                 Annuler
               </button>
@@ -1452,7 +1517,7 @@ export function PosView({
                     .finally(() => setIsSubmitting(false));
                 }}
                 disabled={isSubmitting}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white"
+                className="min-h-[40px] rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white"
               >
                 Confirmer &amp; Générer Ticket Z
               </button>
@@ -1470,8 +1535,8 @@ export function PosView({
       )}
 
       {abandonConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Confirmer l’abandon du ticket">
-          <div className="w-full max-w-sm rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Confirmer l’abandon du ticket">
+          <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
             <h3 className="text-base font-semibold">Abandonner ce ticket ?</h3>
             <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
               Les {cart.reduce((sum, item) => sum + item.quantity, 0)} article(s) seront retirés du ticket en cours{activeDraftId ? ' et le brouillon serveur sera annulé' : ''}.
@@ -1480,7 +1545,7 @@ export function PosView({
               <button
                 type="button"
                 onClick={() => setAbandonConfirmOpen(false)}
-                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+                className="min-h-[40px] rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
               >
                 Garder
               </button>
@@ -1488,7 +1553,7 @@ export function PosView({
                 type="button"
                 disabled={draftBusy}
                 onClick={() => void abandonCurrentDraft()}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                className="min-h-[40px] rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {draftBusy ? 'Annulation…' : 'Confirmer l’abandon'}
               </button>
@@ -1499,7 +1564,7 @@ export function PosView({
 
       {/* Compensatory Return Modal */}
       {returnSale && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1517,7 +1582,7 @@ export function PosView({
                 setErrorMsg(err instanceof Error ? err.message : 'Erreur retour.');
               }
             }}
-            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4"
           >
             <h3 className="text-lg font-semibold">Retour sur vente {returnSale.receiptNumber}</h3>
             <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">

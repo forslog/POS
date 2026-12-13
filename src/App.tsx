@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useOrganizationContext } from './auth/AuthGate';
 import { supabase } from './auth/supabase';
-import { Moon, ShoppingBag, Sun, Wifi, WifiOff } from 'lucide-react';
+import { Moon, ShoppingBag, Sun, Wifi, WifiOff, BookOpen } from 'lucide-react';
 import type { BackofficeTab, ProductFormPayload } from './components/BackofficeView';
 import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AccountPanel } from './components/AccountPanel';
+import { OnboardingTutorialModal, type TutorialTrackId } from './components/OnboardingTutorialModal';
 import { adjustStockTransaction, closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
 
 import { RoleBottomBar, type PosBottomAction } from './components/RoleBottomBar';
@@ -123,6 +124,7 @@ export default function App() {
   const [posActionRequest, setPosActionRequest] = useState<{ type: PosBottomAction; seq: number } | null>(null);
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1074,17 +1076,23 @@ export default function App() {
   ];
 
   const showCartAction = false;
+  const initialTutorialTrack: TutorialTrackId =
+    roleKey === 'cashier'
+      ? 'cashier'
+      : roleKey === 'courier'
+        ? 'courier'
+        : 'manager';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F9F7F2] text-[#1D2420] dark:bg-[#111513] dark:text-[#EEF1EE]">
-      {/* Strict 3-Zone Top Bar Contract on desktop; clean responsive mobile bar */}
+      {/* Strict 3-Zone Top Bar Contract on desktop; clean compact mobile bar */}
       <header className="sticky top-0 z-40 border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2]/95 dark:bg-[#111513]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-4 md:gap-8 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-4 md:gap-8 px-3.5 py-2 sm:px-6 sm:py-2.5">
           {/* Zone 1: Single wordmark + configured shop logo */}
           <button
             type="button"
             onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
-            className="inline-flex min-w-0 max-w-[195px] sm:max-w-none items-center gap-2 font-display text-base sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap text-left"
+            className="inline-flex min-w-0 max-w-[170px] sm:max-w-none items-center gap-2 font-display text-sm sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap text-left"
           >
             <img
               src={resolveAssetUrl(shopConfig.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl)}
@@ -1113,9 +1121,9 @@ export default function App() {
           </nav>
 
           {/* Zone 3: 1 primary CTA matching dedicated role */}
-          <div className="shrink-0 min-w-0 flex items-center gap-2">
+          <div className="shrink-0 min-w-0 flex items-center gap-1.5 sm:gap-2">
             <button type="button" onClick={() => setAccountOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-3 py-2 text-xs font-semibold">
+              className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0">
               <span className="hidden sm:inline">Mon compte</span><span className="sm:hidden">Compte</span>
             </button>
             {showCartAction ? (
@@ -1125,7 +1133,7 @@ export default function App() {
                   setSpace('storefront');
                   setIsCartOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl bg-[#2F684E] px-3 sm:px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>
@@ -1136,7 +1144,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
-                className="inline-flex max-w-[145px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-3 sm:px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[36px] sm:min-h-[38px] max-w-[125px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-2.5 sm:px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 <span className="truncate">{ROLE_SPACE_TITLE[roleKey]}</span>
               </button>
@@ -1149,7 +1157,7 @@ export default function App() {
       {navSpaces.length > 1 && (
         <nav
           aria-label="Navigation mobile"
-          className="md:hidden border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#111513] px-4 py-2 flex items-center gap-4 overflow-x-auto"
+          className="md:hidden border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#111513] px-3.5 py-2 flex items-center gap-4 overflow-x-auto no-scrollbar"
         >
           {navSpaces.map((item) => (
             <button
@@ -1170,9 +1178,9 @@ export default function App() {
 
       {/* Workspace Sandbox & Network/Language/PWA Toolbar */}
       <div className="border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17]">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-medium text-[#5F6C64] dark:text-[#94A199]">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 sm:gap-3 px-3.5 py-2 sm:px-6 text-xs">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+            <span className="hidden md:inline font-medium text-[#5F6C64] dark:text-[#94A199]">
               Compte : {ROLE_SPACE_TITLE[roleKey]} · droits Supabase réels
             </span>
 
@@ -1183,7 +1191,7 @@ export default function App() {
               id="store-switcher"
               value={storeId}
               onChange={(e) => setStoreId(e.target.value)}
-              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
+              className="min-h-[34px] max-w-[190px] sm:max-w-none rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium"
             >
               {stores.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -1193,28 +1201,37 @@ export default function App() {
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full">
+            <button
+              type="button"
+              onClick={() => setTutorialOpen(true)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium text-[#1D2420] dark:text-[#EEF1EE] hover:bg-[#EFECE4] dark:hover:bg-[#232B26] whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#2F684E] dark:text-[#7EC49E]" />
+              <span>Tutoriel</span>
+            </button>
             <PWAInstallButton />
 
             <span
               role="status"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 ${
                 isOnline
                   ? 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E]'
                   : 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
               }`}
             >
               {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#2F684E]" /> : <WifiOff className="h-3.5 w-3.5" />}
-              <span>{isOnline ? 'Réseau disponible · Supabase requis' : 'Hors ligne · ventes bloquées'}</span>
+              <span className="hidden sm:inline">{isOnline ? 'Réseau disponible · Supabase requis' : 'Hors ligne · ventes bloquées'}</span>
+              <span className="sm:hidden">{isOnline ? 'En ligne' : 'Hors ligne'}</span>
             </span>
 
-            <div className="flex items-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-0.5">
+            <div className="flex items-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-0.5 shrink-0">
               {(['fr', 'ar', 'en'] as const).map((code) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => setLang(code)}
-                  className={`rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                  className={`min-h-[26px] rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase ${
                     lang === code ? 'bg-[#2F684E] text-white' : 'text-[#5F6C64] dark:text-[#94A199]'
                   }`}
                 >
@@ -1227,7 +1244,7 @@ export default function App() {
               type="button"
               aria-label={darkMode ? 'Activer le thème clair' : 'Activer le thème sombre'}
               onClick={() => setDarkMode(!darkMode)}
-              className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-1.5"
+              className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] p-1.5 shrink-0"
             >
               {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -1450,6 +1467,19 @@ export default function App() {
           onRefresh={() => window.location.reload()}
         />
       ) : null}
+
+      <OnboardingTutorialModal
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        initialTrack={initialTutorialTrack}
+        onPrimaryAction={(track) => {
+          if (track === 'cashier' && canAccessSpace(roleKey, 'pos')) setSpace('pos');
+          else if (track === 'manager' && canAccessSpace(roleKey, 'backoffice')) {
+            setSpace('backoffice');
+            setBackofficeTab('dashboard');
+          } else if (track === 'courier' && canAccessSpace(roleKey, 'courier')) setSpace('courier');
+        }}
+      />
 
       {/* Quiet Footer */}
       <footer className="border-t border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#151A17] pt-6 pb-24 px-4 sm:px-6 text-xs text-[#5F6C64] dark:text-[#94A199]">

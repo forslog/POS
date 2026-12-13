@@ -204,10 +204,10 @@ export function CourierView({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 space-y-6">
-      <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold">Tournée livreur · {actor.displayName}</h1>
+    <div className="mx-auto max-w-3xl px-3.5 py-5 sm:px-4 sm:py-6 space-y-5 sm:space-y-6">
+      <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold">Tournée livreur · {actor.displayName}</h1>
           <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
             Interface dédiée Livreur : seuls vos colis affectés sont affichés et modifiables.
           </p>
@@ -220,7 +220,7 @@ export function CourierView({
         </div>
       </div>
 
-      <div className="hidden sm:flex flex-wrap gap-2" role="tablist" aria-label="Filtres tournée livreur">
+      <div className="hidden sm:flex flex-nowrap gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Filtres tournée livreur">
         {(
           [
             { id: 'active', label: `Tournée en cours (${activeDeliveries.length})` },
@@ -233,7 +233,7 @@ export function CourierView({
             key={item.id}
             type="button"
             onClick={() => selectTab(item.id)}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               tab === item.id
                 ? 'bg-[#2F684E] text-white'
                 : 'border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] text-[#3F4B44] dark:text-[#C5CFC9]'
@@ -335,12 +335,15 @@ export function CourierView({
                       <MapPin className="h-3.5 w-3.5 shrink-0" />
                       <span>{ord.wilaya}, {ord.commune} — {ord.addressLine}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-xs font-mono-tabular mt-0.5">
-                      <Phone className="h-3.5 w-3.5 text-[#2F684E] shrink-0" />
+                    <a
+                      href={`tel:${ord.customerPhone.replace(/\s+/g, '')}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-mono-tabular font-medium text-[#2F684E] dark:text-[#7EC49E] hover:underline mt-1"
+                    >
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
                       <span>{ord.customerPhone}</span>
-                    </div>
+                    </a>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right">
                     <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Montant COD dû</div>
                     <div className="font-mono-tabular text-lg font-bold">{formatMoneyDzd(ord.totalMinor)}</div>
                     <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
@@ -370,7 +373,7 @@ export function CourierView({
                     <button
                       type="button"
                       onClick={() => onAdvanceDelivery(ord.id, 'picked_up', 'Colis pris en charge au comptoir')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                      className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
                     >
                       <Truck className="h-3.5 w-3.5" />
                       Prendre en charge
@@ -380,7 +383,7 @@ export function CourierView({
                     <button
                       type="button"
                       onClick={() => onAdvanceDelivery(ord.id, 'out_for_delivery', 'Tournée en cours')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                      className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
                     >
                       <Truck className="h-3.5 w-3.5" />
                       Démarrer la tournée
@@ -396,7 +399,7 @@ export function CourierView({
                           setAmountDzd(String(ord.totalMinor / 100));
                           setOtpInput(ord.deliveryOtp);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+                        className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Livrer &amp; Encaisser COD
@@ -404,7 +407,7 @@ export function CourierView({
                       <button
                         type="button"
                         onClick={() => setFailOrderId(ord.id)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
+                        className="min-h-[44px] flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-300 dark:border-red-900 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Tentative échouée
@@ -420,10 +423,10 @@ export function CourierView({
 
       {/* COD Collection Modal with Signature Pad */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={submitCod}
-            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4"
           >
             <h3 className="text-lg font-semibold">Encaissement COD · {selectedOrder.orderNumber}</h3>
             <div>
@@ -435,10 +438,10 @@ export function CourierView({
                 required
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
-                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+                className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="cod-amount" className="block text-xs font-medium mb-1">
                   Montant encaissé (DZD) *
@@ -449,7 +452,7 @@ export function CourierView({
                   required
                   value={amountDzd}
                   onChange={(e) => setAmountDzd(e.target.value)}
-                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+                  className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
                 />
               </div>
               <div>
@@ -460,7 +463,7 @@ export function CourierView({
                   id="cod-otp"
                   value={otpInput}
                   onChange={(e) => setOtpInput(e.target.value)}
-                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
+                  className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-sm"
                 />
               </div>
             </div>
@@ -497,11 +500,11 @@ export function CourierView({
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+                className="min-h-[42px] rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
               >
                 Annuler
               </button>
-              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
+              <button type="submit" className="min-h-[42px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
                 Confirmer l’encaissement
               </button>
             </div>
@@ -511,7 +514,7 @@ export function CourierView({
 
       {/* Failed Attempt Modal */}
       {failOrderId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -519,7 +522,7 @@ export function CourierView({
               setFailOrderId(null);
               setFailReason('');
             }}
-            className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4"
           >
             <h3 className="text-lg font-semibold">Motif de tentative échouée</h3>
             <input
@@ -527,17 +530,17 @@ export function CourierView({
               value={failReason}
               onChange={(e) => setFailReason(e.target.value)}
               placeholder="Client absent, adresse incomplète, colis refusé…"
-              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setFailOrderId(null)}
-                className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
+                className="min-h-[42px] rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-2 text-xs font-medium"
               >
                 Annuler
               </button>
-              <button type="submit" className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white">
+              <button type="submit" className="min-h-[42px] rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white">
                 Enregistrer l’échec
               </button>
             </div>

@@ -140,7 +140,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
             Toute nouvelle adhésion reste inactive jusqu’à une décision explicite d’un Owner ou Admin.
           </p>
         </div>
-        <span className="rounded-full border px-2.5 py-1 text-xs">{unreadCount} non lue(s)</span>
+        <span className="font-mono-tabular text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">{unreadCount} non lue(s)</span>
       </div>
 
       {loading ? <p className="text-sm">Chargement…</p> : null}
@@ -149,14 +149,14 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
       ) : null}
       <div className="space-y-3">
         {requests.map((request) => (
-          <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3">
+          <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold">{request.display_name || request.requester_email}</p>
-                <p className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{request.requester_email}</p>
+                <p className="text-xs text-[#5F6C64] dark:text-[#B6C1B9] break-all">{request.requester_email}</p>
                 <p className="mt-1 text-[11px] text-[#7B857E]">{new Date(request.requested_at).toLocaleString()}</p>
               </div>
-              <span className="text-xs">En attente</span>
+              <span className="text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">En attente</span>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <label htmlFor={`membership-role-${request.id}`} className="text-xs">Rôle</label>
@@ -164,7 +164,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
                 id={`membership-role-${request.id}`}
                 value={roles[request.id] || 'cashier'}
                 onChange={(event) => setRoles((current) => ({ ...current, [request.id]: event.target.value }))}
-                className="rounded-lg border bg-transparent px-2 py-1.5 text-xs"
+                className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-2.5 py-1.5 text-xs"
                 disabled={busyId === request.id}
               >
                 {assignableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
@@ -173,7 +173,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
                 type="button"
                 onClick={() => void review(request.id, 'approve')}
                 disabled={busyId === request.id}
-                className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                className="min-h-[40px] rounded-lg bg-[#2F684E] px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap"
               >
                 {busyId === request.id ? 'Traitement…' : 'Approuver'}
               </button>
@@ -181,7 +181,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
                 type="button"
                 onClick={() => void review(request.id, 'reject')}
                 disabled={busyId === request.id}
-                className="rounded-lg border px-3 py-2 text-xs disabled:opacity-50"
+                className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] px-3.5 py-2 text-xs disabled:opacity-50 whitespace-nowrap"
               >
                 Refuser
               </button>
@@ -195,21 +195,21 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
         {roleChangeRequests.length === 0 ? <p className="mt-2 text-xs text-[#5F6C64]">Aucune demande en attente.</p> : (
           <div className="mt-2 space-y-2">
             {roleChangeRequests.map((request) => (
-              <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <div>
+              <article key={request.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#354239] p-3.5">
+                <div className="flex flex-wrap justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold">{request.display_name || request.requester_email}</p>
-                    <p className="text-xs text-[#5F6C64]">{request.requester_email} · {request.previous_role} → {request.requested_role}</p>
+                    <p className="text-xs text-[#5F6C64] break-all">{request.requester_email} · {request.previous_role} → {request.requested_role}</p>
                     {request.reason ? <p className="mt-1 text-xs">{request.reason}</p> : null}
                     <p className="mt-1 text-[11px] text-[#7B857E]">{new Date(request.requested_at).toLocaleString()}</p>
                   </div>
-                  <div className="flex items-start gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button type="button" onClick={() => void reviewRoleChange(request.id, 'approve')}
-                      disabled={busyId === request.id} className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs text-white disabled:opacity-50">
+                      disabled={busyId === request.id} className="min-h-[40px] rounded-lg bg-[#2F684E] px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50 whitespace-nowrap">
                       Approuver
                     </button>
                     <button type="button" onClick={() => void reviewRoleChange(request.id, 'reject')}
-                      disabled={busyId === request.id} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-50">
+                      disabled={busyId === request.id} className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] px-3.5 py-2 text-xs disabled:opacity-50 whitespace-nowrap">
                       Refuser
                     </button>
                   </div>

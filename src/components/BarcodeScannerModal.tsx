@@ -121,12 +121,12 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Scanner code-barres caméra"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4 shadow-xl">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-4 sm:p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold">
             <ScanBarcode className="h-5 w-5 text-[#2F684E]" />
@@ -136,7 +136,7 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
             type="button"
             aria-label="Fermer le scanner"
             onClick={onClose}
-            className="rounded-lg p-1.5 hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg p-1.5 hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -161,7 +161,7 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
           )}
         </div>
 
-        <form onSubmit={handleManualSubmit} className="flex gap-2">
+        <form onSubmit={handleManualSubmit} className="flex flex-col min-[380px]:flex-row gap-2">
           <label htmlFor="manual-barcode-input" className="sr-only">
             Code-barres ou SKU manuel
           </label>
@@ -171,11 +171,11 @@ export function BarcodeScannerModal({ products, onScanMatch, onClose }: BarcodeS
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
             placeholder="Code EAN (ex: 6130001000011) ou SKU…"
-            className="flex-1 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
+            className="min-h-[42px] flex-1 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 font-mono-tabular text-xs"
           />
           <button
             type="submit"
-            className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E]"
+            className="min-h-[42px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] whitespace-nowrap shrink-0"
           >
             Valider
           </button>

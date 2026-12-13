@@ -169,16 +169,16 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <main className="min-h-screen bg-[#F8F9FC] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <button type="button" onClick={onBack} className="text-sm font-semibold text-[#1D3477]">← Boutique</button>
+    <main className="min-h-screen bg-[#F8F9FC] text-slate-900 pb-10">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+          <button type="button" onClick={onBack} className="min-h-[44px] inline-flex items-center px-2 -ml-2 text-sm font-semibold text-[#1D3477] whitespace-nowrap shrink-0">← Boutique</button>
           <span className="text-sm font-semibold">Espace client</span>
         </div>
       </header>
-      <div className="mx-auto max-w-4xl px-4 py-10">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-          <h1 className="text-2xl font-bold">Mon compte client</h1>
+      <div className="mx-auto max-w-4xl px-3.5 py-6 sm:px-4 sm:py-10">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
+          <h1 className="text-xl sm:text-2xl font-bold">Mon compte client</h1>
           <p className="mt-2 text-sm text-slate-600">Connectez-vous pour retrouver vos commandes associées à ce compte.</p>
           {!supabaseConfigured ? (
             <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -190,66 +190,76 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
               <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-600">Adresse e-mail</label>
               <input id="customer-email" type="email" autoComplete="email" required value={emailInput}
                 onChange={(event) => setEmailInput(event.target.value)} placeholder="vous@exemple.com"
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm" />
-              <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm" />
+              <button type="submit" disabled={busy} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
                 {busy ? 'Envoi…' : 'Recevoir un lien de connexion'}
               </button>
             </form>
             {magicLinkSent ? <p role="status" className="mt-3 text-sm text-emerald-700">Lien envoyé. Consultez votre boîte e-mail pour ouvrir votre compte.</p> : null}
             <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />ou<span className="h-px flex-1 bg-slate-200" /></div>
             <button type="button" onClick={() => void signIn()} disabled={busy}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1D3477] disabled:opacity-50">
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1D3477] disabled:opacity-50">
               {busy ? 'Redirection…' : 'Continuer avec Google'}
             </button>
             </>
           ) : (
             <>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
-                <span className="text-sm">{email}</span>
-                <button type="button" onClick={() => void signOut()} disabled={busy} className="text-xs font-semibold text-red-700">Se déconnecter</button>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5">
+                <span className="min-w-0 break-all text-sm">{email}</span>
+                <button type="button" onClick={() => void signOut()} disabled={busy} className="min-h-[38px] px-2 text-xs font-semibold text-red-700 whitespace-nowrap shrink-0">Se déconnecter</button>
               </div>
-              <div className="mt-7 flex items-center justify-between">
+              <div className="mt-7 flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Mes commandes</h2>
-                <button type="button" onClick={() => void loadOrders()} className="text-xs font-semibold text-[#1D3477]">Actualiser</button>
+                <button type="button" onClick={() => void loadOrders()} className="min-h-[40px] px-2 text-xs font-semibold text-[#1D3477] whitespace-nowrap shrink-0">Actualiser</button>
               </div>
               {loading ? <p className="mt-4 text-sm text-slate-500">Chargement…</p> : orders.length ? (
                 <div className="mt-4 space-y-3">
                   {orders.map((order) => (
                     <article key={order.id} className="rounded-xl border border-slate-200 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div><p className="font-semibold">{order.order_number}</p><p className="text-xs text-slate-500">{new Date(order.created_at).toLocaleString('fr-DZ')}</p></div>
-                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1D3477]">{order.delivery_status.replaceAll('_', ' ')}</span>
+                        <div className="min-w-0">
+                          <p className="font-semibold tabular-nums">{order.order_number}</p>
+                          <p className="text-xs text-slate-500 tabular-nums">{new Date(order.created_at).toLocaleString('fr-DZ')}</p>
+                        </div>
+                        <span className="text-xs font-semibold uppercase tracking-wide text-[#1D3477]">
+                          {order.delivery_status.replaceAll('_', ' ')}
+                        </span>
                         {order.status === 'placed' && order.delivery_status === 'not_scheduled' ? (
                           confirmCancelId === order.id ? (
                             <div className="flex items-center gap-2">
                               <button type="button" onClick={() => void cancelOrder(order.id)} disabled={orderActionBusy === order.id}
-                                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                                className="min-h-[40px] rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0">
                                 {orderActionBusy === order.id ? 'Annulation…' : 'Confirmer'}
                               </button>
                               <button type="button" onClick={() => setConfirmCancelId('')}
-                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600">
+                                className="min-h-[40px] rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 whitespace-nowrap shrink-0">
                                 Garder
                               </button>
                             </div>
                           ) : (
                             <button type="button" onClick={() => setConfirmCancelId(order.id)} disabled={orderActionBusy === order.id}
-                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">
+                              className="min-h-[40px] rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50 whitespace-nowrap shrink-0">
                               Annuler
                             </button>
                           )
                         ) : null}
                       </div>
-                      <ul className="mt-3 space-y-1 text-sm text-slate-600">
-                        {order.lines.map((line, index) => <li key={`${order.id}-${index}`} className="flex justify-between gap-3"><span>{line.name} × {line.quantity}</span><span>{formatMoney(line.line_total_minor, order.currency)}</span></li>)}
+                      <ul className="mt-3 space-y-1.5 text-sm text-slate-600">
+                        {order.lines.map((line, index) => (
+                          <li key={`${order.id}-${index}`} className="flex justify-between gap-3">
+                            <span className="min-w-0">{line.name} × {line.quantity}</span>
+                            <span className="shrink-0 tabular-nums">{formatMoney(line.line_total_minor, order.currency)}</span>
+                          </li>
+                        ))}
                       </ul>
-                      <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-bold"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
+                      <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-bold tabular-nums"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
                       <div className="mt-4 border-t border-slate-100 pt-3">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Suivi de livraison</p>
-                        {order.events?.length ? <ol className="mt-3 space-y-3 border-l-2 border-blue-100 pl-4">
+                        {order.events?.length ? <ol className="mt-3 space-y-3 border-l border-slate-200 pl-4">
                           {order.events.map((event, index) => <li key={`${order.id}-event-${index}`} className="relative">
-                            <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-[#1D3477]" />
+                            <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#1D3477]" />
                             <p className="text-sm font-medium">{event.description}</p>
-                            <p className="text-[11px] text-slate-500">{new Date(event.occurred_at).toLocaleString('fr-DZ')}{event.location_label ? ` · ${event.location_label}` : ''}</p>
+                            <p className="text-[11px] text-slate-500 tabular-nums">{new Date(event.occurred_at).toLocaleString('fr-DZ')}{event.location_label ? ` · ${event.location_label}` : ''}</p>
                           </li>)}
                         </ol> : <p className="mt-2 text-xs text-slate-500">Le suivi détaillé apparaîtra dès la prise en charge de la commande.</p>}
                       </div>

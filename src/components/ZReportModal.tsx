@@ -17,22 +17,22 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Ticket Z ${report.registerId}`}
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
-        <div className="flex items-center justify-between no-print">
-          <div className="flex items-center gap-2 font-semibold">
-            <Printer className="h-4 w-4 text-[#2F684E]" />
-            <span>Clôture Z · {report.registerId}</span>
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2 no-print">
+          <div className="flex items-center gap-2 font-semibold min-w-0">
+            <Printer className="h-4 w-4 text-[#2F684E] shrink-0" />
+            <span className="truncate">Clôture Z · {report.registerId}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>Imprimer Z 80 mm</span>
@@ -41,7 +41,7 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
               type="button"
               aria-label="Fermer le ticket Z"
               onClick={onClose}
-              className="rounded-lg p-1.5 hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg p-1.5 hover:bg-[#F3EFE5] dark:hover:bg-[#1F2722]"
             >
               <X className="h-4 w-4" />
             </button>

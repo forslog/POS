@@ -158,16 +158,16 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
             <h3 className="font-semibold">Taux global de l’organisation</h3>
             <p className="text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Valeur appliquée lorsqu’aucun taux article ou catégorie n’est défini.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <label className="sr-only" htmlFor="pos-global-tax">Taux global en pourcentage</label>
-            <div className="flex items-center rounded-lg border px-3">
+            <div className="flex items-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 min-h-[40px]">
               <input id="pos-global-tax" type="number" min="0" max="100" step="0.01" value={globalRate}
-                onChange={(event) => setGlobalRate(event.target.value)} className="w-24 bg-transparent py-2 text-right font-mono-tabular outline-none" />
+                onChange={(event) => setGlobalRate(event.target.value)} className="w-20 sm:w-24 bg-transparent py-2 text-right font-mono-tabular outline-none" />
               <span className="ml-2 text-sm">%</span>
             </div>
             <button type="button" disabled={savingKey === 'global' || loading}
               onClick={() => void save('global', null, globalRate)}
-              className="rounded-lg bg-[#2F684E] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+              className="min-h-[40px] rounded-lg bg-[#2F684E] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 whitespace-nowrap">
               {savingKey === 'global' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : 'Enregistrer'}
             </button>
           </div>
@@ -202,7 +202,7 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
                   <button type="button" aria-label={`Enregistrer TVA ${category.name}`}
                     disabled={savingKey === `category:${category.id}`}
                     onClick={() => void save('category', category.id, categoryDrafts[category.id] ?? '')}
-                    className="rounded-lg border p-2 disabled:opacity-50">
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-2 disabled:opacity-50 hover:border-[#2F684E]">
                     {savingKey === `category:${category.id}` ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   </button>
                 </div>
@@ -221,7 +221,7 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
           </div>
           <input value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="Rechercher dans cette page…" aria-label="Rechercher un article dans la page"
-            className="w-full sm:w-64 rounded-lg border bg-transparent px-3 py-2 text-sm" />
+            className="w-full sm:w-64 min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-3 py-2 text-sm" />
         </div>
         {loading ? <p className="mt-4 text-sm">Chargement…</p> : (
           <>
@@ -240,17 +240,17 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
                         {product.sku} · Effectif : {formatRate(product.tax_bps)} % · Source : {source}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <label className="sr-only" htmlFor={`product-tax-${product.id}`}>Taux TVA {product.name}</label>
                       <input id={`product-tax-${product.id}`} type="number" min="0" max="100" step="0.01"
                         value={productDrafts[product.id] ?? ''} placeholder="Hériter"
                         onChange={(event) => setProductDrafts((current) => ({ ...current, [product.id]: event.target.value }))}
-                        className="w-24 rounded-lg border bg-transparent px-2 py-2 text-right text-sm font-mono-tabular" />
+                        className="w-24 min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-transparent px-2 py-2 text-right text-sm font-mono-tabular" />
                       <span className="text-sm">%</span>
                       <button type="button" aria-label={`Enregistrer TVA ${product.name}`}
                         disabled={savingKey === `product:${product.id}`}
                         onClick={() => void save('product', product.id, productDrafts[product.id] ?? '')}
-                        className="rounded-lg border p-2 disabled:opacity-50">
+                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-2 disabled:opacity-50 hover:border-[#2F684E]">
                         {savingKey === `product:${product.id}` ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                       </button>
                     </div>
@@ -260,16 +260,16 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
               {!filteredProducts.length ? <p className="py-4 text-sm text-[#5F6C64]">Aucun article dans cette page.</p> : null}
             </div>
             <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-xs text-[#5F6C64]">
+              <span className="text-xs text-[#5F6C64] font-mono-tabular">
                 {productCount ? `${productOffset + 1}–${Math.min(productOffset + PAGE_SIZE, productCount)} sur ${productCount}` : 'Aucun article'}
               </span>
               <div className="flex gap-2">
                 <button type="button" disabled={productOffset === 0 || loading}
                   onClick={() => setProductOffset((offset) => Math.max(0, offset - PAGE_SIZE))}
-                  className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Précédent</button>
+                  className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 text-xs disabled:opacity-40">Précédent</button>
                 <button type="button" disabled={productOffset + PAGE_SIZE >= productCount || loading}
                   onClick={() => setProductOffset((offset) => offset + PAGE_SIZE)}
-                  className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Suivant</button>
+                  className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 text-xs disabled:opacity-40">Suivant</button>
               </div>
             </div>
           </>
@@ -278,7 +278,7 @@ export function TaxSettingsPanel({ organizationId, role }: TaxSettingsPanelProps
 
       <div className="flex justify-end">
         <button type="button" onClick={() => setRefreshKey((current) => current + 1)}
-          disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs disabled:opacity-50">
+          disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3.5 py-2 min-h-[40px] text-xs disabled:opacity-50">
           <RefreshCw className="h-3.5 w-3.5" /> Actualiser
         </button>
       </div>

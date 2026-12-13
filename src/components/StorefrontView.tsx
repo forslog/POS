@@ -177,10 +177,10 @@ export function StorefrontView({
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-12">
+    <div className="mx-auto max-w-6xl px-3.5 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-8 sm:space-y-12">
       {/* Section 1: Artisanal Hero Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-8 sm:p-10">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
+        <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-5 sm:p-8 lg:p-10">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               {brandLogo && (
@@ -199,17 +199,17 @@ export function StorefrontView({
                 </p>
               </div>
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold leading-tight text-[#1D2420] dark:text-[#EEF1EE] [text-wrap:balance]">
+            <h1 className="font-display text-2xl sm:text-4xl font-semibold leading-tight text-[#1D2420] dark:text-[#EEF1EE] [text-wrap:balance]">
               {t.heroTitle}
             </h1>
-            <p className="text-base leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE] max-w-xl">
+            <p className="text-sm sm:text-base leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE] max-w-xl">
               {brand.tagline || t.heroSubtitle}
             </p>
           </div>
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
             <a
               href="#catalogue"
-              className="inline-flex items-center justify-center rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
             >
               {t.heroCta}
             </a>
@@ -219,7 +219,7 @@ export function StorefrontView({
           </div>
         </div>
 
-        <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] min-h-[260px]">
+        <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] min-h-[200px] sm:min-h-[260px]">
           <img
             src={resolveAssetUrl('/src/assets/images/hero_workshop_watercolor_1797010463302.jpg')}
             alt="Atelier artisanal de plomberie et quincaillerie Maison Selsebil"
@@ -231,14 +231,14 @@ export function StorefrontView({
 
       {/* Section 2: Catalog Filter & Grid */}
       <section id="catalogue" className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E2DDD0] dark:border-[#26302B] pb-4">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Catégories produits">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 border-b border-[#E2DDD0] dark:border-[#26302B] pb-4">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Catégories produits">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   selectedCategory === cat
                     ? 'bg-[#2F684E] text-white'
                     : 'bg-[#EFECE4] dark:bg-[#1B221E] text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#E4DFD3] dark:hover:bg-[#232B26]'
@@ -362,7 +362,7 @@ export function StorefrontView({
                       type="button"
                       disabled={stock <= 0}
                       onClick={() => onAddToCart(product, 1)}
-                      className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[40px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                     >
                       {t.addToCart}
                     </button>
@@ -384,15 +384,15 @@ export function StorefrontView({
         };
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-label={detailProduct.name}
           >
-            <div className="w-full max-w-2xl rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] overflow-hidden shadow-xl">
+            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#161C19] shadow-xl">
               <div className="grid grid-cols-1 md:grid-cols-2">
                 <ProductVisual product={detailProduct} className="aspect-[4/3] md:h-full w-full" />
-                <div className="p-6 flex flex-col justify-between space-y-4">
+                <div className="p-5 sm:p-6 flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs text-[#5F6C64] dark:text-[#94A199]">
@@ -552,7 +552,7 @@ export function StorefrontView({
                             type="button"
                             aria-label={`Diminuer ${item.product.name}`}
                             onClick={() => onUpdateCartQty(item.product.id, item.quantity - 1)}
-                            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1.5"
+                            className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
@@ -561,7 +561,7 @@ export function StorefrontView({
                             type="button"
                             aria-label={`Augmenter ${item.product.name}`}
                             onClick={() => onUpdateCartQty(item.product.id, item.quantity + 1)}
-                            className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] p-1.5"
+                            className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -576,7 +576,7 @@ export function StorefrontView({
                       <button
                         type="button"
                         onClick={() => setFulfillmentMode('home_delivery')}
-                        className={`rounded-lg py-2 px-3 text-xs font-medium transition-colors ${
+                        className={`min-h-[38px] rounded-lg py-2 px-3 text-xs font-medium transition-colors ${
                           fulfillmentMode === 'home_delivery'
                             ? 'bg-white dark:bg-[#242E28] text-[#1D2420] dark:text-white shadow-sm'
                             : 'text-[#5F6C64] dark:text-[#94A199]'
@@ -597,7 +597,7 @@ export function StorefrontView({
                           required
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
-                          className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                          className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                         />
                       </div>
                       <div>
@@ -610,7 +610,7 @@ export function StorefrontView({
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}
                           placeholder="0550 12 34 56"
-                          className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                          className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                         />
                       </div>
                     </div>
@@ -634,7 +634,7 @@ export function StorefrontView({
                                   setLandmark(picked.landmark || '');
                                 }
                               }}
-                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-xs"
+                              className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-xs"
                             >
                               <option value="">Choisir une adresse enregistrée…</option>
                               {customer.addresses.map((a) => (
@@ -645,7 +645,7 @@ export function StorefrontView({
                             </select>
                           </div>
                         )}
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="chk-wilaya" className="block text-xs font-medium mb-1">
                               Wilaya *
@@ -654,7 +654,7 @@ export function StorefrontView({
                               id="chk-wilaya"
                               value={wilaya}
                               onChange={(e) => setWilaya(e.target.value)}
-                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                              className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                             >
                               {availableWilayas.map((w) => (
                                 <option key={w} value={w}>
@@ -672,7 +672,7 @@ export function StorefrontView({
                               required
                               value={commune}
                               onChange={(e) => setCommune(e.target.value)}
-                              className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                              className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                             />
                           </div>
                         </div>
@@ -685,7 +685,7 @@ export function StorefrontView({
                             required
                             value={addressLine}
                             onChange={(e) => setAddressLine(e.target.value)}
-                            className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                            className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                           />
                         </div>
                         <div>
@@ -696,7 +696,7 @@ export function StorefrontView({
                             id="chk-landmark"
                             value={landmark}
                             onChange={(e) => setLandmark(e.target.value)}
-                            className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
+                            className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#18201C] px-3 py-2 text-sm"
                           />
                         </div>
                       </div>
@@ -732,12 +732,12 @@ export function StorefrontView({
             </div>
 
             {cart.length > 0 && !confirmedOrder && (
-              <div className="border-t border-[#E2DDD0] dark:border-[#26302B] p-6 bg-white dark:bg-[#18201C]">
+              <div className="border-t border-[#E2DDD0] dark:border-[#26302B] p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-white dark:bg-[#18201C]">
                 <button
                   type="submit"
                   form="cod-checkout-form"
                   disabled={Boolean(deliveryPreview.error) || checkoutBusy}
-                  className="w-full rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+                  className="min-h-[46px] w-full rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
                 >
                   {checkoutBusy ? 'Enregistrement sécurisé…' : `${t.placeOrder} · ${formatMoneyDzd(totalMinor)}`}
                 </button>
