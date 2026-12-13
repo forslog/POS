@@ -37,6 +37,9 @@ Le RPC `pos_get_public_storefront(text)` n'expose plus les quantités exactes pa
 - Les 10 fonctions SECURITY DEFINER sensibles qui utilisaient un search_path non vide ont été passées à `search_path = ''`. Les 48 fonctions SECURITY DEFINER publiques ont toutes un search_path explicite.
 - Les policies anon de lecture directe brands/categories/product_prices/products ont été supprimées ; le storefront passe uniquement par les RPC publiques.
 
+### 4. Checkout démo
+Le RPC standard `pos_create_web_order(jsonb)` refusait désormais toute commande contenant un produit Populate sans le contexte transactionnel créé par `pos_create_demo_web_order(jsonb)`. Le contexte doit correspondre au magasin, à l'organisation, à un lot actif et à `demo_checkout_enabled=true`. Un panier réel ne peut pas être mélangé à ce contexte. Le test a exercé le refus de l'appel direct puis le chemin wrapper valide avec activation temporaire du flag dans une transaction rollbackée ; le flag est resté `false` après le test.
+
 Le rôle connecté postgres ne peut pas modifier les default privileges du rôle plateforme `supabase_admin`. Les migrations applicatives doivent rester exécutées par postgres ; ne pas créer de tables applicatives sous supabase_admin.
 
 ## Migrations distantes et fichiers locaux correspondants
@@ -47,14 +50,16 @@ Le rôle connecté postgres ne peut pas modifier les default privileges du rôle
 - `20261213171051_public_api_table_privilege_hardening.sql`
 - `20261213171224_authenticated_rpc_only_table_writes.sql`
 - `20261213171338_remove_dead_public_catalog_policies.sql`
+- `20261213172216_web_order_demo_checkout_enforcement.sql`
 
-Les six versions ont été confirmées dans `list_migrations`. Les fichiers correspondants sont versionnés sous `supabase/migrations`.
+Les sept versions ont été confirmées dans `list_migrations`. Les fichiers correspondants sont versionnés sous `supabase/migrations`.
 
 ## Tests exécutés contre la base distante
 
 Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés contre le projet Supabase connecté :
 
 - `supabase/tests/public_storefront_privacy.sql` — PASS
+- `supabase/tests/demo_checkout_rpc_boundary.sql` — PASS (direct RPC refusé, wrapper valide en rollback, flag restauré à false)
 - `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
 - `supabase/tests/security_surface_regression.sql` — PASS
 - `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive ne peut pas être validée faute de compte Owner réel
@@ -74,7 +79,7 @@ Les autres policies publiques font appel aux helpers de rôle, de magasin ou d'e
 
 ## État de la baseline migrations (chantier séparé)
 
-L'inventaire local/distant reste divergent : 86 fichiers SQL locaux, 96 versions distantes, 80 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les six nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
+L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions distantes, 81 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les six nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
 
 **Ne pas exécuter `supabase db push`, `migration repair` ou un reset** avant réconciliation contrôlée des contenus et de l'historique. La sécurité de la base en place a été durcie par les migrations ciblées, mais la reproductibilité complète d'une installation vierge n'est pas prouvée.
 
