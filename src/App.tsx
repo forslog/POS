@@ -18,8 +18,6 @@ import {
   createReturnRequest,
   getDefaultSpaceForRole,
   processReturnStep,
-  reconcileCourierCash,
-  recordCodCollection,
   removeCustomerAddress,
   resolveAssetUrl,
   transitionDeliveryStatus,
@@ -1258,57 +1256,148 @@ export default function App() {
     );
   }
 
-  function handleRecordCodCollection(payload: {
+  async function handleRecordCodCollection(payload: {
     orderId: string;
     amountMinor: number;
     recipientName: string;
     otpInput: string;
-    signatureDataUrl?: string;
+    signatureDataUrl: string;
     idempotencyKey: string;
-  }) {
-    if (!activeStaffMember) return;
-    const order = orders.find((o) => o.id === payload.orderId);
-    if (!order) return;
-    const res = recordCodCollection({
-      order,
-      courier: activeStaffMember,
-      amountMinor: payload.amountMinor,
-      recipientName: payload.recipientName,
-      otpInput: payload.otpInput,
-      signatureDataUrl: payload.signatureDataUrl,
-      deviceId: 'mobile-courier-1',
-      idempotencyKey: payload.idempotencyKey,
-      existingCollections: collections,
-      isOnline,
-      nowIso: new Date().toISOString(),
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session livreur requise.');
+    if (!isOnline) throw new Error('Connexion Internet requise pour enregistrer un encaissement COD.');
+    const order = orders.find((item) => item.id === payload.orderId);
+    if (!order) throw new Error('Commande introuvable.');
+    if (!/^\\d{4}$/.test(payload.otpInput)) throw new Error('Le code OTP doit contenir exactement 4 chiffres.');
+    if (!payload.signatureDataUrl.startsWith('data:image/png;base64,')) throw new Error('La signature client est obligatoire.');
+
+    const base64 = payload.signatureDataUrl.split(',')[1] || '';
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const signatureBlob = new Blob([bytes.buffer as ArrayBuffer], { type: 'image/png' });
+    const signaturePath = `${organizationId}/${order.id}/${payload.idempotencyKey}.png`;
+    const { error: uploadError } = await supabase.storage
+      .from('delivery-proofs')
+      .upload(signaturePath, signatureBlob, { contentType: 'image/png', upsert: true });
+    if (uploadError) throw new Error(`Impossible d’enregistrer la signature : ${uploadError.message}`);
+
+    const recordRpc = supabase.rpc as unknown as (
+      name: string,
+      args: {
+        p_order_id: string;
+        p_amount_minor: number;
+        p_recipient_name: string;
+        p_otp: string;
+        p_signature_path: string;
+        p_device_id: string;
+        p_idempotency_key: string;
+      },
+    ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    const { data, error } = await recordRpc('pos_record_cod_collection', {
+      p_order_id: order.id,
+      p_amount_minor: payload.amountMinor,
+      p_recipient_name: payload.recipientName.trim(),
+      p_otp: payload.otpInput,
+      p_signature_path: signaturePath,
+      p_device_id: 'web-courier',
+      p_idempotency_key: payload.idempotencyKey,
     });
-    if (!res.replayed) {
-      setOrders((prev) => prev.map((o) => (o.id === payload.orderId ? res.updatedOrder : o)));
-      setCollections((prev) => [res.collection, ...prev]);
-      setOutbox((prev) => [res.outboxEvent, ...prev]);
+    if (error) throw new Error(error.message || 'Enregistrement COD refusé.');
+    if (!isRecord(data)) throw new Error('Réponse COD serveur invalide.');
+    if (data.ok !== true) {
+      const code = String(data.error || 'cod_collection_rejected');
+      if (code === 'delivery_otp_invalid') throw new Error('Code OTP incorrect. Vérifiez le code communiqué par le client.');
+      if (code === 'delivery_otp_locked') throw new Error('Trop de codes incorrects. Réessayez après le délai de sécurité.');
+      throw new Error(code);
     }
+    const collectionRow = isRecord(data.collection) ? data.collection : {};
+    const orderResult = isRecord(data.order) ? data.order : {};
+    const collection: CodCollection = {
+      id: String(collectionRow.id || ''),
+      organizationId: String(collectionRow.organization_id || organizationId),
+      storeId: String(collectionRow.store_id || order.storeId),
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      courierUid: String(collectionRow.courier_uid || activeStaffMember.authUserId),
+      courierName: activeStaffMember.displayName,
+      deviceId: String(collectionRow.device_id || 'web-courier'),
+      amountMinor: Number(collectionRow.amount_minor || payload.amountMinor),
+      idempotencyKey: String(collectionRow.idempotency_key || payload.idempotencyKey),
+      payloadHash: String(collectionRow.payload_hash || ''),
+      reconciled: collectionRow.reconciliation_id != null,
+      reconciliationId: typeof collectionRow.reconciliation_id === 'string' ? collectionRow.reconciliation_id : undefined,
+      collectedAt: String(collectionRow.collected_at || new Date().toISOString()),
+    };
+    setCollections((previous) => [collection, ...previous.filter((item) => item.id !== collection.id)]);
+    setOrders((previous) => previous.map((item) => item.id !== order.id ? item : ({
+      ...item,
+      orderStatus: String(orderResult.status || 'completed') as OrderStatus,
+      deliveryStatus: String(orderResult.delivery_status || 'delivered') as DeliveryStatus,
+      paymentStatus: String(orderResult.payment_status || 'collected') as WebOrder['paymentStatus'],
+      updatedAt: new Date().toISOString(),
+      timeline: [...item.timeline, {
+        id: `cod-${collection.id}`,
+        timestamp: collection.collectedAt,
+        actorUid: activeStaffMember.authUserId,
+        actorName: activeStaffMember.displayName,
+        dimension: 'delivery',
+        fromState: item.deliveryStatus,
+        toState: 'delivered',
+        note: `Encaissement COD de ${payload.amountMinor} centimes auprès de ${payload.recipientName.trim()}.`,
+      }],
+    })));
+    setActionError(null);
   }
 
-  function handleReconcileCourier(courierUid: string, handedOverMinor: number, justification?: string) {
-    if (!activeStaffMember) return;
-    const courier = members.find((m) => m.authUserId === courierUid);
-    if (!courier) return;
-    const rec = reconcileCourierCash({
-      id: `rec-${Date.now()}`,
-      organizationId: organizationId,
-      storeId: activeStore.id,
-      courierUid,
-      courierName: courier.displayName,
-      collections,
-      handedOverMinor,
-      justification,
-      verifiedBy: activeStaffMember,
-      nowIso: new Date().toISOString(),
+  async function handleReconcileCourier(
+    courierUid: string,
+    handedOverMinor: number,
+    justification: string | undefined,
+    idempotencyKey: string,
+  ): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session responsable requise.');
+    if (!isOnline) throw new Error('Connexion Internet requise pour rapprocher la caisse livreur.');
+    const courier = members.find((member) => member.authUserId === courierUid);
+    if (!courier) throw new Error('Livreur introuvable dans cette organisation.');
+    const reconcileRpc = supabase.rpc as unknown as (
+      name: string,
+      args: {
+        p_organization_id: string;
+        p_store_id: string;
+        p_courier_uid: string;
+        p_handed_over_minor: number;
+        p_justification: string | null;
+        p_idempotency_key: string;
+      },
+    ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    const { data, error } = await reconcileRpc('pos_reconcile_courier_cod', {
+      p_organization_id: organizationId,
+      p_store_id: activeStore.id,
+      p_courier_uid: courierUid,
+      p_handed_over_minor: handedOverMinor,
+      p_justification: justification?.trim() || null,
+      p_idempotency_key: idempotencyKey,
     });
-    setReconciliations((prev) => [rec, ...prev]);
-    setCollections((prev) =>
-      prev.map((c) => (rec.collectionIds.includes(c.id) ? { ...c, reconciled: true, reconciliationId: rec.id } : c)),
-    );
+    if (error) throw new Error(error.message || 'Rapprochement COD refusé.');
+    if (!isRecord(data)) throw new Error('Réponse de rapprochement invalide.');
+    const reconciliation: CourierReconciliation = {
+      id: String(data.id || ''),
+      organizationId: String(data.organization_id || organizationId),
+      storeId: String(data.store_id || activeStore.id),
+      courierUid: String(data.courier_uid || courierUid),
+      courierName: courier.displayName,
+      expectedMinor: Number(data.expected_minor || 0),
+      handedOverMinor: Number(data.handed_over_minor || 0),
+      varianceMinor: Number(data.variance_minor || 0),
+      justification: typeof data.justification === 'string' ? data.justification : undefined,
+      verifiedByUid: String(data.verified_by_uid || activeStaffMember.authUserId),
+      collectionIds: Array.isArray(data.collection_ids) ? data.collection_ids.map(String) : [],
+      createdAt: String(data.created_at || new Date().toISOString()),
+    };
+    setReconciliations((previous) => [reconciliation, ...previous.filter((item) => item.id !== reconciliation.id)]);
+    setCollections((previous) => previous.map((item) => reconciliation.collectionIds.includes(item.id)
+      ? { ...item, reconciled: true, reconciliationId: reconciliation.id }
+      : item));
+    setActionError(null);
   }
 
   async function handleUpsertZone(payload: {
