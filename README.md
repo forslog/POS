@@ -1,6 +1,6 @@
-# POS — React, Supabase, Rust/Tauri et Android
+# POS universel — React, Supabase, Rust/Tauri et Android
 
-Application de point de vente, gestion commerciale et e-commerce multi-organisation. Le frontend est React + Vite. Supabase PostgreSQL/Auth/Storage/Realtime constitue obligatoirement le backend du site Web/PWA/e-commerce. Le POS local utilise un serveur PostgreSQL LAN, piloté par un service Rust sur le poste hôte Windows. Windows utilise Tauri 2 ; Android utilise Capacitor 8 avec Google Sign-In natif.
+Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. Supabase PostgreSQL/Auth/Storage/Realtime constitue obligatoirement le backend du site Web/PWA/e-commerce. Le POS local utilise un serveur PostgreSQL LAN, piloté par un service Rust sur le poste hôte Windows. Windows utilise Tauri 2 ; Android utilise Capacitor 8 avec Google Sign-In natif.
 
 > **État de livraison :** les cibles Tauri/Android et les flux OAuth sont intégrés au dépôt et aux workflows. Ils doivent encore passer les builds natifs et les tests sur appareils réels avant d'être déclarés certifiés production. Les écrans métier ne doivent pas être ouverts tant que les repositories Supabase et les opérations transactionnelles ne sont pas terminés.
 
@@ -15,7 +15,7 @@ Application de point de vente, gestion commerciale et e-commerce multi-organisat
 
 ## Configuration
 
-Copier .env.example vers .env.local et renseigner :
+En production, chaque installation cliente peut sélectionner son propre projet Supabase depuis l'écran de configuration initiale (URL + clé publique). La configuration runtime locale prévaut sur les valeurs de build, ce qui évite de recompiler le logiciel pour chaque client. Pour le développement/CI, copier .env.example vers .env.local et renseigner :
 
 \`\`\`dotenv
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
