@@ -398,11 +398,7 @@ mod secret_tests {
         assert_eq!(health_status(true), (StatusCode::OK, "ok", "ready"));
         assert_eq!(
             health_status(false),
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "degraded",
-                "unavailable"
-            )
+            (StatusCode::SERVICE_UNAVAILABLE, "degraded", "unavailable")
         );
     }
 
