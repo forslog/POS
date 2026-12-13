@@ -72,7 +72,11 @@ function errorMessage(error: unknown): string {
   return message;
 }
 
+const fallbackIdempotencyKeys = new Map<string, string>();
+
 function getOrCreateSessionIdempotencyKey(storageKey: string, prefix: string): string {
+  const fallback = fallbackIdempotencyKeys.get(storageKey);
+  if (fallback) return fallback;
   try {
     const existing = window.sessionStorage.getItem(storageKey);
     if (existing) return existing;
@@ -80,11 +84,14 @@ function getOrCreateSessionIdempotencyKey(storageKey: string, prefix: string): s
     window.sessionStorage.setItem(storageKey, created);
     return created;
   } catch {
-    return `${prefix}:${crypto.randomUUID()}`;
+    const created = `${prefix}:${crypto.randomUUID()}`;
+    fallbackIdempotencyKeys.set(storageKey, created);
+    return created;
   }
 }
 
 function clearSessionIdempotencyKey(storageKey: string): void {
+  fallbackIdempotencyKeys.delete(storageKey);
   try {
     window.sessionStorage.removeItem(storageKey);
   } catch {
