@@ -21,6 +21,10 @@ declare
   v_cart uuid;
   v_customer uuid;
   v_product uuid;
+  v_real_product uuid;
+  v_stock_count uuid;
+  v_warehouse uuid;
+  v_manual_movement uuid;
   v_products integer;
   v_orders integer;
   v_active integer;
@@ -272,11 +276,81 @@ begin
     raise exception 'public_checkout_storefront_enablement_guard_regressed';
   end if;
 
+  -- Regression: an empty stock count may mix Populate and real products.
+  -- Cancel it only when the initiating operator owns the cleanup; keep all lines
+  -- and real products intact, and compensate a manual adjustment without deleting it.
+  select product_ids[1] into v_product
+  from public.demo_population_batches where id=v_batch;
+  select warehouse_id into v_warehouse
+  from public.stock_balances
+  where organization_id=v_org and product_id=v_product
+    and id in (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch)
+  limit 1;
+
+  insert into public.stock_movements(
+    organization_id,warehouse_id,product_id,movement_type,quantity_delta,currency,
+    source_type,source_id,idempotency_key,actor_uid,occurred_at
+  ) values(
+    v_org,v_warehouse,v_product,'purchase_receipt',5,'DZD','manual_adjustment',v_product,
+    'populate-test-manual-adjustment-'||v_batch::text,v_uid,now()
+  ) returning id into v_manual_movement;
+  update public.stock_balances
+  set quantity_on_hand=quantity_on_hand+5,updated_at=now()
+  where organization_id=v_org and warehouse_id=v_warehouse and product_id=v_product
+    and id in (select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch);
+
+  insert into public.products(
+    organization_id,sku,name,product_type,unit,track_stock,allow_negative_stock,
+    is_active,is_public,is_demo,unit_price_minor,cost_price_minor,tax_bps
+  ) values(
+    v_org,'TEST-REAL-'||upper(substr(replace(v_batch::text,'-',''),1,12)),
+    'Produit réel conservé par le test Populate','standard','unit',false,false,
+    true,false,false,100,50,1900
+  ) returning id into v_real_product;
+
+  insert into public.stock_counts(
+    organization_id,warehouse_id,count_number,status,started_by,started_at,
+    idempotency_key,payload_hash,snapshot_at
+  ) values(
+    v_org,v_warehouse,'SC-POP-'||upper(substr(replace(v_batch::text,'-',''),1,12)),
+    'in_progress',v_uid,now(),'populate-empty-count-'||v_batch::text,
+    md5(v_batch::text),now()
+  ) returning id into v_stock_count;
+
+  insert into public.stock_count_lines(
+    organization_id,stock_count_id,product_id,expected_quantity,
+    product_sku_snapshot,product_name_snapshot,unit_snapshot
+  )
+  select v_org,v_stock_count,p.id,coalesce(sb.quantity_on_hand,0),p.sku,p.name,p.unit
+  from public.products p
+  left join public.stock_balances sb on sb.organization_id=p.organization_id
+    and sb.product_id=p.id and sb.warehouse_id=v_warehouse and sb.variant_id is null
+  where p.organization_id=v_org
+    and (p.id=any((select product_ids from public.demo_population_batches where id=v_batch))
+      or p.id=v_real_product);
+
   v_cleanup := public.pos_cleanup_demo_population(jsonb_build_object(
     'organization_id',v_org,
     'batch_id',v_batch,
     'idempotency_key','populate-cleanup-sql-test-20261213'
   ));
+  if coalesce((v_cleanup->>'cancelled_empty_stock_counts')::int,0)<>1 then
+    raise exception 'populate_cleanup_did_not_cancel_empty_operator_stock_count: %',v_cleanup;
+  end if;
+  if (select status from public.stock_counts where id=v_stock_count)<>'cancelled'
+    or (select count(*) from public.stock_count_lines where stock_count_id=v_stock_count)<>13
+    or not exists(select 1 from public.products where id=v_real_product and is_demo=false and is_active=true)
+    or not exists(select 1 from public.stock_movements where id=v_manual_movement
+      and source_type='manual_adjustment' and is_demo=false and quantity_delta=5)
+    or not exists(select 1 from public.stock_movements where organization_id=v_org
+      and product_id=v_product and source_type='demo_populate_cleanup'
+      and source_id=v_batch and quantity_delta<0)
+    or (select quantity_on_hand from public.stock_balances where organization_id=v_org
+      and warehouse_id=v_warehouse and product_id=v_product and id in (
+        select unnest(stock_balance_ids) from public.demo_population_batches where id=v_batch
+      ))<>0 then
+    raise exception 'populate_cleanup_empty_count_manual_adjustment_regression_failed';
+  end if;
   if (v_cleanup->>'archived_products')::int<>12
     or (v_cleanup->>'deleted_customers')::int<>6
     or (v_cleanup->>'deleted_orders')::int<>8
