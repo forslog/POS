@@ -194,3 +194,8 @@ Les nouvelles migrations storefront/checkout/tracking/courier et le durcissement
 - `supabase/tests/tenant_isolation.sql` exécuté sur la base distante sans exception, transaction rollback : lecture directe anon refusée ; RPC storefront conservées ; deux comptes Auth confirmés rattachés à deux organisations distinctes ; visibilité positive de leurs propres organisations, magasins, memberships et produits ; aucune ligne de l'autre organisation dans les 14 tables testées lorsque la colonne organization_id est présente.
 - Limite : comptes utilisés = deux Owners existants ; claims JWT simulés dans la transaction SQL. La recette avec deux sessions navigateur réelles et comptes non-Owner reste requise.
 - La migration locale est nommée avec la version distante exacte `20261212231042`. L'écart historique entre baseline locale et distante reste ouvert ; aucun db push, repair ou reset n'a été exécuté.
+
+
+## System Owner global — registre privé
+
+L'identité System Owner n'est pas déterminée par une adresse e-mail codée en dur. La table `private.system_owners` contient les UUID Auth sélectionnés manuellement par un opérateur Supabase. `private.is_system_owner()` compare uniquement `auth.uid()` au registre, et vérifie que l'utilisateur Auth est confirmé et non supprimé. Aucun accès direct au registre n'est accordé aux rôles applicatifs. Les métadonnées JWT modifiables par l'utilisateur ne sont jamais une source d'autorisation. Migration : `20261213193000_system_owner_registry`.
