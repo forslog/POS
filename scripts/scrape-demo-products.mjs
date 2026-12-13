@@ -223,7 +223,8 @@ function parseArgs(argv) {
     const parts = argv[i].split('=', 2);
     const key = parts[0];
     const value = parts[1] ?? argv[++i];
-    if (key === '--start') options.startUrl = value;
+    if (key === '--source') options.source = value;
+    else if (key === '--start') options.startUrl = value;
     else if (key === '--limit') options.limit = Number(value);
     else if (key === '--delay-ms') options.delayMs = Number(value);
     else if (key === '--out') options.output = value;
