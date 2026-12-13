@@ -147,8 +147,8 @@ begin
       where s.id=any((select stock_balance_ids from public.demo_population_batches where id=v_batch))
       and (not s.is_demo or s.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.stock_movements m
-      where (m.source_type='demo_populate' and m.source_id=v_batch)
-         or (m.source_type='demo_purchase_receipt' and m.source_id=any((select goods_receipt_ids from public.demo_population_batches where id=v_batch)))
+      where ((m.source_type='demo_populate' and m.source_id=v_batch)
+         or (m.source_type='demo_purchase_receipt' and m.source_id=any((select goods_receipt_ids from public.demo_population_batches where id=v_batch))))
       and (not m.is_demo or m.demo_population_batch_id is distinct from v_batch))
     or exists(select 1 from public.web_order_tracking_events e
       where e.order_id=any((select order_ids from public.demo_population_batches where id=v_batch))
