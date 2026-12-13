@@ -118,13 +118,18 @@ test('dashboard product analytics separates available stock, active orders and d
     deliveryStatus: 'delivered',
     lines: [{ productId: product.id, quantity: 2, lineTotalMinor: 2_380 }],
   } as unknown as import('./types.ts').WebOrder;
+  const cancelledOrder = {
+    orderStatus: 'cancelled',
+    deliveryStatus: 'cancelled',
+    lines: [{ productId: product.id, quantity: 100, lineTotalMinor: 119_000 }],
+  } as unknown as import('./types.ts').WebOrder;
 
   const analytics = computeProductDemandProfitAnalytics(
     [product],
     stockMovements,
     'warehouse-1',
     [sale],
-    [activeOrder, deliveredOrder],
+    [activeOrder, deliveredOrder, cancelledOrder],
   );
   const row = analytics.rows[0];
 
