@@ -33,6 +33,11 @@ declare
   v_goods_receipts integer;
   v_purchase_lines integer;
   v_purchase_movements integer;
+  v_preset text;
+  v_expected_customers integer;
+  v_expected_orders integer;
+  v_expected_active integer;
+  v_expected_delivered integer;
 begin
   select o.id,s.id,m.firebase_uid,o.slug
     into v_org,v_store,v_uid,v_slug
@@ -243,6 +248,64 @@ begin
     or coalesce((v_retry->>'archived_products')::int,0)<>12 then
     raise exception 'populate_cleanup_retry_did_not_converge: %',v_retry;
   end if;
+  -- Exercise the Standard and Complet presets with the same stock/purchase invariants.
+  foreach v_preset in array array['standard','large'] loop
+    v_expected_customers:=case when v_preset='standard' then 12 else 20 end;
+    v_expected_orders:=case when v_preset='standard' then 16 else 24 end;
+    v_expected_active:=floor(v_expected_orders*0.75);
+    v_expected_delivered:=v_expected_orders-v_expected_active;
+    v_result:=public.pos_populate_demo_data(jsonb_build_object(
+      'organization_id',v_org,'store_id',v_store,'preset',v_preset,
+      'idempotency_key','populate-volume-'||v_preset||'-20261213'
+    ));
+    v_batch:=(v_result->>'batch_id')::uuid;
+    if (v_result#>>'{counts,products}')::int<>24
+      or (v_result#>>'{counts,suppliers}')::int<>3
+      or (v_result#>>'{counts,purchase_orders}')::int<>3
+      or (v_result#>>'{counts,goods_receipts}')::int<>3
+      or (v_result#>>'{counts,customers}')::int<>v_expected_customers
+      or (v_result#>>'{counts,orders}')::int<>v_expected_orders
+      or (v_result#>>'{counts,active_orders}')::int<>v_expected_active
+      or (v_result#>>'{counts,delivered_orders}')::int<>v_expected_delivered then
+      raise exception 'populate_volume_counts_invalid preset=% result=%',v_preset,v_result;
+    end if;
+
+    if exists(
+      select 1 from public.stock_balances b
+      where b.organization_id=v_org and b.product_id=any(
+        select p.id from public.products p where p.organization_id=v_org and p.metadata->>'demo_population_batch_id'=v_batch::text
+      )
+      and (b.quantity_on_hand<0 or b.quantity_reserved<0 or b.quantity_available<0
+        or b.quantity_on_hand<>coalesce((
+          select sum(m.quantity_delta) from public.stock_movements m
+          where m.organization_id=b.organization_id and m.warehouse_id=b.warehouse_id and m.product_id=b.product_id
+        ),0)
+        or b.quantity_reserved<>coalesce((
+          select sum(l.quantity) from public.web_order_lines l
+          join public.web_orders o on o.organization_id=l.organization_id and o.id=l.order_id
+          where l.organization_id=b.organization_id and l.product_id=b.product_id
+            and o.id in (select unnest(order_ids) from public.demo_population_batches where id=v_batch)
+            and o.status in ('placed','accepted','preparing','ready_for_dispatch')
+            and o.delivery_status not in ('delivered','returned_to_store')
+        ),0))
+    ) then
+      raise exception 'populate_volume_stock_ledger_mismatch preset=%',v_preset;
+    end if;
+
+    v_cleanup:=public.pos_cleanup_demo_population(jsonb_build_object(
+      'organization_id',v_org,'batch_id',v_batch,
+      'idempotency_key','populate-volume-cleanup-'||v_preset||'-20261213'
+    ));
+    if v_cleanup->>'status'<>'cleaned'
+      or (v_cleanup->>'archived_products')::int<>24
+      or (v_cleanup->>'deleted_customers')::int<>v_expected_customers
+      or (v_cleanup->>'deleted_orders')::int<>v_expected_orders
+      or (v_cleanup->>'deactivated_suppliers')::int<>3
+      or (v_cleanup->>'preserved_purchase_orders')::int<>3
+      or (v_cleanup->>'preserved_goods_receipts')::int<>3 then
+      raise exception 'populate_volume_cleanup_invalid preset=% result=%',v_preset,v_cleanup;
+    end if;
+  end loop;
 end
 $test$;
 rollback;
