@@ -70,7 +70,7 @@ jobs:
           NODE
 
       - name: Report source availability
-        if: steps.scrape.outcome == 'failure'
+        if: always() && steps.scrape.outcome == 'failure'
         run: echo "::warning::Source ${{ matrix.source }} was unreachable or denied the scrape. No data was imported."
 
       - name: Upload discovery JSON
