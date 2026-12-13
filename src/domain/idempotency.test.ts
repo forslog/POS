@@ -21,66 +21,65 @@ class MemoryStorage {
   }
 }
 
+test('reuses the same key across retries and reconstructed app state', async () => {
+  const storage = new MemoryStorage();
+  const first = await getPendingIdempotencyKey('receipt:org:po', '{"qty":2}', {
+    storage,
+    createId: () => 'request-1',
+    now: () => 100,
+  });
+  const retry = await getPendingIdempotencyKey('receipt:org:po', '{"qty":2}', {
+    storage,
+    createId: () => 'request-2',
+    now: () => 200,
+  });
 
-test('reuses the same key across retries and reconstructed app state', () => {
-    const storage = new MemoryStorage();
-    const first = getPendingIdempotencyKey('receipt:org:po', '{"qty":2}', {
-      storage,
-      createId: () => 'request-1',
-      now: () => 100,
-    });
-    const retry = getPendingIdempotencyKey('receipt:org:po', '{"qty":2}', {
+  assert.equal(retry, first);
+  assert.equal(first, 'receipt:org:po:request-1');
+});
+
+test('blocks a different payload while the previous operation is unresolved', async () => {
+  const storage = new MemoryStorage();
+  await getPendingIdempotencyKey('purchase-order:org:store', '{"qty":2}', {
+    storage,
+    createId: () => 'request-1',
+  });
+
+  await assert.rejects(
+    () => getPendingIdempotencyKey('purchase-order:org:store', '{"qty":3}', {
       storage,
       createId: () => 'request-2',
-      now: () => 200,
-    });
+    }),
+    /opération précédente n’est pas encore confirmée/,
+  );
+});
 
-    assert.equal(retry, first);
-    assert.equal(first, 'receipt:org:po:request-1');
+test('allows a new operation after successful completion', async () => {
+  const storage = new MemoryStorage();
+  const first = await getPendingIdempotencyKey('supplier:org', '{"name":"A"}', {
+    storage,
+    createId: () => 'request-1',
+  });
+  await completePendingIdempotencyKey('supplier:org', '{"name":"A"}', { storage });
+  const second = await getPendingIdempotencyKey('supplier:org', '{"name":"B"}', {
+    storage,
+    createId: () => 'request-2',
   });
 
-test('blocks a different payload while the previous operation is unresolved', () => {
-    const storage = new MemoryStorage();
-    getPendingIdempotencyKey('purchase-order:org:store', '{"qty":2}', {
-      storage,
-      createId: () => 'request-1',
-    });
+  assert.notEqual(second, first);
+  assert.equal(second, 'supplier:org:request-2');
+});
 
-    assert.throws(
-      () => getPendingIdempotencyKey('purchase-order:org:store', '{"qty":3}', {
-        storage,
-        createId: () => 'request-2',
-      }),
-      /opération précédente n’est pas encore confirmée/,
-    );
+test('isolates different operation scopes', async () => {
+  const storage = new MemoryStorage();
+  const first = await getPendingIdempotencyKey('receipt:org:po-1', '{"qty":1}', {
+    storage,
+    createId: () => 'request-1',
+  });
+  const second = await getPendingIdempotencyKey('receipt:org:po-2', '{"qty":1}', {
+    storage,
+    createId: () => 'request-2',
   });
 
-test('allows a new operation after successful completion', () => {
-    const storage = new MemoryStorage();
-    const first = getPendingIdempotencyKey('supplier:org', '{"name":"A"}', {
-      storage,
-      createId: () => 'request-1',
-    });
-    completePendingIdempotencyKey('supplier:org', '{"name":"A"}', { storage });
-    const second = getPendingIdempotencyKey('supplier:org', '{"name":"B"}', {
-      storage,
-      createId: () => 'request-2',
-    });
-
-    assert.notEqual(second, first);
-    assert.equal(second, 'supplier:org:request-2');
-  });
-
-test('isolates different operation scopes', () => {
-    const storage = new MemoryStorage();
-    const first = getPendingIdempotencyKey('receipt:org:po-1', '{"qty":1}', {
-      storage,
-      createId: () => 'request-1',
-    });
-    const second = getPendingIdempotencyKey('receipt:org:po-2', '{"qty":1}', {
-      storage,
-      createId: () => 'request-2',
-    });
-
-    assert.notEqual(second, first);
-  });
+  assert.notEqual(second, first);
+});
