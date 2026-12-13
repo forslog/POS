@@ -22,6 +22,19 @@ begin
   end if;
 end $security$;
 
+-- Receipt authorization must precede the purchase-order row lock.
+do $receipt_lock_order$
+declare v_def text; v_auth integer; v_lock integer;
+begin
+  v_def:=pg_get_functiondef('public.pos_receive_purchase_order(jsonb)'::regprocedure);
+  v_auth:=position('if not found or v_member.role not in' in lower(v_def));
+  v_lock:=position('for update' in lower(v_def));
+  if v_auth=0 or v_lock=0 or v_auth>v_lock then
+    raise exception 'PURCHASE_RECEIPT_LOCKS_BEFORE_AUTHORIZATION';
+  end if;
+end;
+$receipt_lock_order$;
+
 create temporary table receipt_hardening_fixture on commit drop as
 select o.id organization_id, m.firebase_uid actor_uid, s.id store_id,
        w.id warehouse_id, p.id product_id, o.currency original_currency,
