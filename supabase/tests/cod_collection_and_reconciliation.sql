@@ -47,7 +47,7 @@ begin
   v_order_id := (v_order->>'order_id')::uuid;
   update public.mutation_receipts
   set result=result-'delivery_otp'
-  where organization_id=v_org and idempotency_key='demo:'||v_batch::text||':'||(v_request->>'idempotency_key');
+  where organization_id=v_org and idempotency_key='web:demo:'||v_batch::text||':'||(v_request->>'idempotency_key');
   get diagnostics v_receipt_updates = row_count;
   if v_receipt_updates<>1 then raise exception 'legacy_receipt_not_found: %', 'demo:'||v_batch::text||':'||(v_request->>'idempotency_key'); end if;
   delete from private.web_order_delivery_secrets
