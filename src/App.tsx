@@ -1610,7 +1610,7 @@ export default function App() {
         onSelectBackofficeTab={(tab) => {
           if (canAccessSpace(roleKey, 'backoffice')) {
             setSpace('backoffice');
-            setBackofficeTab(['dashboard', 'catalog', 'populate', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard');
+            setBackofficeTab(['dashboard', 'catalog', 'suppliers', 'populate', 'demo_import', 'reports', 'tax', 'inventory', 'orders', 'team', 'store_config'].includes(tab) ? tab : 'dashboard');
           }
         }}
       />
