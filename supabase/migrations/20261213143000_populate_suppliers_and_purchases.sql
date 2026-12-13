@@ -256,8 +256,10 @@ begin
 
     for v_j in 1..4 loop
       v_product_id:=v_product_ids[((v_i-1)*4+v_j-1) % v_product_count + 1];
-      select quantity_ordered into v_received_qty from public.purchase_order_lines
-      where organization_id=v_org and purchase_order_id=v_purchase_order_id and product_id=v_product_id;
+      select l.quantity_ordered,p.cost_price_minor into v_received_qty,v_cost
+      from public.purchase_order_lines l
+      join public.products p on p.organization_id=l.organization_id and p.id=l.product_id
+      where l.organization_id=v_org and l.purchase_order_id=v_purchase_order_id and l.product_id=v_product_id;
       update public.stock_balances
       set quantity_on_hand=quantity_on_hand+v_received_qty,updated_at=now()
       where organization_id=v_org and warehouse_id=v_warehouse and product_id=v_product_id and variant_id is null;
