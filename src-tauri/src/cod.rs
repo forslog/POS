@@ -99,9 +99,6 @@ pub async fn record_cod_payment(
     let due: String = delivery.get("cod_due");
     let delivery_currency: String = delivery.get("currency");
     let delivery_status: String = delivery.get("status");
-    if !matches!(delivery_status.as_str(), "out_for_delivery" | "delivered") {
-        bail!("L'encaissement COD est autorisé uniquement pendant la livraison ou après remise");
-    }
     if delivery_currency != input.currency {
         bail!("La devise de l'encaissement ne correspond pas à celle de la livraison");
     }
@@ -151,6 +148,9 @@ pub async fn record_cod_payment(
             replayed: true,
         });
     } else {
+        if !matches!(delivery_status.as_str(), "out_for_delivery" | "delivered") {
+            bail!("L'encaissement COD est autorisé uniquement pendant la livraison ou après remise");
+        }
         let id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO pos_cod_payments
