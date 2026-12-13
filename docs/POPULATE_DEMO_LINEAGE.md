@@ -33,3 +33,17 @@ Les lignes historiques déjà présentes dans `stock_movements` et `audit_logs` 
 ## Vérification
 
 Le test d'intégration `supabase/tests/populate_demo_data.sql` vérifie le marquage du lot et de ses lignes dépendantes, l'idempotence, la visibilité du catalogue, les gardes d'accès et le nettoyage. Il s'exécute dans une transaction annulée afin de ne pas conserver de données de test.
+
+
+## Checkout e-commerce de démonstration
+
+Le mode checkout démo est optionnel et désactivé par défaut. Son activation est réservée à Owner/Admin et exige une boutique publiée ainsi qu'un lot Populate actif avec des produits publics. Le flux est documenté dans `docs/POPULATE_DEMO_CHECKOUT.md`.
+
+Le RPC `pos_create_demo_web_order` ne permet qu'un panier composé de produits d'un seul lot. Il utilise une identité client synthétique déterministe afin de ne pas modifier la fiche CRM réelle du client authentifié. La commande, le client temporaire, les lignes, les mouvements, les événements, les reçus et l'audit portent la même lineage de lot. Le checkout public standard reste bloqué sur les produits démo.
+
+Le cleanup a été complété pour :
+- ignorer l'événement système initial `order_placed` (mais conserver les protections sur transitions, collecte COD, retours et historique métier) ;
+- supprimer le client temporaire avec `is_demo` et `demo_population_batch_id`, et non avec un marqueur JSON historique ;
+- retrouver les mouvements de sortie de stock ajoutés par le checkout via le registre du lot, puis compenser le stock sans toucher au ledger append-only.
+
+Le test `supabase/tests/populate_demo_checkout.sql` couvre création, séparation client, interdiction du checkout public, désactivation, cleanup et compensation ; exécution rollback-only vérifiée sur Supabase.
