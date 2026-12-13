@@ -381,11 +381,11 @@ begin
   end if;
   execute v_definition;
 end;
-$;
+$$;
 
 -- Customer rows created by demo checkout carry explicit lineage columns. Cleanup
 -- must use those columns rather than relying on legacy JSON metadata.
-do $
+do $$
 declare
   v_definition text;
   v_old text := 'delete from public.customers where organization_id=v_org and id=v_product and metadata->>''demo_population_batch_id''=v_batch::text;';
@@ -400,7 +400,7 @@ begin
   end if;
   execute v_definition;
 end;
-$;
+$$;
 
 revoke all on function public.pos_set_demo_checkout_enabled(uuid,boolean) from public, anon;
 grant execute on function public.pos_set_demo_checkout_enabled(uuid,boolean) to authenticated;
