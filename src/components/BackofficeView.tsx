@@ -60,6 +60,7 @@ import { TaxSettingsPanel } from './TaxSettingsPanel';
 import { StockCountPanel } from './StockCountPanel';
 import { MembershipAdminPanel } from './MembershipAdminPanel';
 import { StorefrontPublicationPanel } from './StorefrontPublicationPanel';
+import { ShopSettingsPanel } from './ShopSettingsPanel';
 const PopulatePanel = lazy(() => import('./PopulatePanel').then((module) => ({ default: module.PopulatePanel })));
 
 export type BackofficeTab =
@@ -155,9 +156,9 @@ interface BackofficeViewProps {
   onProcessReturn: (returnId: string, nextStatus: ReturnStatus, condition?: InspectionCondition) => void;
   activeTab?: BackofficeTab;
   onTabChange?: (tab: BackofficeTab) => void;
-  shopConfig?: ShopBrandConfig;
-  onSaveShopConfig?: (next: ShopBrandConfig) => void;
-  onResetShopConfig?: () => void;
+  shopConfig: ShopBrandConfig;
+  onSaveShopConfig: (next: ShopBrandConfig) => Promise<void>;
+  onResetShopConfig: () => Promise<void>;
 }
 
 function downloadCsvFile(filename: string, csvContent: string) {
@@ -205,6 +206,8 @@ export function BackofficeView({
   activeTab,
   onTabChange,
   shopConfig,
+  onSaveShopConfig,
+  onResetShopConfig,
 }: BackofficeViewProps) {
   const [internalTab, setInternalTab] = useState<BackofficeTab>('dashboard');
   const tab = activeTab ?? internalTab;
@@ -1848,35 +1851,12 @@ export function BackofficeView({
           {tab === 'store_config' && (
             <div className="space-y-6">
               <StorefrontPublicationPanel organizationId={activeStore.organizationId} role={actor.role} />
-              <section className="rounded-2xl border border-[#D7D1C3] bg-white p-5 dark:border-[#2C3731] dark:bg-[#161C19] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-base font-semibold">Identité visuelle &amp; mentions de boutique</h3>
-                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                      La personnalisation du logo, du slogan et des mentions légales reste en lecture seule tant qu’une RPC de configuration boutique n’est pas raccordée à Supabase.
-                    </p>
-                  </div>
-                  <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                    Lecture seule
-                  </span>
-                </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs pt-1">
-                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
-                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Nom affiché</dt>
-                    <dd className="mt-0.5 font-semibold">{(shopConfig ?? DEFAULT_SHOP_CONFIG).shopName}</dd>
-                  </div>
-                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
-                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Wilaya &amp; enseigne</dt>
-                    <dd className="mt-0.5 font-semibold">
-                      {(shopConfig ?? DEFAULT_SHOP_CONFIG).wilaya} · {(shopConfig ?? DEFAULT_SHOP_CONFIG).tagline}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3">
-                    <dt className="text-[#5F6C64] dark:text-[#94A199]">Contact public</dt>
-                    <dd className="mt-0.5 font-semibold">{(shopConfig ?? DEFAULT_SHOP_CONFIG).phone}</dd>
-                  </div>
-                </dl>
-              </section>
+              <ShopSettingsPanel
+                actor={actor}
+                shopConfig={shopConfig}
+                onSaveShopConfig={onSaveShopConfig}
+                onResetShopConfig={onResetShopConfig}
+              />
             </div>
           )}
 
