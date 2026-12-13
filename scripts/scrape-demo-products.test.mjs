@@ -84,3 +84,12 @@ test('parses MBB product metadata without fabricating missing fields', () => {
   assert.equal(product.sourcePrice, null);
   assert.equal(product.manufacturerReference, null);
 });
+
+
+test('extracts technical dimensions and materials from product specification tables', () => {
+  const html = '<h1>Robinet DN20</h1><table><tr><th>Matière</th><td>Laiton</td></tr>' +
+    '<tr><th>Diamètre</th><td>DN20</td></tr></table>';
+  const product = parseProductPage(html, 'https://www.cad-dz.com/produits/plomberie/robinet-dn20/');
+  assert.match(product.description, /Matière: Laiton/);
+  assert.match(product.description, /Diamètre: DN20/);
+});
