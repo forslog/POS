@@ -47,7 +47,11 @@ const PRESETS: Array<{ id: Preset; label: string; description: string }> = [
 ];
 
 function errorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error || 'Erreur inconnue.');
+  const message = error instanceof Error
+    ? error.message
+    : error && typeof error === 'object' && 'message' in error
+      ? String((error as { message: unknown }).message)
+      : String(error || 'Erreur inconnue.');
   if (message.includes('stock_count_in_progress')) {
     return 'Un inventaire est en cours sur ce dépôt. Terminez ou annulez cet inventaire avant de lancer Populate.';
   }
