@@ -3,6 +3,7 @@ import { ImagePlus, Printer, RotateCcw, Save, Store as StoreIcon } from 'lucide-
 import { formatMoneyDzd, resolveAssetUrl, sanitizeShopConfig } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { OrganizationMember, ShopBrandConfig } from '../domain/types';
+import { supabase } from '../auth/supabase';
 
 interface ShopSettingsPanelProps {
   actor: OrganizationMember;
@@ -27,24 +28,51 @@ export function ShopSettingsPanel({
 
   const previewLogoSrc = resolveAssetUrl(draft.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl);
 
-  function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
+    if (!allowedTypes.has(file.type)) {
+      setStatusMsg({ type: 'err', text: 'Format refusé. Utilisez PNG, JPEG, WebP ou AVIF.' });
+      e.target.value = '';
+      return;
+    }
     if (file.size > 1_200_000) {
       setStatusMsg({
         type: 'err',
         text: 'Image trop volumineuse (max 1,2 Mo pour un stockage hors ligne rapide).',
       });
+      e.target.value = '';
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDraft((prev) => ({ ...prev, logoUrl: reader.result as string }));
-        setStatusMsg({ type: 'ok', text: `Logo "${file.name}" chargé. Cliquez sur Enregistrer pour appliquer.` });
-      }
-    };
-    reader.readAsDataURL(file);
+
+    setSaving(true);
+    setStatusMsg(null);
+    try {
+      const extension = file.type === 'image/jpeg' ? 'jpg'
+        : file.type === 'image/png' ? 'png'
+        : file.type === 'image/avif' ? 'avif' : 'webp';
+      const objectPath = `${actor.organizationId}/brand/logo.${extension}`;
+      const { error } = await supabase.storage
+        .from('product-images')
+        .upload(objectPath, file, {
+          upsert: true,
+          contentType: file.type,
+          cacheControl: '0',
+        });
+      if (error) throw new Error(error.message);
+      const { data } = supabase.storage.from('product-images').getPublicUrl(objectPath);
+      setDraft((prev) => ({ ...prev, logoUrl: `${data.publicUrl}?v=${Date.now()}` }));
+      setStatusMsg({ type: 'ok', text: 'Logo envoyé au stockage public. Enregistrez la configuration pour le publier.' });
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Échec de l’envoi du logo.',
+      });
+    } finally {
+      setSaving(false);
+      e.target.value = '';
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -153,7 +181,7 @@ export function ShopSettingsPanel({
                 <span>Importer logo</span>
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  accept="image/png,image/jpeg,image/webp,image/avif"
                   aria-label="Importer un logo boutique"
                   onChange={handleLogoUpload}
                   className="sr-only"
