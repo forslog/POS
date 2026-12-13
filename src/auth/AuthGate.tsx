@@ -125,6 +125,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [accountOrganizationName, setAccountOrganizationName] = useState('');
   const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
+  const [customerAccountName, setCustomerAccountName] = useState('');
+  const [customerAccountAdminEmail, setCustomerAccountAdminEmail] = useState('');
+  const [customerAccountQuota, setCustomerAccountQuota] = useState('1');
+  const [customerAccountBusy, setCustomerAccountBusy] = useState(false);
+  const [customerAccountMessage, setCustomerAccountMessage] = useState('');
   const [adminAssignmentBusy, setAdminAssignmentBusy] = useState('');
   const [adminAssignmentMessage, setAdminAssignmentMessage] = useState('');
   const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string; deleted_at: string | null }>>([]);
@@ -428,6 +433,36 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleCreateCustomerAccount() {
+    if (state.status !== 'system_owner') return;
+    const name = customerAccountName.trim();
+    const email = customerAccountAdminEmail.trim();
+    const quota = Number(customerAccountQuota);
+    if (name.length < 2 || name.length > 160 || !email.includes('@') || !Number.isInteger(quota) || quota < 1 || quota > 10000) {
+      setPlatformError('Nom, e-mail Admin confirmé ou quota invalide.');
+      return;
+    }
+    setCustomerAccountBusy(true);
+    setCustomerAccountMessage('');
+    setPlatformError('');
+    try {
+      const { data, error: createError } = await supabase.rpc('pos_create_customer_account_by_email', {
+        p_name: name,
+        p_admin_email: email,
+        p_max_organizations: quota,
+      });
+      if (createError) throw new Error(createError.message);
+      setCustomerAccountMessage(`Compte acheteur créé. Administrateur : ${email}. Quota : ${quota} organisation(s).`);
+      setCustomerAccountName('');
+      setCustomerAccountAdminEmail('');
+      setCustomerAccountQuota('1');
+    } catch (cause) {
+      setPlatformError(cause instanceof Error ? cause.message : 'Création du compte acheteur impossible.');
+    } finally {
+      setCustomerAccountBusy(false);
+    }
+  }
+
   async function handleAssignInitialAdmin(organizationId: string) {
     setAdminAssignmentBusy(organizationId);
     setAdminAssignmentMessage('');
@@ -516,6 +551,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Identité et privilèges vérifiés par Supabase. Accès transversal sans membership organisationnel.
       </p>
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+        <div className="font-medium text-sm">Créer un compte acheteur</div>
+        <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
+          Le compte Admin doit déjà exister dans Supabase Auth et avoir confirmé son adresse Google. Le client reçoit account_admin, jamais Founder.
+        </p>
+        <label htmlFor="customer-account-name" className="mt-3 block text-xs font-medium">Entreprise cliente</label>
+        <input id="customer-account-name" value={customerAccountName} maxLength={160}
+          onChange={(event) => setCustomerAccountName(event.target.value)}
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+          placeholder="Nom de l’entreprise" />
+        <label htmlFor="customer-account-admin-email" className="mt-3 block text-xs font-medium">E-mail du compte Admin</label>
+        <input id="customer-account-admin-email" type="email" value={customerAccountAdminEmail}
+          onChange={(event) => setCustomerAccountAdminEmail(event.target.value)}
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+          placeholder="admin@entreprise.dz" />
+        <label htmlFor="customer-account-quota" className="mt-3 block text-xs font-medium">Quota d’organisations dans la licence</label>
+        <input id="customer-account-quota" type="number" min="1" max="10000" step="1" value={customerAccountQuota}
+          onChange={(event) => setCustomerAccountQuota(event.target.value)}
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+        <button type="button" onClick={() => void handleCreateCustomerAccount()}
+          disabled={customerAccountBusy || customerAccountName.trim().length < 2 || !customerAccountAdminEmail.includes('@')}
+          className="mt-3 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-sm font-semibold text-white disabled:opacity-50">
+          {customerAccountBusy ? 'Création sécurisée…' : 'Créer le compte acheteur'}
+        </button>
+        {customerAccountMessage ? <p className="mt-2 text-xs text-emerald-700">{customerAccountMessage}</p> : null}
+      </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
