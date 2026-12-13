@@ -36,7 +36,11 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     if input.collected_by.trim().is_empty() || input.collected_by.len() > 200 {
         bail!("L'identifiant du collecteur est obligatoire et limité à 200 caractères");
     }
-    if input.reference.as_ref().is_some_and(|value| value.len() > 200) {
+    if input
+        .reference
+        .as_ref()
+        .is_some_and(|value| value.len() > 200)
+    {
         bail!("La référence du paiement est limitée à 200 caractères");
     }
     if input.collected_at.trim().is_empty() || input.collected_at.len() > 64 {
@@ -158,7 +162,9 @@ pub async fn record_cod_payment(
         });
     } else {
         if !matches!(delivery_status.as_str(), "out_for_delivery" | "delivered") {
-            bail!("L'encaissement COD est autorisé uniquement pendant la livraison ou après remise");
+            bail!(
+                "L'encaissement COD est autorisé uniquement pendant la livraison ou après remise"
+            );
         }
         let id = Uuid::new_v4();
         sqlx::query(
