@@ -64,6 +64,10 @@ begin
     end loop;
 
     foreach v_product in array v_row.product_ids loop
+      if exists(select 1 from public.products p where p.organization_id=v_org and p.id=v_product
+        and p.metadata ? 'demo_population_cleaned_at') then
+        continue;
+      end if;
       if exists(select 1 from public.sale_lines x where x.organization_id=v_org and x.product_id=v_product)
         or exists(select 1 from public.web_order_lines x where x.organization_id=v_org and x.product_id=v_product)
         or exists(select 1 from public.purchase_order_lines x where x.organization_id=v_org and x.product_id=v_product)
@@ -104,6 +108,11 @@ begin
         and metadata->>'demo_population_batch_id'=v_batch::text;
       if found then v_archived_products:=v_archived_products+1; end if;
     end loop;
+
+    select count(*) into v_archived_products
+    from public.products p
+    where p.organization_id=v_org and p.id=any(v_row.product_ids)
+      and p.metadata ? 'demo_population_cleaned_at';
 
     foreach v_product in array v_row.customer_ids loop
       if exists(select 1 from public.sales s where s.organization_id=v_org and s.customer_id=v_product)
