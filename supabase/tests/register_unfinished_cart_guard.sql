@@ -1,6 +1,6 @@
 -- Rollback-only regression: unfinished drafts block register closure.
--- Selects a real open session dynamically; all synthetic drafts and the attempted
--- close are rolled back. No production session is permanently modified.
+-- Creates a temporary session through the authenticated RPC; all synthetic drafts,
+-- the session and the attempted close are rolled back.
 begin;
 
 create temporary table pos_close_guard_fixture (
@@ -31,13 +31,13 @@ where m.is_active=true and m.status='active'
 order by m.role,m.created_at
 limit 1;
 
-do $
+do $$
 begin
   if not exists(select 1 from pg_temp.pos_close_guard_fixture) then
     raise exception 'Test requires an active Owner/Admin, active store and register without an open session';
   end if;
 end;
-$;
+$$;
 
 grant select, update on pos_close_guard_fixture to authenticated;
 set local role authenticated;
