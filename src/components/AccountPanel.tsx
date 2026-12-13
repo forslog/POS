@@ -55,8 +55,18 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
     else setOrganizations(Object.fromEntries((orgResult.data || []).map((item) => [item.id, item.name])));
     if (requestResult.error) setError((current) => current || requestResult.error.message);
     else setRequests((requestResult.data || []) as unknown as RequestRow[]);
+
+    if (accountResult.error) {
+      setError((current) => current || accountResult.error.message);
+    } else {
+      const accountIds = [...new Set((accountResult.data || []).map((item) => item.account_id))];
+      setCustomerAccountIds(accountIds);
+      setSelectedCustomerAccountId((current) =>
+        current && accountIds.includes(current) ? current : (accountIds[0] || ''),
+      );
+    }
     setLoading(false);
-  }, [memberships]);
+  }, [memberships, userId]);
 
   useEffect(() => { void load(); }, [load]);
 
