@@ -51,6 +51,8 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     let mut parts = amount.split('.');
     let whole = parts.next().unwrap_or_default();
     let fraction = parts.next();
+    let whole_value = whole.parse::<u64>().unwrap_or(0);
+    let fraction_is_nonzero = fraction.is_some_and(|value| value.bytes().any(|byte| byte != b'0'));
     if parts.next().is_some()
         || whole.is_empty()
         || whole.len() > 16
@@ -58,9 +60,7 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
         || fraction.is_some_and(|value| {
             value.is_empty() || value.len() > 2 || !value.bytes().all(|byte| byte.is_ascii_digit())
         })
-        || amount
-            .parse::<f64>()
-            .map_or(true, |value| !value.is_finite() || value <= 0.0)
+        || (whole_value == 0 && !fraction_is_nonzero)
     {
         bail!("Montant COD invalide : utilisez un montant positif avec deux décimales maximum");
     }
