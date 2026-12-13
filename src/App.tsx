@@ -24,7 +24,6 @@ import {
   resolveAssetUrl,
   transitionDeliveryStatus,
   transitionOrderStatus,
-  upsertDeliveryZone,
 } from './domain/rules';
 import { DEFAULT_SHOP_CONFIG } from './domain/defaults';
 import {
@@ -155,6 +154,25 @@ function mapStockMovementRows(rows: Array<Record<string, unknown>>): StockMoveme
     actorUid: String(row.actor_uid || ''),
     idempotencyKey: String(row.idempotency_key || ''),
     createdAt: String(row.occurred_at || ''),
+  }));
+}
+
+function mapDeliveryZoneRows(
+  rows: Array<Record<string, unknown>>,
+  organizationId: string,
+  storeId: string,
+): DeliveryZone[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    organizationId: String(row.organization_id || organizationId),
+    storeId,
+    wilaya: Array.isArray(row.regions) && typeof row.regions[0] === 'string' ? row.regions[0] : String(row.name || ''),
+    commune: Array.isArray(row.regions) && typeof row.regions[1] === 'string' ? row.regions[1] : 'Toutes communes',
+    feeMinor: Number(row.price_minor || 0),
+    freeThresholdMinor: row.free_threshold_minor == null ? null : Number(row.free_threshold_minor),
+    minOrderMinor: Number(row.min_order_minor || 0),
+    estimatedDelayLabel: String(row.estimated_delay_label || '1–3 jours'),
+    isActive: row.is_active === true,
   }));
 }
 
@@ -400,18 +418,11 @@ export default function App() {
         isActive: row.is_active,
       })));
 
-      setZones((zonesResult.data || []).map((row) => ({
-        id: row.id,
-        organizationId: row.organization_id,
-        storeId: nextStores[0]?.id || '',
-        wilaya: row.regions[0] || row.name,
-        commune: row.regions.slice(1).join(', ') || 'Toutes communes',
-        feeMinor: row.price_minor,
-        freeThresholdMinor: null,
-        minOrderMinor: 0,
-        estimatedDelayLabel: '',
-        isActive: row.is_active,
-      })));
+      setZones(mapDeliveryZoneRows(
+        (zonesResult.data || []) as unknown as Array<Record<string, unknown>>,
+        organizationId,
+        nextStores[0]?.id || '',
+      ));
 
       setStockMovements(mapStockMovementRows((movementsResult.data || []) as unknown as Array<Record<string, unknown>>));
 
@@ -1250,7 +1261,7 @@ export default function App() {
     );
   }
 
-  function handleUpsertZone(payload: {
+  async function handleUpsertZone(payload: {
     zoneId?: string;
     wilaya: string;
     commune: string;
@@ -1259,18 +1270,37 @@ export default function App() {
     minOrderMinor: number;
     estimatedDelayLabel: string;
     isActive: boolean;
-  }) {
-    if (!activeStaffMember) return;
-    const res = upsertDeliveryZone({
-      ...payload,
-      organizationId: organizationId,
-      storeId: activeStore.id,
-      existingZones: zones,
-      actor: activeStaffMember,
-      nowIso: new Date().toISOString(),
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Compte employé requis pour gérer les zones.');
+    const callZoneRpc = supabase.rpc as unknown as (
+      name: string,
+      args: { p_organization_id: string; p_zone: Json },
+    ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    const { error } = await callZoneRpc('pos_upsert_delivery_zone', {
+      p_organization_id: organizationId,
+      p_zone: {
+        zone_id: payload.zoneId || null,
+        wilaya: payload.wilaya,
+        commune: payload.commune,
+        fee_minor: payload.feeMinor,
+        free_threshold_minor: payload.freeThresholdMinor,
+        min_order_minor: payload.minOrderMinor,
+        estimated_delay_label: payload.estimatedDelayLabel,
+        is_active: payload.isActive,
+      } as unknown as Json,
     });
-    setZones(res.zones);
-    setAuditLogs((prev) => [res.auditLog, ...prev]);
+    if (error) throw new Error(error.message || 'Enregistrement de la zone refusé.');
+    const { data, error: readError } = await supabase
+      .from('delivery_zones')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .order('name');
+    if (readError) throw new Error(readError.message || 'Zone enregistrée, mais relecture impossible.');
+    setZones(mapDeliveryZoneRows(
+      (data || []) as unknown as Array<Record<string, unknown>>,
+      organizationId,
+      activeStore.id,
+    ));
   }
 
   function handleAddCustomerAddress(payload: Omit<CustomerAddress, 'id'>) {
