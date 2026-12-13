@@ -273,6 +273,8 @@ export function BackofficeView({
 
   const [dashboardSort, setDashboardSort] = useState<'profit' | 'frequency' | 'purchased' | 'stock'>('profit');
   const [dashboardSearch, setDashboardSearch] = useState('');
+  const [dashboardCategory, setDashboardCategory] = useState('Toutes');
+  const [dashboardAvailability, setDashboardAvailability] = useState<'all' | 'available' | 'unavailable'>('all');
 
   const totalPosRevenueMinor = useMemo(() => sales.reduce((sum, s) => sum + s.totalMinor, 0), [sales]);
   const lowStockCount = useMemo(
@@ -285,14 +287,21 @@ export function BackofficeView({
     () => computeProductDemandProfitAnalytics(products, stockMovements, activeStore.warehouseId, sales, orders),
     [products, stockMovements, activeStore.warehouseId, sales, orders],
   );
+  const dashboardCategories = useMemo(
+    () => ['Toutes', ...Array.from(new Set(demandProfitAnalytics.rows.map((row) => row.category))).sort((a, b) => a.localeCompare(b, 'fr'))],
+    [demandProfitAnalytics.rows],
+  );
   const sortedDashboardRows = useMemo(() => {
     const q = dashboardSearch.trim().toLowerCase();
-    const filtered = demandProfitAnalytics.rows.filter((row) =>
-      !q ||
-      row.name.toLowerCase().includes(q) ||
-      row.sku.toLowerCase().includes(q) ||
-      row.category.toLowerCase().includes(q),
-    );
+    const filtered = demandProfitAnalytics.rows.filter((row) => {
+      if (dashboardCategory !== 'Toutes' && row.category !== dashboardCategory) return false;
+      if (dashboardAvailability === 'available' && row.availableStock <= 0) return false;
+      if (dashboardAvailability === 'unavailable' && row.availableStock > 0) return false;
+      return !q ||
+        row.name.toLowerCase().includes(q) ||
+        row.sku.toLowerCase().includes(q) ||
+        row.category.toLowerCase().includes(q);
+    });
     return [...filtered].sort((a, b) => {
       if (dashboardSort === 'frequency') {
         return b.totalOrderFrequency - a.totalOrderFrequency || b.profitMinor - a.profitMinor || b.unitsPurchased - a.unitsPurchased;
@@ -305,7 +314,7 @@ export function BackofficeView({
       }
       return b.profitMinor - a.profitMinor || b.totalOrderFrequency - a.totalOrderFrequency || b.unitsPurchased - a.unitsPurchased;
     });
-  }, [demandProfitAnalytics.rows, dashboardSearch, dashboardSort]);
+  }, [demandProfitAnalytics.rows, dashboardSearch, dashboardSort, dashboardCategory, dashboardAvailability]);
 
   const navItems: { id: BackofficeTab; label: string; icon: typeof LayoutDashboard; allowed: boolean }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
@@ -684,9 +693,19 @@ export function BackofficeView({
                         type="search"
                         value={dashboardSearch}
                         onChange={(e) => setDashboardSearch(e.target.value)}
-                        placeholder="Filtrer SKU, nom, catégorie…"
-                        className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-1.5 text-xs"
+                        placeholder="Filtrer SKU, nom…"
+                        className="min-h-[38px] w-full sm:w-52 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-1.5 text-xs"
                       />
+                      <select aria-label="Filtrer par catégorie" value={dashboardCategory} onChange={(e) => setDashboardCategory(e.target.value)}
+                        className="min-h-[38px] w-full sm:w-auto rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-1.5 text-xs">
+                        {dashboardCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                      </select>
+                      <select aria-label="Filtrer par disponibilité" value={dashboardAvailability} onChange={(e) => setDashboardAvailability(e.target.value as typeof dashboardAvailability)}
+                        className="min-h-[38px] w-full sm:w-auto rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-1.5 text-xs">
+                        <option value="all">Tous les stocks</option>
+                        <option value="available">Stock disponible</option>
+                        <option value="unavailable">Rupture</option>
+                      </select>
                       <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#EFECE4] dark:bg-[#1B221E] p-1 text-xs">
                         {(
                           [
