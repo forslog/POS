@@ -101,5 +101,12 @@ CREATE TABLE IF NOT EXISTS pos_audit_events (
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- The runtime's non-privileged role receives no blanket table access here.
--- Grants are added only alongside authenticated API handlers that need them.
+-- Explicit least-privilege grants for the local business API. The API binds tenant
+-- identifiers from an authenticated local session; clients never connect to PostgreSQL.
+GRANT SELECT ON pos_tenants TO pos_app;
+GRANT SELECT, UPDATE ON pos_deliveries TO pos_app;
+GRANT SELECT, INSERT ON pos_cod_payments TO pos_app;
+GRANT SELECT, INSERT ON pos_delivery_events TO pos_app;
+GRANT SELECT, INSERT, UPDATE ON pos_outbox_events TO pos_app;
+GRANT SELECT, INSERT, UPDATE ON pos_inbox_events TO pos_app;
+GRANT SELECT, INSERT ON pos_audit_events TO pos_app;
