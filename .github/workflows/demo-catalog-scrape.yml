@@ -34,7 +34,6 @@ jobs:
 
       - name: Run bounded catalogue discovery
         id: scrape
-        continue-on-error: true
         run: |
           mkdir -p artifacts
           LIMIT=100
@@ -42,7 +41,7 @@ jobs:
           node scripts/scrape-demo-products.mjs \
             --source "${{ matrix.source }}" \
             --limit "$LIMIT" \
-            --delay-ms 500 \
+            --delay-ms 1000 \
             --out "artifacts/${{ matrix.source }}-products.json"
 
       - name: Emit compact import handoff
