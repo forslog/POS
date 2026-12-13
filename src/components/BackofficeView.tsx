@@ -11,6 +11,7 @@ import {
   Pencil,
   Percent,
   Plus,
+  PackageSearch,
   Printer,
   RefreshCw,
   RotateCcw,
@@ -58,10 +59,12 @@ import { TaxSettingsPanel } from './TaxSettingsPanel';
 import { StockCountPanel } from './StockCountPanel';
 import { MembershipAdminPanel } from './MembershipAdminPanel';
 import { StorefrontPublicationPanel } from './StorefrontPublicationPanel';
+import { DemoProductImportPanel } from './DemoProductImportPanel';
 
 export type BackofficeTab =
   | 'dashboard'
   | 'catalog'
+  | 'demo_import'
   | 'suppliers'
   | 'orders'
   | 'returns'
@@ -296,6 +299,7 @@ export function BackofficeView({
   const navItems: { id: BackofficeTab; label: string; icon: typeof LayoutDashboard; allowed: boolean }[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, allowed: true },
     { id: 'catalog', label: 'Catalogue & Stock', icon: Boxes, allowed: hasPermission(actor, 'products.manage') },
+    { id: 'demo_import', label: 'Import produits démo', icon: PackageSearch, allowed: actor.role === 'owner' || actor.role === 'admin' },
     { id: 'tax', label: 'TVA & Fiscalité', icon: Percent, allowed: actor.role === 'owner' || actor.role === 'admin' },
     { id: 'inventory', label: 'Inventaire physique', icon: ClipboardList, allowed: actor.role === 'owner' || actor.role === 'admin' || actor.role === 'manager' },
     {
@@ -597,6 +601,14 @@ export function BackofficeView({
                 </ul>
               </section>
             </div>
+          )}
+
+          {tab === 'demo_import' && (
+            <DemoProductImportPanel
+              organizationId={activeStore.organizationId}
+              canImport={actor.role === 'owner' || actor.role === 'admin'}
+              isOnline={isOnline}
+            />
           )}
 
           {tab === 'catalog' && (
