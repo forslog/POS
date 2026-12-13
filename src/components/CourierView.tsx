@@ -78,7 +78,7 @@ export function CourierView({
   const [failOrderId, setFailOrderId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isSubmittingCod, setIsSubmittingCod] = useState(false);
-  const [collectionIdempotencyKey, setCollectionIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [collectionIdempotencyKey, setCollectionIdempotencyKey] = useState<string>(() => crypto.randomUUID());
 
   // Signature pad state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
