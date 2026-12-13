@@ -803,3 +803,20 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Test exécuté sur Supabase distant `mevzxtxsctuxmogywwyw` sans exception ; `ROLLBACK` garantit qu'aucune organisation, boutique, produit, commande, vente ou stock fixture ne persiste.
 - Commit du test : `16ff425b2b1f270165995d81689274721825c174`.
 - La boutique publique réelle reste désactivée ; le test ne change aucun réglage commercial persistant.
+
+
+## 2026-12-13 — Boutique vide, filtres responsive et cycle de vie des organisations
+
+- Refetch de main, audit du plan maître et du registre restant avant toute modification.
+- Migration 20261213085201_public_empty_storefront_and_organization_lifecycle appliquée au projet Supabase : pos_set_public_storefront_enabled n'exige plus de produit public ni de zone active ; pos_list_public_storefronts et pos_get_public_storefront listent et servent une boutique active même avec products=[]. Le magasin actif reste requis.
+- Test SQL de publication d'une boutique vide : Plomberie a été activée temporairement, son annuaire et sa route ont été vérifiés avec zéro produit, puis publication remise à false. Les deux organisations réelles restent non publiées.
+- Tests distants supabase/tests/public_storefront_metrics.sql et supabase/tests/demo_product_import.sql sans exception.
+- Site public : filtres recherche/catégorie/disponibilité ; stock par magasin absent interprété comme zéro (pas de fallback au stock global) ; produits en rupture grisés et CTA désactivé ; état vide de boutique publié.
+- Vitrine interne : filtre disponibilité, cartes en rupture grisées et ajout désactivé.
+- Dashboard : filtres catégorie/disponibilité ajoutés à la recherche et aux tris existants.
+- Administration System Owner : dialogue d'archivage responsive avec confirmation exacte du slug ; RPC d'archivage logique suspend les memberships et conserve l'historique ; restauration ne réactive pas automatiquement les memberships ; préflight fusion en lecture seule expose les lignes impactées.
+- La fusion effective est explicitement bloquée dans le RPC de préflight (can_merge=false) tant que les mappings de toutes les relations, identifiants, contraintes uniques, écritures financières et outbox ne sont pas conçus et testés. Ne pas annoncer que les organisations peuvent déjà être fusionnées.
+- État distant : Plomberie et POS actives, 1 magasin actif + 1 zone active chacune ; publication false. Plomberie contient 28 produits scraper démo (23 CAD + 5 Energical), tous inactifs/non publics, sans prix/coût ni mouvements. POS n'a pas été modifiée.
+- Limite de recette : le contexte SQL de test n'est pas reconnu comme System Owner ; archive/restore et merge preview n'ont pas été exécutés avec les privilèges système réels.
+- Commits : 7d07886dad049fe9298366c6ed2e077581665d2e, 5f40fc5be347b488eb84ed438a50c126ecf77d9f, c2019a7f3c2ba9989a33bec6f6f84633486c6168, a3068ab8ed92caa88503afc0668077b074357c69, c64195d6413ff2c86bbfb5522c8422c49fd3ce89, 34c6756ee62aa3d5625aa44fe32b91823f16f764, 3e2050ae959ac9bcaadd90b65b918d7f5b258688, dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c.
+- CI HEAD dd9fd684ffb6556acc7e4970aab41bd3cc7cf59c : run 49089927199 et Pages 49089927244 en cours au dernier contrôle. Ne pas clôturer avant résultat final.
