@@ -52,7 +52,8 @@ fn validate_cod_input(input: &CodPaymentInput) -> Result<()> {
     let whole = parts.next().unwrap_or_default();
     let fraction = parts.next();
     let whole_value = whole.parse::<u64>().unwrap_or(0);
-    let fraction_is_nonzero = fraction.is_some_and(|value| value.bytes().any(|byte| byte != b'0'));
+    let fraction_is_nonzero =
+        fraction.is_some_and(|value| value.bytes().any(|byte| byte != b'0'));
     if parts.next().is_some()
         || whole.is_empty()
         || whole.len() > 16
