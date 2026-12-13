@@ -2354,8 +2354,10 @@ export type Database = {
       purchase_order_lines: {
         Row: {
           created_at: string
+          demo_population_batch_id: string | null
           description_snapshot: string
           id: string
+          is_demo: boolean
           organization_id: string
           product_id: string
           purchase_order_id: string
@@ -2370,8 +2372,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          demo_population_batch_id?: string | null
           description_snapshot: string
           id?: string
+          is_demo?: boolean
           organization_id: string
           product_id: string
           purchase_order_id: string
@@ -2385,8 +2389,10 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          demo_population_batch_id?: string | null
           description_snapshot?: string
           id?: string
+          is_demo?: boolean
           organization_id?: string
           product_id?: string
           purchase_order_id?: string
@@ -2441,8 +2447,10 @@ export type Database = {
           created_at: string
           created_by: string
           currency: string
+          demo_population_batch_id: string | null
           expected_at: string | null
           id: string
+          is_demo: boolean
           order_number: string
           ordered_at: string | null
           organization_id: string
@@ -2461,8 +2469,10 @@ export type Database = {
           created_at?: string
           created_by: string
           currency?: string
+          demo_population_batch_id?: string | null
           expected_at?: string | null
           id?: string
+          is_demo?: boolean
           order_number: string
           ordered_at?: string | null
           organization_id: string
@@ -2482,6 +2492,7 @@ export type Database = {
           currency?: string
           expected_at?: string | null
           id?: string
+          is_demo?: boolean
           order_number?: string
           ordered_at?: string | null
           organization_id?: string
@@ -3891,6 +3902,7 @@ export type Database = {
         Update: {
           address?: NonNullable<Json>
           code?: string | null
+          contact_name?: string
           created_at?: string
           email?: string | null
           id?: string
@@ -3901,6 +3913,7 @@ export type Database = {
           phone?: string | null
           tax_number?: string | null
           updated_at?: string
+          wilaya?: string
         }
         Relationships: [
           {
