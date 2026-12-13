@@ -202,14 +202,6 @@ export default function App() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    setStoreId('');
-    setSpace(getDefaultSpaceForRole(membership.role));
-    setBackofficeTab('dashboard');
-    setCourierTab('active');
-    setCart([]);
-  }, [organizationId, membership.role]);
-
-  useEffect(() => {
     const updateNetworkState = () => setIsOnline(navigator.onLine);
     window.addEventListener('online', updateNetworkState);
     window.addEventListener('offline', updateNetworkState);
@@ -236,6 +228,14 @@ export default function App() {
   const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  useEffect(() => {
+    setStoreId('');
+    setSpace(getDefaultSpaceForRole(membership.role));
+    setBackofficeTab('dashboard');
+    setCourierTab('active');
+    setCart([]);
+  }, [organizationId, membership.role]);
 
   useEffect(() => {
     let active = true;
