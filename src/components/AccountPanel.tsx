@@ -14,6 +14,15 @@ interface RequestRow {
   reviewed_at: string | null;
 }
 
+interface AccountAdminRow {
+  account_id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  status: string;
+  created_at: string;
+}
+
 const roles = ['admin', 'manager', 'cashier', 'courier'] as const;
 
 export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOut, onRefresh }: {
@@ -38,6 +47,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const [showCloudSwitch, setShowCloudSwitch] = useState(false);
   const [customerAccountIds, setCustomerAccountIds] = useState<string[]>([]);
   const [selectedCustomerAccountId, setSelectedCustomerAccountId] = useState('');
+  const [customerAccountAdmins, setCustomerAccountAdmins] = useState<AccountAdminRow[]>([]);
   const [additionalAdminEmail, setAdditionalAdminEmail] = useState('');
   const [additionalAdminBusy, setAdditionalAdminBusy] = useState(false);
   const [newOrganizationName, setNewOrganizationName] = useState('');
@@ -46,10 +56,11 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [orgResult, requestResult, accountResult] = await Promise.all([
+    const [orgResult, requestResult, accountResult, accountAdminResult] = await Promise.all([
       supabase.from('organizations').select('id,name').in('id', memberships.map((item) => item.organizationId)),
       supabase.rpc('pos_list_my_role_change_requests'),
       supabase.from('customer_account_members').select('account_id').eq('user_id', userId).eq('status', 'active'),
+      supabase.rpc('pos_list_my_customer_account_admins'),
     ]);
     if (orgResult.error) setError(orgResult.error.message);
     else setOrganizations(Object.fromEntries((orgResult.data || []).map((item) => [item.id, item.name])));
@@ -64,6 +75,11 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
       setSelectedCustomerAccountId((current) =>
         current && accountIds.includes(current) ? current : (accountIds[0] || ''),
       );
+    }
+    if (accountAdminResult.error) {
+      setError((current) => current || accountAdminResult.error.message);
+    } else {
+      setCustomerAccountAdmins((accountAdminResult.data || []) as AccountAdminRow[]);
     }
     setLoading(false);
   }, [memberships, userId]);
@@ -102,6 +118,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
     else {
       setFeedback('Administrateur du compte ajouté. Il dispose du rôle account_admin sur toutes les organisations du compte.');
       setAdditionalAdminEmail('');
+      await load();
     }
     setAdditionalAdminBusy(false);
   }
@@ -180,6 +197,14 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
             <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
               Un account_admin gère toutes les organisations rattachées au même compte. L’adresse doit déjà être confirmée dans Google/Supabase Auth.
             </p>
+            <ul className="mt-3 space-y-2" aria-label="Administrateurs actifs du compte">
+              {customerAccountAdmins.filter((admin) => admin.account_id === selectedCustomerAccountId).map((admin) => (
+                <li key={admin.user_id} className="rounded-lg border border-[#E2DDD0] px-3 py-2 dark:border-[#354239]">
+                  <span className="block text-xs font-medium">{admin.display_name || admin.email}</span>
+                  <span className="block break-all text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{admin.email}</span>
+                </li>
+              ))}
+            </ul>
             {customerAccountIds.length > 1 ? (
               <select value={selectedCustomerAccountId} onChange={(event) => setSelectedCustomerAccountId(event.target.value)}
                 className="mt-3 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-xs">
