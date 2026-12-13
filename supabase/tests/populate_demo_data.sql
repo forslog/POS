@@ -105,7 +105,7 @@ begin
     into v_suppliers,v_purchase_orders,v_goods_receipts
   from public.demo_population_batches where id=v_batch;
   select count(*) into v_purchase_lines from public.purchase_order_lines l
-  where l.organization_id=v_org and l.purchase_order_id=any((select purchase_order_ids from public.demo_population_batches where id=v_batch));
+  where l.organization_id=v_org and l.purchase_order_idin (select unnest(purchase_order_ids) from public.demo_population_batches where id=v_batch);
   select count(*) into v_purchase_movements from public.stock_movements m
   where m.organization_id=v_org and m.source_type='demo_purchase_receipt'
     and m.source_id=any(select goods_receipt_ids from public.demo_population_batches where id=v_batch);
@@ -204,7 +204,7 @@ begin
     raise exception 'populate_cleanup_removed_append_only_ledger';
   end if;
   if exists(select 1 from public.suppliers s
-      where s.organization_id=v_org and s.id=any((select supplier_ids from public.demo_population_batches where id=v_batch)) and s.is_active=true)
+      where s.organization_id=v_org and s.idin (select unnest(supplier_ids) from public.demo_population_batches where id=v_batch) and s.is_active=true)
     or (select count(*) from public.purchase_orders po where po.organization_id=v_org and po.id=any(
       select purchase_order_ids from public.demo_population_batches where id=v_batch
     ))<>3
