@@ -1050,3 +1050,17 @@ L'utilisateur a confirmé le modèle hiérarchique suivant :
 - La baseline Supabase reste non reproductible : 103 migrations distantes, 93 fichiers locaux, 10 sources distantes absentes et 6 préfixes locaux dupliqués selon le dernier relevé documenté. Aucune DDL persistante ne doit être appliquée avant réconciliation et snapshot officiel.
 - Aucun code applicatif, rôle, licence ou schéma distant n'a été modifié dans ce chantier. La suite exige la réconciliation de la baseline puis une migration additive et ses tests RLS/RBAC A/B.
 - Les commits documentaires de ce chantier ne constituent pas une preuve d'implémentation.
+
+
+## Autorisation de remise à zéro des données de test (13/12/2026)
+
+Le propriétaire produit confirme que toutes les données actuellement présentes dans Supabase sont fictives, y compris les comptes Auth de test, et qu'une remise à zéro complète est autorisée. La conservation des données n'est donc plus une exigence.
+
+La remise à zéro doit néanmoins être préparée et exécutée de façon contrôlée :
+- reconstruire d'abord une baseline SQL complète et reproductible dans le dépôt ;
+- inventorier les objets Storage et la configuration Auth/OAuth ;
+- supprimer les données et comptes de test, sans supprimer par inadvertance la configuration du projet ni les providers OAuth ;
+- reprovisionner le Founder exclusivement par une procédure serveur sécurisée ;
+- rejouer les migrations depuis une base propre, puis exécuter les tests RLS/RBAC et les parcours applicatifs.
+
+**Statut :** reset autorisé par le propriétaire produit, non exécuté. Le blocage restant est la reconstruction du schéma/migrations, pas la conservation des données.
