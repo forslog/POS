@@ -259,3 +259,17 @@ Le test `supabase/tests/checkout_storefront_disabled_replay.sql` a été exécut
   - `20261213214129_manage_customer_account_licenses.sql`
   - `20261213214413_index_demo_and_receipt_foreign_keys.sql`
 - Aucun reset, `migration repair` ou `db push` n'a été exécuté. La baseline reste non reproductible tant que les dix sources distantes ne sont pas récupérées ou qu'un dump officiel n'est pas obtenu et rejoué sur une base jetable.
+
+
+## Correction après alignement des versions exactes (13/12/2026)
+
+Le relevé précédent comptait les noms distincts, pas toutes les entrées de version. Le contrôle final compare désormais exactement `<version>_<name>.sql` à `supabase_migrations.schema_migrations`.
+
+- Historique distant : **118 entrées**.
+- Fichiers actifs locaux : **106**.
+- Fichiers locaux sans correspondance exacte version + nom : **0**.
+- Entrées distantes sans fichier local exact : **12**, soit **11 noms distincts** (car `system_owner_initial_organization_admin_assignment` existe deux fois dans l'historique).
+- Les 12 entrées absentes sont : les sept migrations fondatrices, deux migrations membership, les deux versions de la migration d'affectation du premier administrateur, et la migration multi-panier.
+- Les 34 migrations à nom simple et 22 migrations dont le nom distant contenait déjà l'ancien préfixe ont été réalignées en une seule opération Git atomique sur `main`. Les fichiers actifs locaux sont maintenant exactement appariés aux versions distantes qu'ils représentent.
+- La source d'affectation du premier administrateur reste archivée, car les deux entrées distantes du même nom ne permettent pas d'identifier quelle version correspond au fichier local.
+- La baseline demeure non reproductible tant que les 12 entrées manquantes ne sont pas récupérées et rejouées dans un environnement jetable. Aucun reset, repair ou db push n'a été exécuté.
