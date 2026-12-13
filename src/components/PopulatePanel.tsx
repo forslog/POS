@@ -81,7 +81,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
       setFeedback({ kind: 'error', text: errorMessage(error) });
       return;
     }
-    setBatches(Array.isArray(data) ? data as PopulateBatch[] : []);
+    setBatches(Array.isArray(data) ? data as unknown as PopulateBatch[] : []);
   }, [organizationId, canPopulate]);
 
   useEffect(() => {
@@ -103,7 +103,7 @@ export function PopulatePanel({ organizationId, storeId, canPopulate, isOnline }
         },
       });
       if (error) throw error;
-      const result = data as PopulateResult;
+      const result = data as unknown as PopulateResult;
       if (!result?.batch_id || !result.counts) throw new Error('Réponse Populate invalide.');
       setLastResult(result);
       setFeedback({
