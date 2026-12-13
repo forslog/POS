@@ -1,4 +1,5 @@
--- Rollback-only verification for pos_get_public_storefront product metrics and zero-PII/cost exposure.
+-- Rollback-only verification of public storefront product metrics and the anon security boundary.
+-- Temporarily publish an existing demo fixture inside this transaction; all changes are rolled back.
 begin;
 
 create temporary table public_storefront_metrics_fixture on commit drop as
@@ -12,13 +13,30 @@ join public.stores s
 join public.delivery_zones z
   on z.organization_id = o.id and z.is_active = true and z.country_code = o.country_code
 join public.products p
-  on p.organization_id = o.id and p.is_public = true and p.is_active = true
-  and p.is_demo = false and p.deleted_at is null
+  on p.organization_id = o.id and p.is_demo = true and p.deleted_at is null
 where o.status = 'active'
   and o.deleted_at is null
-  and o.public_storefront_enabled = true
 order by o.created_at, p.created_at
 limit 1;
+
+do $$
+declare
+  f record;
+begin
+  select * into f from pg_temp.public_storefront_metrics_fixture;
+  if not found then
+    raise exception 'Expected an existing organization/store/zone/demo-product fixture';
+  end if;
+
+  update public.organizations
+  set public_storefront_enabled = true
+  where id = f.organization_id;
+
+  update public.products
+  set is_demo = false, is_public = true, is_active = true
+  where organization_id = f.organization_id and id = f.product_id;
+end;
+$$;
 
 grant select on public_storefront_metrics_fixture to anon;
 set local role anon;
@@ -29,7 +47,7 @@ declare
   v_payload jsonb;
   v_product jsonb;
 begin
-  -- Verify anon cannot read raw internal tables directly
+  -- Anonymous users must never query internal ledgers directly.
   if has_table_privilege('anon', 'public.stock_balances', 'SELECT')
      or has_table_privilege('anon', 'public.sale_lines', 'SELECT')
      or has_table_privilege('anon', 'public.web_orders', 'SELECT') then
@@ -37,11 +55,6 @@ begin
   end if;
 
   select * into f from pg_temp.public_storefront_metrics_fixture;
-  if not found then
-    raise notice 'Skipped storefront metrics assertion: no active public storefront fixture present';
-    return;
-  end if;
-
   v_payload := public.pos_get_public_storefront(f.organization_slug);
   if v_payload is null then
     raise exception 'Expected non-null storefront payload for active slug %', f.organization_slug;
@@ -63,6 +76,13 @@ begin
           and v_product ? 'track_stock'
           and v_product ? 'allow_negative_stock') then
     raise exception 'Missing required storefront stock/order/purchased metrics keys in %', v_product;
+  end if;
+
+  if jsonb_typeof(v_product->'available_stock') <> 'number'
+     or jsonb_typeof(v_product->'active_order_qty') <> 'number'
+     or jsonb_typeof(v_product->'purchased_qty') <> 'number'
+     or jsonb_typeof(v_product->'stock_by_store') <> 'object' then
+    raise exception 'Storefront metrics have unexpected JSON types: %', v_product;
   end if;
 
   if (v_product ? 'cost_price_minor')
