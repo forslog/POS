@@ -909,3 +909,16 @@ Les sections historiques précédentes restent conservées comme journal. **Cett
 10. Alertes de seuils et notifications persistantes/realtime, sans dépendance à des APIs non officielles.
 
 - [ ] Tester avec System Owner l'archivage/restauration et vérifier que le snapshot des memberships restitue exactement les rôles et statuts antérieurs.
+
+
+## Audit de reprise du 13/12/2026 — HEAD ac24f7ef
+
+- [x] CI du HEAD `ac24f7ef9ee13814c40f021499d187985dd2a385` : run `49090550881` entièrement vert (Web/typecheck/tests, Windows Rust, Android APK).
+- [x] Déploiement GitHub Pages `49090550913` réussi.
+- [ ] Aucune GitHub Release publiée : vérifier les artefacts, checksums et notes avant création.
+- [ ] Supabase : 71 migrations distantes ; dernière `20261213090241_restore_archived_organization_memberships`. Écart à réconcilier avec le nom/version local `20261213090001`, sans falsifier l'historique.
+- [ ] System Owner : `forslog@gmail.com` n'a pas de compte Auth confirmé. Ne pas contourner l'identité attendue ; recette archive/restore bloquée jusqu'à provisionnement/confirmation du compte.
+- [ ] Advisor actuel : 2 fonctions storefront SECURITY DEFINER exécutables par anon (exposition publique intentionnelle à vérifier), 40 SECURITY DEFINER par authenticated, 8 initplan warnings, leaked-password protection désactivée. Auditer les définitions et GRANTs individuellement ; pas de révocation en masse.
+- [ ] Cinq tables RLS sans policy : `cloud_outbox`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions`, `sync_cursors`. Vérifier GRANTs anon/authenticated et accès service.
+- [ ] Les 8 policies initplan listées utilisent déjà des sous-requêtes scalaires dans leur définition observée. Vérifier la fraîcheur Advisor et les fonctions appelées avant toute réécriture.
+- [ ] Fusion réelle d'organisations non implémentée ; le préflight seul ne permet aucune fusion.
