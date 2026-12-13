@@ -72,6 +72,12 @@ Après suppression des quatre policies anon de catalogue, les deux policies publ
 
 Les autres policies publiques font appel aux helpers de rôle, de magasin ou d'entrepôt, ou à des conditions explicites d'identité/commande publique. Cette classification est une vérification de surface, pas une revue sémantique exhaustive de chaque expression.
 
+## État de la baseline migrations (chantier séparé)
+
+L'inventaire local/distant reste divergent : 86 fichiers SQL locaux, 96 versions distantes, 80 timestamps locaux uniques et 6 timestamps dupliqués dans les fichiers locaux. Dix migrations historiques distantes n'ont plus de source locale, et un nom local ne correspond pas exactement à un nom distant. Plusieurs noms distants embarquent un ancien timestamp dans leur champ name. Les six nouvelles migrations de sécurité sont, elles, présentes localement et enregistrées à distance.
+
+**Ne pas exécuter `supabase db push`, `migration repair` ou un reset** avant réconciliation contrôlée des contenus et de l'historique. La sécurité de la base en place a été durcie par les migrations ciblées, mais la reproductibilité complète d'une installation vierge n'est pas prouvée.
+
 ## Blocages et limites P0
 
 1. `forslog@gmail.com` est absent de `auth.users` du projet contrôlé. Il faut créer/confirmer ce compte par le parcours Auth réel puis valider un vrai JWT Owner. Aucun compte substitut n'a été créé.
