@@ -53,12 +53,18 @@ begin
     'rc','PRIVATE-RC-TEST',
     'receiptHeaderNote','PRIVATE-HEADER',
     'receiptFooterNote','PRIVATE-FOOTER',
-    'showLogoOnReceipt',true
+    'showLogoOnReceipt',true,
+    'updatedAt','client-controlled-value'
   ));
 
   if v_saved->>'shopName' <> 'Test Brand'
-     or v_saved->>'showLogoOnReceipt' <> 'true' then
+     or v_saved->>'showLogoOnReceipt' <> 'true'
+     or v_saved->>'updatedAt' = 'client-controlled-value' then
     raise exception 'shop_brand_rpc_returned_invalid_payload';
+  end if;
+
+  if public.pos_get_shop_brand_settings(f.organization_id)->'shop_brand'->>'shopName' <> 'Test Brand' then
+    raise exception 'shop_brand_private_read_rpc_failed';
   end if;
 
   v_payload := public.pos_get_public_storefront(f.slug);
