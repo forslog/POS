@@ -101,7 +101,6 @@ function mapSupplierRows(rows: Array<Record<string, unknown>>): Supplier[] {
     nif: typeof row.tax_number === 'string' ? row.tax_number : undefined,
     isActive: row.is_active === true,
   }));
-  return storeIds.flatMap((storeId) => mapped.map((zone) => ({ ...zone, storeId })));
 }
 
 function mapPurchaseOrderRows(
@@ -175,6 +174,7 @@ function mapDeliveryZoneRows(
     estimatedDelayLabel: String(row.estimated_delay_label || '1–3 jours'),
     isActive: row.is_active === true,
   }));
+  return storeIds.flatMap((storeId) => mapped.map((zone) => ({ ...zone, storeId })));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
