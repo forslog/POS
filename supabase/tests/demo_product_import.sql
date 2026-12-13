@@ -18,7 +18,8 @@ declare
   v_slug text;
   v_prod_unreferenced uuid;
   v_prod_referenced uuid;
-  v_warehouse uuid;
+  v_store_id uuid;
+  v_sale_id uuid;
   v_blocked boolean := false;
 begin
   select o.id, o.slug into v_org_a, v_slug
@@ -219,23 +220,30 @@ begin
     and metadata->>'demo_batch_id' = v_batch_key
     and metadata->>'demo_source_url' = 'https://www.mbb-dz.com/#product-MK0221';
 
-  select id into v_warehouse
-  from public.warehouses
-  where organization_id = v_org_a
+  select id into v_store_id
+  from public.stores
+  where organization_id = v_org_a and status = 'active' and deleted_at is null
   order by created_at
   limit 1;
 
-  if v_warehouse is not null then
-    insert into public.stock_movements (
-      organization_id, warehouse_id, product_id, movement_type, quantity_delta,
-      currency, source_type, source_id, idempotency_key, actor_uid, occurred_at
-    ) values (
-      v_org_a, v_warehouse, v_prod_referenced, 'adjustment', 1,
-      'DZD', 'demo_fk_guard_test', v_prod_referenced,
-      'demo-fk-guard-' || substr(gen_random_uuid()::text, 1, 16),
-      v_owner_a.firebase_uid, now()
-    );
+  if v_store_id is null then
+    raise exception 'Expected active store for demo import fixture';
   end if;
+
+  insert into public.sales (
+    organization_id, store_id, sale_number, status, channel, currency,
+    subtotal_minor, total_minor, idempotency_key, created_by, finalized_at
+  ) values (
+    v_org_a, v_store_id, 'TEST-DEMO-FK-' || substr(gen_random_uuid()::text, 1, 8),
+    'completed', 'pos', 'DZD', 1000, 1000,
+    'test-demo-fk-' || gen_random_uuid()::text, v_owner_a.firebase_uid, now()
+  ) returning id into v_sale_id;
+
+  insert into public.sale_lines (
+    organization_id, sale_id, product_id, name_snapshot, quantity, unit_price_minor, line_total_minor
+  ) values (
+    v_org_a, v_sale_id, v_prod_referenced, 'Kit Douchette MBB Rollback', 1, 1000, 1000
+  );
 
   v_cleanup := public.pos_cleanup_demo_products(jsonb_build_object(
     'organization_id', v_org_a,
@@ -243,18 +251,18 @@ begin
     'batch_id', v_batch_key
   ));
 
-  if coalesce((v_cleanup->>'deleted')::int, -1) <> (case when v_warehouse is not null then 1 else 2 end) then
+  if coalesce((v_cleanup->>'deleted')::int, -1) <> 1 then
     raise exception 'unexpected_demo_cleanup_deleted_count: %', v_cleanup;
   end if;
 
-  if v_warehouse is not null and coalesce((v_cleanup->>'protected')::int, -1) <> 1 then
+  if coalesce((v_cleanup->>'protected')::int, -1) <> 1 then
     raise exception 'referenced_demo_product_was_not_protected: %', v_cleanup;
   end if;
 
   if exists (select 1 from public.products where id = v_prod_unreferenced) then
     raise exception 'unreferenced_demo_product_still_exists';
   end if;
-  if v_warehouse is not null and not exists (select 1 from public.products where id = v_prod_referenced) then
+  if not exists (select 1 from public.products where id = v_prod_referenced) then
     raise exception 'referenced_demo_product_was_deleted';
   end if;
 
