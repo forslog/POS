@@ -126,6 +126,13 @@ begin
   -- 3) Receipt posting: revalidate active organization/store/warehouse,
   -- strictly validate every supplied line, and retain currency/variant/demo lineage.
   v_def := pg_get_functiondef('public.pos_receive_purchase_order(jsonb)'::regprocedure);
+  v_old := E'  select * into v_po from public.purchase_orders p\n  where p.organization_id=v_org and p.id=v_po_id for update;';
+  v_replacement := E'  perform 1 from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n\n  select * into v_member from public.organization_members m\n  where m.organization_id=v_org and m.firebase_uid=v_uid and m.is_active and m.status=''active''\n  for share;\n  if not found or v_member.role not in (''owner'',''admin'',''manager'') then\n    raise exception ''goods_receipt_permission_denied'' using errcode=''42501'';\n  end if;\n\n  select * into v_po from public.purchase_orders p\n  where p.organization_id=v_org and p.id=v_po_id for update;';
+  if position(v_old in v_def) = 0 then
+    raise exception 'receipt_authorization_lock_anchor_missing';
+  end if;
+  v_def := replace(v_def, v_old, v_replacement);
+
 
   v_old := E'  v_result jsonb;';
   v_replacement := E'  v_result jsonb;';
@@ -141,8 +148,8 @@ begin
   end if;
   v_def := replace(v_def, v_old, v_replacement);
 
-  v_old := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  select * into v_member from public.organization_members m';
-  v_replacement := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  perform 1 from public.organizations o\n  where o.id=v_org and o.status=''active'' and o.deleted_at is null\n  for share;\n  if not found then raise exception ''organization_not_active'' using errcode=''42501''; end if;\n  perform 1 from public.stores s\n  where s.organization_id=v_org and s.id=v_po.store_id and s.status=''active'' and s.deleted_at is null\n  for share;\n  if not found then raise exception ''goods_receipt_store_inactive'' using errcode=''22023''; end if;\n  perform 1 from public.warehouses w\n  where w.organization_id=v_org and w.id=v_po.warehouse_id and w.store_id=v_po.store_id and w.status=''active''\n  for share;\n  if not found then raise exception ''goods_receipt_warehouse_inactive'' using errcode=''22023''; end if;\n\n  select * into v_member from public.organization_members m';
+  v_old := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  select * into v_member from public.organization_members m\n  where m.organization_id=v_org and m.firebase_uid=v_uid and m.is_active and m.status=''active''\n  for share;\n  if not found or v_member.role not in (''owner'',''admin'',''manager'') then\n    raise exception ''goods_receipt_permission_denied'' using errcode=''42501'';\n  end if;';
+  v_replacement := E'  if not found then raise exception ''purchase_order_not_found'' using errcode=''P0002''; end if;\n\n  perform 1 from public.stores s\n  where s.organization_id=v_org and s.id=v_po.store_id and s.status=''active'' and s.deleted_at is null\n  for share;\n  if not found then raise exception ''goods_receipt_store_inactive'' using errcode=''22023''; end if;\n  perform 1 from public.warehouses w\n  where w.organization_id=v_org and w.id=v_po.warehouse_id and w.store_id=v_po.store_id and w.status=''active''\n  for share;\n  if not found then raise exception ''goods_receipt_warehouse_inactive'' using errcode=''22023''; end if;\n\n  select * into v_member from public.organization_members m';
   if position(v_old in v_def) = 0 then
     raise exception 'receipt_active_scope_anchor_missing';
   end if;
