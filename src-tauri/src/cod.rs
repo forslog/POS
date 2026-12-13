@@ -357,13 +357,19 @@ mod tests {
         for currency in ["dz", "DZD ", "US", "USDD", "D1D", " DZD"] {
             let mut value = input();
             value.currency = currency.into();
-            assert!(validate_cod_input(&value).is_err(), "accepted currency {currency:?}");
+            assert!(
+                validate_cod_input(&value).is_err(),
+                "accepted currency {currency:?}"
+            );
         }
 
         for method in ["", "CASH", "bank_transfer", "cash "] {
             let mut value = input();
             value.method = method.into();
-            assert!(validate_cod_input(&value).is_err(), "accepted method {method:?}");
+            assert!(
+                validate_cod_input(&value).is_err(),
+                "accepted method {method:?}"
+            );
         }
 
         let mut value = input();
@@ -384,7 +390,11 @@ mod tests {
         for key in ["", "1234567", &"k".repeat(201)] {
             let mut value = input();
             value.idempotency_key = key.into();
-            assert!(validate_cod_input(&value).is_err(), "accepted key length {}", key.len());
+            assert!(
+                validate_cod_input(&value).is_err(),
+                "accepted key length {}",
+                key.len()
+            );
         }
     }
 
