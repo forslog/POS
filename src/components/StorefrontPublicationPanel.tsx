@@ -130,7 +130,7 @@ export function StorefrontPublicationPanel({ organizationId, role }: {
           </span>
         </div>
         <button type="button" onClick={() => void toggleDemoCheckout()}
-          disabled={!canManage || saving || loading || !state?.enabled}
+          disabled={!canManage || saving || loading || (!state?.enabled && !state?.demoCheckoutEnabled)}
           className="mt-3 min-h-[42px] w-full rounded-xl border border-[#D7D1C3] px-4 py-2.5 text-xs font-semibold text-[#1D3477] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#2C3731] dark:text-blue-300 sm:w-auto">
           {saving ? 'Enregistrement…' : state?.demoCheckoutEnabled ? 'Désactiver le checkout test' : 'Activer le checkout test'}
         </button>
