@@ -19,6 +19,7 @@ declare
   v_orders integer;
   v_active integer;
   v_delivered integer;
+  v_invalid_fulfillment integer;
   v_stock_rows integer;
   v_ledger_rows integer;
 begin
@@ -76,6 +77,9 @@ begin
   select count(*) into v_delivered from public.web_orders
   where organization_id=v_org and idempotency_key like 'populate:'||v_batch::text||':order:%'
     and status='completed' and delivery_status='delivered';
+  select count(*) into v_invalid_fulfillment from public.web_orders
+  where organization_id=v_org and idempotency_key like 'populate:'||v_batch::text||':order:%'
+    and fulfillment_mode<>'home_delivery';
   select count(*) into v_stock_rows from public.stock_balances b
   where b.organization_id=v_org and b.product_id=any(
     select p.id from public.products p where p.organization_id=v_org and p.metadata->>'demo_population_batch_id'=v_batch::text
@@ -84,7 +88,7 @@ begin
   where m.organization_id=v_org and m.source_id=v_batch and m.source_type='demo_populate';
 
   if v_products<>12 or v_orders<>8 or v_active<>6 or v_delivered<>2
-    or v_stock_rows<>12 or v_ledger_rows<12 then
+    or v_stock_rows<>12 or v_ledger_rows<12 or v_invalid_fulfillment<>0 then
     raise exception 'populate_persisted_fixture_invalid products=% orders=% active=% delivered=% stock=% ledger=%',
       v_products,v_orders,v_active,v_delivered,v_stock_rows,v_ledger_rows;
   end if;
