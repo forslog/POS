@@ -78,3 +78,31 @@ Aucune source généraliste (DummyJSON, Open Food Facts) n'est pertinente pour c
 ## État
 
 **EN COURS — audit GitHub/Supabase effectué, six produits démo existants rendus non publics et vérifiés. Aucun nouvel import Internet exécuté.** Les droits de réutilisation des images et les conditions d'extraction en masse restent à confirmer auprès des sources ; le code isolé, ses tests et son déploiement restent à réaliser.
+
+
+## Progression d'implémentation — 13/12/2026
+
+### Livré sur `main`
+- `scripts/scrape-demo-products.mjs` : premier adaptateur de découverte CAD Algérie, sans dépendance npm supplémentaire.
+- `scripts/scrape-demo-products.test.mjs` : tests de domaine autorisé, extraction JSON-LD, provenance et absence de données inventées.
+- Commande `npm run demo:scrape -- --limit 25 --out demo-products.json`.
+- Le collecteur vérifie HTTPS, domaine autorisé, redirections, taille HTML, `robots.txt`, délai minimal entre pages et limite de 100 fiches.
+- Sortie JSON uniquement : aucun appel Supabase, aucune écriture de produit, aucun téléchargement d'image.
+- Les prix, références fabricant, GTIN et images absents restent `null`. Les droits d'utilisation sont marqués `unverified`.
+- Chaque fiche générée porte `isDemo=true`, `isPublic=false`, `initialStock=0`.
+
+### Limites — chantier non terminé
+- Le scraper n'a pas encore été exécuté sur CAD Algérie depuis un runner réseau ; le volume et la qualité réels des fiches ne sont donc pas confirmés.
+- Aucun écran Demo n'est encore branché au Backoffice.
+- Aucun endpoint Edge Function/RPC d'import ni de nettoyage par lot n'est encore livré.
+- Aucun produit n'a été importé dans Supabase ; les six anciennes fiches de démonstration ne sont pas touchées.
+- MBB et Energical restent des sources non activées, dans l'attente de règles de réutilisation des données et images.
+- Le test local et les runs CI déclenchés par le commit doivent être vérifiés avant de considérer le collecteur validé.
+
+### Exécution
+```bash
+npm run demo:scrape -- --limit 25 --delay-ms 1000 --out demo-products.json
+npm test
+```
+
+Le fichier JSON est créé en mode exclusif (`wx`) : choisir un nouveau chemin ou déplacer le précédent pour éviter l'écrasement accidentel.
