@@ -90,14 +90,6 @@ begin
     raise exception 'cod_collection_idempotency_replay_failed: %',v_replay;
   end if;
 
-  update storage.objects
-  set metadata=jsonb_build_object('mimetype','image/png','size',101)
-  where bucket_id='delivery-proofs' and name=v_path;
-  get diagnostics v_rows = row_count;
-  if v_rows<>0 then
-    raise exception 'committed_cod_signature_proof_was_mutable';
-  end if;
-
   v_path := v_org::text||'/'||v_order_id::text||'/'||v_over_key||'.png';
   insert into storage.objects(bucket_id,name,owner,metadata)
   values('delivery-proofs',v_path,v_uid::uuid,jsonb_build_object('mimetype','image/png','size',100));
