@@ -922,3 +922,13 @@ Spécification : `docs/DEMO_PRODUCT_IMPORT.md`. Le schéma réel contient déjà
 - Patch exact de la fonction live préparé hors migrations : `supabase/patches/checkout_storefront_replay_guard.sql`. Il ajoute le contrôle après chargement de l'organisation, avant verrou/replay. Non appliqué.
 - Test rollback-only ajouté : `supabase/tests/checkout_storefront_disabled_replay.sql`. Attendu : échec sur le code live actuel, succès après patch. Non exécuté à ce stade.
 - Aucun DDL exécuté, aucune migration distante modifiée, aucun nettoyage de données. La conversion du patch en migration additive attend la baseline reproductible.
+
+
+## Suite — réception d'achats et contrôle d'intégrité (13/12/2026)
+
+- Migration `20261213200000_persistent_supplier_purchase_receipts.sql` vérifiée sur main ; version distante confirmée `20261213193004` / `persistent_supplier_purchase_receipts`. Totaux courants : 103 migrations distantes, 93 fichiers locaux, 10 sources distantes absentes, 1 fichier local sans correspondance, six préfixes locaux dupliqués.
+- Audit du nouveau code : trois RPC SECURITY DEFINER postgres, search_path vide, authenticated uniquement ; table goods_receipt_lines RLS + SELECT scoped, aucune écriture directe client.
+- Test `supabase/tests/purchase_receipt_rpc_workflow.sql` exécuté et réussi en rollback-only : fournisseur, PO, idempotence, réception partielle, replay, deuxième réception, 2 lignes et 2 mouvements. Contrôle après rollback : aucun fournisseur/PO/réception de test résiduel.
+- Le test a été corrigé pour comparer la projection stock à la somme du ledger, car le stock_balances absent est initialisé par le trigger `stock_balances_initialize_from_ledger`. Ce comportement a été validé ; pas de double comptage.
+- Corrections futures à préparer sans modifier la migration appliquée : statut actif organisation dans PO/réception, validation stricte des lignes, devise issue de l'organisation, prise en charge variant_id, lineage démo des goods_receipt_lines.
+- Le correctif checkout replay reste non appliqué et son test n'est pas encore exécuté. Baseline toujours bloquée ; aucun historique distant réparé.
