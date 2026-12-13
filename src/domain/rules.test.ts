@@ -543,15 +543,26 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
     (err: unknown) => (err as { code?: string }).code === 'ERR_INVALID_LOGO_URL',
   );
 
+  assert.throws(
+    () =>
+      sanitizeShopConfig(
+        { logoUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+        TEST_SHOP_CONFIG,
+        admin,
+        '2026-12-11T19:07:00Z',
+      ),
+    (err: unknown) => (err as { code?: string }).code === 'ERR_INVALID_LOGO_URL',
+  );
+
   const updated = sanitizeShopConfig(
     {
       shopName: 'Quincaillerie El Bahia',
-      logoUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      logoUrl: 'https://cdn.example.invalid/logo.png',
       showLogoOnReceipt: true,
     },
     TEST_SHOP_CONFIG,
     admin,
-    '2026-12-11T19:07:00Z',
+    '2026-12-11T19:08:00Z',
   );
   assert.equal(updated.shopName, 'Quincaillerie El Bahia');
   assert.equal(updated.showLogoOnReceipt, true);
