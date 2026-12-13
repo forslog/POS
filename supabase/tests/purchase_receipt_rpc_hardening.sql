@@ -182,7 +182,7 @@ begin
     perform public.pos_receive_purchase_order(req);
     raise exception 'TEST_DID_NOT_REJECT_INACTIVE_WAREHOUSE';
   exception when others then
-    if sqlerrm<>'goods_receipt_warehouse_inactive' then raise; end if;
+    if sqlerrm<>'goods_receipt_store_warehouse_inactive' then raise; end if;
   end;
 end $$;
 reset role;
