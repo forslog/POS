@@ -51,6 +51,7 @@ Le rôle connecté postgres ne peut pas modifier les default privileges du rôle
 - `20261213171224_authenticated_rpc_only_table_writes.sql`
 - `20261213171338_remove_dead_public_catalog_policies.sql`
 - `20261213172216_web_order_demo_checkout_enforcement.sql`
+- `20261213190000_correct_system_owner_email.sql`
 
 Les sept versions ont été confirmées dans `list_migrations`. Les fichiers correspondants sont versionnés sous `supabase/migrations`.
 
@@ -63,7 +64,7 @@ Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés
 - `supabase/tests/populate_demo_checkout.sql` — PASS
 - `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
 - `supabase/tests/security_surface_regression.sql` — PASS
-- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive ne peut pas être validée faute de compte Owner réel
+- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; la voie Owner positive est validée avec les claims JWT simulés du compte `connacri@gmail.com` ; la session navigateur réelle reste à vérifier
 - `supabase/tests/tenant_isolation.sql` — PASS, claims JWT simulés dans transactions rollbackées
 - `supabase/tests/security_definer_internal_acl.sql` — PASS
 - `supabase/tests/stock_ledger_privileges.sql` — PASS
@@ -94,7 +95,7 @@ L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions
 
 ## Blocages et limites P0
 
-1. `forslog@gmail.com` est absent de `auth.users` du projet contrôlé. Il faut créer/confirmer ce compte par le parcours Auth réel puis valider un vrai JWT Owner. Aucun compte substitut n'a été créé.
+1. `connacri@gmail.com` existe dans `auth.users`, adresse confirmée et compte non supprimé. La migration `20261213190000_correct_system_owner_email.sql` aligne `private.is_system_owner()` sur ce compte. Le test SQL transactionnel avec ses claims JWT retourne `true` ; une connexion navigateur fraîche reste à valider.
 2. L'advisor Supabase signale `auth_leaked_password_protection`. Le connecteur disponible ne permet pas de modifier ce réglage Auth. L'activer dans Dashboard > Authentication > Settings > Password Security.
 3. Le test inter-tenant existant utilise des claims simulés ; il faut une recette navigateur avec deux sessions réelles non-Owner.
 4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
