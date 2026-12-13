@@ -781,14 +781,17 @@ export type Database = {
           created_at: string
           created_by: string
           customer_ids: string[]
+          goods_receipt_ids: string[]
           id: string
           order_ids: string[]
           organization_id: string
           product_ids: string[]
+          purchase_order_ids: string[]
           status: string
           stock_balance_ids: string[]
           stock_movement_ids: string[]
           store_id: string
+          supplier_ids: string[]
         }
         ComputedFields: never
         Insert: {
@@ -800,14 +803,17 @@ export type Database = {
           created_at?: string
           created_by: string
           customer_ids?: string[]
+          goods_receipt_ids?: string[]
           id?: string
           order_ids?: string[]
           organization_id: string
           product_ids?: string[]
+          purchase_order_ids?: string[]
           status?: string
           stock_balance_ids?: string[]
           stock_movement_ids?: string[]
           store_id: string
+          supplier_ids?: string[]
         }
         Update: {
           batch_key?: string
@@ -818,14 +824,17 @@ export type Database = {
           created_at?: string
           created_by?: string
           customer_ids?: string[]
+          goods_receipt_ids?: string[]
           id?: string
           order_ids?: string[]
           organization_id?: string
           product_ids?: string[]
+          purchase_order_ids?: string[]
           status?: string
           stock_balance_ids?: string[]
           stock_movement_ids?: string[]
           store_id?: string
+          supplier_ids?: string[]
         }
         Relationships: [
           {
