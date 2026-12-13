@@ -810,13 +810,13 @@ export default function App() {
     };
     const fingerprint = JSON.stringify(requestPayload);
     const scope = `supplier:${organizationId}`;
-    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
     const { data, error } = await supabase.rpc('pos_create_supplier', {
       p_request: { ...requestPayload, idempotency_key: idempotencyKey },
     });
     if (error) {
       if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
-        rejectPendingIdempotencyKey(scope, fingerprint);
+        await rejectPendingIdempotencyKey(scope, fingerprint);
       }
       throw new Error(error.message);
     }
@@ -834,7 +834,7 @@ export default function App() {
     };
     if (!supplier.id || supplier.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
-    completePendingIdempotencyKey(scope, fingerprint);
+    await completePendingIdempotencyKey(scope, fingerprint);
   }
 
   async function handleCreatePurchaseOrder(payload: {
@@ -861,13 +861,13 @@ export default function App() {
     };
     const fingerprint = JSON.stringify(requestPayload);
     const scope = `purchase-order:${organizationId}:${activeStore.id}`;
-    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
     const { data, error } = await supabase.rpc('pos_create_purchase_order', {
       p_request: { ...requestPayload, idempotency_key: idempotencyKey },
     });
     if (error) {
       if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
-        rejectPendingIdempotencyKey(scope, fingerprint);
+        await rejectPendingIdempotencyKey(scope, fingerprint);
       }
       throw new Error(error.message);
     }
@@ -899,7 +899,7 @@ export default function App() {
     };
     if (!order.id || order.id === 'undefined') throw new Error('Réponse serveur bon de commande invalide.');
     setPurchaseOrders((prev) => [order, ...prev.filter((item) => item.id !== order.id)]);
-    completePendingIdempotencyKey(scope, fingerprint);
+    await completePendingIdempotencyKey(scope, fingerprint);
   }
 
   async function handleReceivePurchaseOrder(
@@ -918,7 +918,7 @@ export default function App() {
       : undefined;
     const fingerprint = JSON.stringify({ purchase_order_id: poId, items: normalizedItems ?? null });
     const scope = `purchase-receipt:${organizationId}:${poId}`;
-    const idempotencyKey = getPendingIdempotencyKey(scope, fingerprint);
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
     const request: {
       organization_id: string;
       purchase_order_id: string;
@@ -934,7 +934,7 @@ export default function App() {
     const { error } = await supabase.rpc('pos_receive_purchase_order', { p_request: request });
     if (error) {
       if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
-        rejectPendingIdempotencyKey(scope, fingerprint);
+        await rejectPendingIdempotencyKey(scope, fingerprint);
       }
       throw new Error(error.message);
     }
@@ -963,7 +963,7 @@ export default function App() {
     setStockMovements(mapStockMovementRows(
       (movementResult.data || []) as unknown as Array<Record<string, unknown>>,
     ));
-    completePendingIdempotencyKey(scope, fingerprint);
+    await completePendingIdempotencyKey(scope, fingerprint);
   }
 
   function handleInitiateReturn(payload: {
