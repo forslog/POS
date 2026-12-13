@@ -150,6 +150,14 @@ begin
   if (select b.public from storage.buckets b where b.id='delivery-proofs') is distinct from false then
     raise exception 'delivery_proofs_bucket_must_be_private';
   end if;
+  if not exists(
+    select 1 from pg_policies
+    where schemaname='storage' and tablename='objects'
+      and policyname='delivery_proofs_update_authorized'
+      and qual ilike '%not exists%' and with_check ilike '%not exists%'
+  ) then
+    raise exception 'committed_cod_signature_must_be_immutable';
+  end if;
 end;
 $test$;
 
