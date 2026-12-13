@@ -47,6 +47,9 @@ begin
     f.organization_id,f.store_id,f.register_id,0
   );
   v_session_id := (v_session->>'id')::uuid;
+  if v_session_id is null or v_session->>'status'<>'open' then
+    raise exception 'Temporary register session was not opened';
+  end if;
 
   v_a := public.pos_save_cart_draft(jsonb_build_object(
     'organization_id',f.organization_id,'store_id',f.store_id,
