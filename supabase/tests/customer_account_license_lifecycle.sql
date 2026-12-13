@@ -36,6 +36,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
   v_result:=public.pos_create_customer_account('Rollback license lifecycle',v_admin,2);
   v_account:=(v_result->>'account_id')::uuid;
+  perform set_config('pos_test.license_account',v_account::text,true);
   if v_account is null then raise exception 'LICENSE_TEST_ACCOUNT_CREATE_FAILED'; end if;
 
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
@@ -88,11 +89,20 @@ begin
     raise exception 'ACCOUNT_REACTIVATION_FAILED';
   end if;
 
+end;
+$test$;
+reset role;
+
+do $audit$
+declare
+  v_account uuid:=current_setting('pos_test.license_account')::uuid;
+  v_founder uuid:=current_setting('pos_test.license_founder')::uuid;
+  v_count integer;
+begin
   select count(*) into v_count from private.customer_account_audit_events
   where account_id=v_account and actor_uid=v_founder and action='customer_account.license_updated';
   if v_count<>3 then raise exception 'LICENSE_AUDIT_EVENTS_MISSING:%',v_count; end if;
 end;
-$test$;
-reset role;
+$audit$;
 
 rollback;
