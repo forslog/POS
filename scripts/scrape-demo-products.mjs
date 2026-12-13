@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const SOURCES = {
   cad: { label: 'CAD Algérie', startUrl: 'https://www.cad-dz.com/produits/plomberie/', hosts: ['www.cad-dz.com', 'cad-dz.com'], isProductPath: (path) => /^\/produits\/plomberie\/.+/.test(path) && path !== '/produits/plomberie/' },
   energical: { label: 'Energical', startUrl: 'https://energical.com/fr/categorie-produit/sanitaire-et-plomberie/', hosts: ['energical.com', 'www.energical.com'], isProductPath: (path) => /^\/fr\/produit\/[^/]+\/?$/.test(path) },
-  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => /^\/\d{4}\/\d{2}\/[^/]+\.html$/i.test(path) },
+  mbb: { label: 'MBB Algérie', startUrl: 'https://www.mbb-dz.com/', hosts: ['www.mbb-dz.com', 'mbb-dz.com'], isProductPath: (path) => path === '/' || /^\/\d{4}\/\d{2}\/[^/]+\.html$/i.test(path) },
 };
 const ALL_HOSTS = new Set(Object.values(SOURCES).flatMap((source) => source.hosts));
 const USER_AGENT = 'POS-DemoCatalogueBot/1.0 (+https://github.com/forslog/POS)';
@@ -150,19 +150,19 @@ export function parseProductPage(html, pageUrl) {
 
 function tagAttributes(tag) {
   const attributes = {};
-  for (const match of tag.matchAll(/([a-z:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/gi)) {
+  for (const match of tag.matchAll(/([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
     attributes[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
   }
   return attributes;
 }
 
 function extractMbbImage(html, productName, sourceId, baseUrl) {
-  const candidates = [...html.matchAll(/<img\\b[^>]*>/gi)].map((match) => tagAttributes(match[0]));
+  const candidates = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => tagAttributes(match[0]));
   const normalizedName = productName.toLocaleLowerCase();
   const ranked = candidates.map((attributes) => {
     const alt = String(attributes.alt || '').toLocaleLowerCase();
     const score = alt.includes(normalizedName) ? 2 : alt.includes(sourceId.toLocaleLowerCase()) ? 1 : 0;
-    const raw = attributes['data-src'] || attributes.src || attributes.srcset?.split(',')[0]?.trim().split(/\\s+/)[0] || '';
+    const raw = attributes['data-src'] || attributes.src || attributes.srcset?.split(',')[0]?.trim().split(/\s+/)[0] || '';
     const url = raw ? safeSourceUrl(raw, baseUrl) : null;
     return { score, url };
   }).filter((candidate) => candidate.url);
@@ -177,7 +177,7 @@ export function parseMbbCataloguePage(html, pageUrl = SOURCES.mbb.startUrl) {
     throw new Error('mbb_catalogue_url_not_allowed');
   }
 
-  const references = [...html.matchAll(/\\bRef(?:erence)?\\s*(?:<\\/?[^>]+>\\s*)*[:#]?\\s*([A-Z0-9][A-Z0-9-]{2,})/gi)];
+  const references = [...html.matchAll(/\bRef(?:erence)?\s*(?:<\/?[^>]+>\s*)*[:#]?\s*([A-Z0-9][A-Z0-9-]{2,})/gi)];
   const products = [];
   const seen = new Set();
 
@@ -187,24 +187,23 @@ export function parseMbbCataloguePage(html, pageUrl = SOURCES.mbb.startUrl) {
     seen.add(reference);
 
     const refOffset = references[index].index ?? 0;
-    const precedingHeadings = [...html.slice(0, refOffset).matchAll(/<h[1-6]\\b[^>]*>([\\s\\S]*?)<\\/h[1-6]>/gi)];
+    const precedingHeadings = [...html.slice(0, refOffset).matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi)];
     const productHeading = precedingHeadings.reverse().find((heading) => /MBB/i.test(plainText(heading[1])));
     const nextReferenceOffset = references[index + 1]?.index ?? html.length;
     const sectionStart = productHeading?.index ?? refOffset;
     let sectionHtml = html.slice(sectionStart, nextReferenceOffset);
-    const otherProductsOffset = sectionHtml.search(/<h[1-6]\\b[^>]*>\\s*Other products/i);
+    const otherProductsOffset = sectionHtml.search(/<h[1-6]\b[^>]*>\s*Other products/i);
     if (otherProductsOffset >= 0) sectionHtml = sectionHtml.slice(0, otherProductsOffset);
 
     const sectionText = plainText(sectionHtml);
-    const nameMatch = sectionText.match(/\\bName\\s+(.+?)(?=\\s+(?:Material|Operating Pressure|Color|Warranty|This product|Detailed specifications|View more specifications)\\b|$)/i);
+    const nameMatch = sectionText.match(/\bName\s+(.+?)(?=\s+(?:Material|Operating Pressure|Color|Warranty|This product|Detailed specifications|View more specifications)\b|$)/i);
     const headingName = productHeading ? plainText(productHeading[1]) : '';
-    const name = String(nameMatch?.[1] || headingName).trim().replace(/\\s+/g, ' ');
+    const name = String(nameMatch?.[1] || headingName).trim().replace(/\s+/g, ' ');
     if (name.length < 3) continue;
 
-    const sourceUrl = url.href.replace(/\\/$/, '/') + '#product-' + reference;
     products.push({
       source: source.label,
-      sourceUrl,
+      sourceUrl: url.origin + '/#product-' + reference,
       sourceId: reference,
       name: name.slice(0, 240),
       brand: 'MBB',
