@@ -92,3 +92,15 @@ Une organisation archivée ne doit pas être supprimée physiquement. Sa restaur
 ## 8. Blocage actuel
 
 La baseline Supabase est documentée comme non reproductible : 103 migrations distantes, 93 fichiers locaux, 10 sources distantes absentes et 6 préfixes locaux dupliqués au dernier relevé. Aucun `db push`, `migration repair`, `db reset` ou DDL persistante ne doit être exécuté avant la réconciliation. Cette spécification n'est pas une implémentation.
+
+
+## 9. Politique de réinitialisation de l'environnement de test
+
+Le propriétaire produit a confirmé que toutes les données actuellement présentes dans le projet Supabase sont fictives et jetables, y compris les comptes Auth de test. Il autorise une remise à zéro complète et une recréation des données de test.
+
+Conséquences :
+- Aucune donnée métier, aucun compte Auth de test, aucun membership, catalogue, stock, commande, fournisseur ou historique d'essai ne doit être conservé comme contrainte de compatibilité.
+- Le reset peut vider les schémas applicatifs, les données Auth de test et les objets Storage de test, après inventaire des ressources concernées.
+- La configuration du projet Supabase (URL, clés, provider Google/OAuth, paramètres de plateforme) ne doit pas être supprimée par inadvertance.
+- Le compte Founder doit être reprovisionné explicitement après reset via un mécanisme serveur contrôlé. Aucun utilisateur ne doit pouvoir s'auto-attribuer le rôle Founder.
+- Le reset n'est pas encore exécuté. Il doit suivre la reconstruction et la validation d'une baseline SQL unique, reproductible et versionnée dans le dépôt.
