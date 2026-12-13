@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSalesMarginReport } from './reports.ts';
+import { computeProductDemandProfitAnalytics, computeSalesMarginReport } from './reports.ts';
 import type { Product, Sale } from './types.ts';
 
 function makeSale(productId: string, totalMinor = 11_900, taxMinor = 1_900): Sale {
@@ -57,4 +57,84 @@ test('sales margin report flags a product missing from the loaded cost catalogue
   assert.equal(report.costDataComplete, false);
   assert.equal(report.costMissingProducts, 1);
   assert.equal(report.grossMarginMinor, 0);
+});
+
+test('dashboard product analytics separates available stock, active orders and delivered purchases', () => {
+  const product = {
+    id: 'product-1',
+    organizationId: 'org-1',
+    sku: 'SKU-1',
+    name: 'Tube multicouche',
+    category: 'Plomberie',
+    unit: 'pièce',
+    unitPriceMinor: 1_190,
+    costPriceMinor: 400,
+    taxBps: 1900,
+  } as Product;
+  const stockMovements = [
+    {
+      id: 'movement-in',
+      organizationId: 'org-1',
+      warehouseId: 'warehouse-1',
+      productId: product.id,
+      delta: 12,
+      reason: 'purchase_receipt',
+      referenceType: 'manual',
+      referenceId: 'purchase-1',
+      actorUid: 'user-1',
+      idempotencyKey: 'stock-in',
+      createdAt: '2026-12-13T09:00:00.000Z',
+    },
+    {
+      id: 'movement-reserved',
+      organizationId: 'org-1',
+      warehouseId: 'warehouse-1',
+      productId: product.id,
+      delta: -3,
+      reason: 'sale',
+      referenceType: 'sale',
+      referenceId: 'sale-1',
+      actorUid: 'user-1',
+      idempotencyKey: 'stock-out',
+      createdAt: '2026-12-13T09:30:00.000Z',
+    },
+  ] as unknown as import('./types.ts').StockMovement[];
+  const sale = {
+    ...makeSale(product.id, 3_570, 570),
+    lines: [{
+      productId: product.id,
+      quantity: 3,
+      unitPriceMinor: 1_190,
+      lineTotalMinor: 3_570,
+      taxBps: 1900,
+      taxMinor: 570,
+    }],
+  } as Sale;
+  const activeOrder = {
+    orderStatus: 'accepted',
+    deliveryStatus: 'assigned',
+    lines: [{ productId: product.id, quantity: 4, lineTotalMinor: 4_760 }],
+  } as unknown as import('./types.ts').WebOrder;
+  const deliveredOrder = {
+    orderStatus: 'completed',
+    deliveryStatus: 'delivered',
+    lines: [{ productId: product.id, quantity: 2, lineTotalMinor: 2_380 }],
+  } as unknown as import('./types.ts').WebOrder;
+
+  const analytics = computeProductDemandProfitAnalytics(
+    [product],
+    stockMovements,
+    'warehouse-1',
+    [sale],
+    [activeOrder, deliveredOrder],
+  );
+  const row = analytics.rows[0];
+
+  assert.equal(row.availableStock, 9);
+  assert.equal(row.activeOrderUnits, 4);
+  assert.equal(row.unitsPurchased, 5);
+  assert.equal(row.posOrderFrequency, 1);
+  assert.equal(row.webOrderFrequency, 2);
+  assert.equal(row.totalOrderFrequency, 3);
+  assert.equal(row.costDataComplete, true);
 });
