@@ -292,8 +292,12 @@ export function resolveAssetUrl(path?: string, baseUrl?: string): string | undef
   return `${normalizedBase}${normalizedPath}`;
 }
 
-export function resolveBrandLogoUrl(path?: string, baseUrl?: string): string {
-  return resolveAssetUrl(path, baseUrl) || resolveAssetUrl('brand-logo.png', baseUrl) || '/brand-logo.png';
+export function resolveBrandLogoUrl(
+  path?: string,
+  baseUrl?: string,
+  fallbackAsset: 'brand-logo.png' | 'brand-icon.png' = 'brand-logo.png',
+): string {
+  return resolveAssetUrl(path, baseUrl) || resolveAssetUrl(fallbackAsset, baseUrl) || `/${fallbackAsset}`;
 }
 
 export function sanitizeShopLogoUrl(rawUrl: string | undefined, fallbackUrl: string): string {
