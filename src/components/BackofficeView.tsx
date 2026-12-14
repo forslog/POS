@@ -289,8 +289,8 @@ export function BackofficeView({
   const activeSuppliers = useMemo(() => suppliers.filter((supplier) => supplier.isActive), [suppliers]);
 
   useEffect(() => {
-    if (activeSuppliers.length > 0 && !activeSuppliers.some((supplier) => supplier.id === poSupplierId)) {
-      setPoSupplierId(activeSuppliers[0].id);
+    if (!activeSuppliers.some((supplier) => supplier.id === poSupplierId)) {
+      setPoSupplierId(activeSuppliers[0]?.id || '');
     }
   }, [activeSuppliers, poSupplierId]);
 
@@ -1201,7 +1201,7 @@ export function BackofficeView({
                   </div>
                   <button
                     type="submit"
-                    disabled={purchasingSaving || !poSupplierId || !poProductId}
+                    disabled={purchasingSaving || !poSupplierId || !poProductId || activeSuppliers.length === 0}
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     <FilePlus2 className="h-3.5 w-3.5" />
