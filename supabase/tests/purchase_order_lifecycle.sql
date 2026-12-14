@@ -9,6 +9,8 @@ declare
   v_warehouse uuid;
   v_product uuid;
   v_supplier jsonb;
+  v_supplier_deactivate jsonb;
+  v_supplier_reactivate jsonb;
   v_po jsonb;
   v_po_update jsonb;
   v_po_update_replay jsonb;
@@ -21,10 +23,13 @@ declare
   v_line uuid;
   v_cancel_line uuid;
   v_updated_at timestamptz;
+  v_supplier_updated_at timestamptz;
   v_before numeric:=0;
   v_after numeric:=0;
   v_random_uid uuid:=gen_random_uuid();
   v_supplier_key text:=gen_random_uuid()::text;
+  v_supplier_deactivate_key text:=gen_random_uuid()::text;
+  v_supplier_reactivate_key text:=gen_random_uuid()::text;
   v_po_key text:=gen_random_uuid()::text;
   v_update_key text:=gen_random_uuid()::text;
   v_receipt_one_key text:=gen_random_uuid()::text;
@@ -80,6 +85,13 @@ begin
     'idempotency_key',v_po_key
   ));
   v_line:=(v_po->'line'->>'id')::uuid;
+  select updated_at into v_supplier_updated_at from public.suppliers where organization_id=v_org and id=(v_supplier->>'supplier_id')::uuid;
+  v_supplier_deactivate:=public.pos_update_supplier(jsonb_build_object(
+    'organization_id',v_org,'supplier_id',v_supplier->>'supplier_id',
+    'idempotency_key',v_supplier_deactivate_key,'expected_updated_at',v_supplier_updated_at,
+    'name','TEST fournisseur PO lifecycle','contact_name','Contact PO',
+    'phone','0555000100','email','po-lifecycle@example.invalid','wilaya','Oran','is_active',false
+  ));
   select updated_at into v_updated_at from public.purchase_orders where organization_id=v_org and id=(v_po->>'purchase_order_id')::uuid;
   v_update_request:=jsonb_build_object(
     'organization_id',v_org,'purchase_order_id',v_po->>'purchase_order_id',
@@ -102,6 +114,14 @@ begin
     raise exception 'purchase_order_update_idempotency_conflict_not_rejected';
   exception when unique_violation then null;
   end;
+
+  select updated_at into v_supplier_updated_at from public.suppliers where organization_id=v_org and id=(v_supplier->>'supplier_id')::uuid;
+  v_supplier_reactivate:=public.pos_update_supplier(jsonb_build_object(
+    'organization_id',v_org,'supplier_id',v_supplier->>'supplier_id',
+    'idempotency_key',v_supplier_reactivate_key,'expected_updated_at',v_supplier_updated_at,
+    'name','TEST fournisseur PO lifecycle','contact_name','Contact PO',
+    'phone','0555000100','email','po-lifecycle@example.invalid','wilaya','Oran','is_active',true
+  ));
   begin
     perform public.pos_update_purchase_order(jsonb_build_object(
       'organization_id',v_org,'purchase_order_id',v_po->>'purchase_order_id',
