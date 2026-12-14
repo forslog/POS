@@ -145,6 +145,15 @@ interface BackofficeViewProps {
     storeIds: string[];
     expectedUpdatedAt?: string;
   }) => Promise<void>;
+  organizationInvitations: OrganizationInvitation[];
+  onInviteOrganizationMember: (payload: {
+    email: string;
+    role: OrganizationMember['role'];
+    storeIds: string[];
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+  }) => Promise<{ inviteUrl: string; authActionLink?: string; deliveryStatus: 'email_sent' | 'manual_link'; expiresAt: string }>;
+  onRevokeOrganizationInvitation: (invitationId: string) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification: string | undefined, idempotencyKey: string) => Promise<void>;
@@ -215,6 +224,9 @@ export function BackofficeView({
   onUpdatePurchaseOrder,
   onCancelPurchaseOrder,
   onUpdateOrganizationMember,
+  organizationInvitations,
+  onInviteOrganizationMember,
+  onRevokeOrganizationInvitation,
   onOrderTransition,
   onAssignCourier,
   onReconcileCourier,
@@ -245,6 +257,13 @@ export function BackofficeView({
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberDraft, setMemberDraft] = useState({ role: 'cashier' as OrganizationMember['role'], isActive: true, maxDiscountPercent: '0', maxRefundDzd: '0', storeIds: [] as string[] });
   const [memberSaving, setMemberSaving] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<OrganizationMember['role']>('cashier');
+  const [inviteDiscountPercent, setInviteDiscountPercent] = useState('0');
+  const [inviteRefundDzd, setInviteRefundDzd] = useState('0');
+  const [inviteStoreIds, setInviteStoreIds] = useState<string[]>([]);
+  const [invitationSaving, setInvitationSaving] = useState(false);
+  const [invitationResult, setInvitationResult] = useState<{ inviteUrl: string; authActionLink?: string; deliveryStatus: 'email_sent' | 'manual_link'; expiresAt: string } | null>(null);
   const [zoneId, setZoneId] = useState('');
   const [zoneWilaya, setZoneWilaya] = useState('');
   const [zoneCommune, setZoneCommune] = useState('');
@@ -2311,6 +2330,136 @@ export function BackofficeView({
                   </form>
                 );
               })()}
+
+              <section className="mt-5 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4">
+                <div>
+                  <h3 className="font-semibold">Inviter un membre</h3>
+                  <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Le lien est lié à l’adresse email, expire après 7 jours et ne peut être utilisé qu’une seule fois.</p>
+                </div>
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (invitationSaving) return;
+                    const discountPercent = Number(inviteDiscountPercent);
+                    const refundDzd = Number(inviteRefundDzd);
+                    const needsScope = !['owner','admin'].includes(inviteRole);
+                    if (!inviteEmail.includes('@') || !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100
+                        || !Number.isFinite(refundDzd) || refundDzd < 0 || refundDzd > 90000000000000
+                        || (needsScope && inviteStoreIds.length === 0)) {
+                      setFeedback('Vérifiez l’email, les plafonds et les magasins autorisés.');
+                      return;
+                    }
+                    setInvitationSaving(true);
+                    setInvitationResult(null);
+                    try {
+                      const result = await onInviteOrganizationMember({
+                        email: inviteEmail,
+                        role: inviteRole,
+                        storeIds: inviteStoreIds,
+                        maxDiscountBps: Math.round(discountPercent * 100),
+                        maxRefundMinor: Math.round(refundDzd * 100),
+                      });
+                      setInvitationResult(result);
+                      setFeedback(result.deliveryStatus === 'email_sent'
+                        ? 'Invitation créée et email transmis au service de messagerie.'
+                        : 'Invitation créée, mais l’email automatique n’a pas abouti. Copiez le lien et envoyez-le manuellement.');
+                      setInviteEmail('');
+                    } catch (err) {
+                      setFeedback(err instanceof Error ? err.message : 'Création de l’invitation impossible.');
+                    } finally {
+                      setInvitationSaving(false);
+                    }
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                >
+                  <label className="text-xs font-medium">Adresse email
+                    <input type="email" required value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="membre@exemple.com" className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2" />
+                  </label>
+                  <label className="text-xs font-medium">Rôle
+                    <select value={inviteRole} onChange={(event) => { setInviteRole(event.target.value as OrganizationMember['role']); setInviteStoreIds([]); }} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2">
+                      {actor.role === 'owner' && <option value="owner">Owner</option>}
+                      {actor.role === 'owner' && <option value="admin">Admin</option>}
+                      <option value="manager">Manager</option>
+                      <option value="cashier">Caissier</option>
+                      <option value="courier">Livreur</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium">Plafond remise (%)
+                    <input type="number" min="0" max="100" step="1" value={inviteDiscountPercent} onChange={(event) => setInviteDiscountPercent(event.target.value)} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2 font-mono-tabular" />
+                  </label>
+                  <label className="text-xs font-medium">Plafond remboursement (DZD)
+                    <input type="number" min="0" max="90000000000000" step="0.01" value={inviteRefundDzd} onChange={(event) => setInviteRefundDzd(event.target.value)} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2 font-mono-tabular" />
+                  </label>
+                  {!['owner','admin'].includes(inviteRole) && (
+                    <div className="sm:col-span-2 space-y-2">
+                      <div className="text-xs font-semibold">Magasins autorisés</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {activeStoresList.map((store) => (
+                          <label key={store.id} className="flex items-center gap-2 rounded-lg border border-[#E2DDD0] dark:border-[#26302B] px-3 py-2 text-xs">
+                            <input type="checkbox" checked={inviteStoreIds.includes(store.id)} disabled={invitationSaving} onChange={(event) => setInviteStoreIds((previous) => event.target.checked ? [...previous, store.id] : previous.filter((id) => id !== store.id))} />
+                            {store.name}
+                          </label>
+                        ))}
+                      </div>
+                      {activeStoresList.length === 0 && <p className="text-xs text-red-600">Aucun magasin actif disponible pour cette invitation.</p>}
+                    </div>
+                  )}
+                  <div className="sm:col-span-2">
+                    <button type="submit" disabled={invitationSaving || !inviteEmail.trim() || (!['owner','admin'].includes(inviteRole) && inviteStoreIds.length===0)} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                      {invitationSaving ? 'Création…' : 'Créer et envoyer l’invitation'}
+                    </button>
+                  </div>
+                </form>
+                {invitationResult && (
+                  <div className="rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] p-3 space-y-2">
+                    <div className="text-xs font-semibold">
+                      {invitationResult.deliveryStatus === 'email_sent' ? 'Email envoyé' : 'Lien à transmettre manuellement'}
+                    </div>
+                    <p className="text-[11px] text-[#5F6C64] dark:text-[#94A199]">
+                      Expire le {new Date(invitationResult.expiresAt).toLocaleString('fr-FR')}.
+                    </p>
+                    <div className="break-all rounded-lg bg-white dark:bg-[#0E1310] p-2 text-[11px] font-mono">
+                      {invitationResult.authActionLink || invitationResult.inviteUrl}
+                    </div>
+                    <button type="button" onClick={() => {
+                      const link = invitationResult.authActionLink || invitationResult.inviteUrl;
+                      void navigator.clipboard?.writeText(link).then(() => setFeedback('Lien d’invitation copié.')).catch(() => setFeedback('Copie impossible sur cet appareil.'));
+                    }} className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium">
+                      Copier le lien
+                    </button>
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold">Invitations récentes</div>
+                  {organizationInvitations.length === 0 ? (
+                    <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucune invitation enregistrée.</p>
+                  ) : organizationInvitations.map((invitation) => (
+                    <div key={invitation.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-[#E2DDD0] dark:border-[#26302B] p-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold break-all">{invitation.email}</div>
+                        <div className="text-[10px] text-[#5F6C64] dark:text-[#94A199]">
+                          {invitation.role} · {invitation.status} · expire {new Date(invitation.expiresAt).toLocaleDateString('fr-FR')}
+                        </div>
+                      </div>
+                      {invitation.status === 'pending' && (
+                        <button type="button" disabled={invitationSaving} onClick={async () => {
+                          setInvitationSaving(true);
+                          try {
+                            await onRevokeOrganizationInvitation(invitation.id);
+                            setFeedback('Invitation révoquée.');
+                          } catch (err) {
+                            setFeedback(err instanceof Error ? err.message : 'Révocation impossible.');
+                          } finally {
+                            setInvitationSaving(false);
+                          }
+                        }} className="rounded-lg border border-red-300 dark:border-red-900 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 disabled:opacity-50">
+                          Révoquer
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {[
