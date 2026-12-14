@@ -5,7 +5,7 @@ import { getSupabasePublicRuntimeConfig, saveSupabaseRuntimeConfig, supabase, su
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
-import { createLocalSession, getLocalRuntimeStatus, revokeLocalSession, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
+import { createLocalSession, getLocalRuntimeStatus, revokeLocalSession, verifyLocalSession, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
 import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
@@ -209,7 +209,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (verifiedIdentity.user_id !== user.id) {
           throw new Error('L’identité vérifiée par le moteur natif ne correspond pas à la session active.');
         }
-        if (!localSessionToken) {
+        let reusableLocalSession = false;
+        if (localSessionToken) {
+          try {
+            const existingLocalSession = await verifyLocalSession(localSessionToken);
+            reusableLocalSession = existingLocalSession.user_id === user.id;
+            if (!reusableLocalSession) await revokeLocalSession(localSessionToken);
+          } catch {
+            reusableLocalSession = false;
+          }
+        }
+        if (!reusableLocalSession) {
           const localSession = await createLocalSession(
             config.url,
             config.publishableKey,
@@ -313,7 +323,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         message: cause instanceof Error ? cause.message : 'Erreur de session inconnue.',
       });
     }
-  }, []);
+  }, [localSessionToken]);
 
   useEffect(() => {
     if (state.status !== 'ready') return;
