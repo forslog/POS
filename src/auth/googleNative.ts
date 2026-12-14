@@ -30,7 +30,14 @@ export async function initializeGoogleNative(): Promise<void> {
 
   const { SocialLogin } = await getSocialLogin();
   initialization ??= SocialLogin.initialize({
-    google: { webClientId, mode: 'online' },
+    google: {
+      webClientId,
+      mode: 'online',
+      // POS only needs Google's ID token for Supabase Auth. Skipping the
+      // optional Google API authorization step avoids a known Credential
+      // Manager hang on Android when no Google API access token is needed.
+      skipAuthOnlyAuthorizationAfterSignIn: true,
+    },
   }).catch((error: unknown) => {
     initialization = undefined;
     throw error;
@@ -46,26 +53,32 @@ export async function signInWithGoogleNative(): Promise<void> {
     const nonceDigest = await sha256Hex(rawNonce);
     const login = await SocialLogin.login({
       provider: 'google',
-      options: { scopes: ['email', 'profile'], nonce: nonceDigest },
+      // Email/profile are included in Google's default OpenID scopes. Do not
+      // request extra scopes: POS authenticates with the ID token only.
+      options: { nonce: nonceDigest },
     });
 
     const googleResult = login.result;
     if (!googleResult || googleResult.responseType !== 'online' || !googleResult.idToken) {
-      throw new Error('Google n’a pas retourné de jeton ID exploitable.');
+      throw new Error('Google n’a retourné aucun jeton ID. Vérifiez le compte Google sur cet appareil et Google Play Services.');
     }
 
-    const { error } = await supabase.auth.signInWithIdToken({
+    const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'google',
       token: googleResult.idToken,
       nonce: rawNonce,
     });
-    if (!error) return;
-
-    if (attempt === 0 && error.message.toLowerCase().includes('nonce')) {
-      await SocialLogin.logout({ provider: 'google' }).catch(() => undefined);
-      continue;
+    if (error) {
+      if (attempt === 0 && error.message.toLowerCase().includes('nonce')) {
+        await SocialLogin.logout({ provider: 'google' }).catch(() => undefined);
+        continue;
+      }
+      throw error;
     }
-    throw error;
+    if (!data.session?.user) {
+      throw new Error('Google a répondu, mais Supabase n’a créé aucune session utilisateur.');
+    }
+    return;
   }
   throw new Error('Google Sign-In a échoué après une nouvelle tentative.');
 
