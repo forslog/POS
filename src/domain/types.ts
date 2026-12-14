@@ -416,6 +416,7 @@ export interface Supplier {
   wilaya: string;
   nif?: string;
   isActive: boolean;
+  updatedAt?: string;
 }
 
 export type PurchaseOrderStatus = 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
