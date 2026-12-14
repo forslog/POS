@@ -286,8 +286,9 @@ export function resolveAssetUrl(path?: string, baseUrl?: string): string | undef
   if (normalizedBase === '/') return `/${normalizedPath}`;
 
   const baseWithoutLeadingSlash = normalizedBase.replace(/^\/+/, '');
-  if (value.startsWith(normalizedBase)) return value;
-  if (value.startsWith(baseWithoutLeadingSlash)) return `/${value}`;
+  const basePath = baseWithoutLeadingSlash.replace(/\/+$/, '');
+  if (normalizedPath === basePath) return normalizedBase;
+  if (normalizedPath.startsWith(baseWithoutLeadingSlash)) return `/${normalizedPath}`;
   return `${normalizedBase}${normalizedPath}`;
 }
 
