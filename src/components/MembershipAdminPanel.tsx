@@ -39,6 +39,9 @@ interface AdminNotificationRow {
 }
 
 const assignableRoles = ['admin', 'manager', 'cashier', 'courier'] as const;
+const roleLabels: Record<(typeof assignableRoles)[number], string> = {
+  admin: 'Administrateur', manager: 'Gestionnaire', cashier: 'Caissier', courier: 'Livreur',
+};
 
 export function MembershipAdminPanel({ organizationId }: { organizationId: string }) {
   const [requests, setRequests] = useState<MembershipRequestRow[]>([]);
@@ -137,7 +140,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
         <div>
           <h2 className="text-lg font-semibold">Demandes d’accès et notifications</h2>
           <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-            Toute nouvelle adhésion reste inactive jusqu’à une décision explicite d’un Owner ou Admin.
+            Toute nouvelle adhésion reste inactive jusqu’à une décision explicite du responsable ou d’un administrateur de l’organisation.
           </p>
         </div>
         <span className="font-mono-tabular text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">{unreadCount} non lue(s)</span>
@@ -167,7 +170,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
                 className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-2.5 py-1.5 text-xs"
                 disabled={busyId === request.id}
               >
-                {assignableRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+                {assignableRoles.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
               </select>
               <button
                 type="button"
