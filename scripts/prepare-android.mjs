@@ -48,7 +48,7 @@ import android.util.Log;`,
     'public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {',
   );
   source = source.replace(
-    /public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin \\{\\s*\\}/,
+    /public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin \{\s*\}/,
     `public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
