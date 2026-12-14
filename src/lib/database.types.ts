@@ -4910,6 +4910,14 @@ export type Database = {
         Args: { p_account_id: string; p_admin_email: string }
         Returns: Json
       }
+      pos_assign_customer_account_admin_to_organization: {
+        Args: { p_account_id: string; p_admin_email: string; p_organization_id: string }
+        Returns: Json
+      }
+      pos_set_customer_account_admin_mode: {
+        Args: { p_account_id: string; p_admin_mode: string }
+        Returns: Json
+      }
       pos_adjust_stock: { Args: { p_request: Json }; Returns: Json }
       pos_archive_organization: {
         Args: { p_confirmation_slug: string; p_organization_id: string }
