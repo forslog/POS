@@ -68,7 +68,7 @@ Le frontend React est embarqué dans Tauri. Le callback Google utilise le naviga
 
 ## Android natif
 
-Prérequis : Android SDK, JDK 21, Node.js 22 et un émulateur/appareil Android avec Google Play Services.
+Prérequis : Android SDK, JDK 21, Node.js 22 et un émulateur/appareil Android **API 24 minimum (Android 7.0)** avec Google Play Services. Un appareil plus ancien ne peut pas installer l'APK actuel.
 
 \`\`\`bash
 npm install
