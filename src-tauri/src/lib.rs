@@ -59,7 +59,10 @@ async fn revoke_local_session(
     session_token: String,
     state: State<'_, LocalRuntimeControl>,
 ) -> Result<bool, String> {
-    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
+    let pool = state
+        .database_pool()
+        .await
+        .map_err(|error| format!("{error:#}"))?;
     let session = local_session::authenticate_session(&pool, &session_token)
         .await
         .map_err(|error| format!("{error:#}"))?;
