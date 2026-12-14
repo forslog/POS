@@ -276,7 +276,7 @@ export function computeInclusiveVatBreakdown(
 export function resolveAssetUrl(path?: string, baseUrl?: string): string | undefined {
   const value = path?.trim();
   if (!value) return undefined;
-  if (/^(?:data:|blob:|https?:|\\/\\/)/i.test(value)) return value;
+  if (/^(?:data:|blob:|https?:)/i.test(value) || value.startsWith('//')) return value;
 
   const envBase = baseUrl ?? (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const normalizedBase = envBase === './' ? './' : envBase.endsWith('/') ? envBase : `${envBase}/`;
