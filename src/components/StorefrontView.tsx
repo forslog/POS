@@ -191,6 +191,7 @@ export function StorefrontView({
             <div className="flex items-center gap-3">
               <BrandLogo
                 logoUrl={brand.logoUrl}
+                variant="icon"
                 alt={`Logo ${brand.shopName}`}
                 className="h-10 w-10 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1 shrink-0"
               />
