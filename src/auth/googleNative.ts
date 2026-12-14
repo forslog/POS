@@ -25,7 +25,7 @@ export async function initializeGoogleNative(): Promise<void> {
 
   const webClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
   if (!webClientId) {
-    throw new Error('VITE_GOOGLE_WEB_CLIENT_ID est absent de la configuration Android.');
+    throw new Error('Configuration Google Android manquante : VITE_GOOGLE_WEB_CLIENT_ID doit contenir le Client ID OAuth de type Application Web (pas le Client ID Android) et être défini avant npm run build.');
   }
 
   const { SocialLogin } = await getSocialLogin();
