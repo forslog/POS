@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BookOpen } from 'lucide-react';
-import { saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
+import { getSupabasePublicRuntimeConfig, saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
-import { getLocalRuntimeStatus, type LocalRuntimeStatus } from './localRuntime';
+import { getLocalRuntimeStatus, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
 import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
@@ -190,6 +190,24 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const refreshSession = useCallback(async (user: User) => {
     setState({ status: 'checking_session', user });
     try {
+      // Windows desktop additionally verifies the bearer token from the native
+      // Rust process against Supabase Auth before loading any account permissions.
+      if (isWindowsNativeApp()) {
+        const config = getSupabasePublicRuntimeConfig();
+        if (!config) throw new Error('Configuration publique Supabase indisponible pour la vérification native.');
+        const { data: currentSession, error: currentSessionError } = await supabase.auth.getSession();
+        if (currentSessionError || !currentSession.session || currentSession.session.user.id !== user.id) {
+          throw new Error('Session Supabase absente ou incohérente dans le client natif.');
+        }
+        const verifiedIdentity = await verifySupabaseSession(
+          config.url,
+          config.publishableKey,
+          currentSession.session.access_token,
+        );
+        if (verifiedIdentity.user_id !== user.id) {
+          throw new Error('L’identité vérifiée par le moteur natif ne correspond pas à la session active.');
+        }
+      }
       const { data: isSystemOwner, error: ownerCheckError } = await supabase.rpc('pos_is_system_owner');
       if (ownerCheckError) throw new Error(`Impossible de vérifier le rôle système : ${ownerCheckError.message}`);
       if (isSystemOwner === true) {
