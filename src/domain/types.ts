@@ -45,6 +45,22 @@ export interface Store {
   clickAndCollectEnabled: boolean;
 }
 
+export type OrganizationInvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+
+export interface OrganizationInvitation {
+  id: string;
+  email: string;
+  role: StaffRole;
+  storeIds: string[];
+  maxDiscountBps: number;
+  maxRefundMinor: number;
+  expiresAt: string;
+  acceptedAt?: string;
+  revokedAt?: string;
+  createdAt: string;
+  status: OrganizationInvitationStatus;
+}
+
 export interface OrganizationMember {
   id: string;
   organizationId: string;
