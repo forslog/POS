@@ -696,7 +696,9 @@ export default function App() {
       p_organization_id: organizationId,
     });
     if (error) throw new Error(error.message || 'Chargement des invitations impossible.');
-    const rows = Array.isArray(data) ? data.filter(isRecord) : [];
+    const rows: Array<Record<string, unknown>> = Array.isArray(data)
+      ? (data.filter(isRecord) as Array<Record<string, unknown>>)
+      : [];
     setOrganizationInvitations(rows.map((row) => ({
       id: String(row.id || ''),
       email: String(row.email || ''),
@@ -725,7 +727,9 @@ export default function App() {
           setOrganizationInvitations([]);
           return;
         }
-        const rows = Array.isArray(data) ? data.filter(isRecord) : [];
+        const rows: Array<Record<string, unknown>> = Array.isArray(data)
+      ? (data.filter(isRecord) as Array<Record<string, unknown>>)
+      : [];
         setOrganizationInvitations(rows.map((row) => ({
           id: String(row.id || ''),
           email: String(row.email || ''),
