@@ -1,0 +1,17 @@
+[package]
+name = "pos-desktop-native"
+version = "0.1.0"
+edition = "2021"
+description = "POS Windows desktop application — 100% native Rust (egui), no WebView"
+license = "UNLICENSED"
+
+[[bin]]
+name = "pos-desktop-native"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.32"
+pos-core = { path = "../../crates/pos-core" }
+
+[profile.release]
+lto = true

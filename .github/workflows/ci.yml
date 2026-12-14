@@ -83,6 +83,28 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+  build-windows-rust-native:
+    name: Build Windows Rust native (egui, no WebView)
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust formatting (pos-core & desktop-native)
+        run: |
+          cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
+          cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
+      - name: Run pos-core domain tests
+        run: cargo test --manifest-path crates/pos-core/Cargo.toml
+      - name: Build native Windows desktop app (Rust/egui milestone 1)
+        run: cargo build --manifest-path apps/desktop-native/Cargo.toml
+      - name: Upload native desktop executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-rust-native
+          path: apps/desktop-native/target/debug/pos-desktop-native.exe
+          if-no-files-found: error
+
   build-android:
     name: Build Android native APK
     needs: validate
