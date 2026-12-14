@@ -113,7 +113,7 @@ pub fn verify_signed_license(
     if claims.max_servers == 0 || claims.max_terminals == 0 || claims.max_organizations == 0 {
         bail!("Les quotas de licence doivent être strictement positifs");
     }
-    match claims.deployment_mode {
+    match &claims.deployment_mode {
         DeploymentMode::SinglePost if claims.max_servers != 1 || claims.max_terminals != 1 => {
             bail!("Une licence monoposte doit limiter à un serveur et un terminal");
         }
@@ -122,7 +122,7 @@ pub fn verify_signed_license(
         }
         _ => {}
     }
-    match claims.license_term {
+    match &claims.license_term {
         LicenseTerm::Lifetime if claims.expires_at.is_some() => {
             bail!("Une licence à vie ne doit pas avoir de date d'expiration");
         }
