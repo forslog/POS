@@ -151,6 +151,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [accountAdminEmail, setAccountAdminEmail] = useState('');
   const [accountAdminOrganizationId, setAccountAdminOrganizationId] = useState('');
   const [accountOrganizations, setAccountOrganizations] = useState<Array<{ id: string; name: string }>>([]);
+  const [accountAdmins, setAccountAdmins] = useState<Array<{ user_id: string; email: string; display_name: string; organization_id: string | null; organization_name: string | null; status: string }>>([]);
+  const [accountAdminsBusy, setAccountAdminsBusy] = useState(false);
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
   const [customerAccountName, setCustomerAccountName] = useState('');
   const [customerAccountAdminEmail, setCustomerAccountAdminEmail] = useState('');
@@ -485,10 +487,46 @@ export function AuthGate({ children }: { children: ReactNode }) {
         : await supabase.rpc('pos_assign_customer_account_admin_to_organization', { p_account_id: state.accountId, p_organization_id: accountAdminOrganizationId, p_admin_email: accountAdminEmail });
       if (assignment.error) throw new Error(assignment.error.message);
       setAccountAdminEmail('');
+      await handleLoadAccountAdmins();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Attribution de l’administrateur impossible.');
     } finally {
       setAccountOrganizationBusy(false);
+    }
+  }
+
+  async function handleLoadAccountAdmins() {
+    if (state.status !== 'account_owner_no_organization') return;
+    setAccountAdminsBusy(true);
+    setError('');
+    try {
+      const { data, error: listError } = await supabase.rpc('pos_list_customer_account_admins', { p_account_id: state.accountId });
+      if (listError) throw new Error(listError.message);
+      setAccountAdmins((data || []) as typeof accountAdmins);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impossible de charger les administrateurs.');
+    } finally {
+      setAccountAdminsBusy(false);
+    }
+  }
+
+  async function handleRevokeAccountAdmin(organizationId: string | null) {
+    if (state.status !== 'account_owner_no_organization') return;
+    const confirmed = window.confirm('Révoquer cet administrateur ? Son accès administrateur au compte ou à cette organisation sera retiré.');
+    if (!confirmed) return;
+    setAccountAdminsBusy(true);
+    setError('');
+    try {
+      const { error: revokeError } = await supabase.rpc('pos_revoke_customer_account_admin', {
+        p_account_id: state.accountId,
+        p_organization_id: organizationId,
+      });
+      if (revokeError) throw new Error(revokeError.message);
+      await handleLoadAccountAdmins();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Révocation impossible.');
+    } finally {
+      setAccountAdminsBusy(false);
     }
   }
 
@@ -964,7 +1002,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const isAccountOwner = state.status === 'account_owner_no_organization';
     return <Panel>
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Créer votre première organisation</h1>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Gérer le compte et ses organisations</h1>
       <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {isAccountOwner ? 'Votre rôle account_owner est confirmé par PostgreSQL. Vous gérez le compte commercial, sans privilèges Founder.' : 'Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur.'}
       </p>
@@ -988,6 +1026,27 @@ export function AuthGate({ children }: { children: ReactNode }) {
             disabled={accountOrganizationBusy || !accountAdminEmail.includes('@') || (accountAdminMode === 'per_organization' && !accountAdminOrganizationId)}
             className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-sm font-semibold text-white disabled:opacity-50">Attribuer l’administrateur</button>
         </div>
+        <div className="mt-4 border-t border-[#D8D3C7] dark:border-[#354239] pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold">Administrateurs attribués</p>
+            <button type="button" onClick={() => void handleLoadAccountAdmins()} disabled={accountAdminsBusy}
+              className="min-h-9 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50">
+              {accountAdminsBusy ? 'Chargement…' : 'Actualiser'}
+            </button>
+          </div>
+          {accountAdmins.length ? <ul className="mt-2 space-y-2">
+            {accountAdmins.map((admin) => <li key={admin.user_id + (admin.organization_id || 'account')} className="rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 text-xs">
+              <div className="font-semibold">{admin.display_name || admin.email}</div>
+              <div className="text-[#5F6C64] dark:text-[#B6C1B9]">{admin.email} · {admin.organization_name || 'Tout le compte'} · {admin.status}</div>
+              {admin.status === 'active' ? <button type="button" onClick={() => void handleRevokeAccountAdmin(admin.organization_id)}
+                disabled={accountAdminsBusy} className="mt-2 min-h-8 rounded-lg border border-red-300 px-3 text-red-700 disabled:opacity-50">Révoquer</button> : null}
+            </li>)}
+          </ul> : <p className="mt-2 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Aucun administrateur chargé. Appuyez sur Actualiser.</p>}
+        </div>
+      </div> : null}
+      {accountOrganizations.length ? <div className="mt-4 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">
+        <p className="text-xs font-semibold">Organisations du compte</p>
+        <ul className="mt-2 space-y-1 text-sm">{accountOrganizations.map((org) => <li key={org.id}>{org.name}</li>)}</ul>
       </div> : null}
       <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
       <input id="account-organization-name" value={accountOrganizationName}
