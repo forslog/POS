@@ -147,6 +147,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [organizationName, setOrganizationName] = useState('');
   const [accountOrganizationName, setAccountOrganizationName] = useState('');
   const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
+  const [accountAdminMode, setAccountAdminMode] = useState<'single_admin' | 'per_organization'>('single_admin');
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
   const [customerAccountName, setCustomerAccountName] = useState('');
   const [customerAccountAdminEmail, setCustomerAccountAdminEmail] = useState('');
@@ -443,6 +444,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSaveAccountAdminMode() {
+    if (state.status !== 'account_owner_no_organization') return;
+    setAccountOrganizationBusy(true);
+    setError('');
+    try {
+      const { error: modeError } = await supabase.rpc('pos_set_customer_account_admin_mode', {
+        p_account_id: state.accountId,
+        p_admin_mode: accountAdminMode,
+      });
+      if (modeError) throw new Error(modeError.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Modification du mode d’administration impossible.');
+    } finally {
+      setAccountOrganizationBusy(false);
     }
   }
 
@@ -914,13 +932,24 @@ export function AuthGate({ children }: { children: ReactNode }) {
     </Panel>;
   }
 
-  if (state.status === 'account_admin_no_organization') {
+  if (state.status === 'account_admin_no_organization' || state.status === 'account_owner_no_organization') {
+    const isAccountOwner = state.status === 'account_owner_no_organization';
     return <Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Compte acheteur · Administrateur</p>
+      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
       <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Créer votre première organisation</h1>
       <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
-        Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur. Vous serez administrateur local de la nouvelle organisation, sans rôle Founder ni Owner global.
+        {isAccountOwner ? 'Votre rôle account_owner est confirmé par PostgreSQL. Vous gérez le compte commercial, sans privilèges Founder.' : 'Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur.'}
       </p>
+      {isAccountOwner ? <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-3">
+        <label htmlFor="account-admin-mode" className="block text-xs font-medium">Mode d’administration</label>
+        <select id="account-admin-mode" value={accountAdminMode} onChange={(event) => setAccountAdminMode(event.target.value as 'single_admin' | 'per_organization')}
+          className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm">
+          <option value="single_admin">Un administrateur pour tout le compte</option>
+          <option value="per_organization">Un administrateur distinct par organisation</option>
+        </select>
+        <button type="button" onClick={() => void handleSaveAccountAdminMode()} disabled={accountOrganizationBusy}
+          className="mt-2 min-h-10 w-full rounded-lg border px-3 text-sm font-semibold disabled:opacity-50">Enregistrer le mode</button>
+      </div> : null}
       <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
       <input id="account-organization-name" value={accountOrganizationName}
         onChange={(event) => setAccountOrganizationName(event.target.value)}
