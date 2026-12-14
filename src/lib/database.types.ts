@@ -5073,6 +5073,24 @@ export type Database = {
           user_id: string
         }[]
       }
+      pos_list_customer_account_admins: {
+        Args: { p_account_id: string }
+        Returns: {
+          account_id: string
+          user_id: string
+          email: string
+          display_name: string
+          role: string
+          organization_id: string | null
+          organization_name: string | null
+          status: string
+          created_at: string
+        }[]
+      }
+      pos_revoke_customer_account_admin: {
+        Args: { p_account_id: string; p_organization_id?: string | null }
+        Returns: Json
+      }
       pos_list_my_membership_requests: {
         Args: Record<PropertyKey, never>
         Returns: Json
