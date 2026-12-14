@@ -120,9 +120,10 @@ begin
   v_suspended:=public.pos_update_organization_member(jsonb_build_object(
     'organization_id',v_org,'member_id',v_target_id,'idempotency_key',v_key_suspend,
     'expected_updated_at',v_updated_at,'role','manager','is_active',false,
-    'max_discount_bps',500,'max_refund_minor',250000,'store_ids',v_store_ids
+    'max_discount_bps',500,'max_refund_minor',250000,'store_ids','[]'::jsonb
   ));
-  if v_suspended->>'status'<>'suspended' or v_suspended->>'is_active'<>'false' then
+  if v_suspended->>'status'<>'suspended' or v_suspended->>'is_active'<>'false'
+     or (select count(*) from public.member_store_scopes where organization_id=v_org and member_id=v_target_id)<>0 then
     raise exception 'member_suspension_failed';
   end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_target_uid::text,'role','authenticated')::text,true);
