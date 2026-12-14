@@ -273,15 +273,26 @@ export function computeInclusiveVatBreakdown(
   };
 }
 
-export function resolveAssetUrl(path?: string): string | undefined {
-  if (!path) return undefined;
-  if (path.startsWith('data:') || path.startsWith('http://') || path.startsWith('https://')) {
-    return path;
-  }
-  const envBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+export function resolveAssetUrl(path?: string, baseUrl?: string): string | undefined {
+  const value = path?.trim();
+  if (!value) return undefined;
+  if (/^(?:data:|blob:|https?:|\\/\\/)/i.test(value)) return value;
+
+  const envBase = baseUrl ?? (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const normalizedBase = envBase === './' ? './' : envBase.endsWith('/') ? envBase : `${envBase}/`;
-  const stripped = path.replace(/^\/+/, '');
-  return `${normalizedBase}${stripped}`;
+  const normalizedPath = value.replace(/^\.\//, '').replace(/^\/+/, '');
+
+  if (normalizedBase === './') return `./${normalizedPath}`;
+  if (normalizedBase === '/') return `/${normalizedPath}`;
+
+  const baseWithoutLeadingSlash = normalizedBase.replace(/^\/+/, '');
+  if (value.startsWith(normalizedBase)) return value;
+  if (value.startsWith(baseWithoutLeadingSlash)) return `/${value}`;
+  return `${normalizedBase}${normalizedPath}`;
+}
+
+export function resolveBrandLogoUrl(path?: string, baseUrl?: string): string {
+  return resolveAssetUrl(path, baseUrl) || resolveAssetUrl('brand-logo.png', baseUrl) || '/brand-logo.png';
 }
 
 export function sanitizeShopLogoUrl(rawUrl: string | undefined, fallbackUrl: string): string {
