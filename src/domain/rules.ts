@@ -921,17 +921,6 @@ export function recordCodCollection(input: {
   if (!input.signatureDataUrl?.startsWith('data:image/png;base64,')) {
     throw new DomainError('ERR_SIGNATURE_REQUIRED', 'La signature du réceptionnaire est obligatoire.');
   }
-  const alreadyCollected = input.existingCollections
-    .filter((collection) => collection.orderId === input.order.id)
-    .reduce((sum, collection) => sum + collection.amountMinor, 0);
-  const remainingMinor = Math.max(0, input.order.totalMinor - alreadyCollected);
-  if (input.amountMinor <= 0 || input.amountMinor > remainingMinor) {
-    throw new DomainError(
-      'ERR_INVALID_COD_AMOUNT',
-      `Le montant encaissé ne peut pas dépasser le solde restant de ${formatMoneyDzd(remainingMinor)}.`,
-    );
-  }
-
   const payloadHash = deterministicHash(
     JSON.stringify({
       orderId: input.order.id,
@@ -971,6 +960,17 @@ export function recordCodCollection(input: {
       },
       replayed: true,
     };
+  }
+
+  const alreadyCollected = input.existingCollections
+    .filter((collection) => collection.orderId === input.order.id)
+    .reduce((sum, collection) => sum + collection.amountMinor, 0);
+  const remainingMinor = Math.max(0, input.order.totalMinor - alreadyCollected);
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > remainingMinor) {
+    throw new DomainError(
+      'ERR_INVALID_COD_AMOUNT',
+      `Le montant encaissé ne peut pas dépasser le solde restant de ${formatMoneyDzd(remainingMinor)}.`,
+    );
   }
 
   const newPaymentStatus: PaymentStatus =
