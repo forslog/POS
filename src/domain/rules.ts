@@ -932,6 +932,7 @@ export function recordCodCollection(input: {
     }),
   );
 
+  // Resolve an idempotent replay/conflict before recalculating the remaining balance.
   const existing = input.existingCollections.find((c) => c.idempotencyKey === input.idempotencyKey);
   if (existing) {
     if (existing.payloadHash !== payloadHash) {
