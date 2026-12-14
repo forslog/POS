@@ -724,7 +724,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'system_owner') {
     return <Panel>
       <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Administration plateforme</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Owner système</h1>
+      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Founder</h1>
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Identité et privilèges vérifiés par Supabase. Accès transversal sans membership organisationnel.
       </p>
