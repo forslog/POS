@@ -1475,3 +1475,16 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - **Limite de sécurité explicite :** cette session prouve l'identité locale, mais n'accorde aucun tenant, magasin, rôle ni droit d'écriture. Les commandes métier, routes API et accès LAN ne doivent pas se baser sur cette session seule. La prochaine tranche doit lier l'autorisation aux memberships réels et aux magasins actifs, avec résolution serveur et tests d'isolation, avant toute route de mutation.
 - Aucune donnée métier existante n'a été modifiée ; aucune donnée de recette persistante n'a été créée.
 - Statut : **LOCAL_SESSION_IDENTITY_IMPLEMENTED / TENANT_SCOPE_NOT_GRANTED / BUSINESS_API_CLOSED / LAN_CLOSED**.
+
+
+## Revalidation session locale après refetch — 14/12/2026
+
+- Refetch GitHub `main` : branche active confirmée, HEAD après corrections locales `994e52f24250545b7ffae64a6b6a5d3e4d22678b`.
+- Le run #1545 sur le commit initial de session a été annulé par les pushes successifs ; il ne prouve donc pas la compilation du nouveau backend. Son job Web a réussi et son job Android a réussi avant annulation ; le job Windows n'a pas atteint la compilation de `src-tauri`.
+- Défaut de compilation anticipé à partir du code : les structures de session dérivent `Serialize` et contiennent `Uuid`, mais la dépendance `uuid` n'activait pas sa feature `serde`. Correction : feature `serde` ajoutée dans `src-tauri/Cargo.toml`.
+- Tests unitaires améliorés : validation stricte extraite dans `validate_token`, avec tests réels des longueurs incorrectes, caractères non hexadécimaux, LF et format valide. Le test précédent vérifiait seulement des expressions booléennes locales et ne testait pas la fonction de production.
+- Correction du cycle de vie : la session native est désormais aussi révoquée lors d'un événement Supabase `SIGNED_OUT` déclenché hors du bouton de déconnexion (expiration/fermeture de session externe). L'échec de révocation ne bloque pas la déconnexion ; le TTL de 8 h reste le filet d'expiration.
+- Limites restantes : pas encore de test d'intégration PostgreSQL pour expiration/révocation/persistance après redémarrage ; pas de liaison d'autorisation organisation/magasin ; le jeton reste en mémoire du processus React et n'est pas restauré après redémarrage (une nouvelle session est créée après reconnexion). Aucun endpoint métier ni écoute LAN activés.
+- Validation actuelle : les runs #1548 (CI) et #1525 (Pages) sont déclenchés sur le HEAD ci-dessus mais encore en attente au moment de cette note. Ne pas annoncer le build Rust réussi avant la fin du job Windows et du sous-étape `cargo test --manifest-path src-tauri/Cargo.toml`.
+- Aucun accès Supabase distant ni mutation de données métier effectué. Aucune donnée de recette persistante créée.
+- Statut : **LOCAL_SESSION_CODE_HARDENED / WEB_AND_ANDROID_PRIOR_RUNS_GREEN / WINDOWS_RUST_VALIDATION_PENDING / TENANT_AUTHORIZATION_NOT_IMPLEMENTED**.
