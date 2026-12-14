@@ -170,7 +170,7 @@ mod tests {
             license_id: "license-test".into(),
             customer_account_id: "account-test".into(),
             installation_id: "installation-test".into(),
-            device_key_fingerprint: "tpm-key-fingerprint-test".into(),
+            device_key_fingerprint: "installation-device-key-fingerprint-test".into(),
             challenge_nonce: "nonce-test".into(),
             license_term: LicenseTerm::Lifetime,
             deployment_mode: DeploymentMode::MultiPost,
@@ -216,7 +216,7 @@ mod tests {
             &envelope,
             &keys,
             "installation-test",
-            "tpm-key-fingerprint-test",
+            "installation-device-key-fingerprint-test",
             "nonce-test",
             1_900_000_000,
         )
@@ -232,7 +232,7 @@ mod tests {
             &envelope,
             &keys,
             "different-installation",
-            "tpm-key-fingerprint-test",
+            "installation-device-key-fingerprint-test",
             "nonce-test",
             1_900_000_000,
         )
@@ -246,7 +246,7 @@ mod tests {
             &envelope,
             &keys,
             "installation-test",
-            "different-tpm-key",
+            "different-installation-device-key",
             "nonce-test",
             1_900_000_000,
         )
@@ -260,7 +260,7 @@ mod tests {
             &envelope,
             &keys,
             "installation-test",
-            "tpm-key-fingerprint-test",
+            "installation-device-key-fingerprint-test",
             "different-nonce",
             1_900_000_000,
         )
@@ -277,7 +277,7 @@ mod tests {
             &tampered,
             &keys,
             "installation-test",
-            "tpm-key-fingerprint-test",
+            "installation-device-key-fingerprint-test",
             "nonce-test",
             1_900_000_000,
         )
@@ -291,7 +291,7 @@ mod tests {
             &envelope,
             &keys,
             "installation-test",
-            "tpm-key-fingerprint-test",
+            "installation-device-key-fingerprint-test",
             "nonce-test",
             2_000_000_001,
         )
