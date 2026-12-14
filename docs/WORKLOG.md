@@ -1462,3 +1462,16 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Aucun accès SQL Supabase ni mutation de données métier n'a été effectué pendant cette reprise. Aucune route métier locale n'a été activée.
 - Prochaine étape technique : concevoir et implémenter d'abord le cycle de session locale (échange d'identité vérifiée contre jeton opaque aléatoire, stockage de hash côté serveur, expiration, révocation, rotation et scope organisation/magasin), avec tests unitaires et sans exposer l'API au LAN. L'exposition LAN et les écritures métier restent interdites tant que pairing, authentification client et lease/fencing ne sont pas démontrés.
 - Statut : **CI_NATIVE_AUTH_GREEN / LOCAL_POSTGRES_READY_HEALTH_ONLY / LOCAL_SESSION_NOT_IMPLEMENTED / LAN_NOT_EXPOSED**.
+
+
+## Session locale native — première tranche implémentée — 14/12/2026
+
+- Ajout de la migration `20261214100000_local_sessions.sql` : table persistante `pos_local_sessions`, hash SHA-256 unique du jeton, utilisateur Auth UUID, dates de création/expiration/dernière activité et révocation. Index partiel pour les sessions actives. Le rôle local `pos_app` reçoit les privilèges nécessaires.
+- Ajout de `src-tauri/src/local_session.rs` : jeton opaque de 64 caractères hexadécimaux issu de deux UUIDv4 indépendants, seul son hash SHA-256 est persisté ; TTL fixe de 8 heures ; validation de forme, authentification avec rejet des jetons expirés/révoqués, mise à jour de dernière activité, révocation liée au propriétaire.
+- `LocalRuntimeControl` publie le pool PostgreSQL uniquement après initialisation et le retire à l'arrêt. Les commandes Tauri `create_local_session`, `verify_local_session` et `revoke_local_session` utilisent ce pool.
+- Le frontend Windows vérifie toujours le bearer Supabase dans Rust, échange ensuite l'identité confirmée contre une session locale, réutilise uniquement une session locale non expirée appartenant au même utilisateur et révoque la session lors de la déconnexion. Le jeton reste en mémoire React et est transmis via le contexte d'organisation ; aucun stockage localStorage/sessionStorage du jeton.
+- Tests unitaires ajoutés pour la génération, l'entropie/format et le hash du jeton ; les scénarios DB (expiration, révocation, propriétaire, persistance après redémarrage) restent à exécuter contre PostgreSQL 18 en CI/intégration.
+- Nettoyage des fixtures de licence : suppression des chaînes de test TPM, remplacées par un identifiant de clé d'installation. Aucun TPM n'est requis ni introduit.
+- **Limite de sécurité explicite :** cette session prouve l'identité locale, mais n'accorde aucun tenant, magasin, rôle ni droit d'écriture. Les commandes métier, routes API et accès LAN ne doivent pas se baser sur cette session seule. La prochaine tranche doit lier l'autorisation aux memberships réels et aux magasins actifs, avec résolution serveur et tests d'isolation, avant toute route de mutation.
+- Aucune donnée métier existante n'a été modifiée ; aucune donnée de recette persistante n'a été créée.
+- Statut : **LOCAL_SESSION_IDENTITY_IMPLEMENTED / TENANT_SCOPE_NOT_GRANTED / BUSINESS_API_CLOSED / LAN_CLOSED**.
