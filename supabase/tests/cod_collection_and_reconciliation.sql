@@ -120,7 +120,7 @@ begin
      or v_reconciliation->>'replayed'<>'false' then
     raise exception 'cod_reconciliation_values_mismatch: %',v_reconciliation;
   end if;
-  v_replay_reconciliation := public.pos_reconcile_courier_cod(v_org,v_store,v_uid,v_handed,'Écart de caisse constaté pendant le test rollback.',v_reconcile_key);
+  v_replay_reconciliation := public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed,'Écart de caisse constaté pendant le test rollback.',v_reconcile_key);
   if v_replay_reconciliation->>'replayed'<>'true' then
     raise exception 'cod_reconciliation_idempotency_replay_failed';
   end if;
