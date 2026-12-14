@@ -7,6 +7,7 @@ interface BrandLogoProps {
   className?: string;
   loading?: 'eager' | 'lazy';
   decoding?: 'async' | 'sync' | 'auto';
+  variant?: 'wordmark' | 'icon';
 }
 
 export function BrandLogo({
@@ -15,9 +16,11 @@ export function BrandLogo({
   className,
   loading = 'eager',
   decoding = 'async',
+  variant = 'wordmark',
 }: BrandLogoProps) {
-  const primarySrc = resolveBrandLogoUrl(logoUrl || undefined);
-  const fallbackSrc = resolveAssetUrl('brand-logo.png') || '/brand-logo.png';
+  const fallbackAsset = variant === 'icon' ? 'brand-icon.png' : 'brand-logo.png';
+  const primarySrc = resolveBrandLogoUrl(logoUrl || undefined, undefined, fallbackAsset);
+  const fallbackSrc = resolveAssetUrl(fallbackAsset) || `/${fallbackAsset}`;
   const [usingFallback, setUsingFallback] = useState(primarySrc === fallbackSrc);
   const [hidden, setHidden] = useState(false);
 
