@@ -1,4 +1,4 @@
-# Matrice de sécurité multi-organisation — état courant 13/12/2026
+# Matrice de sécurité multi-organisation — état courant 14/12/2026
 
 > Source active de suivi : [docs/WORKLOG.md](WORKLOG.md), section P0.
 > Projet contrôlé par le connecteur Supabase POS. Aucun reset, aucun repair de migration et aucune suppression de données métier.
@@ -65,12 +65,22 @@ Tous les scripts ci-dessous ont été récupérés depuis `main` puis exécutés
 - `supabase/tests/populate_demo_checkout.sql` — PASS
 - `supabase/tests/keepalive_insert_only.sql` — PASS, y compris un INSERT anon transactionnel terminé par ROLLBACK
 - `supabase/tests/security_surface_regression.sql` — PASS
-- `supabase/tests/system_owner_security.sql` — PASS pour les contrôles négatifs ; voie positive ignorée car `private.system_owners` est vide ; la session navigateur Owner réelle sera testée après sélection manuelle
+- `supabase/tests/system_owner_security.sql` — PASS négatif et positif : le registre contient maintenant un Owner Auth confirmé ; le test prouve l'accès système indépendant des memberships d'organisation. Cela ne prouve pas que le compte enregistré est le fondateur attendu.
 - `supabase/tests/tenant_isolation.sql` — PASS, claims JWT simulés dans transactions rollbackées
 - `supabase/tests/security_definer_internal_acl.sql` — PASS
 - `supabase/tests/stock_ledger_privileges.sql` — PASS
 
 Les tests ne conservent aucune ligne de test.
+
+
+## Revalidation sessions et permissions — 14/12/2026
+
+- Snapshot agrégé : 9 utilisateurs Auth confirmés, 6 organisations, 7 memberships, 1 entrée Owner confirmée, 2 sessions non expirées, 6 demandes de membership en attente.
+- Parmi les 2 sessions actives : 1 possède un membership organisationnel actif ; 1 n'a aucune autorisation (ni membership actif, ni account membership, ni Owner) et possède une demande d'accès en attente. Le portail `AuthGate` la traite comme `no_membership`. Aucune session active du compte Owner enregistré n'a été observée au moment du snapshot.
+- Le compte fondateur attendu `forslog@gmail.com` est absent de `auth.users` et du registre privé. L'unique Owner enregistré est un autre compte confirmé ; aucune modification de registre ou promotion n'a été faite.
+- Tests SQL rollback-only exécutés sans exception : `system_owner_security.sql` (voie positive désormais exercée), `tenant_isolation.sql`, `security_surface_regression.sql`, `security_definer_internal_acl.sql`, `organization_member_management.sql`.
+- Les RPC de liste et décision des demandes sont tenant-scoped côté serveur ; les décisions vérifient l'autorisation avant `FOR UPDATE`, revérifient le tenant après verrouillage et journalisent l'action. Les notifications sont filtrées par destinataire ou rôle admin dans l'organisation.
+- Limites : aucune session OAuth réelle n'a été ouverte/contrôlée dans un navigateur pendant cet audit ; les lignes `auth.sessions` attestent l'existence de sessions, pas le succès du parcours UI. La recette avec deux navigateurs/comptes non-Owner reste à faire. Les tests Storage/Realtime navigateur restent ouverts.
 
 ## Policies sans helper de rôle : justification
 
@@ -96,7 +106,7 @@ L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions
 
 ## Blocages et limites P0
 
-1. Aucun e-mail ni UUID n'est codé en dur. L'opérateur sélectionne l'utilisateur Auth en insérant son UUID dans `private.system_owners(user_id)`. Au dernier contrôle, cette table contient 0 ligne ; aucun compte n'a été affecté automatiquement. La migration effective est `20261213193000_system_owner_registry.sql`. La migration `20261213190000_correct_system_owner_email.sql` est un intermédiaire historique supersédé.
+1. Aucun e-mail ni UUID n'est codé en dur. `private.system_owners` contient 1 compte confirmé, mais l'identité attendue `forslog@gmail.com` n'existe pas dans `auth.users` et n'est pas inscrite au registre. Ne pas substituer le compte actuellement enregistré ; le rattachement du fondateur exact reste externe. Migration effective : `20261213193000_system_owner_registry.sql`.
 2. L'advisor Supabase signale `auth_leaked_password_protection`. Le connecteur disponible ne permet pas de modifier ce réglage Auth. L'activer dans Dashboard > Authentication > Settings > Password Security.
 3. Le test inter-tenant existant utilise des claims simulés ; il faut une recette navigateur avec deux sessions réelles non-Owner.
 4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
