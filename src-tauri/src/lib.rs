@@ -20,7 +20,6 @@ async fn verify_supabase_session(
         .map_err(|error| format!("{error:#}"))
 }
 
-
 #[tauri::command]
 async fn create_local_session(
     raw_url: String,
@@ -28,10 +27,14 @@ async fn create_local_session(
     access_token: String,
     state: State<'_, LocalRuntimeControl>,
 ) -> Result<local_session::LocalSession, String> {
-    let identity = supabase_auth::verify_supabase_access_token(raw_url, publishable_key, access_token)
+    let identity =
+        supabase_auth::verify_supabase_access_token(raw_url, publishable_key, access_token)
+            .await
+            .map_err(|error| format!("{error:#}"))?;
+    let pool = state
+        .database_pool()
         .await
         .map_err(|error| format!("{error:#}"))?;
-    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
     local_session::create_session(&pool, identity.user_id)
         .await
         .map_err(|error| format!("{error:#}"))
@@ -42,7 +45,10 @@ async fn verify_local_session(
     session_token: String,
     state: State<'_, LocalRuntimeControl>,
 ) -> Result<local_session::AuthenticatedLocalSession, String> {
-    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
+    let pool = state
+        .database_pool()
+        .await
+        .map_err(|error| format!("{error:#}"))?;
     local_session::authenticate_session(&pool, &session_token)
         .await
         .map_err(|error| format!("{error:#}"))
