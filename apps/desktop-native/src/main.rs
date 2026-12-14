@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! POS Windows desktop application ” 100 % native Rust (`egui`/`eframe`).
+//! POS Windows desktop application — 100 % native Rust (`egui`/`eframe`).
 //!
 //! No WebView, no JavaScript: the window is rendered directly, sale
 //! rules come from `pos-core`, and data goes through the same Supabase
@@ -11,6 +11,7 @@
 //! Z report) and Backoffice product/stock management, for the spaces
 //! the signed-in role may access. See `docs/RUST_DESKTOP_MIGRATION.md`.
 
+mod arabic;
 mod ui;
 mod ui_orders;
 mod ui_purchasing;
@@ -76,6 +77,31 @@ fn resolve_config(settings: &Settings) -> Option<SupabaseConfig> {
 // ---------------------------------------------------------------------------
 // App state
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Fr,
+    En,
+    Ar,
+}
+
+impl Lang {
+    fn from_code(code: &str) -> Self {
+        match code.trim().to_lowercase().as_str() {
+            "en" => Lang::En,
+            "ar" => Lang::Ar,
+            _ => Lang::Fr,
+        }
+    }
+
+    fn code(&self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::Ar => "ar",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -237,6 +263,7 @@ struct PosApp {
     printer_mode_input: String,
     printer_host_input: String,
     printer_port_input: String,
+    lang: Lang,
 }
 
 fn js_number(value: f64) -> String {
@@ -396,6 +423,7 @@ impl PosApp {
             printer_mode_input: String::new(),
             printer_host_input: String::new(),
             printer_port_input: "9100".to_string(),
+            lang: Lang::Fr,
         };
 
         let mut app = app;
@@ -403,6 +431,7 @@ impl PosApp {
         app.printer_mode_input = app.settings.printer_mode.clone();
         app.printer_host_input = app.settings.printer_host.clone();
         app.printer_port_input = app.settings.printer_port.to_string();
+        app.lang = Lang::from_code(&app.settings.language.clone());
         let _ = app.cmd_tx.send(Cmd::LoadLocalState);
         if let Some(config) = &config {
             let _ = app.cmd_tx.send(Cmd::Configure(config.clone()));
@@ -543,6 +572,16 @@ impl PosApp {
     }
 
     // -- actions ------------------------------------------------------------
+
+    /// Localized label: French default, English translation, and
+    /// Arabic shaped to visual order for egui's renderer.
+    pub(crate) fn l(&self, fr: &str, en: &str, ar: &str) -> String {
+        match self.lang {
+            Lang::Fr => fr.to_string(),
+            Lang::En => en.to_string(),
+            Lang::Ar => arabic::shape_arabic(ar),
+        }
+    }
 
     fn on_session_ready(&mut self, result: Result<AuthSession, ApiError>, adopt_in_worker: bool) {
         self.busy = false;
@@ -821,12 +860,12 @@ impl PosApp {
 
     fn receipt_text(sale: &Sale) -> String {
         let mut text = format!(
-            "POS ” Ticket {}\n{}\n------------------------------\n",
+            "POS — Ticket {}\n{}\n------------------------------\n",
             sale.receipt_number, sale.finalized_at
         );
         for line in &sale.lines {
             text.push_str(&format!(
-                "{} × {} ” {}\n",
+                "{} × {} — {}\n",
                 js_number(line.quantity),
                 line.snapshot_name,
                 format_money_dzd(line.line_total_minor)
@@ -850,7 +889,7 @@ impl PosApp {
         text.push_str(&format!("TOTAL : {}\n", format_money_dzd(sale.total_minor)));
         if sale.payment_method == PaymentMethod::Cash {
             text.push_str(&format!(
-                "Reçu : {} ” Monnaie : {}\n",
+                "Reçu : {} — Monnaie : {}\n",
                 format_money_dzd(sale.amount_tendered_minor),
                 format_money_dzd(sale.change_due_minor)
             ));
@@ -1420,12 +1459,42 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1320.0, 840.0])
-            .with_title("POS ” Caisse (Rust natif)"),
+            .with_title("POS — Caisse (Rust natif)"),
         ..Default::default()
     };
     eframe::run_native(
-        "POS ” Caisse (Rust natif)",
+        "POS — Caisse (Rust natif)",
         options,
-        Box::new(|_creation_context| Ok(Box::new(PosApp::new()))),
+        Box::new(|creation_context| {
+            // Embed Noto Sans Arabic (OFL) as a fallback family so
+            // Arabic product names and labels can render glyphs.
+            let mut fonts = egui::FontDefinitions::default();
+            fonts.font_data.insert(
+                "noto_arabic".to_owned(),
+                egui::FontData::from_static(include_bytes!(
+                    "../assets/fonts/NotoSansArabic-Regular.ttf"
+                ))
+                .into(),
+            );
+            fonts.font_data.insert(
+                "noto_arabic_bold".to_owned(),
+                egui::FontData::from_static(include_bytes!(
+                    "../assets/fonts/NotoSansArabic-Bold.ttf"
+                ))
+                .into(),
+            );
+            fonts
+                .families
+                .entry(egui::FontFamily::Proportional)
+                .or_default()
+                .push("noto_arabic".to_owned());
+            fonts
+                .families
+                .entry(egui::FontFamily::Monospace)
+                .or_default()
+                .push("noto_arabic".to_owned());
+            creation_context.egui_ctx.set_fonts(fonts);
+            Ok(Box::new(PosApp::new()))
+        }),
     )
 }

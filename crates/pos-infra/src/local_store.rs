@@ -62,6 +62,8 @@ pub struct Settings {
     pub printer_host: String,
     #[serde(default = "default_printer_port")]
     pub printer_port: u16,
+    #[serde(default)]
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -73,6 +75,7 @@ impl Default for Settings {
             printer_mode: String::new(),
             printer_host: String::new(),
             printer_port: default_printer_port(),
+            language: String::new(),
         }
     }
 }

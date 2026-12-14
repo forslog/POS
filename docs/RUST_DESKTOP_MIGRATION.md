@@ -115,10 +115,17 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      Zones (validation domaine + `pos_upsert_delivery_zone`) et Membres
      (édition rôle/plafonds/magasins via `pos_update_organization_member` ;
      la création de compte membre passe par les invitations du web).
-   - Reste : interface arabe (police dédiée + façonnage), impression USB/série
-     (réseau ESC/POS seul pour l’instant).
-   - i18n fr/en complète ; l’arabe exigera une police arabe embarquée et un
-     façonnage (egui/fontdue ne fait ni ligatures ni ordre RTL).
+   - Fait (v1.0.7) : interface FR/EN/AR. Police Noto Sans Arabic (OFL)
+     embarquée dans l’exe (`apps/desktop-native/assets/fonts/`, famille de
+     secours egui) et façonnage arabe maison (`src/arabic.rs` : formes
+     présentationnelles, ligatures lam-alif, marques combinantes, ordre
+     visuel RTL par runs — validé contre `arabic-reshaper` en test) car
+     egui/fontdue ne façonne pas l’arabe. Sélecteur de langue dans
+     Paramètres (persisté) ; la chrome principale (onglets, connexion,
+     barre haute, titres d’écrans, boutons caisse) est traduite FR/EN/AR,
+     le reste des libellés métier reste en français pour l’instant.
+   - Reste : impression USB/série (réseau ESC/POS seul pour l’instant),
+     traduction complète des libellés métier restants.
 
 4. **M4 — Bascule de la release Windows (faite pour l’exe)**
    - `release.yml` : le job Windows construit `apps/desktop-native`

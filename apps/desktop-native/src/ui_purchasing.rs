@@ -345,7 +345,7 @@ impl PosApp {
         egui::SidePanel::left("suppliers_panel")
             .default_width(330.0)
             .show(ctx, |ui| {
-                ui.heading("Fournisseurs");
+                ui.heading(self.l("Fournisseurs", "Suppliers", "الموردون"));
                 egui::ScrollArea::vertical()
                     .max_height(260.0)
                     .show(ui, |ui| {
@@ -405,7 +405,11 @@ impl PosApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading("Créer un bon de commande");
+                ui.heading(self.l(
+                    "Créer un bon de commande",
+                    "Create purchase order",
+                    "إنشاء أمر شراء",
+                ));
                 ui.horizontal(|ui| {
                     // Supplier combo
                     let current = suppliers_snapshot
@@ -478,7 +482,7 @@ impl PosApp {
 
                 ui.add_space(14.0);
                 ui.separator();
-                ui.heading("Bons de commande");
+                ui.heading(self.l("Bons de commande", "Purchase orders", "أوامر الشراء"));
                 for (id, number, supplier, status) in &pos_snapshot {
                     let sel = self.selected_po.as_deref() == Some(id.as_str());
                     if ui
@@ -651,7 +655,7 @@ impl PosApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading("Statistiques de ventes");
+                ui.heading(self.l("Statistiques de ventes", "Sales statistics", "إحصائيات المبيعات"));
                 ui.label(format!("Tickets analysés : {}", margin.ticket_count));
                 ui.label(format!("Chiffre d’affaires TTC : {}", format_money_dzd(margin.revenue_ttc_minor)));
                 ui.label(format!("TVA incluse : {}", format_money_dzd(margin.vat_minor)));
@@ -689,7 +693,7 @@ impl PosApp {
 
                 ui.add_space(14.0);
                 ui.separator();
-                ui.heading("Analyse demande / profit par produit");
+                ui.heading(self.l("Analyse demande / profit par produit", "Demand / profit analysis by product", "تحليل الطلب / الربح حسب المنتج"));
                 ui.label(format!(
                     "Profit total (produits avec coût) : {} · CA HT : {} · Unités achetées : {} · Commandes : {}",
                     format_money_dzd(analytics.total_profit_minor),
@@ -843,7 +847,7 @@ impl PosApp {
         egui::SidePanel::left("zones_list")
             .default_width(380.0)
             .show(ctx, |ui| {
-                ui.heading("Zones de livraison");
+                ui.heading(self.l("Zones de livraison", "Delivery zones", "مناطق التوصيل"));
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for zone in &zone_rows {
                         let sel = self.zone_edit_id.as_deref() == Some(zone.id.as_str());
@@ -994,7 +998,11 @@ impl PosApp {
         egui::SidePanel::left("members_list")
             .default_width(380.0)
             .show(ctx, |ui| {
-                ui.heading("Membres de l’organisation");
+                ui.heading(self.l(
+                    "Membres de l’organisation",
+                    "Organization members",
+                    "أعضاء المنظمة",
+                ));
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for m in &members_snapshot {
                         let sel = self.memb_sel.as_deref() == Some(m.id.as_str());

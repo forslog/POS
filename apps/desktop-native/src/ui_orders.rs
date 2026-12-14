@@ -361,7 +361,7 @@ impl PosApp {
         egui::SidePanel::left("orders_list")
             .default_width(360.0)
             .show(ctx, |ui| {
-                ui.heading("Commandes web");
+                ui.heading(self.l("Commandes web", "Web orders", "طلبات الويب"));
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, number, customer, total, status) in &rows {
                         let selected = self.selected_order.as_deref() == Some(id.as_str());
@@ -496,7 +496,7 @@ impl PosApp {
         egui::SidePanel::left("deliveries_list")
             .default_width(360.0)
             .show(ctx, |ui| {
-                ui.heading("Livraisons");
+                ui.heading(self.l("Livraisons", "Deliveries", "عمليات التوصيل"));
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, number, customer, status) in &rows {
                         let selected = self.selected_order.as_deref() == Some(id.as_str());
@@ -548,7 +548,11 @@ impl PosApp {
                 if order.delivery_status == DeliveryStatus::OutForDelivery && remaining > 0 {
                     ui.add_space(12.0);
                     ui.separator();
-                    ui.heading("Encaissement COD à la remise");
+                    ui.heading(self.l(
+                        "Encaissement COD à la remise",
+                        "COD collection on delivery",
+                        "تحصيل عند التسليم",
+                    ));
                     ui.label(format!(
                         "Solde restant à encaisser : {}",
                         format_money_dzd(remaining)
@@ -765,7 +769,7 @@ impl PosApp {
         egui::SidePanel::left("returns_list")
             .default_width(360.0)
             .show(ctx, |ui| {
-                ui.heading("Retours");
+                ui.heading(self.l("Retours", "Returns", "المرتجعات"));
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for ret in &returns_snapshot {
                         let sel = self.selected_return.as_deref() == Some(ret.id.as_str());
@@ -830,7 +834,7 @@ impl PosApp {
 
                 ui.add_space(16.0);
                 ui.separator();
-                ui.heading("Créer un retour");
+                ui.heading(self.l("Créer un retour", "Create a return", "إنشاء مرتجع"));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_label("Source")
                         .selected_text(if self.ret_source_type == "web_order" {
@@ -1041,7 +1045,7 @@ impl PosApp {
         egui::SidePanel::left("tracking_list")
             .default_width(360.0)
             .show(ctx, |ui| {
-                ui.heading("Suivi client");
+                ui.heading(self.l("Suivi client", "Client tracking", "تتبع العميل"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.tracking_query)
                         .hint_text("N° commande, téléphone ou nom…")

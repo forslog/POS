@@ -16,7 +16,7 @@ impl PosApp {
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.set_width(420.0);
-                ui.heading("POS — Caisse");
+                ui.heading(self.l("POS — Caisse", "POS — Checkout", "نقطة البيع"));
                 ui.label("Application windows native Rust (egui, sans WebView).");
                 ui.add_space(8.0);
 
@@ -41,10 +41,10 @@ impl PosApp {
                     ui.label(format!("Supabase : {}", config.base_url));
                 }
 
-                ui.label("Email :");
+                ui.label(self.l("Email :", "Email:", "البريد الإلكتروني :"));
                 let email_resp =
                     ui.add(egui::TextEdit::singleline(&mut self.email).desired_width(360.0));
-                ui.label("Mot de passe :");
+                ui.label(self.l("Mot de passe :", "Password:", "كلمة المرور :"));
                 let password_resp = ui.add(
                     egui::TextEdit::singleline(&mut self.password)
                         .password(true)
@@ -54,7 +54,7 @@ impl PosApp {
                     && ui.ctx().input(|input| input.key_pressed(egui::Key::Enter));
                 ui.add_space(8.0);
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Se connecter"))
+                    .add_enabled(!self.busy, egui::Button::new(self.l("Se connecter", "Log in", "تسجيل الدخول")))
                     .clicked()
                     || enter
                 {
@@ -63,7 +63,7 @@ impl PosApp {
                 if ui
                     .add_enabled(
                         !self.busy && self.config.is_some(),
-                        egui::Button::new("Se connecter avec Google"),
+                        egui::Button::new(self.l("Se connecter avec Google", "Log in with Google", "تسجيل الدخول عبر Google")),
                     )
                     .clicked()
                 {
@@ -166,7 +166,10 @@ impl PosApp {
                         egui::RichText::new(error).color(egui::Color32::from_rgb(200, 40, 40)),
                     );
                 }
-                if ui.button("Se déconnecter").clicked() {
+                if ui
+                    .button(self.l("Se déconnecter", "Log out", "تسجيل الخروج"))
+                    .clicked()
+                {
                     do_logout = true;
                 }
             });
@@ -234,7 +237,7 @@ impl PosApp {
         egui::SidePanel::right("cart_panel")
             .default_width(390.0)
             .show(ctx, |ui| {
-                ui.heading("Panier");
+                ui.heading(self.l("Panier", "Cart", "السلة"));
                 self.show_session_banner(ui);
                 ui.separator();
 
@@ -353,12 +356,18 @@ impl PosApp {
                 let can_checkout =
                     !self.cart.is_empty() && self.open_session().is_some() && !self.busy;
                 if ui
-                    .add_enabled(can_checkout, egui::Button::new("Encaisser"))
+                    .add_enabled(
+                        can_checkout,
+                        egui::Button::new(self.l("Encaisser", "Charge", "تحصيل")),
+                    )
                     .clicked()
                 {
                     checkout = true;
                 }
-                if ui.button("Vider le panier").clicked() {
+                if ui
+                    .button(self.l("Vider le panier", "Clear cart", "إفراغ السلة"))
+                    .clicked()
+                {
                     clear_cart = true;
                 }
 
@@ -380,10 +389,16 @@ impl PosApp {
                                 .color(egui::Color32::from_rgb(180, 110, 0)),
                         );
                     }
-                    if ui.button("Copier le ticket").clicked() {
+                    if ui
+                        .button(self.l("Copier le ticket", "Copy receipt", "نسخ الإيصال"))
+                        .clicked()
+                    {
                         copy_receipt = true;
                     }
-                    if ui.button("Imprimer le ticket").clicked() {
+                    if ui
+                        .button(self.l("Imprimer le ticket", "Print receipt", "طباعة الإيصال"))
+                        .clicked()
+                    {
                         do_print = true;
                     }
                 }

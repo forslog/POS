@@ -56,7 +56,7 @@ impl PosApp {
         egui::SidePanel::left("bo_products")
             .default_width(430.0)
             .show(ctx, |ui| {
-                ui.heading("Produits");
+                ui.heading(self.l("Produits", "Products", "المنتجات"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.bo_search)
                         .hint_text("Rechercher…")
@@ -78,7 +78,7 @@ impl PosApp {
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Fiche produit");
+            ui.heading(self.l("Fiche produit", "Product details", "بطاقة المنتج"));
             if !can_manage {
                 ui.label("Votre rôle ne permet pas de modifier le catalogue (products.manage).");
             }
@@ -144,7 +144,7 @@ impl PosApp {
 
             ui.add_space(14.0);
             ui.separator();
-            ui.heading("Ajustement de stock");
+            ui.heading(self.l("Ajustement de stock", "Stock adjustment", "تعديل المخزون"));
             if !can_adjust {
                 ui.label("Votre rôle ne permet pas d’ajuster le stock (stock.adjust).");
             }
@@ -225,7 +225,11 @@ impl PosApp {
             )
         });
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Rapport Z — Session de caisse");
+            ui.heading(self.l(
+                "Rapport Z — Session de caisse",
+                "Z report — Register session",
+                "تقرير Z — جلسة الصندوق",
+            ));
             let Some(session) = &session else {
                 ui.label("Aucune session pour ce magasin.");
                 return;
@@ -345,8 +349,9 @@ impl PosApp {
         let mut do_logout = false;
         let mut do_sync = false;
         let mut do_save_printer = false;
+        let mut do_lang_save = false;
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Paramètres");
+            ui.heading(self.l("Paramètres", "Settings", "الإعدادات"));
             ui.add_space(6.0);
             if let Some(config) = &self.config {
                 let masked = if config.publishable_key.len() > 10 {
@@ -388,9 +393,36 @@ impl PosApp {
             if !self.pending.is_empty() && ui.button("Synchroniser maintenant").clicked() {
                 do_sync = true;
             }
+            ui.add_space(10.0);
+            egui::ComboBox::from_label(self.l("Langue d’interface", "Interface language", "لغة الواجهة"))
+                .selected_text(match self.lang {
+                    Lang::Fr => "Français".to_string(),
+                    Lang::En => "English".to_string(),
+                    Lang::Ar => crate::arabic::shape_arabic("العربية"),
+                })
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(self.lang == Lang::Fr, "Français").clicked() {
+                        self.lang = Lang::Fr;
+                        do_lang_save = true;
+                    }
+                    if ui.selectable_label(self.lang == Lang::En, "English").clicked() {
+                        self.lang = Lang::En;
+                        do_lang_save = true;
+                    }
+                    if ui
+                        .selectable_label(
+                            self.lang == Lang::Ar,
+                            crate::arabic::shape_arabic("العربية"),
+                        )
+                        .clicked()
+                    {
+                        self.lang = Lang::Ar;
+                        do_lang_save = true;
+                    }
+                });
             ui.add_space(14.0);
             ui.separator();
-            ui.heading("Imprimante thermique (réseau ESC/POS)");
+            ui.heading(self.l("Imprimante thermique (réseau ESC/POS)", "Thermal printer (ESC/POS network)", "الطابعة الحرارية (شبكة ESC/POS)"));
             egui::ComboBox::from_label("Mode")
                 .selected_text(if self.printer_mode_input == "tcp" {
                     "Réseau TCP"
@@ -427,7 +459,7 @@ impl PosApp {
                 do_save_printer = true;
             }
             ui.add_space(10.0);
-            if ui.button("Se déconnecter").clicked() {
+            if ui.button(self.l("Se déconnecter", "Log out", "تسجيل الخروج")).clicked() {
                 do_logout = true;
             }
             ui.add_space(14.0);
@@ -446,6 +478,12 @@ impl PosApp {
                 settings: self.settings.clone(),
             });
             self.notice = Some("Configuration imprimante enregistrée.".to_string());
+        }
+        if do_lang_save {
+            self.settings.language = self.lang.code().to_string();
+            let _ = self.cmd_tx.send(Cmd::SaveSettings {
+                settings: self.settings.clone(),
+            });
         }
         if do_sync {
             self.sync_pending();
@@ -569,18 +607,28 @@ impl eframe::App for PosApp {
                             }
                         });
                 } else if let Some((_, name)) = stores.first() {
-                    ui.label(format!("Magasin : {name}"));
+                    ui.label(format!("{} : {name}", self.l("Magasin", "Store", "المتجر")));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Se déconnecter").clicked() {
+                    if ui
+                        .button(self.l("Se déconnecter", "Log out", "تسجيل الخروج"))
+                        .clicked()
+                    {
                         do_logout = true;
                     }
-                    if ui.button("Actualiser").clicked() {
+                    if ui
+                        .button(self.l("Actualiser", "Refresh", "تحديث"))
+                        .clicked()
+                    {
                         do_refresh = true;
                     }
                     if !self.pending.is_empty()
                         && ui
-                            .button(format!("Synchroniser ({})", self.pending.len()))
+                            .button(format!(
+                                "{} ({})",
+                                self.l("Synchroniser", "Sync", "مزامنة"),
+                                self.pending.len()
+                            ))
                             .clicked()
                     {
                         do_sync_top = true;
@@ -594,82 +642,118 @@ impl eframe::App for PosApp {
             ui.horizontal(|ui| {
                 if show_caisse
                     && ui
-                        .selectable_label(self.tab == Tab::Caisse, "Caisse")
+                        .selectable_label(
+                            self.tab == Tab::Caisse,
+                            self.l("Caisse", "Checkout", "الصندوق"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Caisse;
                 }
                 if show_bo
                     && ui
-                        .selectable_label(self.tab == Tab::Backoffice, "Backoffice")
+                        .selectable_label(
+                            self.tab == Tab::Backoffice,
+                            self.l("Backoffice", "Back office", "الإدارة"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Backoffice;
                 }
                 if show_commandes
                     && ui
-                        .selectable_label(self.tab == Tab::Commandes, "Commandes")
+                        .selectable_label(
+                            self.tab == Tab::Commandes,
+                            self.l("Commandes", "Orders", "الطلبات"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Commandes;
                 }
                 if show_livreur
                     && ui
-                        .selectable_label(self.tab == Tab::Livreur, "Livreur")
+                        .selectable_label(
+                            self.tab == Tab::Livreur,
+                            self.l("Livreur", "Delivery", "التوصيل"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Livreur;
                 }
                 if show_retours
                     && ui
-                        .selectable_label(self.tab == Tab::Retours, "Retours")
+                        .selectable_label(
+                            self.tab == Tab::Retours,
+                            self.l("Retours", "Returns", "المرتجعات"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Retours;
                 }
                 if ui
-                    .selectable_label(self.tab == Tab::Suivi, "Suivi client")
+                    .selectable_label(
+                        self.tab == Tab::Suivi,
+                        self.l("Suivi client", "Client tracking", "تتبع العميل"),
+                    )
                     .clicked()
                 {
                     self.tab = Tab::Suivi;
                 }
                 if show_achats
                     && ui
-                        .selectable_label(self.tab == Tab::Achats, "Achats")
+                        .selectable_label(
+                            self.tab == Tab::Achats,
+                            self.l("Achats", "Purchasing", "المشتريات"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Achats;
                 }
                 if show_stats
                     && ui
-                        .selectable_label(self.tab == Tab::Statistiques, "Statistiques")
+                        .selectable_label(
+                            self.tab == Tab::Statistiques,
+                            self.l("Statistiques", "Statistics", "الإحصائيات"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Statistiques;
                 }
                 if show_zones
                     && ui
-                        .selectable_label(self.tab == Tab::Zones, "Zones")
+                        .selectable_label(
+                            self.tab == Tab::Zones,
+                            self.l("Zones", "Zones", "مناطق التوصيل"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Zones;
                 }
                 if show_membres
                     && ui
-                        .selectable_label(self.tab == Tab::Membres, "Membres")
+                        .selectable_label(
+                            self.tab == Tab::Membres,
+                            self.l("Membres", "Members", "الأعضاء"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::Membres;
                 }
                 if show_z
                     && ui
-                        .selectable_label(self.tab == Tab::RapportZ, "Rapport Z")
+                        .selectable_label(
+                            self.tab == Tab::RapportZ,
+                            self.l("Rapport Z", "Z report", "تقرير Z"),
+                        )
                         .clicked()
                 {
                     self.tab = Tab::RapportZ;
                 }
                 if ui
-                    .selectable_label(self.tab == Tab::Parametres, "Paramètres")
+                    .selectable_label(
+                        self.tab == Tab::Parametres,
+                        self.l("Paramètres", "Settings", "الإعدادات"),
+                    )
                     .clicked()
                 {
                     self.tab = Tab::Parametres;
