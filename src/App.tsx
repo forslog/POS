@@ -1987,6 +1987,8 @@ export default function App() {
             onUpdateSupplier={handleUpdateSupplier}
             onCreatePurchaseOrder={handleCreatePurchaseOrder}
             onReceivePurchaseOrder={handleReceivePurchaseOrder}
+            onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
+            onCancelPurchaseOrder={handleCancelPurchaseOrder}
             onOrderTransition={handleOrderTransition}
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
