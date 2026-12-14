@@ -37,6 +37,7 @@ pub struct LocalRuntimeStatus {
 pub struct LocalRuntimeControl {
     status: Arc<RwLock<LocalRuntimeStatus>>,
     shutdown: watch::Sender<bool>,
+    database_pool: Arc<RwLock<Option<PgPool>>>,
 }
 
 impl LocalRuntimeControl {
@@ -50,11 +51,20 @@ impl LocalRuntimeControl {
                 api_url: format!("http://127.0.0.1:{LOCAL_API_PORT}"),
             })),
             shutdown,
+            database_pool: Arc::new(RwLock::new(None)),
         }
     }
 
     pub async fn status(&self) -> LocalRuntimeStatus {
         self.status.read().await.clone()
+    }
+
+    pub async fn set_database_pool(&self, pool: Option<PgPool>) {
+        *self.database_pool.write().await = pool;
+    }
+
+    pub async fn database_pool(&self) -> Result<PgPool> {
+        self.database_pool.read().await.clone().context("PostgreSQL local n'est pas prêt")
     }
 
     pub fn request_shutdown(&self) {
@@ -349,6 +359,8 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             )
             .await;
 
+        control.set_database_pool(Some(pool.clone())).await;
+
         let api_state = ApiState {
             pool: pool.clone(),
             postgresql_version,
@@ -370,6 +382,7 @@ pub async fn run_local_runtime(data_root: PathBuf, control: LocalRuntimeControl)
             .await
             .context("Arrêt inattendu de l'API locale");
 
+        control.set_database_pool(None).await;
         pool.close().await;
         serve_result
     }
