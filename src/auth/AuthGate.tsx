@@ -410,6 +410,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Supabase can return OAuth failures in either the query string or hash.
+    // Surface them in the sign-in screen instead of silently showing "signed out".
+    const query = new URLSearchParams(window.location.search);
+    const hashText = window.location.hash.replace(/^#/, '');
+    const hash = new URLSearchParams(hashText);
+    const errorCode = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
+    const description = query.get('error_description') || hash.get('error_description');
+    if (!errorCode && !description) return;
+
+    const readable = errorCode === 'server_error' && /invalid_client|client secret/i.test(description || '')
+      ? 'Connexion Google impossible : le Client Secret Google enregistré dans Supabase est invalide. L’administrateur doit le remplacer dans Authentication → Sign In / Providers → Google.'
+      : description || errorCode || 'La connexion Google a échoué. Réessayez.';
+    setError(readable);
+  }, []);
+
+  useEffect(() => {
     if (!supabaseConfigured || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
     void initializeGoogleNative().catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : 'Initialisation Google Android impossible.');
@@ -1249,7 +1265,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     ) : (
       <button onClick={() => void handleGoogleSignIn()} disabled={busy}
         className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E] disabled:opacity-50">
-        {busy ? 'Redirection vers Google…' : 'Continuer avec Google'}
+        {busy ? 'Connexion à Google…' : 'Continuer avec Google'}
       </button>
     )}
     {(state.status === 'error' ? state.message : error) && (
