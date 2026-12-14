@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` revalidé après le cycle fournisseurs/achats : `b37674621e4cffd9557101b2effe42eb184618da`.
+> HEAD `main` revalidé après la consolidation des preuves SQL : `33895ccc2f4bf8eb6244f7963971baaa3f0202d2`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -33,6 +33,17 @@
 - Les deux scripts terminent par `ROLLBACK` ; aucune donnée métier de test ne doit persister.
 - Les deux workflows déclenchés sur le SHA `b376746` (CI #1419 et Pages #1396) se sont terminés avec `cancelled`, pas avec succès. La tentative de relance GitHub a été refusée (403 : workflow run non réessayable). **La tranche fournisseurs/achats n'est donc pas certifiée DONE** tant qu'une CI verte sur un SHA unique et une recette navigateur Owner/Admin n'ont pas été obtenues.
 - Prochaine action : obtenir une exécution CI complète sur un SHA stable, puis recette navigateur Owner/Admin du CRUD fournisseur, édition/annulation de PO et réception partielle. Ne pas écrire de données persistantes de test dans les organisations réelles.
+
+## Revalidation des modules boutique, livraison, COD et achats — 14/12/2026
+
+- HEAD `main` : `33895ccc2f4bf8eb6244f7963971baaa3f0202d2` (commit documentaire de consolidation après le HEAD code `b376746`).
+- Le constat historique selon lequel `ShopSettingsPanel.tsx` était orphelin est supersédé : `BackofficeView.tsx` l'importe, `App.tsx` lit `pos_get_shop_brand_settings` et enregistre/réinitialise via `pos_update_shop_brand_settings`. Les migrations `20261213231916`, `20261213232100` et `20261213232208` sont appliquées. Le test rollback-only `supabase/tests/shop_brand_settings.sql` a été exécuté sans erreur : RPC privée, audit, projection publique et exclusion des champs NIF/RC/notes ticket vérifiés.
+- Tests rollback-only exécutés sans erreur sur le projet `mevzxtxsctuxmogywwyw` : `delivery_zone_persistence.sql`, `cod_collection_and_reconciliation.sql`, `populate_demo_checkout.sql`, `purchase_receipt_rpc_hardening.sql`, `purchase_receipt_rpc_workflow.sql` et `checkout_storefront_disabled_replay.sql`, en plus des deux tests achats/fournisseurs consignés ci-dessus.
+- Les migrations de livraison/COD et les migrations de cycle PO sont présentes dans l'historique distant. Les scripts concernés terminent par `ROLLBACK` ; aucun résultat SQL n'a signalé d'erreur.
+- **Populate persistant non exécuté** : le projet contient deux organisations actives, mais une seule a un magasin actif et une vitrine publique ; elle possède déjà deux lots Populate. Aucune organisation de recette dédiée n'a été identifiée. Ne pas exécuter le scénario persistant ou nettoyer un lot existant tant qu'une cible de recette explicitement autorisée n'est pas disponible. Le test rollback checkout a, lui, réussi.
+- **System Owner toujours bloqué externe** : le compte Auth exact attendu n'est pas lié au registre Owner ; aucune promotion ni substitution de compte n'a été faite.
+- CI/Pages : les runs code sur `b376746` sont annulés ; le commit documentaire `33895cc` n'a déclenché aucun workflow (filtres de chemins). Aucun statut vert n'est donc revendiqué pour le HEAD. Les recettes navigateur Owner/Admin, client, livreur et les tests physiques restent à faire.
+- Statut global de ces modules : backend/RPC et tests SQL ciblés largement implémentés/testés ; **pas DONE** avant CI verte, recette UI réelle et validation des parcours externes.
 
 ## Raccordement Backoffice fournisseurs — 14/12/2026
 
@@ -318,7 +329,6 @@ Ne pas supposer que les timestamps distants sont identiques aux noms locaux ; v�
 - [ ] Sélectionner manuellement l'utilisateur Auth souhaité dans `private.system_owners`, puis valider une session Owner réelle.
 - [ ] Tester accès multi-organisation Owner et attribution du premier Admin avec le vrai JWT.
 - [ ] Exécuter une recette navigateur avec deux sessions réelles non-Owner, chacune sur son organisation, et vérifier les accès croisés.
-- [ ] Activer auth_leaked_password_protection dans Supabase Dashboard > Authentication > Settings > Password Security.
 - [ ] Revue sémantique des 43 RPC SECURITY DEFINER accessibles à authenticated : rôle, tenant, magasin/dépôt, transitions, champs mutables, idempotence, verrous et effets secondaires.
 - [x] Revue SQL Storage/Realtime : policies de storage.objects scoping UUID + private.has_org_role ; 4 buckets privés, product-images public ; 11 tables de la publication Realtime avec RLS et aucun SELECT anon.
 - [ ] Tester les téléchargements publics product-images, les URLs signées, les uploads et les subscriptions cross-tenant sur deux sessions réelles.
