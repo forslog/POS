@@ -5047,6 +5047,8 @@ export type Database = {
         Returns: Json
       }
       pos_receive_purchase_order: { Args: { p_request: Json }; Returns: Json }
+      pos_update_purchase_order: { Args: { p_request: Json }; Returns: Json }
+      pos_cancel_purchase_order: { Args: { p_request: Json }; Returns: Json }
       pos_record_stock_count_line: { Args: { p_request: Json }; Returns: Json }
       pos_request_membership: {
         Args: { p_display_name?: string; p_organization_id: string }
