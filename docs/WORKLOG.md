@@ -1445,3 +1445,20 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - La configuration Google Cloud doit aussi contenir un client OAuth Android pour le package `dz.selsebil.pos` et les empreintes SHA-1 debug/release correspondantes ; les clients Web et Android doivent être autorisés dans le fournisseur Google de Supabase.
 - Limite : l'outil GitHub connecté ne permet pas de lire ou créer les variables Actions (endpoints sensibles non exposés). La valeur réelle de `VITE_GOOGLE_WEB_CLIENT_ID` n'a donc pas pu être vérifiée ni ajoutée par cette intervention. Le prochain build Android échouera volontairement avec un message explicite tant que la variable ne sera pas renseignée.
 - Validation : revue des chemins d'injection CI/release, du module d'authentification natif et du script de préparation. Les workflows du SHA final doivent encore être exécutés ; aucune réussite de build APK n'est revendiquée à ce stade.
+
+
+## Reprise — CI authentification native et audit du runtime local — 14/12/2026
+
+- HEAD de `main` revalidé : `efac9a4f6a5994e1da0bc65651812b3478a530f1` (`fix: format Tauri command handler`).
+- CI run `49291806525` (#1533), déclenché sur ce SHA : **SUCCESS**. Les trois jobs sont terminés avec succès : lint/tests domaine/build Web, build Android natif APK, build Windows Rust natif. Les runs précédents annulés ne sont pas utilisés comme preuve ; c'est bien le run du HEAD actuel qui valide ces trois jobs.
+- Audit du runtime dans `src-tauri/src/local_runtime.rs` et `src-tauri/src/lib.rs` :
+  - PostgreSQL embarqué version majeure 18, base locale `pos_local`, compte applicatif `pos_app`, pool SQLx et arrêt gracieux sont déjà présents.
+  - L'API Axum est actuellement liée à `127.0.0.1:8765` ; elle n'est donc pas encore exposée au LAN.
+  - La seule route HTTP actuellement enregistrée est `GET /health`. Elle contrôle `SELECT 1` et retourne l'état PostgreSQL.
+  - Aucun middleware/session locale, aucune route métier HTTP, aucun pairing LAN ni mécanisme de révocation n'est encore raccordé à cette API.
+  - Le frontend Tauri peut lire le statut du runtime via la commande `get_local_runtime_status`. La vérification Supabase Auth native renvoie une identité vérifiée, mais le code observé ne crée pas encore de session POS locale persistante à partir de cette identité.
+- Audit de la frontière LAN : `src-tauri/src/server_role.rs` ne fait qu'évaluer des annonces de serveurs par organisation/cluster. Son commentaire précise qu'une annonce Active n'est pas une preuve de fencing/lease et ne doit pas autoriser des écritures. Aucun protocole d'élection ou de lease n'est implémenté par ce module.
+- Audit licence : le vérificateur Ed25519 de `src-tauri/src/license.rs` est présent et vérifie signature, installation, empreinte de clé, challenge, quotas et dates. Les fixtures de test emploient encore des identifiants textuels `tpm-key-fingerprint-test` ; ce sont des données de test, mais ce vocabulaire est à nettoyer/aligner avec la décision projet **sans TPM**. Aucune activation ni licence persistante n'a été créée pendant cet audit.
+- Aucun accès SQL Supabase ni mutation de données métier n'a été effectué pendant cette reprise. Aucune route métier locale n'a été activée.
+- Prochaine étape technique : concevoir et implémenter d'abord le cycle de session locale (échange d'identité vérifiée contre jeton opaque aléatoire, stockage de hash côté serveur, expiration, révocation, rotation et scope organisation/magasin), avec tests unitaires et sans exposer l'API au LAN. L'exposition LAN et les écritures métier restent interdites tant que pairing, authentification client et lease/fencing ne sont pas démontrés.
+- Statut : **CI_NATIVE_AUTH_GREEN / LOCAL_POSTGRES_READY_HEALTH_ONLY / LOCAL_SESSION_NOT_IMPLEMENTED / LAN_NOT_EXPOSED**.
