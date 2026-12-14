@@ -4880,6 +4880,7 @@ export type Database = {
       pos_create_product: { Args: { p_request: Json }; Returns: Json }
       pos_create_purchase_order: { Args: { p_request: Json }; Returns: Json }
       pos_create_supplier: { Args: { p_request: Json }; Returns: Json }
+      pos_update_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_record_cod_collection: {
         Args: {
