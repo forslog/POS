@@ -452,7 +452,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
-        const tokenToRevoke = localSessionToken;
+        const tokenToRevoke = localSessionTokenRef.current;
+        localSessionTokenRef.current = null;
         setLocalSessionToken(null);
         if (tokenToRevoke && isWindowsNativeApp()) {
           void revokeLocalSession(tokenToRevoke).catch(() => {
