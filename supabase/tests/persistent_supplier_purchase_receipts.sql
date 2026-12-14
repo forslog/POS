@@ -136,6 +136,17 @@ begin
   exception when serialization_failure then null;
   end;
 
+  begin
+    perform public.pos_create_purchase_order(jsonb_build_object(
+      'organization_id',v_org,'store_id',v_store,'warehouse_id',v_warehouse,
+      'supplier_id',v_supplier_id,'product_id',v_product,
+      'quantity',2,'unit_cost_minor',1000,'note','Inactive supplier must be rejected',
+      'idempotency_key',v_key_po
+    ));
+    raise exception 'inactive supplier was accepted for a new purchase order';
+  exception when no_data_found then null;
+  end;
+
   select updated_at into v_supplier_updated_at
   from public.suppliers where organization_id=v_org and id=v_supplier_id;
   v_supplier_reactivate := public.pos_update_supplier(jsonb_build_object(
@@ -148,6 +159,11 @@ begin
   ));
   if v_supplier_reactivate->>'is_active'<>'true' then
     raise exception 'supplier reactivation failed';
+  end if;
+  if (select count(*) from public.audit_logs
+      where organization_id=v_org and entity_id=v_supplier_id
+        and action in ('supplier.updated','supplier.deactivated'))<2 then
+    raise exception 'supplier update/deactivation audit entries missing';
   end if;
 
   v_po := public.pos_create_purchase_order(jsonb_build_object(
