@@ -41,6 +41,7 @@ import type {
   DeliveryZone,
   InspectionCondition,
   OrderStatus,
+  OrganizationInvitation,
   OrganizationMember,
   OutboxEvent,
   Product,
