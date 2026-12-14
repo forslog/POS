@@ -1864,6 +1864,68 @@ export type Database = {
           },
         ]
       }
+      organization_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          max_discount_bps: number
+          max_refund_minor: number
+          organization_id: string
+          revoked_at: string | null
+          role: string
+          store_ids: string[]
+          token_hash: string
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: string
+          invited_by: string
+          max_discount_bps?: number
+          max_refund_minor?: number
+          organization_id: string
+          revoked_at?: string | null
+          role: string
+          store_ids?: string[]
+          token_hash: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string
+          max_discount_bps?: number
+          max_refund_minor?: number
+          organization_id?: string
+          revoked_at?: string | null
+          role?: string
+          store_ids?: string[]
+          token_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_invitations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_members: {
         Row: {
           created_at: string
@@ -4894,6 +4956,10 @@ export type Database = {
       pos_create_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_update_supplier: { Args: { p_request: Json }; Returns: Json }
       pos_update_organization_member: { Args: { p_request: Json }; Returns: Json }
+      pos_create_organization_invitation: { Args: { p_request: Json }; Returns: Json }
+      pos_accept_organization_invitation: { Args: { p_token: string }; Returns: Json }
+      pos_list_organization_invitations: { Args: { p_organization_id: string }; Returns: Json }
+      pos_revoke_organization_invitation: { Args: { p_request: Json }; Returns: Json }
       pos_create_web_order: { Args: { p_request: Json }; Returns: Json }
       pos_record_cod_collection: {
         Args: {
