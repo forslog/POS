@@ -1360,7 +1360,7 @@ export function PosView({
                 type="button"
                 disabled={cart.length === 0 || isSubmitting}
                 onClick={handleCheckout}
-                className="min-h-[46px] w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 transition-colors"
+                className="min-h-[46px] w-full rounded-xl bg-[#FF8500] px-4 py-3 text-sm font-semibold text-[#061F3A] hover:bg-[#E97800] disabled:opacity-40 transition-colors"
               >
                 {isSubmitting ? 'Enregistrement sécurisé…' : `${t.posPayNow} (F2) · ${formatMoneyDzd(totalMinor)}`}
               </button>

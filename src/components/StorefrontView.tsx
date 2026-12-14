@@ -370,7 +370,7 @@ export function StorefrontView({
                       type="button"
                       disabled={stock <= 0}
                       onClick={() => onAddToCart(product, 1)}
-                      className="min-h-[40px] rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[40px] rounded-xl bg-[#FF8500] px-4 py-2 text-xs font-semibold text-[#061F3A] hover:bg-[#E97800] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                     >
                       {stock <= 0 ? 'Indisponible' : t.addToCart}
                     </button>
@@ -745,7 +745,7 @@ export function StorefrontView({
                   type="submit"
                   form="cod-checkout-form"
                   disabled={Boolean(deliveryPreview.error) || checkoutBusy}
-                  className="min-h-[46px] w-full rounded-xl bg-[#082F56] px-5 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 transition-colors"
+                  className="min-h-[46px] w-full rounded-xl bg-[#FF8500] px-5 py-3 text-sm font-semibold text-[#061F3A] hover:bg-[#E97800] disabled:opacity-40 transition-colors"
                 >
                   {checkoutBusy ? 'Enregistrement sécurisé…' : `${t.placeOrder} · ${formatMoneyDzd(totalMinor)}`}
                 </button>

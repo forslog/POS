@@ -1298,7 +1298,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm" />
           </div>
           {supabaseConfigError ? <p role="alert" className="text-sm text-red-600">{supabaseConfigError}</p> : null}
-          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#082F56] px-4 py-2.5 text-sm font-semibold text-white">
+          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#FF8500] px-4 py-2.5 text-sm font-semibold text-[#061F3A] hover:bg-[#E97800]">
             Enregistrer et connecter ce commerce
           </button>
         </form>

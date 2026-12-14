@@ -350,7 +350,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
             <button
               type="button"
               onClick={onOpenStaff}
-              className="min-h-[40px] rounded-xl bg-[#082F56] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0"
+              className="min-h-[40px] rounded-xl bg-[#FF8500] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[#061F3A] hover:bg-[#E97800] whitespace-nowrap shrink-0"
             >
               <span className="hidden sm:inline">Espace établissement</span>
               <span className="sm:hidden">Équipe</span>
