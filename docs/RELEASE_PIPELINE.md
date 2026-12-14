@@ -4,14 +4,21 @@
 
 - `.github/workflows/ci.yml` : TypeScript, tests métier et build Web sur chaque push/PR.
 - `.github/workflows/pages.yml` : PWA GitHub Pages.
-- `.github/workflows/release.yml` : Web/PWA, installateur Windows Tauri/Rust, APK Android Capacitor natif et publication GitHub Release.
+- `.github/workflows/release.yml` : Web/PWA, installateur Windows Tauri/Rust, version portable Windows, APK Android Capacitor natif et publication GitHub Release.
 
 ## Cibles livrées
 
 1. `pos-web-<version>.zip` et `.tar.gz`.
 2. `POS_<version>_x64-setup.exe` : Tauri 2 / Rust, bundle NSIS x64. Aucun Electron.
-3. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo.
-4. `SHA256SUMS.txt` : checksum des binaires.
+3. `POS-<version>-portable.zip` : `POS.exe` + `LISEZ-MOI.txt`, sans installateur ni entrée de registre. C'est la cible recommandée quand Defender bloque l'installateur NSIS non signé.
+4. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo.
+5. `SHA256SUMS.txt` : checksum des binaires.
+
+## Windows portable et faux positifs Defender
+
+L'installateur NSIS n'est pas signé Authenticode. Windows Defender le classe parfois en faux positif heuristique (`Trojan:Win32/Wacatac.B!ml`), ce qui bloque le téléchargement et supprime le fichier. Le stub NSIS et son plugin `NSISdl.dll` sont les déclencheurs ; l'exécutable applicatif `pos-desktop.exe` extrait du bundle a été analysé par Defender et n'est pas détecté.
+
+En conséquence, chaque release publie aussi `POS-<version>-portable.zip` : l'application démarre sans installation et sans être bloquée par l'antivirus. Windows SmartScreen peut encore afficher un avertissement sur un exécutable non signé, mais il s'agit d'un simple clic sur « Informations complémentaires » puis « Exécuter quand même ». Le vrai correctif durable reste la signature Authenticode de l'exe et de l'installateur.
 
 ## Variables du dépôt GitHub
 

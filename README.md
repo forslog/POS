@@ -87,7 +87,7 @@ Pour vérifier le certificat local : cd android && ./gradlew signingReport.
 
 - .github/workflows/ci.yml : TypeScript, tests domaine et build Web.
 - .github/workflows/pages.yml : déploiement PWA sur GitHub Pages.
-- .github/workflows/release.yml : build Web, installateur Windows Tauri NSIS, APK Android et publication des binaires + SHA-256 dans GitHub Releases.
+- .github/workflows/release.yml : build Web, installateur Windows Tauri NSIS, version portable Windows (ZIP sans installateur), APK Android et publication des binaires + SHA-256 dans GitHub Releases.
 - Toutes les versions distribuables doivent être publiées en GitHub Release, y compris alpha/beta/RC.
 
 Variables GitHub Actions :

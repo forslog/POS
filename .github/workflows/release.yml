@@ -143,6 +143,37 @@ jobs:
           name: windows-rust-installer
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      - name: Build portable Windows bundle
+        shell: pwsh
+        run: |
+          $version = "${{ needs.build-web.outputs.version }}"
+          $exe = "src-tauri/target/release/pos-desktop.exe"
+          if (!(Test-Path $exe)) { throw "Portable executable not found: $exe" }
+          $stage = "portable-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe (Join-Path $stage "POS.exe")
+          $readme = @(
+            "POS $version - version portable (sans installation)",
+            "",
+            "1. Decompressez ce dossier ou vous voulez.",
+            "2. Double-cliquez sur POS.exe.",
+            "",
+            "Prerequis : Microsoft Edge WebView2 Runtime (present par defaut sur Windows 10/11 a jour).",
+            "S'il manque : https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+            "",
+            "Windows SmartScreen peut afficher un avertissement car l'executable n'est pas signe :",
+            "cliquez sur ""Informations complementaires"" puis ""Executer quand meme"".",
+            "Aucune installation, aucune entree dans le registre : supprimez le dossier pour desinstaller."
+          ) -join "`r`n"
+          Set-Content -Path (Join-Path $stage "LISEZ-MOI.txt") -Value $readme -Encoding utf8
+          New-Item -ItemType Directory -Force -Path "release-portable" | Out-Null
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release-portable/POS-$version-portable.zip"
+      - name: Upload portable Windows bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: release-portable/*.zip
+          if-no-files-found: error
 
   build-android-apk:
     name: Build Android native Google Sign-In APK
@@ -240,6 +271,7 @@ jobs:
           cd final-release
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1 || { echo "::error::Expected exactly one signed Android APK"; exit 1; }
           test "$(find . -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows installer"; exit 1; }
+          test "$(find . -maxdepth 1 -type f -name '*-portable.zip' | wc -l)" -eq 1 || { echo "::error::Expected exactly one portable Windows bundle"; exit 1; }
           ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
