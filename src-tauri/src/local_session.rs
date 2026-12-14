@@ -1,11 +1,12 @@
 use anyhow::{bail, Context, Result};
 use sha2::{Digest, Sha256};
+use serde::Serialize;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 const SESSION_TTL_SECONDS: i64 = 8 * 60 * 60;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct LocalSession {
     pub session_id: Uuid,
     pub user_id: Uuid,
@@ -13,7 +14,7 @@ pub struct LocalSession {
     pub expires_at_unix: i64,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct AuthenticatedLocalSession {
     pub session_id: Uuid,
     pub user_id: Uuid,
