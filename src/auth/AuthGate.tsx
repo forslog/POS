@@ -478,12 +478,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         const current = stateRef.current;
         const sameIdentity = 'user' in current && current.user.id === session.user.id;
-        if (sameIdentity && event === 'SIGNED_IN') {
+        if (sameIdentity && current.status !== 'error' && event === 'SIGNED_IN') {
           // Supabase can re-emit SIGNED_IN after tab focus/visibility changes.
           // Do not reload memberships or replace the active POS screen.
           return;
         }
-        if (sameIdentity && event === 'USER_UPDATED') {
+        if (sameIdentity && current.status !== 'error' && event === 'USER_UPDATED') {
           const updatedState = { ...current, user: session.user } as AuthState;
           stateRef.current = updatedState;
           setState(updatedState);
