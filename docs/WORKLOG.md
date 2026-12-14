@@ -1559,3 +1559,15 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Recommandations de gouvernance : activer une protection de main avec checks CI requis et revue avant merge si compatible avec la politique de travail direct sur main ; créer/committer un package-lock.json via npm réel ; maintenir un staging isolé pour E2E ; ne pas ouvrir l'API LAN avant autorisation tenant + pairing + lease/fencing + tests A/B.
 - Statut au moment de cette entrée : APK_VERSIONCODE_ROOT_CAUSE_FIXED_IN_CODE / CI_FINAL_PENDING / RELEASE_V1_0_11_NOT_BUILT / POPULATE_BROWSER_E2E_BLOCKED_EXTERNAL / LOCAL_BUSINESS_API_NOT_IMPLEMENTED.
 - Prochaine action unique : attendre et vérifier la CI complète sur le HEAD stabilisé, corriger tout échec avant de produire le prochain APK de release.
+
+
+## Correctif Google Sign-In — 14/12/2026
+
+- Investigation des journaux Supabase Auth : plusieurs callbacks OAuth Web échouent en HTTP 500 avec \`invalid_client\` / \`The provided client secret is invalid\`. Des connexions Android par \`grant_type=id_token\` ont toutefois abouti en HTTP 200.
+- Diagnostic distinct : au moment du contrôle, 3 utilisateurs Google avaient été créés/connectés dans les dernières 24 h, sans membership organisationnel actif ; aucune organisation active n'était présente. Le compte lié à la tentative suivie est enregistré dans \`private.system_owners\`. Le succès Auth doit donc être suivi d'une actualisation explicite des droits dans le client.
+- \`src/auth/googleNative.ts\` : évite l'étape Google API Authorization susceptible de rester suspendue, car POS n'utilise que l'ID token ; supprime les scopes OIDC par défaut redondants ; exige une session Supabase persistée après \`signInWithIdToken\`.
+- \`src/auth/AuthGate.tsx\` : après connexion Android, relit la session et appelle explicitement \`refreshSession\` ; affiche également les erreurs OAuth de callback et identifie le Client Secret invalide.
+- Documentation de diagnostic et d'exploitation mise à jour dans \`docs/SUPABASE_AUTH_SETUP.md\`.
+- Correctifs committés sur main : \`b554adf\`, \`e6ba45d\`, \`72abfa1\`, documentation \`0d3e018\`.
+- Limite externe restante : le Client Secret Google Web enregistré dans Supabase doit être remplacé dans le Dashboard par la valeur active du client OAuth Web Google Cloud. Cette valeur secrète n'est pas accessible via le dépôt et ne doit jamais être commitée ou exposée en variable Vite.
+- Validation CI déclenchée sur main ; attendre la fin des jobs avant de déclarer le build certifié. Une recette réelle sur Android et une nouvelle connexion PWA après correction du secret restent nécessaires.
