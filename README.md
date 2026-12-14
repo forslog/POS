@@ -1,14 +1,14 @@
 # POS universel — architecture local-first, React, Rust/Tauri et Android
 
-Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. Le POS en magasin est conçu local-first : PostgreSQL embarqué sur le serveur local est l'autorité des opérations de caisse, stock, paiements et retours. Supabase est un service cloud optionnel de synchronisation, sauvegarde et réception des commandes distantes ; sa disponibilité ne doit pas conditionner les ventes locales. Windows utilise Tauri 2 ; Android utilise Capacitor 8.
+Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. L'architecture cible est local-first avec PostgreSQL local comme autorité des opérations en magasin. Windows possède deux pistes natives : le binaire Rust/egui est celui actuellement compilé et publié ; le backend Tauri 2 (`src-tauri`) reste testé mais n'est pas le binaire Windows de la release actuelle. Android utilise Capacitor 8.
 
-> **État de livraison :** le socle PostgreSQL local, les migrations initiales, l'identité d'installation, le service de santé local et le traitement transactionnel COD sont en cours de construction. L'API Rust est actuellement limitée à 127.0.0.1 et à /health : aucune route métier ni authentification de session locale n'est encore exposée. Les ventes, stocks, paiements et retours ne sont donc pas encore déclarés opérationnels local-first. Les builds natifs et les tests sur appareils réels restent à certifier.
+> **État de livraison :** PostgreSQL local 18, l'identité d'installation, le service de santé et une première session locale (jeton opaque, hash persistant, expiration et révocation) sont implémentés. Le frontend Tauri échange une identité Supabase vérifiée contre cette session. En revanche, la session n'accorde pas encore de tenant/magasin/rôle ; l'API Rust reste limitée à `127.0.0.1:8765` et `/health`, sans routes métier ni accès LAN. Les ventes, stocks, paiements et retours ne sont donc pas encore déclarés opérationnels local-first. Les tests d'intégration PostgreSQL et les recettes physiques restent ouverts.
 
 ## Stack
 
 - React 19 + TypeScript + Vite 8.
 - Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation.
-- Windows : Tauri 2, Rust stable, WebView2, installateur NSIS x64.
+- Windows publié actuellement : Rust stable + egui (binaire natif sans WebView, avec ZIP portable). `src-tauri` conserve le backend Tauri 2/WebView2 et ses tests ; aucun installateur NSIS Tauri n'est produit par le workflow de release actuel.
 - Android : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager.
 - Web : PWA et GitHub Pages.
 - SQLite est exclu. PostgreSQL local est la base durable et l'autorité des opérations en magasin. Supabase n'est pas requis pour finaliser une vente locale déjà autorisée.
@@ -37,7 +37,7 @@ Ne jamais placer de clé service_role, sb_secret, secret Google OAuth ou secret 
 - **Synchronisation** : outbox/inbox idempotentes, reprise après panne, détection des conflits et acquittement uniquement après persistance distante vérifiée.
 - **E-commerce** : les commandes distantes restent en attente jusqu'à acceptation et réservation par le POS local. Un stock affiché en ligne n'est pas une réservation ferme tant que le POS ne l'a pas confirmée.
 - **Android / LAN** : les terminaux Android doivent passer par une API locale authentifiée. Aucun client ne se connecte directement au port PostgreSQL.
-- **État technique actuel** : le runtime démarre PostgreSQL local et expose uniquement /health sur 127.0.0.1:8765. Le serveur n'écoute pas encore sur le LAN ; l'authentification locale, les routes métier, le protocole de pairing et la synchronisation ne sont pas encore livrés.
+- **État technique actuel** : le runtime démarre PostgreSQL local et expose uniquement `/health` sur `127.0.0.1:8765`. La session locale (hash du jeton, TTL et révocation) existe, mais elle ne confère pas encore d'autorisation tenant/magasin. Le serveur n'écoute pas sur le LAN ; les routes métier, le pairing et la synchronisation transactionnelle restent non livrés.
 - **SQLite** : interdit dans ce projet.
 
 ## Développement Web
@@ -94,7 +94,7 @@ Pour vérifier le certificat local : cd android && ./gradlew signingReport.
 Variables GitHub Actions :
 - Repository variables : VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_GOOGLE_WEB_CLIENT_ID.
 - Repository secrets : ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
-- Sans keystore, le workflow génère un APK debug clairement non destiné à la distribution publique.
+- Le workflow de release exige le keystore et échoue si un secret manque. Seule la CI produit un APK debug de validation ; il n'est jamais publié comme APK de production.
 
 ## Données et sécurité
 
