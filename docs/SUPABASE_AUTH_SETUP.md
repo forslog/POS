@@ -119,3 +119,27 @@ Le code natif et les workflows sont présents, mais le build CI natif et les tes
 - Le endpoint historique `POST /api/sync/push` renvoie volontairement HTTP 503 tant que l'Outbox transactionnelle n'est pas implémentée. Aucun événement ne doit être marqué synchronisé sans commit durable.
 - Le serveur Express ne doit pas être exposé avant authentification de toutes les routes, contrôle RBAC en base et sécurisation des paramètres d'intégration.
 - Ne pas ouvrir l'espace métier tant que les repositories réels ne remplacent pas les jeux de données `DEMO_*`.
+
+
+## 8. Diagnostic et correctif Google Sign-In — 14 décembre 2026
+
+Une revue des journaux Auth du projet connecté a mis en évidence deux chemins distincts :
+
+- Le flux OAuth par code d'autorisation échoue sur \`GET /auth/v1/callback\` avec \`invalid_client: The provided client secret is invalid\` et HTTP 500. Le secret du client OAuth Google Web actuellement enregistré dans **Supabase → Authentication → Sign In / Providers → Google** ne correspond plus au secret Google Cloud actif (ou a été copié incorrectement).
+- Le flux natif Android \`grant_type=id_token\` a également des connexions terminées avec HTTP 200. Il ne faut donc pas confondre le défaut du secret OAuth Web avec le parcours Android ID token.
+
+Correctif applicatif livré :
+- Android utilise uniquement le jeton ID Google pour Supabase Auth. Le plugin est configuré avec \`skipAuthOnlyAuthorizationAfterSignIn: true\` et ne demande plus les scopes email/profile redondants ni l'autorisation Google API supplémentaire. POS n'a besoin que de l'identité Google.
+- Après le retour du plugin natif, \`AuthGate\` relit explicitement la session Supabase persistée puis appelle \`refreshSession\`. Le passage au workspace ne dépend donc plus uniquement de l'événement asynchrone \`onAuthStateChange\`.
+- Les erreurs OAuth renvoyées dans la query string ou le fragment URL sont affichées à l'écran. L'erreur \`invalid_client\` fournit une explication exploitable.
+
+Action de configuration indispensable pour le Web/PWA (non réalisable depuis le dépôt) :
+1. Dans Google Cloud Console → APIs & Services → Credentials, ouvrir le client OAuth de type **Web** utilisé par Supabase.
+2. Générer un nouveau Client Secret si l'actuel est invalide/expiré/révoqué, et copier sa **valeur** (pas son identifiant de secret).
+3. Dans Supabase Dashboard → Authentication → Sign In / Providers → Google, remplacer le Client Secret par cette valeur, conserver le Client ID correspondant, vérifier que Google est activé et enregistrer.
+4. Garder l'URI de callback Google autorisée exactement égale à \`https://mevzxtxsctuxmogywwyw.supabase.co/auth/v1/callback\`.
+5. Refaire une connexion depuis la PWA et vérifier qu'aucun \`invalid_client\` ne revient dans Auth Logs.
+
+Ne jamais mettre le Client Secret dans une variable \`VITE_*\`, dans GitHub, dans le dépôt ou dans l'APK. Il doit rester uniquement dans la configuration serveur du fournisseur Supabase.
+
+État des autorisations du projet lors de l'audit : 3 comptes Google ont été créés/connectés au cours des dernières 24 heures, aucun n'avait de membership organisationnel actif à cet instant ; aucune organisation active n'était présente. Un des comptes Google concernés correspond au System Owner enregistré. Le contrôle de membership n'est pas une étape de connexion Google : il s'exécute après authentification. Le correctif AuthGate déclenche désormais explicitement cette vérification après le login natif ; aucun rôle métier n'est attribué automatiquement à un compte ordinaire.
