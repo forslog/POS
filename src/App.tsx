@@ -741,7 +741,7 @@ export default function App() {
         })));
       });
     return () => { active = false; };
-  }, [activeStaffMember?.role, organizationId]);
+  }, [activeStaffMember, organizationId]);
 
   const activeSession = useMemo(() => {
     return sessions.find((s) => s.storeId === activeStore.id && s.status === 'open') || null;
@@ -1094,7 +1094,7 @@ export default function App() {
       throw new Error('Le service d’invitation n’a pas retourné de lien valide.');
     }
     await completePendingIdempotencyKey(scope, fingerprint);
-    await refreshOrganizationInvitations();
+    await refreshOrganizationInvitations().catch(() => undefined);
     return {
       inviteUrl: data.invite_url,
       authActionLink: typeof data.auth_action_link === 'string' ? data.auth_action_link : undefined,
@@ -1122,7 +1122,10 @@ export default function App() {
     }
     if (!isRecord(data)) throw new Error('Réponse de révocation invalide.');
     await completePendingIdempotencyKey(scope, fingerprint);
-    await refreshOrganizationInvitations();
+    setOrganizationInvitations((previous) => previous.map((invitation) => invitation.id === invitationId
+      ? { ...invitation, status: 'revoked', revokedAt: new Date().toISOString() }
+      : invitation));
+    await refreshOrganizationInvitations().catch(() => undefined);
   }
 
   async function handleUpdateOrganizationMember(payload: {
