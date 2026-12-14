@@ -6,6 +6,7 @@ import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { Translations } from '../domain/i18n';
 import type { CustomerProfile, DeliveryZone, Product, Sale, ShopBrandConfig, StockMovement, Store, WebOrder } from '../domain/types';
 import { ProductVisual } from './ProductVisual';
+import { BrandLogo } from './BrandLogo';
 
 interface CartItem {
   product: Product;
@@ -62,7 +63,6 @@ export function StorefrontView({
   shopConfig,
 }: StorefrontViewProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
-  const brandLogo = resolveAssetUrl(brand.logoUrl) || `${import.meta.env.BASE_URL}brand-logo.png`;
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
@@ -189,21 +189,11 @@ export function StorefrontView({
         <div className="lg:col-span-6 flex flex-col justify-between rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#171D1A] p-5 sm:p-8 lg:p-10">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              {brandLogo && (
-                <img
-                  src={brandLogo}
-                  onError={(event) => {
-                    if (event.currentTarget.dataset.fallbackApplied === 'true') {
-                      event.currentTarget.hidden = true;
-                      return;
-                    }
-                    event.currentTarget.dataset.fallbackApplied = 'true';
-                    event.currentTarget.src = `${import.meta.env.BASE_URL}brand-logo.png`;
-                  }}
-                  alt={`Logo ${brand.shopName}`}
-                  className="h-10 w-10 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1 shrink-0"
-                />
-              )}
+              <BrandLogo
+                logoUrl={brand.logoUrl}
+                alt={`Logo ${brand.shopName}`}
+                className="h-10 w-10 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1 shrink-0"
+              />
               <div>
                 <p className="text-xs font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
                   {brand.shopName}
