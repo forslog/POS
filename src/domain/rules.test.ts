@@ -553,6 +553,7 @@ test('brand assets resolve consistently for root, GitHub Pages and relative depl
   assert.equal(resolveAssetUrl('brand-logo.png', '/POS/'), '/POS/brand-logo.png');
   assert.equal(resolveAssetUrl('/POS/brand-logo.png', '/POS/'), '/POS/brand-logo.png');
   assert.equal(resolveAssetUrl('POS/brand-logo.png', '/POS/'), '/POS/brand-logo.png');
+  assert.equal(resolveAssetUrl('./POS/brand-logo.png', '/POS/'), '/POS/brand-logo.png');
   assert.equal(resolveAssetUrl('/brand-logo.png', './'), './brand-logo.png');
   assert.equal(resolveAssetUrl('https://cdn.example.test/logo.png', '/POS/'), 'https://cdn.example.test/logo.png');
   assert.equal(resolveAssetUrl('blob:https://app.example.test/logo', '/POS/'), 'blob:https://app.example.test/logo');
