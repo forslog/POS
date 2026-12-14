@@ -773,6 +773,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
+          organization_id: string | null
           role: string
           status: string
           updated_at: string
@@ -784,6 +785,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
+          organization_id?: string | null
           role: string
           status?: string
           updated_at?: string
@@ -794,6 +796,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
+          organization_id?: string | null
           role?: string
           status?: string
           updated_at?: string
@@ -807,10 +810,18 @@ export type Database = {
             referencedRelation: "customer_accounts"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "customer_account_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       customer_accounts: {
         Row: {
+          admin_mode: string
           created_at: string
           created_by: string
           id: string
@@ -820,6 +831,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          admin_mode?: string
           created_at?: string
           created_by: string
           id?: string
@@ -828,6 +840,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          admin_mode?: string
           created_at?: string
           created_by?: string
           id?: string
