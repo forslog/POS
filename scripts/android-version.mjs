@@ -1,3 +1,23 @@
+export function calculateAndroidVersionCode(version) {
+  const stableVersion = String(version ?? '').replace(/^v/, '').split('-')[0];
+  const parts = stableVersion.split('.');
+  if (parts.length !== 3 || !parts.every((part) => /^\d+$/.test(part))) {
+    throw new Error('Version Android invalide pour le calcul du versionCode : ' + version);
+  }
+
+  const [major, minor, patch] = parts.map(Number);
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch)
+      || major < 0 || minor < 0 || minor > 999 || patch < 0 || patch > 999) {
+    throw new Error('Version Android hors plage pour le calcul du versionCode : ' + version);
+  }
+
+  const versionCode = major * 1_000_000 + minor * 1_000 + patch;
+  if (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000) {
+    throw new Error('versionCode Android hors limite : ' + versionCode);
+  }
+  return versionCode;
+}
+
 export function patchAndroidVersion(gradle, version, versionCode) {
   if (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000) {
     throw new Error('versionCode Android hors limite : ' + versionCode);
