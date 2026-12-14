@@ -78,14 +78,16 @@ Un changement de mode est refusé tant que des admins actifs sont attribués. Le
 - Migration `20261214120000_customer_account_owner_and_admin_scope.sql` : rôle propriétaire, rôle admin et modes d'administration.
 - Migration `20261214150000_align_customer_account_roles_and_admin_modes.sql` : provisioning Founder → Account Owner, création d'organisation, choix du mode et attribution des admins.
 - Migration `20261214153000_scope_account_admin_rls_by_organization.sql` : séparation des contrôles de compte entier et de périmètre organisationnel.
+- Migration `20261214160000_revoke_replaced_scoped_account_admin.sql` : révocation du membership local de l'ancien admin lors d'un remplacement.
+- Migration `20261214161000_preserve_archived_org_account_quota.sql` : les organisations archivées continuent de consommer le quota.
 - `src/auth/AuthGate.tsx` : détection du Account Owner, espace propriétaire, choix du mode et attribution d'administrateur.
 - `src/lib/database.types.ts` : colonnes et RPC ajoutées au typage.
 - `MembershipAdminPanel.tsx` : libellés français des rôles locaux.
 
 ## 7. Vérifications et travail restant
 
-- Vérifier CI TypeScript, tests domaine et build Web après les derniers changements.
-- Ajouter des tests SQL rollback-only couvrant Founder, Account Owner, admin global, admin mono-organisation, accès croisé entre organisations, quota et changement de mode.
+- Le test SQL rollback-only `supabase/tests/customer_account_tenancy.sql` couvre Founder → Account Owner, admin global, admins par organisation, isolation inter-organisations, refus de création par admin scoped et révocation lors d'un remplacement. Il a été exécuté sur le projet Supabase et les fixtures Auth/comptes ont bien été annulées.
+- Vérifier le résultat final de CI TypeScript, tests domaine et build Web pour le dernier commit.
 - Compléter la révocation/remplacement d'admins et l'affichage de la liste des administrateurs attribués.
 - Vérifier les écrans de gestion de membres, les permissions par rôle et les parcours d'invitation avec les deux modes.
 - Revoir les libellés restants dans les écrans et notifications pour que `Founder`, `Propriétaire du compte`, `Administrateur du compte`, `Administrateur d'organisation`, `Gestionnaire`, `Caissier` et `Livreur` ne soient jamais confondus.
