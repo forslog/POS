@@ -559,6 +559,7 @@ test('brand assets resolve consistently for root, GitHub Pages and relative depl
   assert.equal(resolveAssetUrl('blob:https://app.example.test/logo', '/POS/'), 'blob:https://app.example.test/logo');
   assert.equal(resolveBrandLogoUrl(undefined, '/POS/'), '/POS/brand-logo.png');
   assert.equal(resolveBrandLogoUrl('/shop-logo.png', '/POS/'), '/POS/shop-logo.png');
+  assert.equal(resolveBrandLogoUrl(undefined, '/POS/', 'brand-icon.png'), '/POS/brand-icon.png');
 });
 
 test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo URLs', () => {
