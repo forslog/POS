@@ -54,8 +54,6 @@ begin
   where organization_id=v_org and idempotency_key='web:demo:'||v_batch::text||':'||(v_request->>'idempotency_key');
   get diagnostics v_receipt_updates = row_count;
   if v_receipt_updates<>1 then raise exception 'legacy_receipt_not_found: %', 'demo:'||v_batch::text||':'||(v_request->>'idempotency_key'); end if;
-  delete from private.web_order_delivery_secrets
-  where organization_id=v_org and order_id=v_order_id;
   v_order := public.pos_create_demo_web_order(v_request);
   if coalesce(v_order->>'delivery_otp','') !~ '^[0-9]{4}$' then
     raise exception 'legacy_delivery_otp_not_reissued_or_invalid: %',v_order;
