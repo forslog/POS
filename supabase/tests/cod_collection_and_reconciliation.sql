@@ -115,7 +115,7 @@ begin
     raise exception 'cod_variance_without_justification_not_rejected';
   exception when invalid_parameter_value then null;
   end;
-  v_reconciliation := public.pos_reconcile_courier_cod(v_org,v_store,v_uid,v_handed,'Écart de caisse constaté pendant le test rollback.',v_reconcile_key);
+  v_reconciliation := public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed,'Écart de caisse constaté pendant le test rollback.',v_reconcile_key);
   if (v_reconciliation->>'variance_minor')::bigint<>v_handed-v_amount
      or v_reconciliation->>'replayed'<>'false' then
     raise exception 'cod_reconciliation_values_mismatch: %',v_reconciliation;
