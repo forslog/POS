@@ -893,6 +893,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-3 px-1"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">1</span><div><h2 className="text-lg font-semibold">Créer un compte acheteur</h2><p className="text-xs text-slate-500 dark:text-slate-400">Pré-requis : le futur propriétaire doit déjà s’être connecté au moins une fois avec Google et avoir confirmé son adresse.</p></div></div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Créer un compte acheteur</div>
+        <div className="mt-2 rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
+          <strong>Ce que cette action crée :</strong> un compte commercial indépendant, lié à un utilisateur déjà confirmé dans Supabase Auth. Cet utilisateur reçoit le rôle <code>account_owner</code> sur le compte acheteur. Il ne reçoit ni le privilège Founder, ni automatiquement un rôle Admin dans chaque organisation.
+        </div>
         <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
           Le propriétaire du compte doit déjà exister dans Supabase Auth et avoir confirmé son adresse. Il reçoit account_owner, distinct du Founder et des administrateurs opérationnels.
         </p>
@@ -919,7 +922,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Comptes acheteurs et licences ({platformAccounts.length})</div>
-        <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Renouveler, suspendre ou réactiver une licence. Le quota ne peut pas passer sous le nombre d’organisations déjà rattachées, archivées comprises.</p>
+        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">La licence détermine la capacité du compte acheteur : nombre maximal d’organisations, période de validité et état d’accès. Une organisation archivée reste comptabilisée dans le quota afin d’éviter qu’un archivage permette de contourner la limite contractuelle.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Quota</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Plafond d’organisations rattachées, actives ou archivées.</p></div>
+          <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut du compte</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou annulée : état commercial du compte.</p></div>
+          <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut de licence</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou expirée : droit d’utilisation selon la période.</p></div>
+        </div>
         {platformAccounts.length === 0 ? <p className="mt-2 text-xs">Aucun compte acheteur enregistré.</p> : null}
         <ul className="mt-3 space-y-3 max-h-[32rem] overflow-auto">
           {platformAccounts.map((account) => {
@@ -983,6 +991,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
+        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Une organisation est un établissement ou un périmètre opérationnel. L’attribution d’un Admin initial exige un compte Supabase existant et confirmé. L’archivage suspend les accès sans supprimer l’historique ; la restauration réactive l’organisation selon les memberships conservés.</p>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
         {platformError ? <p role="alert" className="mt-2 text-sm text-red-600">{platformError}</p> : null}
         <div className="mt-3">
@@ -1033,6 +1042,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {organizationActionMessage ? <p role="status" className="mt-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{organizationActionMessage}</p> : null}
         <div className="mt-4 border-t pt-4">
           <h3 className="text-sm font-semibold">Prévisualiser une fusion</h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Source</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Organisation dont les dépendances seront inventoriées. Aucune donnée n’est déplacée pendant l’analyse.</p></div>
+            <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Cible</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Organisation qui recevrait les relations après une future procédure de fusion validée.</p></div>
+          </div>
           <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
             Analyse en lecture seule des données de l’organisation source. La fusion effective reste verrouillée jusqu’à validation des mappings de toutes les relations et écritures financières.
           </p>
@@ -1067,6 +1080,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Créer une organisation</div>
+        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Cette action crée un périmètre organisationnel sans fabriquer de membership Owner. Après création, utilisez « Attribuer Admin initial » pour associer un utilisateur existant et confirmé. Le rôle Founder reste réservé au registre système.</p>
         <input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)}
           maxLength={120} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 bg-transparent" placeholder="Nom de l’organisation" />
         <button onClick={() => void handleCreateOrganization()} disabled={busy}
