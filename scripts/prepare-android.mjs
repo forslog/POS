@@ -2,6 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
+const googleWebClientId = process.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
+if (!googleWebClientId) {
+  throw new Error(
+    'VITE_GOOGLE_WEB_CLIENT_ID manquant. Configurez le Google OAuth Web client ID dans .env.local ou dans les variables GitHub Actions avant de construire Android.',
+  );
+}
+
 const javaRoot = path.join(root, 'android', 'app', 'src', 'main', 'java');
 
 function findMainActivity(directory) {
