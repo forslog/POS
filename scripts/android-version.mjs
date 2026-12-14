@@ -18,7 +18,8 @@ export function patchAndroidVersion(gradle, version, versionCode) {
     .replace(namePattern, (_match, prefix) => prefix + '"' + version + '"');
 
   const codeCheck = new RegExp('\\bversionCode\\s*(?:=\\s*)?' + versionCode + '\\b');
-  if (!codeCheck.test(updated) || !updated.includes('versionName "' + version + '"')) {
+  const nameMatch = updated.match(namePattern);
+  if (!codeCheck.test(updated) || !nameMatch || !nameMatch[0].endsWith('"' + version + '"')) {
     throw new Error('La version Android n’a pas été appliquée intégralement dans build.gradle.');
   }
 
