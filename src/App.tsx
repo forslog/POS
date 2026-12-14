@@ -1052,59 +1052,6 @@ export default function App() {
     await completePendingIdempotencyKey(scope, fingerprint);
   }
 
-  async function handleUpdateSupplier(payload: {
-    supplierId: string;
-    expectedUpdatedAt?: string;
-    name: string;
-    contactName: string;
-    phone: string;
-    email: string;
-    wilaya: string;
-    nif?: string;
-    isActive: boolean;
-  }): Promise<void> {
-    const requestPayload = {
-      organization_id: organizationId,
-      supplier_id: payload.supplierId,
-      expected_updated_at: payload.expectedUpdatedAt || null,
-      name: payload.name.trim(),
-      contact_name: payload.contactName.trim(),
-      phone: payload.phone.trim(),
-      email: payload.email.trim(),
-      wilaya: payload.wilaya.trim(),
-      tax_number: payload.nif?.trim() || null,
-      is_active: payload.isActive,
-    };
-    const fingerprint = JSON.stringify(requestPayload);
-    const scope = `supplier-update:${organizationId}:${payload.supplierId}`;
-    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
-    const { data, error } = await supabase.rpc('pos_update_supplier', {
-      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
-    });
-    if (error) {
-      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
-        await rejectPendingIdempotencyKey(scope, fingerprint);
-      }
-      throw new Error(error.message);
-    }
-    const result = data as Record<string, unknown>;
-    const updated: Supplier = {
-      id: String(result.supplier_id),
-      organizationId: String(result.organization_id),
-      name: String(result.name || ''),
-      contactName: String(result.contact_name || ''),
-      phone: String(result.phone || ''),
-      email: String(result.email || ''),
-      wilaya: String(result.wilaya || ''),
-      nif: typeof result.tax_number === 'string' ? result.tax_number : undefined,
-      isActive: result.is_active === true,
-      updatedAt: typeof result.updated_at === 'string' ? result.updated_at : undefined,
-    };
-    if (!updated.id || updated.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
-    setSuppliers((prev) => prev.map((item) => item.id === updated.id ? updated : item));
-    await completePendingIdempotencyKey(scope, fingerprint);
-  }
-
   async function handleCreatePurchaseOrder(payload: {
     supplierId: string;
     productId: string;
