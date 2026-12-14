@@ -140,6 +140,8 @@ jobs:
           if-no-files-found: error
       - name: Install and launch APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
           target: google_apis
