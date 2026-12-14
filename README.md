@@ -115,3 +115,4 @@ Variables GitHub Actions :
 - [Architecture multi-clients et modèle commercial](docs/ARCHITECTURE_MULTI_CLIENTS.md)
 - [Schéma Supabase réel](supabase/README.md)
 - [Architecture PostgreSQL local multiposte](docs/LOCAL_POSTGRESQL.md)
+- [Activation locale et licences hors ligne](docs/LOCAL_LICENSE_ACTIVATION.md)
