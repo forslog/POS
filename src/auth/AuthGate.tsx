@@ -148,6 +148,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [accountOrganizationName, setAccountOrganizationName] = useState('');
   const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
   const [accountAdminMode, setAccountAdminMode] = useState<'single_admin' | 'per_organization'>('single_admin');
+  const [accountAdminEmail, setAccountAdminEmail] = useState('');
+  const [accountAdminOrganizationId, setAccountAdminOrganizationId] = useState('');
+  const [accountOrganizations, setAccountOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [initialAdminEmail, setInitialAdminEmail] = useState('');
   const [customerAccountName, setCustomerAccountName] = useState('');
   const [customerAccountAdminEmail, setCustomerAccountAdminEmail] = useState('');
@@ -223,6 +226,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (accountMembershipError) throw new Error('Impossible de vérifier le compte acheteur : ' + accountMembershipError.message);
       const ownerMembership = (accountMemberships || []).find((membership) => membership.role === 'account_owner');
       if (ownerMembership?.account_id) {
+        const { data: accountConfig, error: accountConfigError } = await supabase.from('customer_accounts')
+          .select('admin_mode').eq('id', ownerMembership.account_id).maybeSingle();
+        if (accountConfigError) throw new Error('Impossible de charger le mode d’administration : ' + accountConfigError.message);
+        setAccountAdminMode(accountConfig?.admin_mode === 'per_organization' ? 'per_organization' : 'single_admin');
+        const { data: ownedOrganizations, error: ownedOrganizationsError } = await supabase.from('organizations')
+          .select('id,name').eq('customer_account_id', ownerMembership.account_id).is('deleted_at', null).order('name');
+        if (ownedOrganizationsError) throw new Error('Impossible de charger les organisations : ' + ownedOrganizationsError.message);
+        setAccountOrganizations(ownedOrganizations || []);
         setHasOperationalStore(false);
         setState({ status: 'account_owner_no_organization', user, accountId: ownerMembership.account_id });
         return;
@@ -459,6 +470,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (modeError) throw new Error(modeError.message);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Modification du mode d’administration impossible.');
+    } finally {
+      setAccountOrganizationBusy(false);
+    }
+  }
+
+  async function handleAssignAccountAdmin() {
+    if (state.status !== 'account_owner_no_organization' || !accountAdminEmail.includes('@')) return;
+    setAccountOrganizationBusy(true);
+    setError('');
+    try {
+      const assignment = accountAdminMode === 'single_admin'
+        ? await supabase.rpc('pos_add_customer_account_admin_by_email', { p_account_id: state.accountId, p_admin_email: accountAdminEmail })
+        : await supabase.rpc('pos_assign_customer_account_admin_to_organization', { p_account_id: state.accountId, p_organization_id: accountAdminOrganizationId, p_admin_email: accountAdminEmail });
+      if (assignment.error) throw new Error(assignment.error.message);
+      setAccountAdminEmail('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Attribution de l’administrateur impossible.');
     } finally {
       setAccountOrganizationBusy(false);
     }
@@ -949,6 +977,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </select>
         <button type="button" onClick={() => void handleSaveAccountAdminMode()} disabled={accountOrganizationBusy}
           className="mt-2 min-h-10 w-full rounded-lg border px-3 text-sm font-semibold disabled:opacity-50">Enregistrer le mode</button>
+        <div className="mt-3 border-t border-[#D8D3C7] pt-3">
+          <label className="block text-xs font-medium">E-mail de l’administrateur</label>
+          {accountAdminMode === 'per_organization' ? <select value={accountAdminOrganizationId} onChange={(event) => setAccountAdminOrganizationId(event.target.value)}
+            className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm"><option value="">Choisir une organisation</option>
+              {accountOrganizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select> : null}
+          <input type="email" value={accountAdminEmail} onChange={(event) => setAccountAdminEmail(event.target.value)}
+            placeholder="admin@entreprise.dz" className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm" />
+          <button type="button" onClick={() => void handleAssignAccountAdmin()}
+            disabled={accountOrganizationBusy || !accountAdminEmail.includes('@') || (accountAdminMode === 'per_organization' && !accountAdminOrganizationId)}
+            className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-sm font-semibold text-white disabled:opacity-50">Attribuer l’administrateur</button>
+        </div>
       </div> : null}
       <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
       <input id="account-organization-name" value={accountOrganizationName}
