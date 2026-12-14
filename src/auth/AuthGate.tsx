@@ -842,11 +842,55 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (state.status === 'system_owner') {
     return <Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Administration plateforme</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Founder</h1>
-      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
-        Identité et privilèges vérifiés par Supabase. Accès transversal sans membership organisationnel.
-      </p>
+      <style>{`
+        @keyframes founder-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes founder-pulse { 0%,100% { opacity: .55; transform: scale(.96); } 50% { opacity: 1; transform: scale(1); } }
+        .founder-enter { animation: founder-enter .42s cubic-bezier(.22,1,.36,1) both; }
+        .founder-step { animation: founder-enter .5s cubic-bezier(.22,1,.36,1) both; }
+        .founder-step:nth-child(2) { animation-delay: 70ms; }
+        .founder-step:nth-child(3) { animation-delay: 140ms; }
+        .founder-step:nth-child(4) { animation-delay: 210ms; }
+        .founder-node { animation: founder-pulse 3s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { .founder-enter,.founder-step,.founder-node { animation: none !important; } }
+      `}</style>
+      <div className="mx-auto w-full max-w-6xl space-y-6 pb-4">
+        <header className="founder-enter overflow-hidden rounded-3xl border border-[#D8D3C7] bg-[#F5F4EF] p-5 text-[#202923] dark:border-[#354239] dark:bg-[#202923] dark:text-white sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-700/20 bg-emerald-700/10 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-600" /> Accès Founder vérifié</div>
+              <p className="mt-4 text-xs font-bold uppercase tracking-[.18em] text-[#557461] dark:text-[#A8C5B2]">Administration plateforme</p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Console Founder</h1>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-[#5F6C64] dark:text-[#B6C1B9]">Gérez les entreprises clientes, leurs licences et leurs organisations depuis un espace transversal. Votre identité Founder est contrôlée par Supabase : elle ne dépend d’aucun membership d’organisation.</p>
+            </div>
+            <div className="founder-node flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-emerald-800/15 bg-white text-5xl shadow-sm dark:bg-[#2A3930]" aria-hidden="true">🛡️</div>
+          </div>
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-black/5 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5"><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Comptes acheteurs</div><div className="mt-1 text-2xl font-semibold tabular-nums">{platformAccounts.length}</div></div>
+            <div className="rounded-2xl border border-black/5 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5"><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Organisations</div><div className="mt-1 text-2xl font-semibold tabular-nums">{platformOrganizations.length}</div></div>
+            <div className="rounded-2xl border border-black/5 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5"><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Périmètre</div><div className="mt-1 text-sm font-semibold">Plateforme entière</div><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Sans rôle opérationnel implicite</div></div>
+          </div>
+        </header>
+        <section className="founder-enter rounded-2xl border border-[#D8D3C7] bg-white p-4 dark:border-[#354239] dark:bg-[#202923] sm:p-5" aria-labelledby="founder-flow-title">
+          <div><p className="text-xs font-bold uppercase tracking-widest text-[#557461] dark:text-[#A8C5B2]">Vue d’ensemble</p><h2 id="founder-flow-title" className="mt-1 text-lg font-semibold">Comment les accès sont organisés</h2></div>
+          <div className="mt-4 grid items-center gap-2 text-center sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+            <div className="rounded-xl border border-emerald-700/20 bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-2xl" aria-hidden="true">🛡️</div><div className="mt-1 text-sm font-semibold">Founder</div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Contrôle global de la plateforme</p></div>
+            <div className="text-xl font-semibold text-emerald-700" aria-hidden="true">→</div>
+            <div className="rounded-xl border border-sky-700/20 bg-sky-50 p-3 dark:bg-sky-950/25"><div className="text-2xl" aria-hidden="true">🏢</div><div className="mt-1 text-sm font-semibold">Compte acheteur</div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Entreprise cliente + licence</p></div>
+            <div className="text-xl font-semibold text-sky-700" aria-hidden="true">→</div>
+            <div className="rounded-xl border border-violet-700/20 bg-violet-50 p-3 dark:bg-violet-950/25"><div className="text-2xl" aria-hidden="true">🏬</div><div className="mt-1 text-sm font-semibold">Organisations</div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Établissements et équipes</p></div>
+          </div>
+          <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-white/5 dark:text-slate-300"><strong>À retenir :</strong> le compte acheteur porte la relation commerciale et la licence. Une organisation représente un périmètre opérationnel. Les administrateurs clients gèrent leurs organisations, mais ne deviennent jamais Founder.</p>
+        </section>
+        <nav aria-label="Étapes de gestion plateforme" className="grid gap-2 sm:grid-cols-4">
+          {[
+            { n: '01', icon: '🏢', title: 'Créer le compte', detail: 'Associer une entreprise à un compte Google existant.' },
+            { n: '02', icon: '🪪', title: 'Gérer la licence', detail: 'Régler le quota, la période et le statut.' },
+            { n: '03', icon: '🏬', title: 'Gérer les organisations', detail: 'Créer, attribuer un Admin, archiver ou restaurer.' },
+            { n: '04', icon: '🔗', title: 'Analyser une fusion', detail: 'Contrôler les dépendances avant toute décision.' },
+          ].map((step) => <div key={step.n} className="founder-step rounded-xl border border-[#D8D3C7] bg-white p-3 dark:border-[#354239] dark:bg-[#202923]"><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF1EC] text-lg dark:bg-emerald-950/40">{step.icon}</span><span className="text-xs font-bold tracking-widest text-[#557461]">{step.n}</span></div><div className="mt-2 text-sm font-semibold">{step.title}</div><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{step.detail}</p></div>)}
+        </nav>
+        <div className="space-y-5">
+          <div className="flex items-center gap-3 px-1"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">1</span><div><h2 className="text-lg font-semibold">Créer un compte acheteur</h2><p className="text-xs text-slate-500 dark:text-slate-400">Pré-requis : le futur propriétaire doit déjà s’être connecté au moins une fois avec Google et avoir confirmé son adresse.</p></div></div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
         <div className="font-medium text-sm">Créer un compte acheteur</div>
         <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
@@ -1075,7 +1119,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </section>
         </div>
       ) : null}
-      <button onClick={() => void handleSignOut()} className="mt-5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
+      <button onClick={() => void handleSignOut()} className="mt-5 min-h-[48px] w-full rounded-xl border border-[#D8D3C7] bg-white p-3 font-semibold transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:border-[#354239] dark:bg-[#202923] dark:hover:bg-white/5">Se déconnecter</button>
+        </div>
+      </div>
     </Panel>;
   }
 
