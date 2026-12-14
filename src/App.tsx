@@ -335,7 +335,8 @@ export default function App() {
         supabase.from('products').select('*').eq('organization_id', organizationId).eq('is_active', true).is('deleted_at', null).order('name').range(0, 199),
         supabase.from('suppliers').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('purchase_orders').select('*, purchase_order_lines(*)').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
-        supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
+        supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, status, is_active, max_discount_bps, max_refund_minor, updated_at').eq('organization_id', organizationId).range(0, 199),
+        supabase.from('member_store_scopes').select('member_id, store_id').eq('organization_id', organizationId).range(0, 999),
         supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
         supabase.from('register_sessions').select('*').eq('organization_id', organizationId).order('opened_at', { ascending: false }).range(0, 199),
@@ -350,7 +351,7 @@ export default function App() {
 
       const failed = [
         storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
-        suppliersResult.error, purchaseOrdersResult.error, membersResult.error, zonesResult.error, movementsResult.error,
+        suppliersResult.error, purchaseOrdersResult.error, membersResult.error, memberStoreScopesResult.error, zonesResult.error, movementsResult.error,
         sessionsResult.error, salesResult.error, webOrdersResult.error,
         webOrderLinesResult.error, webTrackingEventsResult.error, codCollectionsResult.error, courierReconciliationsResult.error,
       ].find(Boolean);
@@ -429,6 +430,7 @@ export default function App() {
         supplierRows,
       ));
 
+      const memberScopeRows = memberStoreScopesResult.data || [];
       setMembers((membersResult.data || []).map((row) => ({
         id: row.id,
         organizationId: row.organization_id,
@@ -436,10 +438,11 @@ export default function App() {
         displayName: row.display_name || '',
         email: row.email || '',
         role: row.role as StaffRole,
-        storeIds: [],
+        storeIds: memberScopeRows.filter((scope) => scope.member_id === row.id).map((scope) => scope.store_id),
         maxDiscountBps: row.max_discount_bps,
         maxRefundMinor: row.max_refund_minor,
-        isActive: row.is_active,
+        isActive: row.is_active === true && row.status === 'active',
+        updatedAt: row.updated_at,
       })));
 
       setZones(mapDeliveryZoneRows(
@@ -679,9 +682,7 @@ export default function App() {
   );
   const activeStaffMember = useMemo(() => {
     return (
-      members.find((m) => m.role === roleKey && m.isActive) ||
-      members.find((m) => m.role === roleKey) ||
-      null
+      members.find((m) => m.role === roleKey && m.isActive) || null
     );
   }, [members, roleKey]);
 
@@ -1004,6 +1005,56 @@ export default function App() {
       supplier.updatedAt = supplierVersion?.updated_at;
     }
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
+    await completePendingIdempotencyKey(scope, fingerprint);
+  }
+
+  async function handleUpdateOrganizationMember(payload: {
+    memberId: string;
+    role: StaffRole;
+    isActive: boolean;
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+    storeIds: string[];
+    expectedUpdatedAt?: string;
+  }): Promise<void> {
+    if (!activeStaffMember || !['owner','admin'].includes(activeStaffMember.role)) {
+      throw new Error('Seuls Owner et Admin peuvent gérer les membres.');
+    }
+    const requestPayload = {
+      organization_id: organizationId,
+      member_id: payload.memberId,
+      role: payload.role,
+      is_active: payload.isActive,
+      max_discount_bps: payload.maxDiscountBps,
+      max_refund_minor: payload.maxRefundMinor,
+      store_ids: [...new Set(payload.storeIds)].sort(),
+      expected_updated_at: payload.expectedUpdatedAt || null,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `organization-member-update:${organizationId}:${payload.memberId}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.rpc('pos_update_organization_member', {
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        await rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      if (error.code === '40001' || error.message.includes('organization_member_version_conflict')) {
+        throw new Error('La fiche membre a changé entre-temps. Rechargez avant de réessayer.');
+      }
+      throw new Error(error.message || 'Modification du membre refusée.');
+    }
+    if (!isRecord(data)) throw new Error('Réponse membre invalide.');
+    setMembers((previous) => previous.map((member) => member.id === payload.memberId ? {
+      ...member,
+      role: payload.role,
+      isActive: data.is_active === true,
+      maxDiscountBps: Number(data.max_discount_bps ?? payload.maxDiscountBps),
+      maxRefundMinor: Number(data.max_refund_minor ?? payload.maxRefundMinor),
+      storeIds: Array.isArray(data.store_ids) ? data.store_ids.filter((id): id is string => typeof id === 'string') : requestPayload.store_ids,
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : member.updatedAt,
+    } : member));
     await completePendingIdempotencyKey(scope, fingerprint);
   }
 
@@ -1989,6 +2040,7 @@ export default function App() {
             onReceivePurchaseOrder={handleReceivePurchaseOrder}
             onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
             onCancelPurchaseOrder={handleCancelPurchaseOrder}
+            onUpdateOrganizationMember={handleUpdateOrganizationMember}
             onOrderTransition={handleOrderTransition}
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
