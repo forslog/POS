@@ -1864,7 +1864,15 @@ export default function App() {
             className="inline-flex min-w-0 max-w-[170px] sm:max-w-none items-center gap-2 font-display text-sm sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap text-left"
           >
             <img
-              src={resolveAssetUrl(shopConfig.logoUrl) || '/brand-logo.png'}
+              src={resolveAssetUrl(shopConfig.logoUrl) || `${import.meta.env.BASE_URL}brand-logo.png`}
+              onError={(event) => {
+                if (event.currentTarget.dataset.fallbackApplied === 'true') {
+                  event.currentTarget.hidden = true;
+                  return;
+                }
+                event.currentTarget.dataset.fallbackApplied = 'true';
+                event.currentTarget.src = `${import.meta.env.BASE_URL}brand-logo.png`;
+              }}
               alt={`Logo ${shopConfig.shopName}`}
               className="h-8 w-auto max-w-[132px] rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0] dark:border-[#2C3731] shrink-0"
             />
