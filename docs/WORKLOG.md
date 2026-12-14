@@ -1519,3 +1519,15 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Aucun endpoint métier local, aucun pairing LAN, aucune réplication ni autorisation tenant/magasin n'a été activé par cette livraison.
 - Aucun accès Supabase distant, aucune mutation de données métier et aucune donnée de démonstration persistante créés.
 - Statut : **CI_1560_GREEN / PAGES_1537_GREEN / CD_15_GREEN / V1_0_9_RELEASE_PUBLISHED / LOCAL_SESSION_DB_INTEGRATION_OPEN**.
+
+## Reprise Populate — contrôle live après CI v1.0.9 — 14/12/2026
+
+- Refetch direct de `main` : HEAD `8b9ef116f5b274caccac9714eb23e1564c04baad`. Le dépôt ne contient qu'une branche autorisée, `main`.
+- CI #1561 sur ce SHA : PASS pour lint/typecheck, tests domaine, builds Web racine/Pages, APK Android, formatage/tests Rust (`pos-core`, `pos-infra`, `desktop-native`, `src-tauri`) et build Windows natif. Les trois jobs du workflow sont terminés avec succès.
+- Release GitHub `v1.0.9` présente : EXE Windows, ZIP portable, APK Android, archives Web et fichier SHA256SUMS publiés. Aucun test sur appareil/poste physique n'est déduit de ces artefacts.
+- Projet Supabase `mevzxtxsctuxmogywwyw` : `ACTIVE_HEALTHY`, PostgreSQL 17.12. Lecture seule avec le rôle `postgres` : 1 utilisateur Auth, 0 membership, 0 organisation, 0 magasin, 0 produit, 0 lot Populate. `public.demo_population_batches` est vide. L'historique Supabase retourne 149 migrations appliquées.
+- Ce snapshot contredit les relevés antérieurs consignés dans ce fichier (6 organisations / 3 magasins / 3 lots à une reprise précédente). La cause de l'écart n'est pas établie ; ne pas conclure à une suppression intentionnelle ni tenter de restaurer/seed automatiquement.
+- Le test `populate_demo_data.sql` exige une organisation active, un magasin, un dépôt et un Owner/Admin sans inventaire ouvert ; `populate_demo_checkout.sql` exige en plus une zone de livraison. Ces prérequis ne sont pas présents dans le snapshot live. Les tests SQL rollback-only et la recette persistante ne peuvent donc pas être revalidés sur ce projet à cet instant sans environnement/cible de recette.
+- Aucun SQL DDL/DML, seed, activation de vitrine/checkout, création d'organisation, nettoyage de lot ou changement Auth n'a été exécuté pendant cette reprise. Les contrôles ont été strictement en lecture seule.
+- `get_issues(type=all,severity=critical)` retourne 0 finding critique ; les contrôles sécurité/performance/santé sont marqués complets. Cela ne remplace pas les tests Populate qui requièrent un tenant.
+- **Statut : CODE_CI_RELEASE_GREEN / POPULATE_UI_AND_RPC_PRESENT / LIVE_TENANT_PRECONDITION_MISSING / BROWSER_E2E_BLOCKED_EXTERNAL.** Le prochain pas sûr est de rétablir ou fournir un tenant de recette autorisé (organisation, magasin, dépôt, zone et compte Owner/Admin) ou de connecter un projet Supabase de staging ; ensuite seulement relancer les tests rollback-only et la recette navigateur complète. Ne pas utiliser une boutique de production ni nettoyer un lot préexistant.
