@@ -25,6 +25,7 @@ pub struct LicenseClaims {
     pub license_id: String,
     pub customer_account_id: String,
     pub installation_id: String,
+    pub device_key_fingerprint: String,
     pub challenge_nonce: String,
     pub license_term: LicenseTerm,
     pub deployment_mode: DeploymentMode,
@@ -71,6 +72,7 @@ pub fn verify_signed_license(
     envelope_json: &[u8],
     public_keys: &BTreeMap<String, String>,
     expected_installation_id: &str,
+    expected_device_key_fingerprint: &str,
     expected_challenge_nonce: &str,
     now_unix: i64,
 ) -> Result<(LicenseClaims, LicenseState)> {
@@ -106,6 +108,9 @@ pub fn verify_signed_license(
     }
     if claims.installation_id != expected_installation_id {
         bail!("Cette licence est destinée à une autre installation");
+    }
+    if claims.device_key_fingerprint != expected_device_key_fingerprint {
+        bail!("Cette licence est liée à une autre clé matérielle");
     }
     if claims.challenge_nonce != expected_challenge_nonce {
         bail!("La demande d'activation ne correspond pas à cette licence");
@@ -162,6 +167,7 @@ mod tests {
             license_id: "license-test".into(),
             customer_account_id: "account-test".into(),
             installation_id: "installation-test".into(),
+            device_key_fingerprint: "tpm-key-fingerprint-test".into(),
             challenge_nonce: "nonce-test".into(),
             license_term: LicenseTerm::Lifetime,
             deployment_mode: DeploymentMode::MultiPost,
@@ -194,7 +200,7 @@ mod tests {
     fn accepts_valid_offline_license() {
         let (envelope, keys, _, _) = signed_fixture();
         let (claims, state) = verify_signed_license(
-            &envelope, &keys, "installation-test", "nonce-test", 1_900_000_000,
+            &envelope, &keys, "installation-test", "tpm-key-fingerprint-test", "nonce-test", 1_900_000_000,
         ).expect("valid signed license");
         assert_eq!(claims.max_terminals, 5);
         assert_eq!(state, LicenseState::Active);
@@ -204,7 +210,16 @@ mod tests {
     fn rejects_license_for_another_installation() {
         let (envelope, keys, _, _) = signed_fixture();
         assert!(verify_signed_license(
-            &envelope, &keys, "different-installation", "nonce-test", 1_900_000_000,
+            &envelope, &keys, "different-installation", "tpm-key-fingerprint-test", "nonce-test", 1_900_000_000,
+        ).is_err());
+    }
+
+
+    #[test]
+    fn rejects_license_cloned_to_another_hardware_key() {
+        let (envelope, keys, _, _) = signed_fixture();
+        assert!(verify_signed_license(
+            &envelope, &keys, "installation-test", "different-tpm-key", "nonce-test", 1_900_000_000,
         ).is_err());
     }
 
@@ -212,7 +227,7 @@ mod tests {
     fn rejects_replayed_or_wrong_challenge() {
         let (envelope, keys, _, _) = signed_fixture();
         assert!(verify_signed_license(
-            &envelope, &keys, "installation-test", "different-nonce", 1_900_000_000,
+            &envelope, &keys, "installation-test", "tpm-key-fingerprint-test", "different-nonce", 1_900_000_000,
         ).is_err());
     }
 
@@ -223,7 +238,7 @@ mod tests {
         parsed.payload_base64 = BASE64.encode(b"{\"license_id\":\"forged\"}");
         let tampered = serde_json::to_vec(&parsed).expect("tampered envelope");
         assert!(verify_signed_license(
-            &tampered, &keys, "installation-test", "nonce-test", 1_900_000_000,
+            &tampered, &keys, "installation-test", "tpm-key-fingerprint-test", "nonce-test", 1_900_000_000,
         ).is_err());
     }
 
@@ -231,7 +246,7 @@ mod tests {
     fn rejects_expired_offline_entitlement() {
         let (envelope, keys, _, _) = signed_fixture();
         assert!(verify_signed_license(
-            &envelope, &keys, "installation-test", "nonce-test", 2_000_000_001,
+            &envelope, &keys, "installation-test", "tpm-key-fingerprint-test", "nonce-test", 2_000_000_001,
         ).is_err());
     }
 }
