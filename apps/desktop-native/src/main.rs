@@ -12,8 +12,10 @@
 //! the signed-in role may access. See `docs/RUST_DESKTOP_MIGRATION.md`.
 
 mod local_store;
+mod orders_client;
 mod supabase;
 mod ui;
+mod ui_orders;
 mod ui_views;
 
 use eframe::egui;
@@ -81,6 +83,42 @@ enum Cmd {
     AdjustStock {
         body: Value,
     },
+    LoadOrders {
+        org_id: String,
+        store_ids: Vec<String>,
+    },
+    TransitionOrder {
+        order_id: String,
+        next: OrderStatus,
+        note: Option<String>,
+    },
+    AssignCourier {
+        order_id: String,
+        courier_uid: String,
+    },
+    TransitionDelivery {
+        order_id: String,
+        next: DeliveryStatus,
+        note: Option<String>,
+    },
+    RecordCod {
+        order_id: String,
+        amount_minor: i64,
+        recipient_name: String,
+        otp: String,
+        png_bytes: Vec<u8>,
+        signature_path: String,
+        device_id: String,
+        idempotency_key: String,
+    },
+    ReconcileCod {
+        org_id: String,
+        store_id: String,
+        courier_uid: String,
+        handed_over_minor: i64,
+        justification: Option<String>,
+        idempotency_key: String,
+    },
     Logout,
 }
 
@@ -103,6 +141,10 @@ enum Msg {
     ProductCreated(Result<Product, ApiError>),
     ProductUpdated(Result<Product, ApiError>),
     StockAdjusted(Result<StockMovement, ApiError>),
+    OrdersLoaded(Result<orders_client::OrdersData, ApiError>),
+    OrdersMutation(Result<(), ApiError>),
+    CodRecorded(Result<orders_client::CodRpcOutcome, ApiError>),
+    Reconciled(Result<CourierReconciliation, ApiError>),
 }
 
 fn spawn_backend(
@@ -331,6 +373,117 @@ fn spawn_backend(
                         };
                         let _ = tx.send(Msg::StockAdjusted(result));
                     }
+                    Cmd::LoadOrders { org_id, store_ids } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.load_orders_workspace(&org_id, &store_ids).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::OrdersLoaded(result));
+                    }
+                    Cmd::TransitionOrder {
+                        order_id,
+                        next,
+                        note,
+                    } => {
+                        let result = match client.as_mut() {
+                            Some(c) => {
+                                c.transition_web_order(&order_id, next, note.as_deref())
+                                    .await
+                            }
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::OrdersMutation(result));
+                    }
+                    Cmd::AssignCourier {
+                        order_id,
+                        courier_uid,
+                    } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.assign_courier(&order_id, &courier_uid).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::OrdersMutation(result));
+                    }
+                    Cmd::TransitionDelivery {
+                        order_id,
+                        next,
+                        note,
+                    } => {
+                        let result = match client.as_mut() {
+                            Some(c) => {
+                                c.transition_web_delivery(&order_id, next, note.as_deref())
+                                    .await
+                            }
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::OrdersMutation(result));
+                    }
+                    Cmd::RecordCod {
+                        order_id,
+                        amount_minor,
+                        recipient_name,
+                        otp,
+                        png_bytes,
+                        signature_path,
+                        device_id,
+                        idempotency_key,
+                    } => {
+                        let result = match client.as_mut() {
+                            Some(c) => match c.upload_signature(&signature_path, png_bytes).await {
+                                Ok(()) => {
+                                    c.record_cod_collection(
+                                        &order_id,
+                                        amount_minor,
+                                        &recipient_name,
+                                        &otp,
+                                        &signature_path,
+                                        &device_id,
+                                        &idempotency_key,
+                                    )
+                                    .await
+                                }
+                                Err(err) => Err(err),
+                            },
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::CodRecorded(result));
+                    }
+                    Cmd::ReconcileCod {
+                        org_id,
+                        store_id,
+                        courier_uid,
+                        handed_over_minor,
+                        justification,
+                        idempotency_key,
+                    } => {
+                        let result = match client.as_mut() {
+                            Some(c) => {
+                                c.reconcile_courier_cod(
+                                    &org_id,
+                                    &store_id,
+                                    &courier_uid,
+                                    handed_over_minor,
+                                    justification,
+                                    &idempotency_key,
+                                )
+                                .await
+                            }
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::Reconciled(result));
+                    }
                 }
             }
         });
@@ -389,6 +542,10 @@ fn resolve_config(settings: &Settings) -> Option<SupabaseConfig> {
 enum Tab {
     Caisse,
     Backoffice,
+    Commandes,
+    Livreur,
+    Retours,
+    Suivi,
     RapportZ,
     Parametres,
 }
@@ -469,6 +626,33 @@ struct PosApp {
     form_allow_offline: bool,
     adjust_delta_input: String,
     adjust_reason: String,
+
+    // Orders / deliveries / COD / returns (native spaces)
+    orders: Vec<WebOrder>,
+    collections: Vec<CodCollection>,
+    reconciliations: Vec<CourierReconciliation>,
+    zones: Vec<DeliveryZone>,
+    org_members: Vec<OrganizationMember>,
+    returns: Vec<ReturnRecord>,
+    selected_order: Option<String>,
+    assign_courier_uid: String,
+    delivery_note: String,
+    failed_reason: String,
+    cod_amount_input: String,
+    cod_recipient: String,
+    cod_otp: String,
+    signature_strokes: Vec<Vec<egui::Pos2>>,
+    reconcile_courier_uid: String,
+    reconcile_handed_input: String,
+    reconcile_justification: String,
+    tracking_query: String,
+    ret_source_type: String,
+    ret_source_id: String,
+    ret_product_id: String,
+    ret_product_name: String,
+    ret_qty_input: String,
+    ret_reason: String,
+    selected_return: Option<String>,
 }
 
 fn js_number(value: f64) -> String {
@@ -562,6 +746,31 @@ impl PosApp {
             form_allow_offline: true,
             adjust_delta_input: String::new(),
             adjust_reason: "purchase_receipt".to_string(),
+            orders: Vec::new(),
+            collections: Vec::new(),
+            reconciliations: Vec::new(),
+            zones: Vec::new(),
+            org_members: Vec::new(),
+            returns: load_returns(),
+            selected_order: None,
+            assign_courier_uid: String::new(),
+            delivery_note: String::new(),
+            failed_reason: String::new(),
+            cod_amount_input: String::new(),
+            cod_recipient: String::new(),
+            cod_otp: String::new(),
+            signature_strokes: Vec::new(),
+            reconcile_courier_uid: String::new(),
+            reconcile_handed_input: String::new(),
+            reconcile_justification: String::new(),
+            tracking_query: String::new(),
+            ret_source_type: "pos_sale".to_string(),
+            ret_source_id: String::new(),
+            ret_product_id: String::new(),
+            ret_product_name: String::new(),
+            ret_qty_input: String::new(),
+            ret_reason: String::new(),
+            selected_return: None,
         };
 
         let mut app = app;
@@ -664,6 +873,17 @@ impl PosApp {
             }
         }
         self.refresh_session_sales();
+        self.load_orders();
+    }
+
+    fn load_orders(&mut self) {
+        if let (Some(m), Some(ws)) = (self.membership().cloned(), self.workspace.clone()) {
+            let store_ids: Vec<String> = ws.stores.iter().map(|s| s.id.clone()).collect();
+            self.send(Cmd::LoadOrders {
+                org_id: m.organization_id,
+                store_ids,
+            });
+        }
     }
 
     fn refresh_session_sales(&mut self) {
@@ -1239,6 +1459,76 @@ impl PosApp {
                         }
                         self.adjust_delta_input.clear();
                         self.notice = Some("Stock ajusté.".to_string());
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::OrdersLoaded(result) => {
+                self.busy = false;
+                match result {
+                    Ok(data) => {
+                        self.org_members = data.members;
+                        self.orders = data.orders;
+                        self.collections = data.collections;
+                        self.reconciliations = data.reconciliations;
+                        self.zones = data.zones;
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::OrdersMutation(result) => {
+                self.busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notice = Some("Commande mise à jour.".to_string());
+                        self.load_orders();
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::CodRecorded(result) => {
+                self.busy = false;
+                match result {
+                    Ok(outcome) => {
+                        self.collections.insert(0, outcome.collection.clone());
+                        if let Some(order) = self
+                            .orders
+                            .iter_mut()
+                            .find(|o| o.id == outcome.collection.order_id)
+                        {
+                            if let Some(status) = outcome.order_status {
+                                order.order_status = status;
+                            }
+                            if let Some(status) = outcome.delivery_status {
+                                order.delivery_status = status;
+                            }
+                            if let Some(status) = outcome.payment_status {
+                                order.payment_status = status;
+                            }
+                            if let Some(collected) = outcome.cod_collected_minor {
+                                order.cod_collected_minor = Some(collected);
+                            }
+                            order.updated_at = now_iso_utc();
+                        }
+                        self.cod_otp.clear();
+                        self.cod_recipient.clear();
+                        self.cod_amount_input.clear();
+                        self.signature_strokes.clear();
+                        self.notice = Some("Encaissement COD enregistré.".to_string());
+                        self.load_orders();
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::Reconciled(result) => {
+                self.busy = false;
+                match result {
+                    Ok(rec) => {
+                        self.reconciliations.insert(0, rec);
+                        self.reconcile_handed_input.clear();
+                        self.reconcile_justification.clear();
+                        self.notice = Some("Caisse livreur rapprochée.".to_string());
+                        self.load_orders();
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }

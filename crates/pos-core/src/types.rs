@@ -416,3 +416,443 @@ pub struct ShopBrandConfig {
     pub show_logo_on_receipt: bool,
     pub updated_at: String,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderStatus {
+    Draft,
+    Placed,
+    Accepted,
+    Preparing,
+    ReadyForDispatch,
+    Completed,
+    Cancelled,
+    Rejected,
+}
+
+impl OrderStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            OrderStatus::Draft => "draft",
+            OrderStatus::Placed => "placed",
+            OrderStatus::Accepted => "accepted",
+            OrderStatus::Preparing => "preparing",
+            OrderStatus::ReadyForDispatch => "ready_for_dispatch",
+            OrderStatus::Completed => "completed",
+            OrderStatus::Cancelled => "cancelled",
+            OrderStatus::Rejected => "rejected",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "draft" => Some(OrderStatus::Draft),
+            "placed" => Some(OrderStatus::Placed),
+            "accepted" => Some(OrderStatus::Accepted),
+            "preparing" => Some(OrderStatus::Preparing),
+            "ready_for_dispatch" => Some(OrderStatus::ReadyForDispatch),
+            "completed" => Some(OrderStatus::Completed),
+            "cancelled" => Some(OrderStatus::Cancelled),
+            "rejected" => Some(OrderStatus::Rejected),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryStatus {
+    NotScheduled,
+    Scheduled,
+    Assigned,
+    PickedUp,
+    InTransit,
+    OutForDelivery,
+    Delivered,
+    DeliveryFailed,
+    ReturnedToStore,
+    ReturnInProgress,
+}
+
+impl DeliveryStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DeliveryStatus::NotScheduled => "not_scheduled",
+            DeliveryStatus::Scheduled => "scheduled",
+            DeliveryStatus::Assigned => "assigned",
+            DeliveryStatus::PickedUp => "picked_up",
+            DeliveryStatus::InTransit => "in_transit",
+            DeliveryStatus::OutForDelivery => "out_for_delivery",
+            DeliveryStatus::Delivered => "delivered",
+            DeliveryStatus::DeliveryFailed => "delivery_failed",
+            DeliveryStatus::ReturnedToStore => "returned_to_store",
+            DeliveryStatus::ReturnInProgress => "return_in_progress",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "not_scheduled" => Some(DeliveryStatus::NotScheduled),
+            "scheduled" => Some(DeliveryStatus::Scheduled),
+            "assigned" => Some(DeliveryStatus::Assigned),
+            "picked_up" => Some(DeliveryStatus::PickedUp),
+            "in_transit" => Some(DeliveryStatus::InTransit),
+            "out_for_delivery" => Some(DeliveryStatus::OutForDelivery),
+            "delivered" => Some(DeliveryStatus::Delivered),
+            "delivery_failed" => Some(DeliveryStatus::DeliveryFailed),
+            "returned_to_store" => Some(DeliveryStatus::ReturnedToStore),
+            "return_in_progress" => Some(DeliveryStatus::ReturnInProgress),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentStatus {
+    PendingCollection,
+    PartiallyCollected,
+    Collected,
+    CollectionFailed,
+    Refunded,
+    Cancelled,
+}
+
+impl PaymentStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            PaymentStatus::PendingCollection => "pending_collection",
+            PaymentStatus::PartiallyCollected => "partially_collected",
+            PaymentStatus::Collected => "collected",
+            PaymentStatus::CollectionFailed => "collection_failed",
+            PaymentStatus::Refunded => "refunded",
+            PaymentStatus::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "pending_collection" => Some(PaymentStatus::PendingCollection),
+            "partially_collected" => Some(PaymentStatus::PartiallyCollected),
+            "collected" => Some(PaymentStatus::Collected),
+            "collection_failed" => Some(PaymentStatus::CollectionFailed),
+            "refunded" => Some(PaymentStatus::Refunded),
+            "cancelled" => Some(PaymentStatus::Cancelled),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FulfillmentMode {
+    HomeDelivery,
+    ClickAndCollect,
+}
+
+impl FulfillmentMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FulfillmentMode::HomeDelivery => "home_delivery",
+            FulfillmentMode::ClickAndCollect => "click_and_collect",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryZone {
+    pub id: String,
+    pub organization_id: String,
+    pub store_id: String,
+    pub wilaya: String,
+    pub commune: String,
+    pub fee_minor: i64,
+    pub free_threshold_minor: Option<i64>,
+    pub min_order_minor: i64,
+    pub estimated_delay_label: String,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebOrderLine {
+    pub id: String,
+    pub product_id: String,
+    pub snapshot_name: String,
+    pub snapshot_sku: String,
+    pub unit_price_minor: i64,
+    pub quantity: f64,
+    pub line_total_minor: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimelineDimension {
+    Order,
+    Delivery,
+    Payment,
+}
+
+impl TimelineDimension {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TimelineDimension::Order => "order",
+            TimelineDimension::Delivery => "delivery",
+            TimelineDimension::Payment => "payment",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderTimelineEntry {
+    pub id: String,
+    pub timestamp: String,
+    pub actor_uid: String,
+    pub actor_name: String,
+    pub dimension: TimelineDimension,
+    pub from_state: String,
+    pub to_state: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryAttempt {
+    pub id: String,
+    pub timestamp: String,
+    pub courier_uid: String,
+    pub outcome: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub recipient_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub otp_verified: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub signature_data_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebOrder {
+    pub id: String,
+    pub order_number: String,
+    pub tracking_token: String,
+    pub organization_id: String,
+    pub store_id: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub customer_uid: Option<String>,
+    pub customer_name: String,
+    pub customer_phone: String,
+    pub wilaya: String,
+    pub commune: String,
+    pub address_line: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub landmark: Option<String>,
+    pub fulfillment_mode: FulfillmentMode,
+    pub payment_method: String,
+    pub order_status: OrderStatus,
+    pub delivery_status: DeliveryStatus,
+    pub payment_status: PaymentStatus,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub assigned_courier_uid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub assigned_courier_name: Option<String>,
+    pub subtotal_minor: i64,
+    pub discount_minor: i64,
+    pub delivery_fee_minor: i64,
+    pub total_minor: i64,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cod_collected_minor: Option<i64>,
+    pub currency: String,
+    pub lines: Vec<WebOrderLine>,
+    pub timeline: Vec<OrderTimelineEntry>,
+    pub attempts: Vec<DeliveryAttempt>,
+    pub delivery_otp: String,
+    pub idempotency_key: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub sync_state: SyncState,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodCollection {
+    pub id: String,
+    pub organization_id: String,
+    pub store_id: String,
+    pub order_id: String,
+    pub order_number: String,
+    pub courier_uid: String,
+    pub courier_name: String,
+    pub device_id: String,
+    pub amount_minor: i64,
+    pub idempotency_key: String,
+    pub payload_hash: String,
+    pub reconciled: bool,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub reconciliation_id: Option<String>,
+    pub collected_at: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub recipient_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub recorded_by_uid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub signature_storage_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub signature_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CourierReconciliation {
+    pub id: String,
+    pub organization_id: String,
+    pub store_id: String,
+    pub courier_uid: String,
+    pub courier_name: String,
+    pub expected_minor: i64,
+    pub handed_over_minor: i64,
+    pub variance_minor: i64,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub justification: Option<String>,
+    pub verified_by_uid: String,
+    pub collection_ids: Vec<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnStatus {
+    Requested,
+    UnderReview,
+    Approved,
+    Rejected,
+    AwaitingItem,
+    Received,
+    Inspected,
+    RefundPending,
+    Refunded,
+    Restocked,
+    Closed,
+    Cancelled,
+}
+
+impl ReturnStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ReturnStatus::Requested => "requested",
+            ReturnStatus::UnderReview => "under_review",
+            ReturnStatus::Approved => "approved",
+            ReturnStatus::Rejected => "rejected",
+            ReturnStatus::AwaitingItem => "awaiting_item",
+            ReturnStatus::Received => "received",
+            ReturnStatus::Inspected => "inspected",
+            ReturnStatus::RefundPending => "refund_pending",
+            ReturnStatus::Refunded => "refunded",
+            ReturnStatus::Restocked => "restocked",
+            ReturnStatus::Closed => "closed",
+            ReturnStatus::Cancelled => "cancelled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectionCondition {
+    Resellable,
+    Damaged,
+    Incomplete,
+    ToInspect,
+}
+
+impl InspectionCondition {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            InspectionCondition::Resellable => "resellable",
+            InspectionCondition::Damaged => "damaged",
+            InspectionCondition::Incomplete => "incomplete",
+            InspectionCondition::ToInspect => "to_inspect",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnLine {
+    pub product_id: String,
+    pub snapshot_name: String,
+    pub quantity: f64,
+    pub unit_price_minor: i64,
+    pub line_refund_minor: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnSourceType {
+    PosSale,
+    WebOrder,
+}
+
+impl ReturnSourceType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ReturnSourceType::PosSale => "pos_sale",
+            ReturnSourceType::WebOrder => "web_order",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnRecord {
+    pub id: String,
+    pub return_number: String,
+    pub organization_id: String,
+    pub store_id: String,
+    pub source_type: ReturnSourceType,
+    pub source_id: String,
+    pub source_reference: String,
+    pub status: ReturnStatus,
+    pub reason: String,
+    pub inspection_condition: InspectionCondition,
+    pub refund_amount_minor: i64,
+    pub requires_approval: bool,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub approved_by_uid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub refund_idempotency_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub refunded_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub restocked_at: Option<String>,
+    pub lines: Vec<ReturnLine>,
+    pub created_by_uid: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerAddress {
+    pub id: String,
+    pub label: String,
+    pub wilaya: String,
+    pub commune: String,
+    pub address_line: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub landmark: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomerProfile {
+    pub id: String,
+    pub auth_user_id: String,
+    pub display_name: String,
+    pub phone: String,
+    pub email: String,
+    pub addresses: Vec<CustomerAddress>,
+}

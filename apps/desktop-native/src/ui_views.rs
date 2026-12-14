@@ -398,10 +398,34 @@ impl eframe::App for PosApp {
         let show_caisse = can_access_space(role, AppSpace::Pos);
         let show_bo = can_access_space(role, AppSpace::Backoffice);
         let show_z = show_caisse || show_bo;
+        let actor_opt = self.actor();
+        let show_commandes = show_bo
+            || actor_opt
+                .as_ref()
+                .map(|a| has_permission(Some(a), Permission::OrdersView))
+                .unwrap_or(false);
+        let show_livreur = can_access_space(role, AppSpace::Courier)
+            || actor_opt
+                .as_ref()
+                .map(|a| has_permission(Some(a), Permission::DeliveriesView))
+                .unwrap_or(false);
+        let show_retours = show_caisse || show_bo;
+        let fallback_tab = if show_caisse {
+            Tab::Caisse
+        } else if show_livreur {
+            Tab::Livreur
+        } else if show_bo {
+            Tab::Backoffice
+        } else {
+            Tab::Parametres
+        };
         match self.tab {
-            Tab::Caisse if !show_caisse => self.tab = Tab::Backoffice,
-            Tab::Backoffice if !show_bo => self.tab = Tab::Caisse,
-            Tab::RapportZ if !show_z => self.tab = Tab::Caisse,
+            Tab::Caisse if !show_caisse => self.tab = fallback_tab,
+            Tab::Backoffice if !show_bo => self.tab = fallback_tab,
+            Tab::Commandes if !show_commandes => self.tab = fallback_tab,
+            Tab::Livreur if !show_livreur => self.tab = fallback_tab,
+            Tab::Retours if !show_retours => self.tab = fallback_tab,
+            Tab::RapportZ if !show_z => self.tab = fallback_tab,
             _ => {}
         }
 
@@ -495,6 +519,33 @@ impl eframe::App for PosApp {
                 {
                     self.tab = Tab::Backoffice;
                 }
+                if show_commandes
+                    && ui
+                        .selectable_label(self.tab == Tab::Commandes, "Commandes")
+                        .clicked()
+                {
+                    self.tab = Tab::Commandes;
+                }
+                if show_livreur
+                    && ui
+                        .selectable_label(self.tab == Tab::Livreur, "Livreur")
+                        .clicked()
+                {
+                    self.tab = Tab::Livreur;
+                }
+                if show_retours
+                    && ui
+                        .selectable_label(self.tab == Tab::Retours, "Retours")
+                        .clicked()
+                {
+                    self.tab = Tab::Retours;
+                }
+                if ui
+                    .selectable_label(self.tab == Tab::Suivi, "Suivi client")
+                    .clicked()
+                {
+                    self.tab = Tab::Suivi;
+                }
                 if show_z
                     && ui
                         .selectable_label(self.tab == Tab::RapportZ, "Rapport Z")
@@ -532,6 +583,10 @@ impl eframe::App for PosApp {
         match self.tab {
             Tab::Caisse => self.show_caisse(ctx),
             Tab::Backoffice => self.show_backoffice(ctx),
+            Tab::Commandes => self.show_commandes(ctx),
+            Tab::Livreur => self.show_livreur(ctx),
+            Tab::Retours => self.show_retours(ctx),
+            Tab::Suivi => self.show_suivi(ctx),
             Tab::RapportZ => self.show_z_report(ctx),
             Tab::Parametres => self.show_settings(ctx),
         }
@@ -541,6 +596,7 @@ impl eframe::App for PosApp {
             self.last_sale = None;
             self.closed_info = None;
             self.confirm_close = false;
+            self.selected_order = None;
             self.clear_product_form();
             self.refresh_session_sales();
         }

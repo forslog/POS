@@ -75,11 +75,20 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
      écrans natifs Caisse (session, panier, scan, remise, espèces/carte/mixte,
      copie du ticket), Backoffice (produits, création/édition, ajustement de
      stock) et Rapport Z avec clôture de session.
-   - Reste : commandes web, livraisons/COD, retours, zones, membres, achats,
-     marges/CSV/analytics (`reports.ts`), écrans Boutique, Livreur, Suivi client.
+   - Fait (v1.0.2) : domaine commandes/livraisons/COD/retours/zones/membres
+     porté dans `pos-core` (`src/orders.rs`, tests miroirs du TS) ; écrans
+     natifs Commandes (transitions + affectation livreur via les RPC web),
+     Livreur (avancement, échec motivé, encaissement COD avec OTP + signature
+     PNG uploadée dans `delivery-proofs`, rapprochement de caisse livreur),
+     Retours (création/inspection/remboursement/réintégration via le domaine,
+     stock réintégré par `pos_adjust_stock`, demandes conservées localement
+     dans `returns.json`) et Suivi client (recherche + historique).
+   - Reste : achats (bons de commande, fournisseurs), marges/CSV/analytics
+     (`reports.ts`), écrans de gestion des zones et des membres (domaine déjà
+     porté), impression thermique de ticket.
    - i18n fr/en complète ; l’arabe exigera une police arabe embarquée (la police
      par défaut d’egui ne couvre pas l’arabe).
-   - Impression de ticket (crates Rust d’impression thermique à évaluer).
+   - Google OAuth dans l’exe natif (aujourd’hui : email/mot de passe uniquement).
 
 4. **M4 — Bascule de la release Windows (faite pour l’exe)**
    - `release.yml` : le job Windows construit `apps/desktop-native`
@@ -98,9 +107,9 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
 
 ## Reste à porter depuis `src/domain/rules.ts` / `reports.ts`
 
-- `placeWebOrder`, transitions commande/livraison, `recordCodCollection`,
-  `reconcileCourierCash`, retours (`createReturnRequest`, `processReturnStep`),
-  frais de livraison, zones, membres, adresses client, outbox par lots.
-- `reports.ts` : création/mise à jour produit, réception d’achat, marges,
-  CSV, statistiques boutique, analytics demande/profit
-  (le rapport Z de session est déjà porté dans `pos-core`).
+- Tout `rules.ts` est porté dans `pos-core` (`rules.rs` + `orders.rs`) :
+  commandes web, transitions, COD, retours, frais de livraison, zones,
+  membres, adresses client, outbox par lots.
+- `reports.ts` : réception d’achat, marges, CSV, statistiques boutique,
+  analytics demande/profit (rapport Z et création/édition produit via RPC
+  déjà couverts côté natif).

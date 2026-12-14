@@ -117,3 +117,53 @@ pub fn clear_refresh_token() {
         let _ = entry.delete_credential();
     }
 }
+
+/// Persistent per-installation device id (UUID-shaped), generated once
+/// and stored in a plain file (identifies the device, not a secret).
+pub fn device_id() -> String {
+    let path = app_data_dir().join("device_id.txt");
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        let trimmed = existing.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    let seed = format!("{}-{}", std::process::id(), now_ms());
+    let h1 = pos_core::deterministic_hash(&seed);
+    let h2 = pos_core::deterministic_hash(&format!("{seed}-device"));
+    let hex: String = format!("{h1}{h2}")
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .collect();
+    let hex = format!("{hex:0<32}");
+    let id = format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    );
+    let _ = std::fs::write(&path, &id);
+    id
+}
+
+fn returns_path() -> PathBuf {
+    app_data_dir().join("returns.json")
+}
+
+/// Returns are managed locally on this workstation (created and
+/// processed with the `pos-core` domain rules); restock movements are
+/// persisted server-side through `pos_adjust_stock`.
+pub fn load_returns() -> Vec<pos_core::types::ReturnRecord> {
+    std::fs::read_to_string(returns_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_returns(items: &[pos_core::types::ReturnRecord]) {
+    if let Ok(raw) = serde_json::to_string_pretty(items) {
+        let _ = std::fs::write(returns_path(), raw);
+    }
+}

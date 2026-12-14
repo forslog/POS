@@ -98,6 +98,18 @@ impl Client {
         self.refresh_token = None;
     }
 
+    pub(crate) fn config(&self) -> &SupabaseConfig {
+        &self.config
+    }
+
+    pub(crate) fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub(crate) fn access_token(&self) -> String {
+        self.auth_header_value()
+    }
+
     fn auth_header_value(&self) -> String {
         self.access_token
             .clone()
