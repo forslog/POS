@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { patchAndroidVersion } from './android-version.mjs';
+
 const root = process.cwd();
 const googleWebClientId = process.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
 if (!googleWebClientId) {
@@ -46,7 +48,7 @@ import android.util.Log;`,
     'public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {',
   );
   source = source.replace(
-    /public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin \{\s*\}/,
+    /public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin \\{\\s*\\}/,
     `public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -81,10 +83,7 @@ const [major, minor, patch] = stableVersion.split('.').map(Number);
 if (![major, minor, patch].every(Number.isInteger)) throw new Error(`Version Android invalide : ${version}`);
 const calculatedVersionCode = major * 1_000_000 + minor * 1_000 + patch;
 const versionCode = process.env.ANDROID_VERSION_CODE ? Number(process.env.ANDROID_VERSION_CODE) : calculatedVersionCode;
-if (versionCode < 1 || versionCode > 2_100_000_000) throw new Error(`versionCode Android hors limite : ${versionCode}`);
 let gradle = fs.readFileSync(gradlePath, 'utf8');
-gradle = gradle.replace(/versionCode\s*(?:=\s*)?\\d+/, `versionCode ${versionCode}`);
-gradle = gradle.replace(/versionName\s*(?:=\s*)?"[^"]+"/, `versionName "${version}"`);
-if (!gradle.includes(`versionName "${version}"`)) throw new Error('Impossible de configurer versionName dans build.gradle.');
+gradle = patchAndroidVersion(gradle, version, versionCode);
 fs.writeFileSync(gradlePath, gradle);
 console.log(`Android version set to ${version} (code ${versionCode})`);
