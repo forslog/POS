@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` vérifié après raccordement fournisseur : `f961bef8d3d2bb6da36948e5c2faa588d77aa5b8`.
+> HEAD `main` vérifié après finalisation du formulaire fournisseur : `b6d22ecdd24ec086d8c46d0d8f66f3697be0b88c`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -31,6 +31,15 @@
 - Le sélecteur de création de bons de commande ne propose que les fournisseurs actifs.
 - Commits sur `main` : `718aed1` (handler RPC), `e415603` (interface), `e698fdf` (raccordement props), `f961bef` (correction structure formulaire).
 - Validation CI sur le SHA final et recette navigateur restent en attente. Le test SQL `persistent_supplier_purchase_receipts.sql` couvre la RPC, pas le nouveau parcours React. Ne pas déclarer le chantier fournisseurs terminé avant CI verte et recette Owner/Admin.
+
+## Finalisation du formulaire fournisseur — 14/12/2026
+
+- Correction de la structure JSX du formulaire d'édition et distinction explicite du message de succès création/modification.
+- Le bouton « Nouveau fournisseur » réinitialise désormais le mode édition et l'état actif pour éviter de réutiliser accidentellement l'identifiant d'un fournisseur précédent.
+- Le chargement de toutes les lignes fournisseurs et la limitation du sélecteur PO aux seuls fournisseurs actifs sont conservés.
+- Correctifs complémentaires présents dans les commits intermédiaires de la même séquence : hydratation de `updated_at` après création, désactivation du formulaire de nouveau PO lorsqu'aucun fournisseur actif n'existe, consolidation du handler RPC.
+- Test Supabase `supabase/tests/persistent_supplier_purchase_receipts.sql` exécuté sur le projet `mevzxtxsctuxmogywwyw` : aucune erreur retournée ; script rollback-only, aucun résidu métier attendu.
+- CI du commit `b6d22ec` en cours au dernier contrôle. La recette navigateur reste nécessaire ; le chantier n'est pas encore DONE.
 
 ## État P0/P1 revalidé — 14/12/2026
 
