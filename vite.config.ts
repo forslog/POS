@@ -30,20 +30,20 @@ export default defineConfig(() => {
           scope: pwaBase,
           icons: [
             {
-              src: `${pwaBase}brand-icon.png`,
-              sizes: '220x218',
+              src: `${pwaBase}pwa-192x192.png`,
+              sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: `${pwaBase}brand-icon.png`,
-              sizes: '220x218',
+              src: `${pwaBase}pwa-512x512.png`,
+              sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: `${pwaBase}brand-icon.png`,
-              sizes: '220x218',
+              src: `${pwaBase}pwa-maskable-512x512.png`,
+              sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
             },
