@@ -1581,3 +1581,9 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Animations d’entrée et pulsation discrète limitées à `opacity/transform`, avec désactivation via `prefers-reduced-motion`.
 - Commits applicatifs sur `main` : `f271bcd079e0753e8bab1b3a181ec46847afc3d4` (structure visuelle), puis `75774cee660a38bcd1b36c4261372ebd13af79af` (explications détaillées).
 - Validation : HEAD vérifié sur le second commit. Aucun run GitHub Actions ni statut de commit n’a été retourné pour ce SHA ; build/typecheck et recette navigateur restent donc **NON VALIDÉS**. Vérifier la console aux largeurs mobile/tablette/desktop avant de clôturer le chantier.
+
+
+## 2026-12-14 — Session sans revalidation sur renouvellement et identité Brico Yaïci
+- AuthGate : vérification complète de l’identité/memberships à la connexion explicite ou mise à jour du profil ; le simple événement TOKEN_REFRESHED ne relance plus le contrôle métier. Le client Supabase continue le renouvellement normal des jetons et RLS reste appliqué à chaque requête.
+- Stabilisation du cycle AuthGate : le jeton de session locale Windows est lu via une ref, afin qu’un changement de ce jeton ne réinstalle pas le listener Auth et ne relance pas getSession()/la vérification initiale.
+- Marque : wordmark Brico Yaïci intégré dans l’en-tête e-commerce et fallback du logo de gestion ; favicon source et nom de fenêtre desktop mis à jour. Génération des icônes natives Android/Windows et validation build à confirmer.

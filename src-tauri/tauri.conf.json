@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "POS",
+  "productName": "Brico Yaïci POS",
   "version": "1.0.0",
   "identifier": "dz.selsebil.pos",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "POS",
+        "title": "Brico Yaïci POS",
         "width": 1360,
         "height": 860,
         "minWidth": 1024,

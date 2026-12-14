@@ -326,7 +326,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     <main className="min-h-screen bg-[#F8F9FC] text-slate-900 pb-20 lg:pb-0">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
-          <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="text-base sm:text-lg font-bold tracking-tight text-[#1D3477] whitespace-nowrap shrink-0">Boutiques</a>
+          <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="inline-flex items-center gap-2 min-w-0 shrink-0">
+            <img src="/bricoyaici-logo.svg" alt="Brico Yaïci" className="h-9 w-auto max-w-[150px] object-contain" />
+            <span className="sr-only">Accueil boutiques</span>
+          </a>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"

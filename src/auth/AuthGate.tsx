@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BookOpen } from 'lucide-react';
 import { getSupabasePublicRuntimeConfig, saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
@@ -184,6 +184,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [hasOperationalStore, setHasOperationalStore] = useState(false);
   const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
   const [localSessionToken, setLocalSessionToken] = useState<string | null>(null);
+  const localSessionTokenRef = useRef<string | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [supabaseUrlDraft, setSupabaseUrlDraft] = useState('');
   const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
@@ -210,11 +211,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
           throw new Error('L’identité vérifiée par le moteur natif ne correspond pas à la session active.');
         }
         let reusableLocalSession = false;
-        if (localSessionToken) {
+        const existingToken = localSessionTokenRef.current;
+        if (existingToken) {
           try {
-            const existingLocalSession = await verifyLocalSession(localSessionToken);
+            const existingLocalSession = await verifyLocalSession(existingToken);
             reusableLocalSession = existingLocalSession.user_id === user.id;
-            if (!reusableLocalSession) await revokeLocalSession(localSessionToken);
+            if (!reusableLocalSession) await revokeLocalSession(existingToken);
           } catch {
             reusableLocalSession = false;
           }
@@ -228,9 +230,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
           if (localSession.user_id !== user.id) {
             throw new Error('La session POS locale ne correspond pas à l’identité Supabase.');
           }
+          localSessionTokenRef.current = localSession.token;
           setLocalSessionToken(localSession.token);
         }
       } else {
+        localSessionTokenRef.current = null;
         setLocalSessionToken(null);
       }
       const { data: isSystemOwner, error: ownerCheckError } = await supabase.rpc('pos_is_system_owner');
@@ -323,7 +327,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         message: cause instanceof Error ? cause.message : 'Erreur de session inconnue.',
       });
     }
-  }, [localSessionToken]);
+  }, []);
 
   useEffect(() => {
     if (state.status !== 'ready') return;
@@ -456,8 +460,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
           });
         }
         setState({ status: 'signed_out' });
-      } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        // Leave the Supabase auth callback before requesting the session again.
+      } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        // Re-evaluate identity and memberships only on explicit sign-in/profile updates.
+        // TOKEN_REFRESHED is a transport renewal, not a new login or navigation;
+        // Supabase keeps refreshing tokens and PostgreSQL RLS guards every request.
         queueMicrotask(() => {
           if (active) void refreshSession(session.user);
         });
