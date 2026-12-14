@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` revalidé après la consolidation des preuves SQL : `8d1d640b845429003d64bec3ce803ad37ca15f3b`.
+> HEAD `main` revalidé avant la reprise Populate du 14/12/2026 : `353534f80a43b770cc6b798cca996e6324c23364`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -1406,3 +1406,15 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - CI et déploiement sur le HEAD `42d7464b28276a188e563d2fc9a75d3dd7205769` : CI run `49235009597` PASS ; déploiement Pages `49235009689` PASS ; workflow CD `49235022522` PASS.
 - Limite bloquante pour la clôture E2E complète : aucun tenant jetable avec magasin/dépôt et zone de livraison n'est disponible. L'organisation avec ces prérequis est déjà une boutique publique et contient un lot demo actif ; le second tenant ne possède ni magasin ni dépôt. Une recette persistante ou un clic navigateur sur le tenant public risquerait de toucher les données et commandes visibles. Aucun navigateur authentifié / session Owner de test n'est disponible dans cette exécution. Les tests SQL rollback-only valident le contrat serveur complet mais ne prouvent pas encore le parcours visuel réel dans le navigateur.
 - Statut : **clôture serveur et CI validée ; parcours navigateur Owner → génération → storefront/catalogue → checkout → nettoyage reste ouvert**. Ne pas créer de données persistantes ni nettoyer le lot actif existant pour forcer la clôture. Préparer un tenant de recette isolé (magasin, dépôt, zone, compte Owner) puis exécuter la recette navigateur et contrôler les résidus après suppression.
+
+
+## Reprise du chantier Populate — 14/12/2026
+
+- Reprise vérifiée directement sur `main` : HEAD avant cette entrée `353534f80a43b770cc6b798cca996e6324c23364`. Le commit contient des corrections documentaires de l'audit Owner/Sessions ; le commit Populate précédent `6f3aece` reste dans son historique. Aucun changement de code métier ni mutation persistante de données n'a été réalisé pendant cette reprise.
+- Inventaire Supabase en lecture seule : 6 organisations, 3 magasins, 3 dépôts et 3 lots Populate. Une seule organisation active possède magasin/dépôt et vitrine publique ; elle possède déjà un lot Populate actif et un lot nettoyé. L'autre organisation active ne possède ni magasin ni dépôt. Les autres organisations sont archivées. **Aucune cible jetable et isolée n'est disponible** ; ne pas utiliser la boutique publique existante ni réactiver une organisation archivée pour une recette.
+- Les RPC de création confirment le verrou d'accès : `pos_create_organization` exige une session `private.is_system_owner()`; `bootstrap_organization` est explicitement désactivée (`self_service_owner_bootstrap_disabled`). Une organisation de test persistante ne peut donc pas être créée proprement sans compte Owner authentifié et parcours autorisé. Aucun contournement SQL n'a été tenté.
+- Le dépôt ne déclare pas Playwright ni un script E2E navigateur dans `package.json` ; le répertoire `tests/` ne contient qu'un dossier `fixtures/`. Aucun outil de navigateur authentifié n'est disponible dans la session. Les tests SQL rollback-only déjà consignés valident les invariants serveur, mais ne remplacent pas la recette Owner → génération → storefront → checkout → nettoyage dans un navigateur réel.
+- Vérification CI du SHA `353534f` au moment de cette reprise : job Web (TypeScript, tests domaine/unitaires et build Web) PASS ; Pages PASS ; jobs Windows Rust et Android encore en cours. Ne pas déclarer la CI complète avant la fin des deux jobs natifs.
+- Contrôle complémentaire de l'advisory Supabase : `private.web_order_delivery_secrets` a RLS désactivé. Le contrôle effectif des privilèges n'a observé aucun accès de table SELECT/INSERT/UPDATE pour `anon` ou `authenticated` ; `anon` n'a pas USAGE sur le schéma `private`, et seuls les privilèges du rôle `postgres` sont présents sur la table. L'alerte RLS reste à traiter comme durcissement en défense en profondeur, mais les preuves actuelles ne confirment pas l'exposition directe annoncée par le texte générique de l'advisory. **Aucune activation automatique de RLS sans politiques vérifiées.**
+- **Statut Populate : BACKEND_SQL_VALIDATED / BROWSER_E2E_BLOCKED_EXTERNAL.** Le chantier reste ouvert uniquement sur la recette navigateur isolée et l'obtention d'une CI complète sur le SHA final. Les données métier existantes sont intactes ; aucun lot existant n'a été nettoyé.
+- Prochaine action unique : disposer d'un compte Owner de recette et d'une cible de test dédiée (ou d'un environnement Supabase de staging), puis exécuter le parcours navigateur complet et vérifier l'absence de résidus après nettoyage.
