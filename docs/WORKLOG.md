@@ -1496,3 +1496,13 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Le cas de test LF a été corrigé pour injecter un véritable caractère de nouvelle ligne, et non les deux caractères littéraux antislash+n.
 - Les tests unitaires précédemment présents ne doivent pas être considérés comme passés avant exécution CI sur le nouveau HEAD. Le run #1549 concernait le HEAD précédent et a été interrompu lors des pushes ; les runs du nouveau HEAD doivent confirmer Rust Windows.
 - Statut : **TOKEN_VALIDATOR_RECURSION_FIXED / NEWLINE_CASE_FIXED / CI_PENDING**.
+
+
+## Reprise CI session locale — correction du formatage Rust — 14/12/2026
+
+- Refetch confirmé : `main` était au commit `bf079418ad161e7d69e6f789e688d9b65db813b3`.
+- Le run CI #1557 a confirmé le lint, les tests métier Web, les builds Web et Android, ainsi que les tests `pos-core`, `pos-infra` et `desktop-native`. Le job Windows a échoué avant les tests `src-tauri` : `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` signalait uniquement le formatage de l'appel à `database_pool()` dans `src-tauri/src/lib.rs`.
+- Correction ciblée du formatage dans `src-tauri/src/lib.rs`. Aucun changement fonctionnel ni accès aux données.
+- Les tests `src-tauri` et le build Tauri Windows restent non vérifiés ; le run #1557 est rouge et doit être remplacé par une CI verte sur le commit correctif.
+- PostgreSQL d'intégration, cycle persistant de session et recette sur poste Windows réel restent ouverts. Aucun droit organisation/magasin ni accès LAN n'est accordé par ce travail.
+- Statut : **RUST_FMT_ROOT_CAUSE_IDENTIFIED / FORMAT_FIX_COMMITTED_PENDING_CI / LOCAL_SESSION_DB_INTEGRATION_OPEN**.
