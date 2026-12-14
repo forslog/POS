@@ -1587,3 +1587,10 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - AuthGate : vérification complète de l’identité/memberships à la connexion explicite ou mise à jour du profil ; le simple événement TOKEN_REFRESHED ne relance plus le contrôle métier. Le client Supabase continue le renouvellement normal des jetons et RLS reste appliqué à chaque requête.
 - Stabilisation du cycle AuthGate : le jeton de session locale Windows est lu via une ref, afin qu’un changement de ce jeton ne réinstalle pas le listener Auth et ne relance pas getSession()/la vérification initiale.
 - Marque : wordmark Brico Yaïci intégré dans l’en-tête e-commerce et fallback du logo de gestion ; favicon source et nom de fenêtre desktop mis à jour. Génération des icônes natives Android/Windows et validation build à confirmer.
+
+
+## 2026-12-14 — Assets Brico Yaïci officiels
+- Wordmark : assets/logoBrico1.png ; emblème : assets/iconbrico.png. Copies web sous public/brand-logo.png et public/brand-icon.png.
+- E-commerce public et gestion POS utilisent le wordmark officiel comme fallback ; les logos propres à une boutique restent prioritaires.
+- Favicon, Apple touch icon, manifest PWA et icônes source Tauri utilisent l'emblème officiel. Capacitor porte le nom Brico Yaïci.
+- Vérification du build web/Android/Windows encore requise ; dimensions exactes de l'icône Android et intégration de l'icône dans l'exécutable Windows Rust restent à valider.

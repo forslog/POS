@@ -17,11 +17,11 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['brand-icon.png', 'brand-logo.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: pwaBase,
-          name: 'POS — Point de Vente',
-          short_name: 'POS',
+          name: 'Brico Yaïci — Point de Vente',
+          short_name: 'Brico Yaïci',
           description: 'Point de vente, gestion commerciale et e-commerce.',
           theme_color: '#2F684E',
           background_color: '#F9F7F2',
@@ -30,20 +30,20 @@ export default defineConfig(() => {
           scope: pwaBase,
           icons: [
             {
-              src: `${pwaBase}pwa-192x192.png`,
-              sizes: '192x192',
+              src: `${pwaBase}brand-icon.png`,
+              sizes: '220x218',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: `${pwaBase}pwa-512x512.png`,
-              sizes: '512x512',
+              src: `${pwaBase}brand-icon.png`,
+              sizes: '220x218',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: `${pwaBase}pwa-maskable-512x512.png`,
-              sizes: '512x512',
+              src: `${pwaBase}brand-icon.png`,
+              sizes: '220x218',
               type: 'image/png',
               purpose: 'maskable',
             },

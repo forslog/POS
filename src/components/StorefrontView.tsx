@@ -62,7 +62,7 @@ export function StorefrontView({
   shopConfig,
 }: StorefrontViewProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
-  const brandLogo = resolveAssetUrl(brand.logoUrl);
+  const brandLogo = resolveAssetUrl(brand.logoUrl) || '/brand-logo.png';
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
