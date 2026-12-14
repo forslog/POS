@@ -479,6 +479,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
         await signInWithGoogleNative();
+        // Do not rely only on the auth-state event emitted by the native plugin.
+        // Read the persisted Supabase session and advance the gate explicitly;
+        // this also covers WebView/plugin timing where the event can be missed.
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData.session?.user) {
+          throw new Error('Google a authentifié le compte, mais aucune session POS persistante n’a été créée. Réessayez.');
+        }
+        await refreshSession(sessionData.session.user);
       } else if (isWindowsNativeApp()) {
         await signInWithGoogleWindows();
       } else {
