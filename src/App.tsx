@@ -41,6 +41,7 @@ import type {
   InspectionCondition,
   LanguageCode,
   OrderStatus,
+  OrganizationInvitation,
   OrganizationMember,
   OutboxEvent,
   Product,
@@ -288,6 +289,7 @@ export default function App() {
   const [outbox, setOutbox] = useState<OutboxEvent[]>([]);
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [organizationInvitations, setOrganizationInvitations] = useState<OrganizationInvitation[]>([]);
   const [customerAddresses, setCustomerAddresses] = useState<CustomerAddress[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -685,6 +687,62 @@ export default function App() {
     members.find((member) => member.authUserId === authUser.id && member.role === roleKey && member.isActive) || null
   ), [members, roleKey, authUser.id]);
 
+  async function refreshOrganizationInvitations(): Promise<void> {
+    if (!activeStaffMember || !['owner','admin'].includes(activeStaffMember.role)) {
+      setOrganizationInvitations([]);
+      return;
+    }
+    const { data, error } = await supabase.rpc('pos_list_organization_invitations', {
+      p_organization_id: organizationId,
+    });
+    if (error) throw new Error(error.message || 'Chargement des invitations impossible.');
+    const rows = Array.isArray(data) ? data.filter(isRecord) : [];
+    setOrganizationInvitations(rows.map((row) => ({
+      id: String(row.id || ''),
+      email: String(row.email || ''),
+      role: String(row.role || 'cashier') as StaffRole,
+      storeIds: Array.isArray(row.store_ids) ? row.store_ids.filter((id): id is string => typeof id === 'string') : [],
+      maxDiscountBps: Number(row.max_discount_bps || 0),
+      maxRefundMinor: Number(row.max_refund_minor || 0),
+      expiresAt: String(row.expires_at || ''),
+      acceptedAt: typeof row.accepted_at === 'string' ? row.accepted_at : undefined,
+      revokedAt: typeof row.revoked_at === 'string' ? row.revoked_at : undefined,
+      createdAt: String(row.created_at || ''),
+      status: String(row.status || 'pending') as OrganizationInvitation['status'],
+    })));
+  }
+
+  useEffect(() => {
+    let active = true;
+    if (!activeStaffMember || !['owner','admin'].includes(activeStaffMember.role)) {
+      setOrganizationInvitations([]);
+      return () => { active = false; };
+    }
+    void supabase.rpc('pos_list_organization_invitations', { p_organization_id: organizationId })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setOrganizationInvitations([]);
+          return;
+        }
+        const rows = Array.isArray(data) ? data.filter(isRecord) : [];
+        setOrganizationInvitations(rows.map((row) => ({
+          id: String(row.id || ''),
+          email: String(row.email || ''),
+          role: String(row.role || 'cashier') as StaffRole,
+          storeIds: Array.isArray(row.store_ids) ? row.store_ids.filter((id): id is string => typeof id === 'string') : [],
+          maxDiscountBps: Number(row.max_discount_bps || 0),
+          maxRefundMinor: Number(row.max_refund_minor || 0),
+          expiresAt: String(row.expires_at || ''),
+          acceptedAt: typeof row.accepted_at === 'string' ? row.accepted_at : undefined,
+          revokedAt: typeof row.revoked_at === 'string' ? row.revoked_at : undefined,
+          createdAt: String(row.created_at || ''),
+          status: String(row.status || 'pending') as OrganizationInvitation['status'],
+        })));
+      });
+    return () => { active = false; };
+  }, [activeStaffMember?.role, organizationId]);
+
   const activeSession = useMemo(() => {
     return sessions.find((s) => s.storeId === activeStore.id && s.status === 'open') || null;
   }, [sessions, activeStore.id]);
@@ -1005,6 +1063,66 @@ export default function App() {
     }
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
     await completePendingIdempotencyKey(scope, fingerprint);
+  }
+
+  async function handleInviteOrganizationMember(payload: {
+    email: string;
+    role: StaffRole;
+    storeIds: string[];
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+  }): Promise<{ inviteUrl: string; authActionLink?: string; deliveryStatus: 'email_sent' | 'manual_link'; expiresAt: string }> {
+    if (!activeStaffMember || !['owner','admin'].includes(activeStaffMember.role)) {
+      throw new Error('Seuls Owner et Admin peuvent inviter des membres.');
+    }
+    const requestPayload = {
+      organization_id: organizationId,
+      email: payload.email.trim().toLowerCase(),
+      role: payload.role,
+      store_ids: [...new Set(payload.storeIds)].sort(),
+      max_discount_bps: payload.maxDiscountBps,
+      max_refund_minor: payload.maxRefundMinor,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `organization-invitation:${organizationId}:${requestPayload.email}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.functions.invoke('invite-organization-member', {
+      body: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) throw new Error(error.message || 'Création de l’invitation impossible.');
+    if (!isRecord(data) || typeof data.invite_url !== 'string') {
+      throw new Error('Le service d’invitation n’a pas retourné de lien valide.');
+    }
+    await completePendingIdempotencyKey(scope, fingerprint);
+    await refreshOrganizationInvitations();
+    return {
+      inviteUrl: data.invite_url,
+      authActionLink: typeof data.auth_action_link === 'string' ? data.auth_action_link : undefined,
+      deliveryStatus: data.delivery_status === 'email_sent' ? 'email_sent' : 'manual_link',
+      expiresAt: String(data.expires_at || ''),
+    };
+  }
+
+  async function handleRevokeOrganizationInvitation(invitationId: string): Promise<void> {
+    if (!activeStaffMember || !['owner','admin'].includes(activeStaffMember.role)) {
+      throw new Error('Seuls Owner et Admin peuvent révoquer une invitation.');
+    }
+    const requestPayload = { organization_id: organizationId, invitation_id: invitationId };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `organization-invitation-revoke:${organizationId}:${invitationId}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.rpc('pos_revoke_organization_invitation', {
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        await rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      throw new Error(error.message || 'Révocation de l’invitation impossible.');
+    }
+    if (!isRecord(data)) throw new Error('Réponse de révocation invalide.');
+    await completePendingIdempotencyKey(scope, fingerprint);
+    await refreshOrganizationInvitations();
   }
 
   async function handleUpdateOrganizationMember(payload: {
@@ -2040,6 +2158,9 @@ export default function App() {
             onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
             onCancelPurchaseOrder={handleCancelPurchaseOrder}
             onUpdateOrganizationMember={handleUpdateOrganizationMember}
+            organizationInvitations={organizationInvitations}
+            onInviteOrganizationMember={handleInviteOrganizationMember}
+            onRevokeOrganizationInvitation={handleRevokeOrganizationInvitation}
             onOrderTransition={handleOrderTransition}
             onAssignCourier={handleAssignCourier}
             onReconcileCourier={handleReconcileCourier}
