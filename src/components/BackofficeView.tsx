@@ -1305,7 +1305,13 @@ export function BackofficeView({
                             {formatMoneyDzd(po.totalCostMinor)}
                           </td>
                           <td className="py-3 text-right">
-                            {po.status !== 'received' && po.status !== 'cancelled' ? (
+                            {po.status === 'cancelled' ? (
+                              <span className="font-medium text-red-700 dark:text-red-300">Annulé</span>
+                            ) : po.status === 'received' ? (
+                              <span className="text-[#2F684E] dark:text-[#7EC49E] font-medium">
+                                Reçu ({po.receivedAt ? new Date(po.receivedAt).toLocaleDateString('fr-FR') : 'OK'})
+                              </span>
+                            ) : (
                               <div className="min-w-[190px] space-y-2">
                                 {po.lines.map((line) => {
                                   const lineId = line.id || '';
@@ -1360,10 +1366,6 @@ export function BackofficeView({
                                   );
                                 })}
                               </div>
-                            ) : (
-                              <span className="text-[#2F684E] dark:text-[#7EC49E] font-medium">
-                                Reçu ({po.receivedAt ? new Date(po.receivedAt).toLocaleDateString('fr-FR') : 'OK'})
-                              </span>
                             )}
                           </td>
                         </tr>
