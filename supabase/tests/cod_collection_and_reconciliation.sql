@@ -161,6 +161,10 @@ begin
   if has_table_privilege('authenticated','private.web_order_delivery_secrets','SELECT') then
     raise exception 'delivery_otp_hash_table_must_remain_private';
   end if;
+  if has_table_privilege('authenticated','public.mutation_receipts','SELECT')
+     or has_table_privilege('anon','public.mutation_receipts','SELECT') then
+    raise exception 'checkout_receipts_must_not_expose_delivery_otp';
+  end if;
   if not (select relrowsecurity from pg_class where oid='public.courier_reconciliations'::regclass) then
     raise exception 'courier_reconciliations_rls_must_be_enabled';
   end if;
