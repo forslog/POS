@@ -128,6 +128,14 @@ interface BackofficeViewProps {
     note?: string;
   }) => Promise<void>;
   onReceivePurchaseOrder: (poId: string, items?: Array<{ purchaseOrderLineId: string; quantity: number }>) => Promise<void>;
+  onUpdatePurchaseOrder: (payload: {
+    purchaseOrderId: string;
+    supplierId: string;
+    note?: string;
+    expectedUpdatedAt?: string;
+    lines: Array<{ purchaseOrderLineId: string; quantity: number; unitCostMinor: number }>;
+  }) => Promise<void>;
+  onCancelPurchaseOrder: (payload: { purchaseOrderId: string; reason: string; expectedUpdatedAt?: string }) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification: string | undefined, idempotencyKey: string) => Promise<void>;
@@ -195,6 +203,8 @@ export function BackofficeView({
   onUpdateSupplier,
   onCreatePurchaseOrder,
   onReceivePurchaseOrder,
+  onUpdatePurchaseOrder,
+  onCancelPurchaseOrder,
   onOrderTransition,
   onAssignCourier,
   onReconcileCourier,
@@ -283,6 +293,12 @@ export function BackofficeView({
   const [poUnitCostDzd, setPoUnitCostDzd] = useState('800');
   const [poNote, setPoNote] = useState('');
   const [receiveQtyByLine, setReceiveQtyByLine] = useState<Record<string, string>>({});
+  const [editingPurchaseOrderId, setEditingPurchaseOrderId] = useState<string | null>(null);
+  const [poEditSupplierId, setPoEditSupplierId] = useState('');
+  const [poEditNote, setPoEditNote] = useState('');
+  const [poEditLines, setPoEditLines] = useState<Array<{ lineId: string; quantity: string; unitCostDzd: string }>>([]);
+  const [cancelingPurchaseOrderId, setCancelingPurchaseOrderId] = useState<string | null>(null);
+  const [poCancelReason, setPoCancelReason] = useState('');
   const [purchasingSaving, setPurchasingSaving] = useState(false);
   const [receivingLineIds, setReceivingLineIds] = useState<Set<string>>(() => new Set());
 
