@@ -111,6 +111,11 @@ begin
 
   v_handed := greatest(v_amount-100,0);
   begin
+    perform public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed,'Test de validation.',null);
+    raise exception 'null_reconciliation_idempotency_key_not_rejected';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
     perform public.pos_reconcile_courier_cod(v_org,v_store,v_courier_uid,v_handed,null,gen_random_uuid()::text);
     raise exception 'cod_variance_without_justification_not_rejected';
   exception when invalid_parameter_value then null;
