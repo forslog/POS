@@ -121,6 +121,10 @@ begin
   if v_reactivated->>'status'<>'active' or v_reactivated->>'role'<>'cashier' then
     raise exception 'member_reactivation_or_role_change_failed';
   end if;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_target_uid::text,'role','authenticated')::text,true);
+  if not private.has_store_access(v_org,v_store_id) then
+    raise exception 'reactivated_member_store_scope_not_restored';
+  end if;
 
   insert into public.organization_members(
     organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
