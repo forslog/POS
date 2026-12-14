@@ -126,9 +126,12 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      l’affichage (`display_text`). Impression aussi via le **spooler
      Windows en RAW** (imprimantes USB installées, nom configurable ou
      imprimante par défaut) en plus du TCP réseau.
-   - Reste : impression série (COM) ; les gabarits de documents imprimés
-     (ticket, rapport Z) et les en-têtes CSV restent en français
-     canonique.
+   - Fait (v1.0.10) : impression **série COM** (port + débit configurables)
+     en plus du TCP et du spooler Windows ; gabarits imprimés ticket et
+     rapport Z localisés FR/EN (l’arabe retombe sur le français, les
+     imprimantes thermiques n’ayant pas de page de codes arabe) et
+     en-têtes CSV traduits. Le chantier de migration Rust de l’exe
+     Windows est terminé.
 
 4. **M4 — Bascule de la release Windows (faite pour l’exe)**
    - `release.yml` : le job Windows construit `apps/desktop-native`

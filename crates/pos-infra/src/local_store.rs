@@ -64,8 +64,20 @@ pub struct Settings {
     pub printer_port: u16,
     #[serde(default)]
     pub printer_name: String,
+    #[serde(default = "default_serial_port")]
+    pub printer_serial_port: String,
+    #[serde(default = "default_printer_baud")]
+    pub printer_baud: u32,
     #[serde(default)]
     pub language: String,
+}
+
+fn default_serial_port() -> String {
+    "COM3".to_string()
+}
+
+fn default_printer_baud() -> u32 {
+    9600
 }
 
 impl Default for Settings {
@@ -78,6 +90,8 @@ impl Default for Settings {
             printer_host: String::new(),
             printer_port: default_printer_port(),
             printer_name: String::new(),
+            printer_serial_port: default_serial_port(),
+            printer_baud: default_printer_baud(),
             language: String::new(),
         }
     }

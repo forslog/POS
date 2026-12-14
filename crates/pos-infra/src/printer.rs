@@ -137,14 +137,10 @@ pub fn print_windows(printer_name: &str, payload: &[u8]) -> Result<(), String> {
             unsafe {
                 let job_id = StartDocPrinterW(handle, 1, &doc);
                 if job_id == 0 {
-                    return Err(
-                        "Ouverture du document d’impression impossible.".to_string(),
-                    );
+                    return Err("Ouverture du document d’impression impossible.".to_string());
                 }
                 if !StartPagePrinter(handle).as_bool() {
-                    return Err(
-                        "Démarrage de la page d’impression impossible.".to_string(),
-                    );
+                    return Err("Démarrage de la page d’impression impossible.".to_string());
                 }
                 let mut written: u32 = 0;
                 let ok = WritePrinter(
@@ -172,6 +168,21 @@ pub fn print_windows(printer_name: &str, payload: &[u8]) -> Result<(), String> {
         let _ = (printer_name, payload);
         Err("Impression spooler Windows non disponible sur cette plateforme.".to_string())
     }
+}
+
+/// Sends raw ESC/POS bytes to a serial (COM) thermal printer.
+/// Blocking I/O — only ever invoked from the backend worker.
+pub fn print_serial(port_name: &str, baud: u32, payload: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut port = serialport::new(port_name, baud)
+        .timeout(Duration::from_secs(5))
+        .open()
+        .map_err(|e| format!("Port série {port_name} injoignable : {e}"))?;
+    port.write_all(payload)
+        .map_err(|e| format!("Écriture vers l’imprimante série impossible : {e}"))?;
+    port.flush()
+        .map_err(|e| format!("Écriture vers l’imprimante série impossible : {e}"))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -206,6 +217,12 @@ mod tests {
     #[test]
     fn windows_spooler_unknown_printer_errors() {
         let result = print_windows("POS-IMPRIMANTE-INTROUVABLE-XYZ", b"test");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn serial_unknown_port_errors() {
+        let result = print_serial("COM99", 9600, b"test");
         assert!(result.is_err());
     }
 }

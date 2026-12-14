@@ -283,6 +283,8 @@ struct PosApp {
     printer_host_input: String,
     printer_port_input: String,
     printer_name_input: String,
+    printer_serial_input: String,
+    printer_baud_input: String,
     lang: Lang,
 }
 
@@ -444,6 +446,8 @@ impl PosApp {
             printer_host_input: String::new(),
             printer_port_input: "9100".to_string(),
             printer_name_input: String::new(),
+            printer_serial_input: "COM3".to_string(),
+            printer_baud_input: "9600".to_string(),
             lang: Lang::Fr,
         };
 
@@ -453,6 +457,8 @@ impl PosApp {
         app.printer_host_input = app.settings.printer_host.clone();
         app.printer_port_input = app.settings.printer_port.to_string();
         app.printer_name_input = app.settings.printer_name.clone();
+        app.printer_serial_input = app.settings.printer_serial_port.clone();
+        app.printer_baud_input = app.settings.printer_baud.to_string();
         app.lang = Lang::from_code(&app.settings.language.clone());
         let _ = app.cmd_tx.send(Cmd::LoadLocalState);
         if let Some(config) = &config {
@@ -912,14 +918,34 @@ impl PosApp {
         });
     }
 
-    fn receipt_text(sale: &Sale) -> String {
+    fn receipt_text(sale: &Sale, lang: Lang) -> String {
+        // Printed documents stay in FR/EN; Arabic falls back to French
+        // (thermal printers have no Arabic codepage, accents are folded).
+        let (ticket, discount, subtotal, vat, tendered, change) = match lang {
+            Lang::En => (
+                "Receipt",
+                "Discount",
+                "Subtotal",
+                "incl. VAT",
+                "Tendered",
+                "Change",
+            ),
+            _ => (
+                "Ticket",
+                "Remise",
+                "Sous-total",
+                "dont TVA",
+                "Reçu",
+                "Monnaie",
+            ),
+        };
         let mut text = format!(
-            "POS — Ticket {}\n{}\n------------------------------\n",
+            "POS - {ticket} {}\n{}\n------------------------------\n",
             sale.receipt_number, sale.finalized_at
         );
         for line in &sale.lines {
             text.push_str(&format!(
-                "{} × {} — {}\n",
+                "{} x {} - {}\n",
                 js_number(line.quantity),
                 line.snapshot_name,
                 format_money_dzd(line.line_total_minor)
@@ -928,30 +954,25 @@ impl PosApp {
         text.push_str("------------------------------\n");
         if sale.discount_minor > 0 {
             text.push_str(&format!(
-                "Remise : -{}\n",
+                "{discount} : -{}\n",
                 format_money_dzd(sale.discount_minor)
             ));
         }
         text.push_str(&format!(
-            "Sous-total : {}\n",
+            "{subtotal} : {}\n",
             format_money_dzd(sale.subtotal_minor)
         ));
-        text.push_str(&format!(
-            "dont TVA : {}\n",
-            format_money_dzd(sale.tax_minor)
-        ));
+        text.push_str(&format!("{vat} : {}\n", format_money_dzd(sale.tax_minor)));
         text.push_str(&format!("TOTAL : {}\n", format_money_dzd(sale.total_minor)));
         if sale.payment_method == PaymentMethod::Cash {
             text.push_str(&format!(
-                "Reçu : {} — Monnaie : {}\n",
+                "{tendered} : {} - {change} : {}\n",
                 format_money_dzd(sale.amount_tendered_minor),
                 format_money_dzd(sale.change_due_minor)
             ));
         }
         text
     }
-
-    // -- message handling -----------------------------------------------------
 
     fn apply_msg(&mut self, msg: Msg) {
         match msg {

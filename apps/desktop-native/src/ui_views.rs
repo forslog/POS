@@ -218,13 +218,18 @@ impl PosApp {
         let sales = self.effective_sales();
         let z_text: Option<String> = session.as_ref().map(|s| {
             let r = compute_session_z_report(s, &sales);
-            format!(
-                "RAPPORT Z\nSession {}\nCaisse {}\nOuverte par {}\n{} \nTickets: {}\nFond de caisse: {}\nTotal TTC: {}\nRemises: {}\nTVA: {}\nNet HT: {}\nEspeces: {}\nCarte: {}\nMixte: {}\nEspeces attendues: {}\nStatut: {}",
-                r.session_id,
-                r.register_id,
-                r.opened_by_name,
-                r.opened_at,
-                r.ticket_count,
+            // Printed document: FR/EN templates (Arabic falls back to FR).
+            let template = match self.lang {
+                Lang::En => "Z REPORT\nSession {}\nRegister {}\nOpened by {}\n{} \nTickets: {}\nOpening cash: {}\nTotal incl. VAT: {}\nDiscounts: {}\nVAT: {}\nNet excl. VAT: {}\nCash: {}\nCard: {}\nMixed: {}\nExpected cash: {}\nStatus: {}",
+                _ => "RAPPORT Z\nSession {}\nCaisse {}\nOuverte par {}\n{} \nTickets: {}\nFond de caisse: {}\nTotal TTC: {}\nRemises: {}\nTVA: {}\nNet HT: {}\nEspeces: {}\nCarte: {}\nMixte: {}\nEspeces attendues: {}\nStatut: {}",
+            };
+            let mut text = template.to_string();
+            let values: Vec<String> = vec![
+                r.session_id.clone(),
+                r.register_id.clone(),
+                r.opened_by_name.clone(),
+                r.opened_at.clone(),
+                r.ticket_count.to_string(),
                 format_money_dzd(r.opening_cash_minor),
                 format_money_dzd(r.gross_ttc_minor),
                 format_money_dzd(r.discount_minor),
@@ -234,8 +239,12 @@ impl PosApp {
                 format_money_dzd(r.card_sales_minor),
                 format_money_dzd(r.mixed_sales_minor),
                 format_money_dzd(r.expected_cash_minor),
-                r.status
-            )
+                r.status.clone(),
+            ];
+            for value in &values {
+                text = text.replacen("{}", value, 1);
+            }
+            text
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading(self.l(
@@ -519,6 +528,7 @@ impl PosApp {
                         "Windows printer (USB)",
                         "طابعة ويندوز (USB)",
                     ),
+                    "serial" => self.l("Série (COM)", "Serial (COM)", "تسلسلي (COM)"),
                     _ => self.l("Aucune imprimante", "No printer", "لا توجد طابعة"),
                 })
                 .show_ui(ui, |ui| {
@@ -553,6 +563,15 @@ impl PosApp {
                     {
                         self.printer_mode_input = "windows".to_string();
                     }
+                    if ui
+                        .selectable_label(
+                            self.printer_mode_input == "serial",
+                            self.l("Série (COM)", "Serial (COM)", "تسلسلي (COM)"),
+                        )
+                        .clicked()
+                    {
+                        self.printer_mode_input = "serial".to_string();
+                    }
                 });
             ui.horizontal(|ui| {
                 ui.label(self.l("Adresse IP :", "IP address:", "عنوان IP :"));
@@ -577,6 +596,18 @@ impl PosApp {
                         .desired_width(240.0),
                 );
             });
+            ui.horizontal(|ui| {
+                ui.label(self.l("Port série :", "Serial port:", "المنفذ التسلسلي :"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.printer_serial_input)
+                        .hint_text("COM3")
+                        .desired_width(110.0),
+                );
+                ui.label(self.l("Vitesse (bauds) :", "Baud rate:", "السرعة (باود) :"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.printer_baud_input).desired_width(90.0),
+                );
+            });
             if ui.button(self.l("Enregistrer l’imprimante", "Save printer", "حفظ الطابعة")).clicked() {
                 do_save_printer = true;
             }
@@ -597,6 +628,8 @@ impl PosApp {
             self.settings.printer_host = self.printer_host_input.trim().to_string();
             self.settings.printer_port = self.printer_port_input.trim().parse().unwrap_or(9100);
             self.settings.printer_name = self.printer_name_input.trim().to_string();
+            self.settings.printer_serial_port = self.printer_serial_input.trim().to_string();
+            self.settings.printer_baud = self.printer_baud_input.trim().parse().unwrap_or(9600);
             let _ = self.cmd_tx.send(Cmd::SaveSettings {
                 settings: self.settings.clone(),
             });

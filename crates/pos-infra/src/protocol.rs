@@ -1232,6 +1232,15 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                                 )
                                 .map_err(ApiError::Business)
                             }
+                            "serial" => {
+                                let payload = crate::printer::build_escpos(&text, 42);
+                                crate::printer::print_serial(
+                                    settings.printer_serial_port.trim(),
+                                    settings.printer_baud,
+                                    &payload,
+                                )
+                                .map_err(ApiError::Business)
+                            }
                             _ => Err(ApiError::Business(
                                 "Aucune imprimante configurée (Paramètres).".to_string(),
                             )),

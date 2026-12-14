@@ -881,14 +881,14 @@ impl PosApp {
                     .striped(true)
                     .show(ui, |ui| {
                         for header in [
-                            "Produit",
-                            "Stock",
-                            "Couverture",
-                            "Fréq.",
-                            "Achetées",
-                            "Profit",
-                            "Marge",
-                            "Coût complet",
+                            self.l("Produit", "Product", "المنتج"),
+                            self.l("Stock", "Stock", "المخزون"),
+                            self.l("Couverture", "Cover", "التغطية"),
+                            self.l("Fréq.", "Freq.", "التكرار"),
+                            self.l("Achetées", "Purchased", "المشتراة"),
+                            self.l("Profit", "Profit", "الربح"),
+                            self.l("Marge", "Margin", "الهامش"),
+                            self.l("Coût complet", "Cost complete", "التكلفة مكتملة"),
                         ] {
                             ui.label(egui::RichText::new(header).strong());
                         }
@@ -928,17 +928,20 @@ impl PosApp {
                     ]
                 })
                 .collect();
-            Some(generate_csv_content(
-                &[
-                    "Ticket",
-                    "Date",
-                    "Paiement",
+            let headers: Vec<String> = vec![
+                self.l("Ticket", "Receipt", "الإيصال"),
+                self.l("Date", "Date", "التاريخ"),
+                self.l("Paiement", "Payment", "الدفع"),
+                self.l(
                     "Total TTC (minor)",
-                    "TVA (minor)",
-                    "Remise (minor)",
-                ],
-                &rows,
-            ))
+                    "Total incl. VAT (minor)",
+                    "المجموع مع الضريبة (minor)",
+                ),
+                self.l("TVA (minor)", "VAT (minor)", "الضريبة (minor)"),
+                self.l("Remise (minor)", "Discount (minor)", "الخصم (minor)"),
+            ];
+            let header_refs: Vec<&str> = headers.iter().map(|s| s.as_str()).collect();
+            Some(generate_csv_content(&header_refs, &rows))
         } else {
             None
         };
@@ -960,20 +963,19 @@ impl PosApp {
                     ]
                 })
                 .collect();
-            Some(generate_csv_content(
-                &[
-                    "Produit",
-                    "SKU",
-                    "Catégorie",
-                    "Stock",
-                    "Fréquence",
-                    "Unités achetées",
-                    "Profit (minor)",
-                    "Marge %",
-                    "Couverture",
-                ],
-                &rows,
-            ))
+            let headers: Vec<String> = vec![
+                self.l("Produit", "Product", "المنتج"),
+                "SKU".to_string(),
+                self.l("Catégorie", "Category", "الفئة"),
+                self.l("Stock", "Stock", "المخزون"),
+                self.l("Fréquence", "Frequency", "التكرار"),
+                self.l("Unités achetées", "Units purchased", "الوحدات المشتراة"),
+                self.l("Profit (minor)", "Profit (minor)", "الربح (minor)"),
+                self.l("Marge %", "Margin %", "الهامش %"),
+                self.l("Couverture", "Cover", "التغطية"),
+            ];
+            let header_refs: Vec<&str> = headers.iter().map(|s| s.as_str()).collect();
+            Some(generate_csv_content(&header_refs, &rows))
         } else {
             None
         };

@@ -616,7 +616,7 @@ impl PosApp {
         }
         if copy_receipt {
             if let Some(sale) = &self.last_sale {
-                ctx.copy_text(Self::receipt_text(sale));
+                ctx.copy_text(Self::receipt_text(sale, self.lang));
                 self.notice = Some(self.l(
                     "Ticket copié dans le presse-papiers.",
                     "Receipt copied to clipboard.",
@@ -626,7 +626,7 @@ impl PosApp {
         }
         if do_print {
             if let Some(sale) = &self.last_sale {
-                let text = Self::receipt_text(sale);
+                let text = Self::receipt_text(sale, self.lang);
                 self.send(Cmd::PrintReceipt { text });
             }
         }
