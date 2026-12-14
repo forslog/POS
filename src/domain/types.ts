@@ -447,6 +447,9 @@ export interface PurchaseOrder {
   createdAt: string;
   receivedAt?: string;
   note?: string;
+  updatedAt?: string;
+  cancellationReason?: string;
+  cancelledAt?: string;
 }
 
 export interface ShopBrandConfig {
