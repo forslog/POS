@@ -35,12 +35,12 @@ pub async fn verify_supabase_access_token(
         || key.len() > 4096
         || key.starts_with("sb_secret_")
         || key.to_ascii_lowercase().contains("service_role")
-        || key.bytes().any(|byte| byte == b'\\r' || byte == b'\\n')
+        || key.bytes().any(|byte| byte == b'\r' || byte == b'\n')
     {
         bail!("Clé publique Supabase invalide");
     }
     let token = access_token.trim();
-    if token.is_empty() || token.len() > 16_384 || token.bytes().any(|byte| byte == b'\\r' || byte == b'\\n') {
+    if token.is_empty() || token.len() > 16_384 || token.bytes().any(|byte| byte == b'\r' || byte == b'\n') {
         bail!("Jeton de session invalide");
     }
 
