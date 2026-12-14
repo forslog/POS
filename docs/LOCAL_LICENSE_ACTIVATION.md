@@ -4,12 +4,12 @@
 Une installation POS doit pouvoir être activée sans accès Internet. L'écran d'accueil reste verrouillé tant qu'une licence valide n'a pas été installée, mais l'écran d'activation, l'identité de l'installation et les opérations locales de vérification restent disponibles hors ligne. Cette spécification complète le modèle multi-clients ; elle ne signifie pas que le parcours est déjà livré.
 
 ## Parcours d'activation hors ligne
-1. Au premier démarrage, le poste crée et conserve son identifiant d'installation stable. Il génère un défi aléatoire à usage unique (nonce), lié à cet identifiant et à la version du protocole.
+1. Au premier démarrage, le poste crée un identifiant d'installation et une paire de clés d'appareil. La clé privée doit être non exportable et générée dans le TPM 2.0 (Windows) ou un stockage matériel sécurisé équivalent lorsqu'il est disponible. Le POS génère un défi aléatoire à usage unique (nonce), lié à l'identifiant, à l'empreinte de la clé publique d'appareil et à la version du protocole. Le QR de demande est donc propre à cette installation physique.
 2. L'écran « Activation de votre POS » affiche un QR code de demande, le numéro d'installation et dix cases de saisie du PIN.
 3. L'application mobile Founder, authentifiée comme Founder, scanne le QR code. Elle affiche les caractéristiques de la demande et permet d'attribuer une licence.
-4. Founder génère un PIN de 10 chiffres à usage unique et un paquet de licence signé numériquement, lié au défi et à l'installation. Le paquet de réponse est présenté sous forme de QR code.
+4. Founder génère un PIN de 10 chiffres à usage unique et un paquet de licence signé numériquement, lié au défi, à l'identifiant d'installation et à l'empreinte de la clé publique matérielle. Le paquet de réponse est présenté sous forme de QR code.
 5. Sur le poste POS, l'opérateur saisit le PIN dans les dix cases puis importe le QR de réponse (scan par caméra du poste ou transfert local sécurisé). Le PIN confirme l'approbation humaine ; le paquet signé apporte la preuve cryptographique vérifiable hors ligne.
-6. Le POS vérifie localement la signature, le nonce, l'identifiant d'installation, les quotas, le type de licence et les dates. Il consomme le défi et le PIN, enregistre la licence et ouvre l'application si tout est valide.
+6. Le POS vérifie localement la signature, le nonce, l'identifiant d'installation, l'empreinte de la clé matérielle, les quotas, le type de licence et les dates. Il exige également une preuve de possession de la clé privée d'appareil via le TPM/stockage matériel. Il consomme le défi et le PIN, enregistre la licence et ouvre l'application si tout est valide.
 7. Le paquet de licence et son statut sont conservés localement. Aucun appel à Supabase n'est nécessaire pour cette vérification initiale.
 
 ### Pourquoi deux éléments (PIN + paquet signé)
@@ -22,7 +22,7 @@ Chaque licence contient au minimum :
 - deployment_mode : single_post ou multi_post ;
 - max_servers, max_terminals, max_organizations et modules activés ;
 - issued_at, not_before, expires_at (null pour lifetime), offline_valid_until et politique de grâce ;
-- installation_id et/ou server_id lorsque l'activation est liée à un poste ;
+- installation_id, server_id et empreinte de la clé publique matérielle de l'appareil lorsque l'activation est liée à un poste ;
 - version du format, key_id, nonce consommé et signature.
 
 ### Abonnement
@@ -32,7 +32,7 @@ La licence d'abonnement a une échéance contractuelle. Elle peut continuer à f
 La licence à vie n'a pas d'échéance de droit d'utilisation (expires_at = null). Elle reste soumise au périmètre matériel et aux quotas achetés. La maintenance, les mises à jour majeures, le support et les services cloud peuvent rester des contrats séparés et limités dans le temps. « À vie » ne signifie pas mises à jour et cloud illimités.
 
 ### Monoposte
-Un seul poste hôte/installation est autorisé. La licence lie le droit à l'identité d'installation et au serveur local. Une réinstallation ou un remplacement matériel passe par une procédure Founder de transfert/réinitialisation ; il n'y a pas de clonage libre de la licence.
+Un seul poste physique hôte/installation est autorisé. La licence est liée à l'identifiant d'installation ET à une clé privée non exportable créée dans le TPM/élément sécurisé de ce poste. Le POS doit prouver la possession de cette clé lors de l'activation et lors des contrôles locaux sensibles. Copier le dossier, l'image disque, le QR, le PIN ou la base locale vers un autre poste ne suffit donc pas à activer ce clone : la clé matérielle correspondante lui manque. Une réinstallation sur le même matériel peut conserver la clé selon la politique de récupération ; un remplacement matériel passe par une procédure Founder de transfert/révocation de l'ancien poste.
 
 ### Multipostes
 Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/Android du LAN se connectent à ce serveur via l'API authentifiée ; ils ne reçoivent pas une copie du secret de licence et ne se connectent jamais directement à PostgreSQL. La licence définit max_terminals, max_servers et, si nécessaire, max_organizations. Le serveur hôte applique le quota aux appareils enrôlés. Une licence multipostes n'autorise pas automatiquement plusieurs serveurs indépendants.
@@ -40,10 +40,13 @@ Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/An
 ## Règles de sécurité
 - Signature asymétrique Ed25519 (ou algorithme versionné équivalent) : clé privée uniquement côté Founder/Control Plane ; clé publique embarquée côté POS.
 - Aucun secret de signature, clé service-role ou secret de contrôle n'est inclus dans le Web bundle, APK, EXE ou dépôt public.
-- QR de demande : données minimales, nonce cryptographiquement aléatoire, version de protocole et expiration courte. Il ne contient aucun secret.
+- QR de demande : données minimales, nonce cryptographiquement aléatoire, empreinte de clé publique matérielle, version de protocole et expiration courte. Il ne contient aucun secret et ne vaut jamais licence.
+- Anti-clonage : la clé privée de l'appareil est créée non exportable dans le TPM 2.0 ou un élément sécurisé équivalent ; le paquet signé Founder lie le droit à son empreinte. Le POS vérifie la possession de cette clé, pas seulement un UUID ou un identifiant de disque facilement copiable.
+- Vérifier l'attestation matérielle lorsque la plateforme la prend en charge. Si aucun TPM/élément sécurisé fiable n'est disponible, refuser le niveau de protection « monoposte anti-clonage renforcé » ou afficher explicitement un niveau de sécurité réduit et exiger une validation Founder. Ne pas prétendre qu'un identifiant logiciel seul empêche le clonage.
 - PIN : 10 chiffres, aléatoire, usage unique, durée courte, limite stricte d'essais et stockage sous forme dérivée côté émetteur. Ne pas utiliser un PIN déterministe dérivé d'un secret embarqué.
 - QR de réponse : paquet de licence signé, encodage versionné et taille limitée. Vérifier la signature avant d'interpréter les champs.
-- L'installation refuse les défis déjà consommés, les réponses destinées à une autre installation, les versions inconnues, les quotas incohérents et les licences expirées.
+- L'installation refuse les défis déjà consommés, les réponses destinées à une autre installation ou clé matérielle, les versions inconnues, les quotas incohérents et les licences expirées.
+- Durcir le binaire : signature Authenticode des exécutables et mises à jour, contrôle d'intégrité des composants, builds reproductibles lorsque possible, symboles de débogage non distribués, réduction des informations de diagnostic en production et secrets absents du client. L'obfuscation peut ralentir l'analyse mais n'est pas une barrière cryptographique.
 - Les clés publiques sont identifiées par key_id afin de permettre une rotation.
 - L'horloge locale peut être reculée : conserver le dernier temps observé de façon protégée, détecter les retours arrière et demander une validation Founder en cas d'anomalie. Une licence d'abonnement totalement déconnectée ne peut pas être révoquée instantanément.
 - La révocation d'un poste déconnecté prend effet à sa prochaine synchronisation ou à la fin de sa fenêtre hors ligne. Cette limite est affichée et contractualisée.
@@ -55,7 +58,8 @@ Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/An
 ### POS local (Rust)
 - installation_identity : identifiant stable déjà présent.
 - license_request : génération du défi et du QR de demande.
-- license_verifier : validation Ed25519 et règles de licence hors ligne.
+- license_verifier : validation Ed25519, règles de licence hors ligne et liaison à la clé d'appareil.
+- device_key_provider : création et preuve de possession de la clé non exportable TPM/élément sécurisé ; pas de fallback silencieux vers un secret copiable.
 - license_store : stockage atomique et protégé de la licence, des défis consommés et du dernier temps fiable.
 - device_registry : enrôlement et révocation des terminaux LAN.
 - Endpoint local d'activation limité au loopback pendant l'installation ; aucun endpoint d'activation ouvert sans authentification sur le LAN.
@@ -75,7 +79,9 @@ unlicensed, activation_pending, active, offline_grace, expired, suspended, revok
 - Première installation sans Internet : écran QR + dix cases visible, sans écran blanc ni blocage sur Supabase.
 - Activation réussie par QR/PIN sans réseau sur le poste POS.
 - Mauvais PIN, PIN expiré, PIN rejoué, nonce rejoué et paquet altéré refusés.
-- Paquet signé pour une autre installation refusé.
+- Paquet signé pour une autre installation ou empreinte de clé matérielle refusé.
+- Copie du dossier, du disque ou de l'image système vers un autre appareil refusée faute de clé matérielle non exportable.
+- L'absence de TPM/élément sécurisé n'est jamais présentée comme une protection anti-clonage maximale.
 - Abonnement, licence à vie, monoposte et multipostes appliquent les bons quotas.
 - Un poste monoposte ne peut pas enrôler un deuxième terminal.
 - Un serveur multipostes refuse le terminal au-delà du quota.
@@ -85,7 +91,7 @@ unlicensed, activation_pending, active, offline_grace, expired, suspended, revok
 - Les builds Web/PWA, Windows et Android présentent des capacités conformes à leur runtime réel.
 
 ## Ordre d'implémentation
-1. Définir le format versionné de demande et de licence signée ainsi que les tests cryptographiques.
+1. Définir le format versionné de demande et de licence signée, la liaison à la clé d'appareil TPM/élément sécurisé et les tests cryptographiques.
 2. Implémenter le vérificateur Rust et le stockage local avant toute UI.
 3. Implémenter l'écran d'activation Windows (QR + dix cases + import du QR signé).
 4. Implémenter le Control Plane et l'application Founder pour scanner, attribuer, signer et tracer les licences.
