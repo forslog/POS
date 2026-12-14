@@ -7,18 +7,21 @@
 
 | Contrôle | Résultat |
 |---|---:|
-| Tables physiques dans public | 69 |
-| Tables publiques avec RLS | 69/69 |
-| Policies RLS publiques après durcissement | 200 |
-| Tables publiques RLS sans policy | 6 |
-| Fonctions SECURITY DEFINER publiques | 48 |
+| Tables physiques dans public | 75 |
+| Tables publiques avec RLS | 75/75 |
+| Policies RLS publiques | 205 |
+| Tables publiques RLS sans policy | 7 |
+| Tables physiques dans private | 4 |
+| Tables privées avec RLS | 3/4 |
+| Fonctions SECURITY DEFINER publiques | 76 |
 | SECURITY DEFINER sans search_path | 0 |
-| Fonctions publiques exécutables par anon | 2 (storefront uniquement) |
+| Fonctions SECURITY DEFINER exécutables par anon | 2 (storefront uniquement) |
+| Fonctions SECURITY DEFINER exécutables par authenticated | 71 |
 | Tables public avec privilèges directs anon | 1 (INSERT heartbeat uniquement) |
 | Tables public avec DML/droits dangereux authenticated | 0 |
 | Policies publiques permissives true restantes | 1 (SELECT permissions authenticated) |
 
-Les 6 tables publiques sans policy sont `cloud_outbox`, `demo_population_batches`, `mutation_receipts`, `pos_cart_drafts`, `schema_versions` et `sync_cursors`. Elles n'ont aucun grant direct anon/authenticated. La table privée `private.demo_population_ledger_refs` n'a pas de policy non plus et n'est pas exposée aux rôles API.
+Les 7 tables publiques RLS sans policy sont `cloud_outbox`, `demo_population_batches`, `mutation_receipts`, `organization_invitations`, `pos_cart_drafts`, `schema_versions` et `sync_cursors`. Elles n'ont aucun grant direct anon/authenticated. Deux tables privées supplémentaires sans policy sont `private.demo_population_ledger_refs` et `private.system_owners`, protégées par l'absence de grants directs. Une quatrième table privée, `private.web_order_delivery_secrets`, a RLS désactivé : voir l'alerte dédiée ci-dessous.
 
 ## Correctifs appliqués sur la base distante
 
@@ -210,3 +213,18 @@ Les nouvelles migrations storefront/checkout/tracking/courier et le durcissement
 ## System Owner global — registre privé
 
 L'identité System Owner n'est pas déterminée par une adresse e-mail codée en dur. La table `private.system_owners` contient les UUID Auth sélectionnés manuellement par un opérateur Supabase. `private.is_system_owner()` compare uniquement `auth.uid()` au registre, et vérifie que l'utilisateur Auth est confirmé et non supprimé. Aucun accès direct au registre n'est accordé aux rôles applicatifs. Les métadonnées JWT modifiables par l'utilisateur ne sont jamais une source d'autorisation. Migration : `20261213193000_system_owner_registry`.
+
+
+## Snapshot live et alerte RLS privée — 14/12/2026
+
+Le projet connecté est ACTIVE_HEALTHY (PostgreSQL 17.12). L'introspection SQL confirme 75/75 tables publiques avec RLS et 3/4 tables privées avec RLS. La table restante est private.web_order_delivery_secrets.
+
+L'advisory Supabase la classe critical car RLS est désactivé. La vérification effective des permissions a cependant établi :
+- anon n'a pas USAGE sur le schéma private ;
+- authenticated possède USAGE sur private mais aucun privilège SELECT/INSERT/UPDATE/DELETE sur private.web_order_delivery_secrets ;
+- aucun grant de table n'est présent pour anon/authenticated ;
+- aucune policy RLS n'est définie sur cette table.
+
+Le risque d'accès direct via les rôles API n'est donc pas démontré par les privilèges observés. L'état RLS reste néanmoins une défense en profondeur manquante. Ne pas appliquer automatiquement ALTER TABLE private.web_order_delivery_secrets ENABLE ROW LEVEL SECURITY sans examiner les fonctions SECURITY DEFINER qui lisent/écrivent cette table et décider des politiques nécessaires.
+
+Autres contrôles live : 76 fonctions SECURITY DEFINER publiques, 0 sans search_path, 2 exécutables par anon (les RPC storefront prévues publiques), 71 exécutables par authenticated, 8 alertes de performance auth_rls_initplan, 3 clés étrangères sans index couvrant et 76 index signalés inutilisés. Ne pas révoquer globalement les RPC authenticated ni supprimer les index sans revue sémantique et mesure de charge.
