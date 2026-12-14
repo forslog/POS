@@ -109,6 +109,9 @@ begin
   v_org_b2 := (v_result->>'organization_id')::uuid;
   perform public.pos_assign_customer_account_admin_to_organization(v_account_b,v_org_b1,'org-admin-a-'||v_org_admin_a::text||'@example.invalid');
   perform public.pos_assign_customer_account_admin_to_organization(v_account_b,v_org_b2,'org-admin-b-'||v_org_admin_b::text||'@example.invalid');
+  select count(*) into v_count from public.pos_list_customer_account_admins(v_account_b)
+  where status='active';
+  if v_count<>2 then raise exception 'ACCOUNT_OWNER_ADMIN_LIST_INCOMPLETE'; end if;
 
   perform set_config('request.jwt.claim.sub',v_org_admin_a::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_org_admin_a::text,'role','authenticated')::text,true);
@@ -147,6 +150,15 @@ begin
   select count(*) into v_count from public.organizations where id=v_org_b1;
   if v_count<>0 then raise exception 'REPLACED_ADMIN_RETAINED_ORGANIZATION_ACCESS'; end if;
 
+  -- Owner can revoke the remaining scoped admin, then safely change the account mode.
+  perform set_config('request.jwt.claim.sub',v_owner_b::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner_b::text,'role','authenticated')::text,true);
+  perform public.pos_revoke_customer_account_admin(v_account_b,v_org_b2);
+  perform public.pos_set_customer_account_admin_mode(v_account_b,'single_admin');
+  select count(*) into v_count from public.customer_account_members
+  where account_id=v_account_b and role='account_admin' and status='active';
+  if v_count<>0 then raise exception 'REVOKED_SCOPED_ADMINS_REMAIN_ACTIVE'; end if;
+
   -- Account Owner can see its own account but not the other tenant.
   perform set_config('request.jwt.claim.sub',v_owner_a::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner_a::text,'role','authenticated')::text,true);
@@ -154,6 +166,13 @@ begin
   if v_count<>1 then raise exception 'ACCOUNT_OWNER_CANNOT_READ_OWN_ACCOUNT'; end if;
   select count(*) into v_count from public.customer_accounts where id=v_account_b;
   if v_count<>0 then raise exception 'ACCOUNT_OWNER_CROSSED_TENANT_BOUNDARY'; end if;
+
+  -- Revoking a global admin removes access everywhere and allows switching modes.
+  perform public.pos_revoke_customer_account_admin(v_account_a,null);
+  perform public.pos_set_customer_account_admin_mode(v_account_a,'per_organization');
+  select count(*) into v_count from public.customer_account_members
+  where account_id=v_account_a and role='account_admin' and status='active';
+  if v_count<>0 then raise exception 'REVOKED_GLOBAL_ADMIN_REMAINS_ACTIVE'; end if;
 end;
 $test$;
 
