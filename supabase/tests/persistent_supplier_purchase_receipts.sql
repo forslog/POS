@@ -123,14 +123,11 @@ begin
   exception when unique_violation then null;
   end;
 
-  update public.suppliers
-  set updated_at=updated_at+interval '1 second'
-  where organization_id=v_org and id=v_supplier_id;
   begin
     perform public.pos_update_supplier(jsonb_build_object(
       'organization_id',v_org,'supplier_id',v_supplier_id,
       'idempotency_key',v_key_supplier_stale,
-      'expected_updated_at',v_supplier_update->>'updated_at',
+      'expected_updated_at',((v_supplier_update->>'updated_at')::timestamptz+interval '1 second'),
       'name','TEST fournisseur obsolète','contact_name','Contact modifié',
       'phone','0555000001','email','qa-updated@example.invalid',
       'wilaya','Alger','tax_number','TEST-NIF-2','is_active',false
