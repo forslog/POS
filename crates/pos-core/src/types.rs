@@ -158,6 +158,8 @@ pub struct OrganizationMember {
     /// Integer minor units (100 = 1 DZD)
     pub max_refund_minor: i64,
     pub is_active: bool,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -855,4 +857,97 @@ pub struct CustomerProfile {
     pub phone: String,
     pub email: String,
     pub addresses: Vec<CustomerAddress>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Supplier {
+    pub id: String,
+    pub organization_id: String,
+    pub name: String,
+    pub contact_name: String,
+    pub phone: String,
+    pub email: String,
+    pub wilaya: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub nif: Option<String>,
+    pub is_active: bool,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PurchaseOrderStatus {
+    Draft,
+    Ordered,
+    PartiallyReceived,
+    Received,
+    Cancelled,
+}
+
+impl PurchaseOrderStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            PurchaseOrderStatus::Draft => "draft",
+            PurchaseOrderStatus::Ordered => "ordered",
+            PurchaseOrderStatus::PartiallyReceived => "partially_received",
+            PurchaseOrderStatus::Received => "received",
+            PurchaseOrderStatus::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "draft" => Some(PurchaseOrderStatus::Draft),
+            "ordered" => Some(PurchaseOrderStatus::Ordered),
+            "partially_received" => Some(PurchaseOrderStatus::PartiallyReceived),
+            "received" => Some(PurchaseOrderStatus::Received),
+            "cancelled" => Some(PurchaseOrderStatus::Cancelled),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseOrderLine {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub variant_id: Option<String>,
+    pub product_id: String,
+    pub snapshot_name: String,
+    pub snapshot_sku: String,
+    pub quantity: f64,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub received_quantity: Option<f64>,
+    pub unit_cost_minor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseOrder {
+    pub id: String,
+    pub po_number: String,
+    pub organization_id: String,
+    pub store_id: String,
+    pub warehouse_id: String,
+    pub supplier_id: String,
+    pub supplier_name: String,
+    pub status: PurchaseOrderStatus,
+    pub lines: Vec<PurchaseOrderLine>,
+    pub total_cost_minor: i64,
+    pub created_by_uid: String,
+    pub created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub received_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub updated_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cancellation_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cancelled_at: Option<String>,
 }

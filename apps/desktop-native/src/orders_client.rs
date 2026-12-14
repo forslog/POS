@@ -56,7 +56,7 @@ impl Client {
                 &[
                     (
                         "select",
-                        "id,organization_id,firebase_uid,display_name,email,role,max_discount_bps,max_refund_minor,is_active,status"
+                        "id,organization_id,firebase_uid,display_name,email,role,max_discount_bps,max_refund_minor,is_active,status,updated_at"
                             .to_string(),
                     ),
                     ("organization_id", format!("eq.{organization_id}")),
@@ -650,6 +650,7 @@ mod tests {
             max_discount_bps: 0,
             max_refund_minor: 0,
             is_active: true,
+            updated_at: None,
         }
     }
 

@@ -83,9 +83,17 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
      Retours (création/inspection/remboursement/réintégration via le domaine,
      stock réintégré par `pos_adjust_stock`, demandes conservées localement
      dans `returns.json`) et Suivi client (recherche + historique).
-   - Reste : achats (bons de commande, fournisseurs), marges/CSV/analytics
-     (`reports.ts`), écrans de gestion des zones et des membres (domaine déjà
-     porté), impression thermique de ticket.
+   - Fait (v1.0.3) : rapports portés dans `pos-core` (`src/purchasing.rs` :
+     création/édition d’article, réception de bon de commande, rapport de
+     marge, CSV avec BOM, validation de sauvegarde, statistiques boutique
+     et analytics demande/profit avec recommandations). Écrans natifs Achats
+     (fournisseurs création/édition, bons de commande création/édition/
+     annulation/réception via les RPC `pos_*_purchase_order`), Statistiques
+     (marges, recommandations, export CSV via dialogue d’enregistrement),
+     Zones (validation domaine + `pos_upsert_delivery_zone`) et Membres
+     (édition rôle/plafonds/magasins via `pos_update_organization_member` ;
+     la création de compte membre passe par les invitations du web).
+   - Reste : impression thermique de ticket, interface arabe (police dédiée).
    - i18n fr/en complète ; l’arabe exigera une police arabe embarquée (la police
      par défaut d’egui ne couvre pas l’arabe).
    - Google OAuth dans l’exe natif (aujourd’hui : email/mot de passe uniquement).
@@ -110,6 +118,6 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
 - Tout `rules.ts` est porté dans `pos-core` (`rules.rs` + `orders.rs`) :
   commandes web, transitions, COD, retours, frais de livraison, zones,
   membres, adresses client, outbox par lots.
-- `reports.ts` : réception d’achat, marges, CSV, statistiques boutique,
-  analytics demande/profit (rapport Z et création/édition produit via RPC
-  déjà couverts côté natif).
+- `reports.ts` est porté dans `pos-core` (`src/purchasing.rs` + rapport Z
+  dans `src/reports.rs`) : articles, réception, marges, CSV, sauvegarde,
+  statistiques boutique et analytics.

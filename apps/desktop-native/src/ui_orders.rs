@@ -68,7 +68,7 @@ fn gen_uuid_like() -> String {
 }
 
 impl PosApp {
-    fn can(&self, permission: Permission) -> bool {
+    pub(crate) fn can(&self, permission: Permission) -> bool {
         self.actor()
             .map(|a| has_permission(Some(&a), permission))
             .unwrap_or(false)

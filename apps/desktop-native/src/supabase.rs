@@ -283,7 +283,7 @@ impl Client {
             .get_paged(
                 "organization_members",
                 &[
-                    ("select", "id,organization_id,firebase_uid,display_name,email,role,max_discount_bps,max_refund_minor,is_active,status".to_string()),
+                    ("select", "id,organization_id,firebase_uid,display_name,email,role,max_discount_bps,max_refund_minor,is_active,status,updated_at".to_string()),
                     ("firebase_uid", format!("eq.{user_id}")),
                     ("is_active", "eq.true".to_string()),
                     ("status", "eq.active".to_string()),
@@ -621,6 +621,7 @@ pub fn parse_memberships(rows: &[Value]) -> Vec<OrganizationMember> {
                     .get("is_active")
                     .and_then(Value::as_bool)
                     .unwrap_or(true),
+                updated_at: get_str(row, "updated_at"),
             })
         })
         .collect()

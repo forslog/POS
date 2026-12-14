@@ -13,9 +13,11 @@
 
 mod local_store;
 mod orders_client;
+mod purchasing_client;
 mod supabase;
 mod ui;
 mod ui_orders;
+mod ui_purchasing;
 mod ui_views;
 
 use eframe::egui;
@@ -119,6 +121,33 @@ enum Cmd {
         justification: Option<String>,
         idempotency_key: String,
     },
+    LoadPurchasing {
+        org_id: String,
+    },
+    SupplierCreate {
+        body: Value,
+    },
+    SupplierUpdate {
+        body: Value,
+    },
+    PoCreate {
+        body: Value,
+    },
+    PoUpdate {
+        body: Value,
+    },
+    PoCancel {
+        body: Value,
+    },
+    PoReceive {
+        body: Value,
+    },
+    ZoneUpsert {
+        body: Value,
+    },
+    MemberUpdate {
+        body: Value,
+    },
     Logout,
 }
 
@@ -145,6 +174,8 @@ enum Msg {
     OrdersMutation(Result<(), ApiError>),
     CodRecorded(Result<orders_client::CodRpcOutcome, ApiError>),
     Reconciled(Result<CourierReconciliation, ApiError>),
+    PurchasingLoaded(Result<purchasing_client::PurchasingData, ApiError>),
+    PurchasingMutation(Result<(), ApiError>),
 }
 
 fn spawn_backend(
@@ -484,6 +515,87 @@ fn spawn_backend(
                         };
                         let _ = tx.send(Msg::Reconciled(result));
                     }
+                    Cmd::LoadPurchasing { org_id } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.load_purchasing(&org_id).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingLoaded(result));
+                    }
+                    Cmd::SupplierCreate { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.create_supplier(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::SupplierUpdate { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.update_supplier(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::PoCreate { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.create_purchase_order(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::PoUpdate { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.update_purchase_order(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::PoCancel { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.cancel_purchase_order(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::PoReceive { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.receive_purchase_order(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::ZoneUpsert { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.upsert_delivery_zone(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
+                    Cmd::MemberUpdate { body } => {
+                        let result = match client.as_mut() {
+                            Some(c) => c.update_organization_member(body).await,
+                            None => Err(ApiError::Business(
+                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
+                            )),
+                        };
+                        let _ = tx.send(Msg::PurchasingMutation(result));
+                    }
                 }
             }
         });
@@ -546,6 +658,10 @@ enum Tab {
     Livreur,
     Retours,
     Suivi,
+    Achats,
+    Statistiques,
+    Zones,
+    Membres,
     RapportZ,
     Parametres,
 }
@@ -653,6 +769,44 @@ struct PosApp {
     ret_qty_input: String,
     ret_reason: String,
     selected_return: Option<String>,
+
+    // Purchasing / stats / zones / members
+    suppliers: Vec<Supplier>,
+    purchase_orders: Vec<PurchaseOrder>,
+    all_sales: Vec<Sale>,
+    selected_supplier: Option<String>,
+    selected_po: Option<String>,
+    sup_name: String,
+    sup_contact: String,
+    sup_phone: String,
+    sup_email: String,
+    sup_wilaya: String,
+    sup_nif: String,
+    sup_active: bool,
+    po_supplier_id: String,
+    po_product_id: String,
+    po_product_name: String,
+    po_qty_input: String,
+    po_cost_input: String,
+    po_note_input: String,
+    po_line_qty: std::collections::HashMap<String, String>,
+    po_line_ordered: std::collections::HashMap<String, String>,
+    po_line_cost: std::collections::HashMap<String, String>,
+    po_cancel_reason: String,
+    zone_edit_id: Option<String>,
+    zone_wilaya: String,
+    zone_commune: String,
+    zone_fee_input: String,
+    zone_free_input: String,
+    zone_min_input: String,
+    zone_delay: String,
+    zone_active: bool,
+    memb_sel: Option<String>,
+    memb_role: String,
+    memb_active: bool,
+    memb_discount_input: String,
+    memb_refund_input: String,
+    memb_store_ids: Vec<String>,
 }
 
 fn js_number(value: f64) -> String {
@@ -771,6 +925,42 @@ impl PosApp {
             ret_qty_input: String::new(),
             ret_reason: String::new(),
             selected_return: None,
+            suppliers: Vec::new(),
+            purchase_orders: Vec::new(),
+            all_sales: Vec::new(),
+            selected_supplier: None,
+            selected_po: None,
+            sup_name: String::new(),
+            sup_contact: String::new(),
+            sup_phone: String::new(),
+            sup_email: String::new(),
+            sup_wilaya: String::new(),
+            sup_nif: String::new(),
+            sup_active: true,
+            po_supplier_id: String::new(),
+            po_product_id: String::new(),
+            po_product_name: String::new(),
+            po_qty_input: String::new(),
+            po_cost_input: String::new(),
+            po_note_input: String::new(),
+            po_line_qty: std::collections::HashMap::new(),
+            po_line_ordered: std::collections::HashMap::new(),
+            po_line_cost: std::collections::HashMap::new(),
+            po_cancel_reason: String::new(),
+            zone_edit_id: None,
+            zone_wilaya: String::new(),
+            zone_commune: String::new(),
+            zone_fee_input: String::new(),
+            zone_free_input: String::new(),
+            zone_min_input: String::new(),
+            zone_delay: String::new(),
+            zone_active: true,
+            memb_sel: None,
+            memb_role: "cashier".to_string(),
+            memb_active: true,
+            memb_discount_input: String::new(),
+            memb_refund_input: String::new(),
+            memb_store_ids: Vec::new(),
         };
 
         let mut app = app;
@@ -874,6 +1064,15 @@ impl PosApp {
         }
         self.refresh_session_sales();
         self.load_orders();
+        self.load_purchasing();
+    }
+
+    fn load_purchasing(&mut self) {
+        if let Some(m) = self.membership().cloned() {
+            self.send(Cmd::LoadPurchasing {
+                org_id: m.organization_id,
+            });
+        }
     }
 
     fn load_orders(&mut self) {
@@ -1529,6 +1728,29 @@ impl PosApp {
                         self.reconcile_justification.clear();
                         self.notice = Some("Caisse livreur rapprochée.".to_string());
                         self.load_orders();
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::PurchasingLoaded(result) => {
+                self.busy = false;
+                match result {
+                    Ok(data) => {
+                        self.suppliers = data.suppliers;
+                        self.purchase_orders = data.purchase_orders;
+                        self.all_sales = data.all_sales;
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::PurchasingMutation(result) => {
+                self.busy = false;
+                match result {
+                    Ok(()) => {
+                        self.notice = Some("Opération enregistrée.".to_string());
+                        self.load_purchasing();
+                        self.load_orders();
+                        self.reload_catalog();
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }

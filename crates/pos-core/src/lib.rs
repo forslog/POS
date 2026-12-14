@@ -8,12 +8,14 @@
 
 pub mod error;
 pub mod orders;
+pub mod purchasing;
 pub mod reports;
 pub mod rules;
 pub mod types;
 
 pub use error::{DomainError, DomainResult};
 pub use orders::*;
+pub use purchasing::*;
 pub use reports::*;
 pub use rules::*;
 pub use types::*;

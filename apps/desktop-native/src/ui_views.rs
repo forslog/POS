@@ -363,7 +363,7 @@ impl PosApp {
             ui.add_space(14.0);
             ui.separator();
             ui.label(format!("POS natif Rust — version {}.", env!("CARGO_PKG_VERSION")));
-            ui.label("Caisse, Backoffice et Rapport Z sont natifs (egui). Les espaces Boutique, Livreur et Suivi client restent dans les versions web/Android en attendant leur portage.");
+            ui.label("Caisse, Backoffice, Commandes, Livreur/COD, Retours, Achats, Statistiques, Zones, Membres, Suivi client et Rapport Z sont natifs (egui) et branchés sur Supabase.");
         });
         if do_save {
             self.save_config_from_inputs();
@@ -410,6 +410,10 @@ impl eframe::App for PosApp {
                 .map(|a| has_permission(Some(a), Permission::DeliveriesView))
                 .unwrap_or(false);
         let show_retours = show_caisse || show_bo;
+        let show_achats = show_bo;
+        let show_stats = show_bo;
+        let show_zones = show_bo;
+        let show_membres = show_bo;
         let fallback_tab = if show_caisse {
             Tab::Caisse
         } else if show_livreur {
@@ -425,6 +429,10 @@ impl eframe::App for PosApp {
             Tab::Commandes if !show_commandes => self.tab = fallback_tab,
             Tab::Livreur if !show_livreur => self.tab = fallback_tab,
             Tab::Retours if !show_retours => self.tab = fallback_tab,
+            Tab::Achats if !show_achats => self.tab = fallback_tab,
+            Tab::Statistiques if !show_stats => self.tab = fallback_tab,
+            Tab::Zones if !show_zones => self.tab = fallback_tab,
+            Tab::Membres if !show_membres => self.tab = fallback_tab,
             Tab::RapportZ if !show_z => self.tab = fallback_tab,
             _ => {}
         }
@@ -546,6 +554,34 @@ impl eframe::App for PosApp {
                 {
                     self.tab = Tab::Suivi;
                 }
+                if show_achats
+                    && ui
+                        .selectable_label(self.tab == Tab::Achats, "Achats")
+                        .clicked()
+                {
+                    self.tab = Tab::Achats;
+                }
+                if show_stats
+                    && ui
+                        .selectable_label(self.tab == Tab::Statistiques, "Statistiques")
+                        .clicked()
+                {
+                    self.tab = Tab::Statistiques;
+                }
+                if show_zones
+                    && ui
+                        .selectable_label(self.tab == Tab::Zones, "Zones")
+                        .clicked()
+                {
+                    self.tab = Tab::Zones;
+                }
+                if show_membres
+                    && ui
+                        .selectable_label(self.tab == Tab::Membres, "Membres")
+                        .clicked()
+                {
+                    self.tab = Tab::Membres;
+                }
                 if show_z
                     && ui
                         .selectable_label(self.tab == Tab::RapportZ, "Rapport Z")
@@ -587,6 +623,10 @@ impl eframe::App for PosApp {
             Tab::Livreur => self.show_livreur(ctx),
             Tab::Retours => self.show_retours(ctx),
             Tab::Suivi => self.show_suivi(ctx),
+            Tab::Achats => self.show_achats(ctx),
+            Tab::Statistiques => self.show_statistiques(ctx),
+            Tab::Zones => self.show_zones(ctx),
+            Tab::Membres => self.show_membres(ctx),
             Tab::RapportZ => self.show_z_report(ctx),
             Tab::Parametres => self.show_settings(ctx),
         }

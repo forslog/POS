@@ -18,6 +18,7 @@ fn member(
         max_discount_bps,
         max_refund_minor,
         is_active: true,
+        updated_at: None,
     }
 }
 

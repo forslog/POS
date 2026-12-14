@@ -1276,6 +1276,7 @@ pub fn upsert_organization_member(
         max_discount_bps,
         max_refund_minor,
         is_active: input.is_active,
+        updated_at: existing.and_then(|m| m.updated_at.clone()),
     };
 
     let members = match existing {

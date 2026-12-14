@@ -118,6 +118,31 @@ pub fn clear_refresh_token() {
     }
 }
 
+/// Fresh UUID-shaped idempotency key (36 chars, hex + dashes).
+pub fn gen_uuid_like() -> String {
+    let seed = format!(
+        "{}-{}-{}",
+        std::process::id(),
+        now_ms(),
+        now_ms() % 1_000_003
+    );
+    let h1 = pos_core::deterministic_hash(&seed);
+    let h2 = pos_core::deterministic_hash(&format!("{seed}-key"));
+    let hex: String = format!("{h1}{h2}")
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .collect();
+    let hex = format!("{hex:0<32}");
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
 /// Persistent per-installation device id (UUID-shaped), generated once
 /// and stored in a plain file (identifies the device, not a secret).
 pub fn device_id() -> String {
