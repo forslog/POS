@@ -432,6 +432,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
+        const tokenToRevoke = localSessionToken;
+        setLocalSessionToken(null);
+        if (tokenToRevoke && isWindowsNativeApp()) {
+          void revokeLocalSession(tokenToRevoke).catch(() => {
+            // The local session expires automatically even if shutdown/sign-out races with revocation.
+          });
+        }
         setState({ status: 'signed_out' });
       } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
         // Leave the Supabase auth callback before requesting the session again.
