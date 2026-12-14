@@ -2207,7 +2207,7 @@ export function BackofficeView({
                 const editingMember = activeMembersList.find((member) => member.id === editingMemberId);
                 if (!editingMember) return null;
                 const isSelf = editingMember.authUserId === actor.authUserId;
-                const needsStoreScope = !['owner','admin'].includes(memberDraft.role);
+                const needsStoreScope = memberDraft.isActive && !['owner','admin'].includes(memberDraft.role);
                 return (
                   <form
                     onSubmit={async (event) => {
