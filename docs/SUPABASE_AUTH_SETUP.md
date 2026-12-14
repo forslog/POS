@@ -72,6 +72,22 @@ Configuration requise :
 2. Créer un client OAuth Android pour le package `dz.selsebil.pos`.
 3. Enregistrer les SHA-1 des certificats debug et release réellement utilisés.
 4. Ajouter les IDs clients Web et Android dans les clients autorisés du fournisseur Google Supabase.
+
+Empreinte relevée directement sur l'APK Release v1.0.4 généré par GitHub Actions le 14 décembre 2026 :
+- Release : `6F:BD:7E:30:1C:D3:44:C9:07:BB:14:4F:33:C3:B5:EC:FB:08:CB:53`
+
+Cette empreinte correspond au keystore fourni au workflow par les secrets `ANDROID_KEYSTORE_*`. Elle reste valable tant que le même certificat de signature est conservé. Si le keystore est remplacé, relever à nouveau le SHA-1 de l'APK signé.
+
+Le SHA-1 Debug observé sur un APK CI de cette date (`2C:F2:7B:07:6D:8C:E4:E9:36:69:B9:E0:AC:23:D4:C2:5D:9A:F9:94`) provient du keystore debug éphémère du runner GitHub Actions : il peut changer à chaque exécution et ne doit pas être considéré comme une empreinte Debug stable.
+
+Pour obtenir le SHA-1 Debug de l'environnement local, après `npx cap add android` / `npx cap sync android`, lancer depuis le dépôt :
+```bash
+cd android
+./gradlew signingReport
+```
+Relever la valeur `SHA1` de la variante `debug`. Sur Windows, lancer `gradlew.bat signingReport` depuis `android\\`.
+
+Le workflow CI affiche désormais le SHA-1 du certificat de l'APK Debug produit, afin de pouvoir diagnostiquer précisément chaque build.
 5. Garder Google Play Services disponibles sur l'appareil. Les émulateurs doivent utiliser une image Google Play.
 6. Exécuter `npx cap sync android`, puis `npm run android:prepare` pour configurer le callback natif requis par le plugin.
 
