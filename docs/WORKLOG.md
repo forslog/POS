@@ -1488,3 +1488,11 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Validation actuelle : les runs #1548 (CI) et #1525 (Pages) sont déclenchés sur le HEAD ci-dessus mais encore en attente au moment de cette note. Ne pas annoncer le build Rust réussi avant la fin du job Windows et du sous-étape `cargo test --manifest-path src-tauri/Cargo.toml`.
 - Aucun accès Supabase distant ni mutation de données métier effectué. Aucune donnée de recette persistante créée.
 - Statut : **LOCAL_SESSION_CODE_HARDENED / WEB_AND_ANDROID_PRIOR_RUNS_GREEN / WINDOWS_RUST_VALIDATION_PENDING / TENANT_AUTHORIZATION_NOT_IMPLEMENTED**.
+
+
+## Correctif de validation locale — 14/12/2026
+
+- La revue du refetch a révélé un défaut introduit dans l'extraction du validateur : `validate_token` s'appelait récursivement au lieu d'appliquer la vérification de longueur/hexadécimal. Correction sur `main` : le helper réalise désormais le contrôle strict et `authenticate_session` l'appelle directement.
+- Le cas de test LF a été corrigé pour injecter un véritable caractère de nouvelle ligne, et non les deux caractères littéraux antislash+n.
+- Les tests unitaires précédemment présents ne doivent pas être considérés comme passés avant exécution CI sur le nouveau HEAD. Le run #1549 concernait le HEAD précédent et a été interrompu lors des pushes ; les runs du nouveau HEAD doivent confirmer Rust Windows.
+- Statut : **TOKEN_VALIDATOR_RECURSION_FIXED / NEWLINE_CASE_FIXED / CI_PENDING**.
