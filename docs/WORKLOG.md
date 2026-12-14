@@ -23,6 +23,17 @@
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
 
+## Chantier 2 — System Owner, sessions Auth et isolation inter-organisations — 14/12/2026
+
+- HEAD de départ revalidé sur `main` : `6f3aece6f1dfe5810c1d701b6b4ff2ddb493fa3a`. Aucun changement de code applicatif ni mutation persistante de compte n'a été effectué pendant cet audit.
+- Snapshot Auth/Supabase (agrégé, sans exposer d'identifiants) : 9 utilisateurs Auth confirmés, 6 organisations, 7 memberships, 1 entrée dans `private.system_owners` liée à un utilisateur confirmé, 2 sessions Auth non expirées et 6 demandes de membership en attente.
+- Contrôle de l'identité fondatrice : le compte attendu `forslog@gmail.com` n'existe pas dans `auth.users` et n'est pas inscrit dans `private.system_owners`. L'unique Owner global actuellement enregistré est un autre compte confirmé. **Aucune substitution ni promotion automatique** : le rattachement du fondateur exact reste BLOCKED_EXTERNAL.
+- Classification des sessions actives : 1 session a un membership organisationnel actif ; 1 session n'a ni membership actif, ni rôle Owner, ni membership de compte acheteur, et possède une demande d'accès en attente. Elle doit rester bloquée au portail `no_membership`. Aucune session active du compte Owner enregistré n'a été observée pendant ce snapshot. Les sessions Auth présentes en base ne prouvent pas à elles seules un parcours OAuth navigateur réussi ; cette recette reste externe.
+- Tests rollback-only récupérés de `main`, exécutés contre `mevzxtxsctuxmogywwyw` sans exception SQL : `system_owner_security.sql`, `tenant_isolation.sql`, `security_surface_regression.sql`, `security_definer_internal_acl.sql`, `organization_member_management.sql`. Le test System Owner a maintenant exécuté sa voie positive puisque le registre contient un Owner confirmé ; les tests A/B ont vérifié les lectures propres, l'absence de lignes étrangères et le refus de valider les demandes de l'autre organisation.
+- Revue des RPC : `pos_list_membership_requests` filtre côté serveur avec `private.has_org_role(organization_id, ['owner','admin'])` ; `pos_list_org_role_change_requests` exige l'admin de l'organisation demandée ; les RPC de décision autorisent avant verrouillage `FOR UPDATE`, revérifient le tenant après verrouillage et journalisent les décisions. `pos_list_admin_notifications` limite la lecture au destinataire ou aux administrateurs de l'organisation concernée.
+- Revue frontend : `AuthGate` appelle `pos_is_system_owner` avant le chargement des memberships, puis charge uniquement les memberships actifs et utilise les états `account_admin_no_organization` / `no_membership` pour les comptes sans accès métier. `supabase.ts` utilise PKCE, persistance et refresh de session ; aucune clé `service_role`/secrète n'est acceptée dans la configuration locale.
+- **Conclusion :** les garde-fous SQL testés et la séparation inter-organisations sont PASS sur les scénarios couverts. L'attribution du fondateur exact et la recette de deux sessions navigateur réelles restent BLOCKED_EXTERNAL. Ne pas déclarer le chantier sécurité entièrement DONE avant ces deux validations et les tests Storage/Realtime navigateur déjà listés dans la matrice.
+
 ## Revalidation fournisseurs et cycle des bons de commande — 14/12/2026
 
 - HEAD `main` refetché : `b37674621e4cffd9557101b2effe42eb184618da`. Aucun autre branch n'est présent ; le travail reste exclusivement sur `main`.
