@@ -47,7 +47,10 @@ pub async fn verify_supabase_access_token(
         bail!("Clé publique Supabase invalide");
     }
     let token = access_token.trim();
-    if token.is_empty() || token.len() > 16_384 || token.bytes().any(|byte| byte == b'\r' || byte == b'\n') {
+    if token.is_empty()
+        || token.len() > 16_384
+        || token.bytes().any(|byte| byte == b'\r' || byte == b'\n')
+    {
         bail!("Jeton de session invalide");
     }
 
@@ -67,7 +70,10 @@ pub async fn verify_supabase_access_token(
         .context("Le serveur Supabase Auth est injoignable")?;
 
     if !response.status().is_success() {
-        bail!("Supabase Auth a refusé la session (HTTP {})", response.status());
+        bail!(
+            "Supabase Auth a refusé la session (HTTP {})",
+            response.status()
+        );
     }
 
     let user: SupabaseUserResponse = response
