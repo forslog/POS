@@ -1,7 +1,7 @@
 mod cod;
 mod installation_identity;
-mod local_runtime;
 mod license;
+mod local_runtime;
 mod server_role;
 
 use local_runtime::{run_local_runtime, LocalRuntimeControl, LocalRuntimeStatus};
