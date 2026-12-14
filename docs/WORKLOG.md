@@ -1506,3 +1506,16 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Les tests `src-tauri` et le build Tauri Windows restent non vérifiés ; le run #1557 est rouge et doit être remplacé par une CI verte sur le commit correctif.
 - PostgreSQL d'intégration, cycle persistant de session et recette sur poste Windows réel restent ouverts. Aucun droit organisation/magasin ni accès LAN n'est accordé par ce travail.
 - Statut : **RUST_FMT_ROOT_CAUSE_IDENTIFIED / FORMAT_FIX_COMMITTED_PENDING_CI / LOCAL_SESSION_DB_INTEGRATION_OPEN**.
+
+
+## Revalidation complète CI et livraison v1.0.9 — 14/12/2026
+
+- Refetch de `main` confirmé : HEAD `08b5b4bc7a629f3485250e896919fc1beaa82dfa`.
+- CI #1560 terminée avec succès sur ce HEAD : lint/typecheck, tests Web, builds Web (racine et sous-chemin Pages), build APK Android, formatage Rust, tests `pos-core`, `pos-infra`, `desktop-native` et tests `src-tauri` tous réussis.
+- Le job Windows a exécuté avec succès `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` et `cargo test --manifest-path src-tauri/Cargo.toml`. Cela clôt le défaut de formatage précédent et confirme la compilation/test Rust de ce backend, mais ne constitue pas une recette sur poste Windows physique.
+- Pages #1537 : succès. CD #15 : succès pour Web/PWA, APK Android, binaire Windows natif et publication de la release versionnée.
+- Release GitHub `v1.0.9` publiée avec les artefacts Windows portable ZIP/EXE, APK Android et archives Web. Les sommes SHA-256 sont présentes dans les métadonnées des artefacts.
+- Limite inchangée : les tests unitaires Rust ne remplacent pas les tests d'intégration PostgreSQL. Les scénarios DB de session (hash seul, expiration, révocation, mauvais propriétaire, mise à jour last_seen, persistance après redémarrage) ne sont pas encore démontrés par un PostgreSQL éphémère en CI.
+- Aucun endpoint métier local, aucun pairing LAN, aucune réplication ni autorisation tenant/magasin n'a été activé par cette livraison.
+- Aucun accès Supabase distant, aucune mutation de données métier et aucune donnée de démonstration persistante créés.
+- Statut : **CI_1560_GREEN / PAGES_1537_GREEN / CD_15_GREEN / V1_0_9_RELEASE_PUBLISHED / LOCAL_SESSION_DB_INTEGRATION_OPEN**.
