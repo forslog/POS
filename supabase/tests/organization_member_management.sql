@@ -39,7 +39,7 @@ begin
   into v_org,v_actor_uid,v_actor_member_id,v_store_id
   from public.organization_members m
   join public.stores s on s.organization_id=m.organization_id and s.status='active' and s.deleted_at is null
-  where m.is_active and m.status='active' and m.role='owner'
+  where m.is_active and m.status='active' and m.role in ('owner','admin')
   order by m.created_at,s.created_at limit 1;
   if v_org is null then raise exception 'member_management_owner_fixture_missing'; end if;
   select s.id into v_other_store_id from public.stores s
