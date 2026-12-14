@@ -1,0 +1,561 @@
+//! Backoffice, Z report, settings screens and the top-level `App` impl.
+
+use crate::*;
+use eframe::egui;
+use pos_core::types::*;
+use pos_core::*;
+
+impl PosApp {
+    pub(crate) fn show_backoffice(&mut self, ctx: &egui::Context) {
+        let actor = self.actor();
+        let can_manage = actor
+            .as_ref()
+            .map(|a| has_permission(Some(a), Permission::ProductsManage))
+            .unwrap_or(false);
+        let can_adjust = actor
+            .as_ref()
+            .map(|a| has_permission(Some(a), Permission::StockAdjust))
+            .unwrap_or(false);
+
+        let mut select_id: Option<String> = None;
+        let mut do_create = false;
+        let mut do_update = false;
+        let mut do_adjust = false;
+        let mut do_new = false;
+
+        let warehouse_id = self
+            .selected_store_data()
+            .map(|s| s.warehouse_id.clone())
+            .unwrap_or_default();
+        let needle = self.bo_search.trim().to_lowercase();
+        let rows: Vec<(String, String, String, i64, f64)> = self
+            .workspace
+            .as_ref()
+            .map(|ws| {
+                ws.products
+                    .iter()
+                    .filter(|p| {
+                        needle.is_empty()
+                            || p.name.to_lowercase().contains(&needle)
+                            || p.sku.to_lowercase().contains(&needle)
+                            || p.barcode.contains(&needle)
+                    })
+                    .map(|p| {
+                        (
+                            p.id.clone(),
+                            p.name.clone(),
+                            p.sku.clone(),
+                            p.unit_price_minor,
+                            self.stock_of(&p.id, &warehouse_id),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        egui::SidePanel::left("bo_products")
+            .default_width(430.0)
+            .show(ctx, |ui| {
+                ui.heading("Produits");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.bo_search)
+                        .hint_text("Rechercher…")
+                        .desired_width(380.0),
+                );
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for (id, name, sku, price, stock) in &rows {
+                        let selected = self.selected_product.as_deref() == Some(id.as_str());
+                        let label = format!(
+                            "{name} ({sku}) — {} — stock {}",
+                            format_money_dzd(*price),
+                            js_number(*stock)
+                        );
+                        if ui.selectable_label(selected, label).clicked() {
+                            select_id = Some(id.clone());
+                        }
+                    }
+                });
+            });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Fiche produit");
+            if !can_manage {
+                ui.label("Votre rôle ne permet pas de modifier le catalogue (products.manage).");
+            }
+            let is_new = self.selected_product.is_none();
+            ui.horizontal(|ui| {
+                ui.label("Nom :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_name).desired_width(320.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("SKU :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_sku).desired_width(200.0));
+                ui.label("Code-barres :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_barcode).desired_width(180.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Catégorie :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_category).desired_width(200.0));
+                ui.label("Unité :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_unit).desired_width(100.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Prix de vente (DZD) :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_price_dzd).desired_width(120.0));
+                ui.label("Coût (DZD) :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_cost_dzd).desired_width(120.0));
+                ui.label("TVA (bps) :");
+                ui.add(egui::TextEdit::singleline(&mut self.form_tax_bps).desired_width(70.0));
+            });
+            ui.horizontal(|ui| {
+                if is_new {
+                    ui.label("Stock initial :");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.form_initial_stock)
+                            .desired_width(90.0),
+                    );
+                }
+                ui.checkbox(&mut self.form_allow_offline, "Vente hors ligne autorisée");
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Nouveau").clicked() {
+                    do_new = true;
+                }
+                if ui
+                    .add_enabled(
+                        can_manage && !self.busy && is_new,
+                        egui::Button::new("Créer"),
+                    )
+                    .clicked()
+                {
+                    do_create = true;
+                }
+                if ui
+                    .add_enabled(
+                        can_manage && !self.busy && !is_new,
+                        egui::Button::new("Enregistrer"),
+                    )
+                    .clicked()
+                {
+                    do_update = true;
+                }
+            });
+
+            ui.add_space(14.0);
+            ui.separator();
+            ui.heading("Ajustement de stock");
+            if !can_adjust {
+                ui.label("Votre rôle ne permet pas d’ajuster le stock (stock.adjust).");
+            }
+            ui.horizontal(|ui| {
+                ui.label("Variation (+/-) :");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.adjust_delta_input)
+                        .hint_text("ex. 12 ou -3")
+                        .desired_width(110.0),
+                );
+                egui::ComboBox::from_label("Motif")
+                    .selected_text(&self.adjust_reason)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.adjust_reason,
+                            "purchase_receipt".to_string(),
+                            "Réception d’achat",
+                        );
+                        ui.selectable_value(
+                            &mut self.adjust_reason,
+                            "adjustment".to_string(),
+                            "Ajustement / inventaire",
+                        );
+                    });
+            });
+            if ui
+                .add_enabled(
+                    can_adjust && !self.busy && self.selected_product.is_some(),
+                    egui::Button::new("Appliquer l’ajustement"),
+                )
+                .clicked()
+            {
+                do_adjust = true;
+            }
+        });
+
+        if let Some(id) = select_id {
+            self.load_product_into_form(&id);
+        }
+        if do_new {
+            self.clear_product_form();
+        }
+        if do_create {
+            self.submit_product_create();
+        }
+        if do_update {
+            self.submit_product_update();
+        }
+        if do_adjust {
+            self.submit_stock_adjust();
+        }
+    }
+
+    pub(crate) fn show_z_report(&mut self, ctx: &egui::Context) {
+        let mut do_close = false;
+        let session = self.display_session();
+        let sales = self.effective_sales();
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Rapport Z — Session de caisse");
+            let Some(session) = &session else {
+                ui.label("Aucune session pour ce magasin.");
+                return;
+            };
+            let report = compute_session_z_report(session, &sales);
+            let is_open = session.status == RegisterSessionStatus::Open;
+
+            egui::Grid::new("z_grid")
+                .num_columns(2)
+                .spacing(egui::vec2(24.0, 4.0))
+                .show(ui, |ui| {
+                    let mut row = |label: &str, value: String| {
+                        ui.label(label);
+                        ui.label(value);
+                        ui.end_row();
+                    };
+                    row("Session", report.session_id.clone());
+                    row("Caisse", report.register_id.clone());
+                    row("Ouverte par", report.opened_by_name.clone());
+                    row("Ouverte le", report.opened_at.clone());
+                    row("Statut", report.status.clone());
+                    row("Tickets", report.ticket_count.to_string());
+                    row(
+                        "Fond de caisse",
+                        format_money_dzd(report.opening_cash_minor),
+                    );
+                    row("Total TTC", format_money_dzd(report.gross_ttc_minor));
+                    row("Remises", format_money_dzd(report.discount_minor));
+                    row("TVA incluse", format_money_dzd(report.vat_minor));
+                    row("Net HT", format_money_dzd(report.net_ht_minor));
+                    row("Ventes espèces", format_money_dzd(report.cash_sales_minor));
+                    row("Ventes carte", format_money_dzd(report.card_sales_minor));
+                    row("Ventes mixtes", format_money_dzd(report.mixed_sales_minor));
+                    row(
+                        "Espèces attendues",
+                        format_money_dzd(report.expected_cash_minor),
+                    );
+                    if let Some(counted) = report.counted_cash_minor {
+                        row("Espèces comptées", format_money_dzd(counted));
+                        row("Écart", format_money_dzd(report.variance_minor));
+                    }
+                });
+
+            if is_open {
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.label("Espèces comptées à la clôture (DZD) :");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.closing_cash_input)
+                            .desired_width(120.0),
+                    );
+                });
+                if !self.confirm_close {
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new("Clôturer la session"))
+                        .clicked()
+                    {
+                        self.confirm_close = true;
+                    }
+                } else {
+                    let closing = parse_dzd_minor(&self.closing_cash_input).unwrap_or(0);
+                    ui.label(format!(
+                        "Confirmer la clôture avec {} comptés ? Écart attendu : {}.",
+                        format_money_dzd(closing),
+                        format_money_dzd(closing - report.expected_cash_minor)
+                    ));
+                    ui.horizontal(|ui| {
+                        if ui.button("Confirmer la clôture").clicked() {
+                            do_close = true;
+                        }
+                        if ui.button("Annuler").clicked() {
+                            self.confirm_close = false;
+                        }
+                    });
+                }
+            }
+
+            ui.add_space(14.0);
+            ui.separator();
+            ui.label(egui::RichText::new("Tickets de la session").strong());
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for sale in sales.iter().filter(|s| s.session_id == session.id) {
+                    ui.label(format!(
+                        "{} — {} — {} ({})",
+                        sale.receipt_number,
+                        sale.finalized_at,
+                        format_money_dzd(sale.total_minor),
+                        sale.payment_method.as_str()
+                    ));
+                }
+            });
+        });
+
+        if do_close {
+            let closing = parse_dzd_minor(&self.closing_cash_input).unwrap_or(0);
+            if let (Some(m), Some(open)) = (self.membership().cloned(), self.open_session()) {
+                self.send(Cmd::CloseSession {
+                    org_id: m.organization_id.clone(),
+                    session_id: open.id.clone(),
+                    closing_minor: closing,
+                });
+            }
+        }
+    }
+
+    pub(crate) fn show_settings(&mut self, ctx: &egui::Context) {
+        let mut do_save = false;
+        let mut do_logout = false;
+        let mut do_sync = false;
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("Paramètres");
+            ui.add_space(6.0);
+            if let Some(config) = &self.config {
+                let masked = if config.publishable_key.len() > 10 {
+                    format!("{}…", &config.publishable_key.chars().take(10).collect::<String>())
+                } else {
+                    config.publishable_key.clone()
+                };
+                ui.label(format!("Supabase : {} (clé {masked})", config.base_url));
+            } else {
+                ui.label("Supabase : non configuré.");
+            }
+            ui.label("URL Supabase :");
+            ui.add(egui::TextEdit::singleline(&mut self.config_url_input).desired_width(420.0));
+            ui.label("Clé publique (publishable/anon) :");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.config_key_input)
+                    .password(true)
+                    .desired_width(420.0),
+            );
+            if ui
+                .button("Enregistrer et reconfigurer (reconnexion requise)")
+                .clicked()
+            {
+                do_save = true;
+            }
+            ui.add_space(10.0);
+            if let Some(m) = self.membership() {
+                ui.label(format!(
+                    "Connecté : {} — {} ({})",
+                    m.display_name,
+                    m.email,
+                    m.role.as_str()
+                ));
+            }
+            ui.label(format!(
+                "Ventes en attente de synchronisation : {}",
+                self.pending.len()
+            ));
+            if !self.pending.is_empty() && ui.button("Synchroniser maintenant").clicked() {
+                do_sync = true;
+            }
+            ui.add_space(10.0);
+            if ui.button("Se déconnecter").clicked() {
+                do_logout = true;
+            }
+            ui.add_space(14.0);
+            ui.separator();
+            ui.label(format!("POS natif Rust — version {}.", env!("CARGO_PKG_VERSION")));
+            ui.label("Caisse, Backoffice et Rapport Z sont natifs (egui). Les espaces Boutique, Livreur et Suivi client restent dans les versions web/Android en attendant leur portage.");
+        });
+        if do_save {
+            self.save_config_from_inputs();
+        }
+        if do_sync {
+            self.sync_pending();
+        }
+        if do_logout {
+            self.logout();
+        }
+    }
+}
+
+impl eframe::App for PosApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_messages(ctx);
+
+        if self.user_id.is_none() {
+            self.show_login(ctx);
+            return;
+        }
+        if self.workspace.is_none() {
+            if self.memberships.len() > 1 {
+                self.show_org_picker(ctx);
+            } else {
+                self.show_loading(ctx);
+            }
+            return;
+        }
+
+        let role = self.actor_role().unwrap_or(ActorRole::Guest);
+        let show_caisse = can_access_space(role, AppSpace::Pos);
+        let show_bo = can_access_space(role, AppSpace::Backoffice);
+        let show_z = show_caisse || show_bo;
+        match self.tab {
+            Tab::Caisse if !show_caisse => self.tab = Tab::Backoffice,
+            Tab::Backoffice if !show_bo => self.tab = Tab::Caisse,
+            Tab::RapportZ if !show_z => self.tab = Tab::Caisse,
+            _ => {}
+        }
+
+        let mut store_changed = false;
+        let mut do_refresh = false;
+        let mut do_logout = false;
+        let mut do_sync_top = false;
+        let mut dismiss_messages = false;
+
+        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("POS — Rust natif");
+                if let Some(m) = self.membership() {
+                    let org_name = self
+                        .workspace
+                        .as_ref()
+                        .and_then(|ws| ws.org_names.get(&m.organization_id))
+                        .cloned()
+                        .unwrap_or_else(|| m.organization_id.clone());
+                    ui.label(format!(
+                        "{} — {} ({})",
+                        m.display_name,
+                        org_name,
+                        m.role.as_str()
+                    ));
+                }
+                let stores: Vec<(String, String)> = self
+                    .workspace
+                    .as_ref()
+                    .map(|ws| {
+                        ws.stores
+                            .iter()
+                            .map(|s| (s.id.clone(), s.name.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if stores.len() > 1 {
+                    let current_name = stores
+                        .iter()
+                        .find(|(id, _)| *id == self.selected_store)
+                        .map(|(_, name)| name.clone())
+                        .unwrap_or_default();
+                    egui::ComboBox::from_label("Magasin")
+                        .selected_text(current_name)
+                        .show_ui(ui, |ui| {
+                            for (id, name) in &stores {
+                                if ui
+                                    .selectable_label(self.selected_store == *id, name)
+                                    .clicked()
+                                {
+                                    self.selected_store = id.clone();
+                                    store_changed = true;
+                                }
+                            }
+                        });
+                } else if let Some((_, name)) = stores.first() {
+                    ui.label(format!("Magasin : {name}"));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Se déconnecter").clicked() {
+                        do_logout = true;
+                    }
+                    if ui.button("Actualiser").clicked() {
+                        do_refresh = true;
+                    }
+                    if !self.pending.is_empty()
+                        && ui
+                            .button(format!("Synchroniser ({})", self.pending.len()))
+                            .clicked()
+                    {
+                        do_sync_top = true;
+                    }
+                    if self.busy {
+                        ui.spinner();
+                    }
+                });
+            });
+
+            ui.horizontal(|ui| {
+                if show_caisse
+                    && ui
+                        .selectable_label(self.tab == Tab::Caisse, "Caisse")
+                        .clicked()
+                {
+                    self.tab = Tab::Caisse;
+                }
+                if show_bo
+                    && ui
+                        .selectable_label(self.tab == Tab::Backoffice, "Backoffice")
+                        .clicked()
+                {
+                    self.tab = Tab::Backoffice;
+                }
+                if show_z
+                    && ui
+                        .selectable_label(self.tab == Tab::RapportZ, "Rapport Z")
+                        .clicked()
+                {
+                    self.tab = Tab::RapportZ;
+                }
+                if ui
+                    .selectable_label(self.tab == Tab::Parametres, "Paramètres")
+                    .clicked()
+                {
+                    self.tab = Tab::Parametres;
+                }
+            });
+
+            if self.error.is_some() || self.notice.is_some() {
+                ui.horizontal(|ui| {
+                    if let Some(error) = &self.error {
+                        ui.label(
+                            egui::RichText::new(error).color(egui::Color32::from_rgb(200, 40, 40)),
+                        );
+                    }
+                    if let Some(notice) = &self.notice {
+                        ui.label(
+                            egui::RichText::new(notice).color(egui::Color32::from_rgb(20, 130, 60)),
+                        );
+                    }
+                    if ui.button("✕").clicked() {
+                        dismiss_messages = true;
+                    }
+                });
+            }
+        });
+
+        match self.tab {
+            Tab::Caisse => self.show_caisse(ctx),
+            Tab::Backoffice => self.show_backoffice(ctx),
+            Tab::RapportZ => self.show_z_report(ctx),
+            Tab::Parametres => self.show_settings(ctx),
+        }
+
+        if store_changed {
+            self.cart.clear();
+            self.last_sale = None;
+            self.closed_info = None;
+            self.confirm_close = false;
+            self.clear_product_form();
+            self.refresh_session_sales();
+        }
+        if dismiss_messages {
+            self.error = None;
+            self.notice = None;
+        }
+        if do_refresh {
+            self.reload_catalog();
+        }
+        if do_sync_top {
+            self.sync_pending();
+        }
+        if do_logout {
+            self.logout();
+        }
+    }
+}

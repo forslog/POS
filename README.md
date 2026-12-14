@@ -88,7 +88,7 @@ Pour vérifier le certificat local : cd android && ./gradlew signingReport.
 - .github/workflows/ci.yml : TypeScript, tests domaine et build Web.
 - .github/workflows/pages.yml : déploiement PWA sur GitHub Pages.
 - .github/workflows/release.yml : build Web, installateur Windows Tauri NSIS, version portable Windows (ZIP sans installateur), APK Android et publication des binaires + SHA-256 dans GitHub Releases.
-- Application Windows native Rust (egui, sans WebView) en migration : `apps/desktop-native` + cœur métier `crates/pos-core`, voir [Migration Rust desktop](docs/RUST_DESKTOP_MIGRATION.md).
+- Application Windows native Rust (egui, sans WebView) : exe publié en release, voir [Migration Rust desktop](docs/RUST_DESKTOP_MIGRATION.md).
 - Toutes les versions distribuables doivent être publiées en GitHub Release, y compris alpha/beta/RC.
 
 Variables GitHub Actions :

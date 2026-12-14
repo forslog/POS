@@ -7,9 +7,11 @@
 //! See `docs/RUST_DESKTOP_MIGRATION.md` for the migration plan.
 
 pub mod error;
+pub mod reports;
 pub mod rules;
 pub mod types;
 
 pub use error::{DomainError, DomainResult};
+pub use reports::*;
 pub use rules::*;
 pub use types::*;

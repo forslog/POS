@@ -46,34 +46,50 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
      incluant rejeu idempotent et conflit, vente finalisée immuable,
      `deterministicHash` compatible bit à bit — vérifié contre le TS sous Node).
    - `apps/desktop-native` : fenêtre Caisse egui (grille produits, recherche,
-     champ scan clavier/douchette, panier, remise, espèces/carte, monnaie à
-     rendre, erreurs métier affichées avec leur code) sur un catalogue de
-     démonstration **explicitement étiqueté comme tel** dans l’UI.
+     champ scan clavier/douchette, panier, remise, espèces/carte/mixte, monnaie
+     à rendre, erreurs métier affichées avec leur code), d’abord sur catalogue
+     de démonstration, puis branchée sur Supabase à l’étape 2.
    - Vérifié : `cargo test` (13 tests), build Windows local, lancement réel
      (fenêtre répondante), scan Defender propre (pas de stub NSIS).
    - CI : job `Build Windows Rust native (egui, no WebView)` dans `ci.yml`.
 
-2. **M2 — Couche données**
-   - Client Rust vers Supabase (PostgREST via `reqwest`) : produits, membres,
-     session de caisse, mouvements de stock, écriture des ventes/outbox.
-   - Auth : email/mot de passe + Google OAuth via navigateur système (flux
-     navigateur, jetons en stockage protégé DPAPI) ; plus aucun token dans un WebView.
-   - Réutilisation du runtime PostgreSQL local (`src-tauri/src/local_runtime.rs`
-     etc.) dans l’app native pour le mode local-first / hors-ligne.
+2. **M2 — Couche données (fait pour Caisse/Backoffice/Z)**
+   - Client Rust Supabase (`apps/desktop-native/src/supabase.rs`, `reqwest` + rustls) :
+     mêmes tables et mêmes RPC que le web (`pos_finalize_sale`,
+     `pos_open_register_session`, `pos_close_register_session`, `pos_create_product`,
+     `pos_update_product`, `pos_adjust_stock`) — mapping des lignes calqué sur
+     `src/App.tsx` / `src/lib/posTransactions.ts`, testé contre un faux serveur local.
+   - Auth email/mot de passe Supabase ; jeton de rafraîchissement dans le
+     gestionnaire d’identifiants windows (`keyring`), rafraîchissement automatique
+     sur 401. Google OAuth n’est pas disponible dans l’exe natif (email/mot de passe).
+   - Configuration Supabase : injectée au build CI (`POS_SUPABASE_URL` /
+     `POS_SUPABASE_PUBLISHABLE_KEY` depuis les variables/secrets du dépôt),
+     sinon surchargeable par variables d’environnement ou par l’écran Paramètres
+     (fichier `settings.json` dans `%APPDATA%\POS-NativeRust` ; clé publique uniquement).
+   - Hors ligne : les ventes dont l’appel RPC échoue pour raison réseau sont
+     mises en file locale (`pending_sales.json`, avec leur clé d’idempotence
+     d’origine) et rejouées par « Synchroniser » — jamais de double vente.
 
-3. **M3 — Parité fonctionnelle**
-   - Port du reste de `src/domain` : commandes web, livraisons, COD,
-     retours, zones, membres, achats, rapports/Z, sauvegarde workspace.
-   - Écrans : Backoffice, Boutique, Livreur, Suivi client (même ordre que les vues React).
+3. **M3 — Parité fonctionnelle (en cours)**
+   - Fait : rapport Z porté dans `pos-core` (`compute_session_z_report`) ;
+     écrans natifs Caisse (session, panier, scan, remise, espèces/carte/mixte,
+     copie du ticket), Backoffice (produits, création/édition, ajustement de
+     stock) et Rapport Z avec clôture de session.
+   - Reste : commandes web, livraisons/COD, retours, zones, membres, achats,
+     marges/CSV/analytics (`reports.ts`), écrans Boutique, Livreur, Suivi client.
    - i18n fr/en complète ; l’arabe exigera une police arabe embarquée (la police
      par défaut d’egui ne couvre pas l’arabe).
    - Impression de ticket (crates Rust d’impression thermique à évaluer).
 
-4. **M4 — Bascule de la release Windows**
-   - `release.yml` : construire `apps/desktop-native` (`cargo build --release`)
-     et publier l’exe natif (le mécanisme ZIP portable existant s’applique :
-     pas de stub NSIS → le faux positif Defender `Wacatac` disparaît sur cette cible).
-   - Retrait de Tauri/React du desktop uniquement après recette de parité.
+4. **M4 — Bascule de la release Windows (faite pour l’exe)**
+   - `release.yml` : le job Windows construit `apps/desktop-native`
+     (`cargo build --release`), publie `POS-<version>.exe` (exe natif nu) et
+     `POS-<version>-portable.zip` (même exe + LISEZ-MOI). Plus de stub NSIS ni
+     de WebView2 dans l’exe : le faux positif Defender `Wacatac` ne s’applique
+     pas à cette cible.
+   - L’ancien code Tauri (`src-tauri`) reste dans le dépôt uniquement pour ses
+     tests de backend (`cargo test` est conservé en CI) ; il ne produit plus
+     la release Windows.
 
 5. **M5 — Décisions séparées**
    - Android : rester en Capacitor/React, ou réécrire en Rust natif (Google
@@ -86,4 +102,5 @@ src/ (React)              Web/PWA + Android : inchangés pour l’instant.
   `reconcileCourierCash`, retours (`createReturnRequest`, `processReturnStep`),
   frais de livraison, zones, membres, adresses client, outbox par lots.
 - `reports.ts` : création/mise à jour produit, réception d’achat, marges,
-  rapport Z de session, CSV, statistiques boutique, analytics demande/profit.
+  CSV, statistiques boutique, analytics demande/profit
+  (le rapport Z de session est déjà porté dans `pos-core`).

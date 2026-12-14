@@ -1,0 +1,119 @@
+//! Local persistence for the native desktop app: Supabase UI settings,
+//! the offline pending-sales queue, and the refresh token (stored in
+//! the OS credential manager via `keyring`, never in a plain file).
+
+use pos_core::types::Sale;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Current UTC time as `YYYY-MM-DDTHH:MM:SSZ` (std-only civil conversion).
+pub fn now_iso_utc() -> String {
+    let secs = (now_ms() / 1000).max(0);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    let (hour, minute, second) = (tod / 3600, (tod % 3600) / 60, tod % 60);
+
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+pub fn app_data_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(".pos-native-rust"));
+    let dir = base.join("POS-NativeRust");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Settings {
+    pub supabase_url: String,
+    pub publishable_key: String,
+    pub last_email: String,
+}
+
+fn settings_path() -> PathBuf {
+    app_data_dir().join("settings.json")
+}
+
+pub fn load_settings() -> Settings {
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_settings(settings: &Settings) {
+    if let Ok(raw) = serde_json::to_string_pretty(settings) {
+        let _ = std::fs::write(settings_path(), raw);
+    }
+}
+
+/// A sale finalized locally while the network was unreachable. Retried
+/// against the same Supabase RPC with the same idempotency key, so a
+/// retry can never double-record the sale server-side.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingSale {
+    pub idempotency_key: String,
+    /// Full RPC body: `{"p_request": {...}}`
+    pub rpc_body: Value,
+    pub preview: Sale,
+    pub created_at: String,
+}
+
+fn pending_path() -> PathBuf {
+    app_data_dir().join("pending_sales.json")
+}
+
+pub fn load_pending_sales() -> Vec<PendingSale> {
+    std::fs::read_to_string(pending_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_pending_sales(items: &[PendingSale]) {
+    if let Ok(raw) = serde_json::to_string_pretty(items) {
+        let _ = std::fs::write(pending_path(), raw);
+    }
+}
+
+const KEYRING_SERVICE: &str = "POS-NativeRust";
+const KEYRING_USER: &str = "supabase-refresh-token";
+
+pub fn save_refresh_token(token: &str) {
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
+        let _ = entry.set_password(token);
+    }
+}
+
+pub fn load_refresh_token() -> Option<String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()?;
+    entry.get_password().ok()
+}
+
+pub fn clear_refresh_token() {
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
+        let _ = entry.delete_credential();
+    }
+}

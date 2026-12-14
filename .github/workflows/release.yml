@@ -104,75 +104,69 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-  build-windows-tauri:
-    name: Build Windows native Rust (Tauri)
+  build-windows-native:
+    name: Build Windows Rust native exe (egui, no WebView)
     needs: build-web
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install dependencies and set release version
-        env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID || secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
+      - name: Check formatting and run Rust tests
         shell: pwsh
         run: |
-          if (Test-Path package-lock.json) { npm ci } else { npm install --no-audit --no-fund }
-          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
-          $env:APP_VERSION = "${{ needs.build-web.outputs.version }}"
-          node scripts/set-release-version.mjs
-          npx tauri icon public/icon.svg --output src-tauri/icons
-      - name: Build Windows NSIS installer
+          cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
+          cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
+          cargo test --manifest-path crates/pos-core/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'pos-core tests failed' }
+          cargo test --manifest-path apps/desktop-native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'desktop-native tests failed' }
+      - name: Stamp release version and build native exe
         env:
-          VITE_BASE_PATH: ./
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.VITE_GOOGLE_WEB_CLIENT_ID || secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
+          POS_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          POS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         shell: pwsh
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:VITE_SUPABASE_URL)) { throw 'VITE_SUPABASE_URL is missing' }
-          if ([string]::IsNullOrWhiteSpace($env:VITE_SUPABASE_PUBLISHABLE_KEY)) { throw 'VITE_SUPABASE_PUBLISHABLE_KEY is missing' }
-          npm run tauri:build -- --bundles nsis
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-rust-installer
-          path: src-tauri/target/release/bundle/nsis/*.exe
-          if-no-files-found: error
-      - name: Build portable Windows bundle
+          if ([string]::IsNullOrWhiteSpace($env:POS_SUPABASE_URL)) { throw 'Supabase URL is missing' }
+          if ([string]::IsNullOrWhiteSpace($env:POS_SUPABASE_PUBLISHABLE_KEY)) { throw 'Supabase publishable key is missing' }
+          $version = "${{ needs.build-web.outputs.version }}" -replace '^v', ''
+          $cargo = "apps/desktop-native/Cargo.toml"
+          $content = Get-Content $cargo -Raw
+          $content = $content -replace '(?m)^version = "[^"]*"', "version = `"$version`""
+          Set-Content -Path $cargo -Value $content -Encoding utf8 -NoNewline
+          cargo build --release --manifest-path apps/desktop-native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+      - name: Stage native Windows exe and portable bundle
         shell: pwsh
         run: |
           $version = "${{ needs.build-web.outputs.version }}"
-          $exe = "src-tauri/target/release/pos-desktop.exe"
-          if (!(Test-Path $exe)) { throw "Portable executable not found: $exe" }
+          $exe = "apps/desktop-native/target/release/pos-desktop-native.exe"
+          if (!(Test-Path $exe)) { throw "Native executable not found: $exe" }
+          New-Item -ItemType Directory -Force -Path "release-native" | Out-Null
+          Copy-Item $exe "release-native/POS-$version.exe"
           $stage = "portable-stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item $exe (Join-Path $stage "POS.exe")
           $readme = @(
-            "POS $version - version portable (sans installation)",
+            "POS $version - application Windows native Rust (aucun WebView)",
             "",
-            "1. Decompressez ce dossier ou vous voulez.",
-            "2. Double-cliquez sur POS.exe.",
+            "1. Decompressez ce dossier ou vous voulez (version portable), ou lancez directement POS-$version.exe.",
+            "2. Connectez-vous avec votre compte Supabase (email / mot de passe).",
+            "3. Ouvrez une session de caisse, puis encaissez.",
             "",
-            "Prerequis : Microsoft Edge WebView2 Runtime (present par defaut sur Windows 10/11 a jour).",
-            "S'il manque : https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+            "Prerequis : connexion Internet vers Supabase pour les donnees et les ventes.",
+            "Les ventes enregistrees hors ligne sont mises en file et synchronisees au retour du reseau.",
             "",
             "Windows SmartScreen peut afficher un avertissement car l'executable n'est pas signe :",
             "cliquez sur ""Informations complementaires"" puis ""Executer quand meme"".",
             "Aucune installation, aucune entree dans le registre : supprimez le dossier pour desinstaller."
           ) -join "`r`n"
           Set-Content -Path (Join-Path $stage "LISEZ-MOI.txt") -Value $readme -Encoding utf8
-          New-Item -ItemType Directory -Force -Path "release-portable" | Out-Null
-          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release-portable/POS-$version-portable.zip"
-      - name: Upload portable Windows bundle
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release-native/POS-$version-portable.zip"
+      - name: Upload native Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-portable
-          path: release-portable/*.zip
+          name: windows-rust-native-release
+          path: release-native/*
           if-no-files-found: error
 
   build-android-apk:
@@ -256,7 +250,7 @@ jobs:
 
   publish-github-release:
     name: Publish versioned GitHub Release
-    needs: [build-web, build-windows-tauri, build-android-apk]
+    needs: [build-web, build-windows-native, build-android-apk]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
