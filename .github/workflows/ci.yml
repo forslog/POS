@@ -56,13 +56,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check Rust formatting (pos-core & desktop-native)
+      - name: Check Rust formatting (pos-core & pos-infra & desktop-native)
         run: |
           cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pos-infra/Cargo.toml -- --check
           cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
       - name: Run pos-core domain tests
         run: cargo test --manifest-path crates/pos-core/Cargo.toml
-      - name: Run desktop-native tests (Supabase client mapping & mock server)
+      - name: Run pos-infra tests (Supabase client mapping & mock server)
+        run: cargo test --manifest-path crates/pos-infra/Cargo.toml
+      - name: Run desktop-native tests
         run: cargo test --manifest-path apps/desktop-native/Cargo.toml
       - name: Check and test legacy src-tauri Rust backend
         shell: pwsh

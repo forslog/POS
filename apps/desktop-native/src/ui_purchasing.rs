@@ -1,12 +1,12 @@
 //! Native screens: Achats (suppliers + purchase orders), Statistiques
 //! (margins/analytics + CSV export), Zones and Membres management.
 
-use crate::local_store::*;
-use crate::purchasing_client::*;
 use crate::*;
 use eframe::egui;
 use pos_core::types::*;
 use pos_core::*;
+use pos_infra::local_store::*;
+use pos_infra::purchasing_client::*;
 use std::collections::HashMap;
 
 fn parse_role(value: &str) -> Option<StaffRole> {
@@ -619,25 +619,35 @@ impl PosApp {
             .selected_store_data()
             .map(|s| s.warehouse_id.clone())
             .unwrap_or_default();
-        let (margin, analytics) = match &self.workspace {
-            Some(ws) => (
-                compute_sales_margin_report(&self.all_sales, &ws.products),
-                compute_product_demand_profit_analytics(
-                    &ws.products,
-                    &ws.movements,
-                    &warehouse_id,
-                    &self.all_sales,
-                    &self.orders,
-                ),
-            ),
-            None => {
-                ui_empty(ctx);
-                return;
+        // Statistics are computed in the backend worker from freshly
+        // loaded data; the UI only displays the cached summary DTOs.
+        let org_id = self
+            .membership()
+            .map(|m| m.organization_id.clone())
+            .unwrap_or_default();
+        let stats_key = format!("{org_id}|{warehouse_id}");
+        if self.stats_key.as_deref() != Some(stats_key.as_str()) {
+            self.stats_key = Some(stats_key);
+            if !org_id.is_empty() {
+                self.send(Cmd::LoadStats {
+                    org_id,
+                    warehouse_id: warehouse_id.clone(),
+                });
             }
+        }
+        let (Some(margin), Some(analytics)) = (&self.stats_margin, &self.stats_analytics) else {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Calcul des statistiques dans le worker…");
+                });
+            });
+            return;
         };
 
         let mut do_export_sales = false;
         let mut do_export_analytics = false;
+        let mut do_refresh_stats = false;
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -666,6 +676,9 @@ impl PosApp {
                     format_money_dzd(margin.by_method.mixed_minor)
                 ));
                 ui.horizontal(|ui| {
+                    if ui.button("Actualiser").clicked() {
+                        do_refresh_stats = true;
+                    }
                     if ui.button("Exporter les ventes (CSV)").clicked() {
                         do_export_sales = true;
                     }
@@ -723,7 +736,12 @@ impl PosApp {
             });
         });
 
-        if do_export_sales {
+        if do_refresh_stats {
+            self.stats_key = None;
+        }
+        // Build owned CSV payloads first so no borrow of the cached
+        // stats survives into the mutable save calls below.
+        let sales_csv: Option<String> = if do_export_sales {
             let rows: Vec<Vec<CsvCell>> = self
                 .all_sales
                 .iter()
@@ -738,7 +756,7 @@ impl PosApp {
                     ]
                 })
                 .collect();
-            let content = generate_csv_content(
+            Some(generate_csv_content(
                 &[
                     "Ticket",
                     "Date",
@@ -748,10 +766,11 @@ impl PosApp {
                     "Remise (minor)",
                 ],
                 &rows,
-            );
-            self.save_csv("pos-ventes.csv", &content);
-        }
-        if do_export_analytics {
+            ))
+        } else {
+            None
+        };
+        let analytics_csv: Option<String> = if do_export_analytics {
             let rows: Vec<Vec<CsvCell>> = analytics
                 .rows
                 .iter()
@@ -769,7 +788,7 @@ impl PosApp {
                     ]
                 })
                 .collect();
-            let content = generate_csv_content(
+            Some(generate_csv_content(
                 &[
                     "Produit",
                     "SKU",
@@ -782,12 +801,21 @@ impl PosApp {
                     "Couverture",
                 ],
                 &rows,
-            );
-            self.save_csv("pos-analyse-produits.csv", &content);
+            ))
+        } else {
+            None
+        };
+        if let Some(content) = &sales_csv {
+            self.save_csv("pos-ventes.csv", content);
+        }
+        if let Some(content) = &analytics_csv {
+            self.save_csv("pos-analyse-produits.csv", content);
         }
     }
 
     fn save_csv(&mut self, default_name: &str, content: &str) {
+        // The file dialog belongs to the UI; the actual write runs in
+        // the backend worker.
         let Some(path) = rfd::FileDialog::new()
             .set_file_name(default_name)
             .add_filter("CSV", &["csv"])
@@ -795,10 +823,10 @@ impl PosApp {
         else {
             return;
         };
-        match std::fs::write(&path, content) {
-            Ok(()) => self.notice = Some(format!("CSV enregistré : {}", path.display())),
-            Err(err) => self.error = Some(format!("Export impossible : {err}")),
-        }
+        self.send(Cmd::WriteTextFile {
+            path,
+            content: content.to_string(),
+        });
     }
 
     pub(crate) fn show_zones(&mut self, ctx: &egui::Context) {
@@ -917,7 +945,6 @@ impl PosApp {
         let Some(m) = self.membership().cloned() else {
             return;
         };
-        let store_id = self.selected_store.clone();
         let fee = parse_dzd_minor(&self.zone_fee_input).unwrap_or(-1);
         let min_order = if self.zone_min_input.trim().is_empty() {
             0
@@ -929,50 +956,24 @@ impl PosApp {
         } else {
             parse_dzd_minor(&self.zone_free_input)
         };
-        let existing_zones: Vec<DeliveryZone> = self
-            .zones
-            .iter()
-            .filter(|z| z.store_id == store_id)
-            .cloned()
-            .collect();
-        let core_input = UpsertDeliveryZoneInput {
-            zone_id: self.zone_edit_id.clone(),
-            organization_id: m.organization_id.clone(),
-            store_id: store_id.clone(),
-            wilaya: self.zone_wilaya.clone(),
-            commune: self.zone_commune.clone(),
-            fee_minor: fee,
-            free_threshold_minor: free,
-            min_order_minor: min_order,
-            estimated_delay_label: self.zone_delay.clone(),
-            is_active: self.zone_active,
-            existing_zones,
+        self.error = None;
+        self.send(Cmd::ZoneUpsert {
+            org_id: m.organization_id.clone(),
+            store_id: self.selected_store.clone(),
+            draft: pos_infra::protocol::ZoneDraft {
+                zone_id: self.zone_edit_id.clone(),
+                wilaya: self.zone_wilaya.clone(),
+                commune: self.zone_commune.clone(),
+                fee_minor: fee,
+                free_threshold_minor: free,
+                min_order_minor: min_order,
+                estimated_delay_label: self.zone_delay.clone(),
+                is_active: self.zone_active,
+            },
             actor,
             now_iso: now_iso_utc(),
             now_ms: now_ms(),
-        };
-        match upsert_delivery_zone(core_input) {
-            Ok(result) => {
-                let payload = ZonePayload {
-                    zone_id: if result.zone.id.starts_with("zone-") && self.zone_edit_id.is_none() {
-                        None
-                    } else {
-                        Some(result.zone.id.clone())
-                    },
-                    wilaya: result.zone.wilaya.clone(),
-                    commune: result.zone.commune.clone(),
-                    fee_minor: result.zone.fee_minor,
-                    free_threshold_minor: result.zone.free_threshold_minor,
-                    min_order_minor: result.zone.min_order_minor,
-                    estimated_delay_label: result.zone.estimated_delay_label.clone(),
-                    is_active: result.zone.is_active,
-                };
-                let body = build_upsert_zone_body(&m.organization_id, &payload);
-                self.error = None;
-                self.send(Cmd::ZoneUpsert { body });
-            }
-            Err(err) => self.error = Some(format!("{} — {}", err.code, err.message)),
-        }
+        });
     }
 
     pub(crate) fn show_membres(&mut self, ctx: &egui::Context) {
@@ -1106,46 +1107,18 @@ impl PosApp {
             .unwrap_or(member.max_discount_bps);
         let refund_minor =
             parse_dzd_minor(&self.memb_refund_input).unwrap_or(member.max_refund_minor);
-
-        // Domain pre-validation (same rules as the web app).
-        let core_input = UpsertOrganizationMemberInput {
-            member_id: Some(member.id.clone()),
-            organization_id: m.organization_id.clone(),
-            display_name: member.display_name.clone(),
-            email: member.email.clone(),
+        self.error = None;
+        self.send(Cmd::MemberUpdate {
+            org_id: m.organization_id.clone(),
+            member_id: member.id.clone(),
             role,
-            store_ids: self.memb_store_ids.clone(),
+            is_active: self.memb_active,
             max_discount_bps: discount_bps,
             max_refund_minor: refund_minor,
-            is_active: self.memb_active,
-            existing_members: self.org_members.clone(),
+            store_ids: self.memb_store_ids.clone(),
             actor,
             now_iso: now_iso_utc(),
             now_ms: now_ms(),
-        };
-        match upsert_organization_member(core_input) {
-            Ok(result) => {
-                let body = build_update_member_body(
-                    &m.organization_id,
-                    &member.id,
-                    result.member.role,
-                    result.member.is_active,
-                    result.member.max_discount_bps,
-                    result.member.max_refund_minor,
-                    &result.member.store_ids,
-                    member.updated_at.as_deref(),
-                    &gen_uuid_like(),
-                );
-                self.error = None;
-                self.send(Cmd::MemberUpdate { body });
-            }
-            Err(err) => self.error = Some(format!("{} — {}", err.code, err.message)),
-        }
+        });
     }
-}
-
-fn ui_empty(ctx: &egui::Context) {
-    egui::CentralPanel::default().show(ctx, |ui| {
-        ui.label("Chargement des données…");
-    });
 }

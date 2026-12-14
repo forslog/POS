@@ -81,8 +81,13 @@ pub struct ClosedSessionInfo {
 
 impl Client {
     pub fn new(config: SupabaseConfig) -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            http: reqwest::Client::new(),
+            http,
             config,
             access_token: None,
             refresh_token: None,

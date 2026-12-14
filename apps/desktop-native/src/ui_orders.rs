@@ -1,13 +1,11 @@
 //! Native screens: Commandes (web orders), Livreur (deliveries + COD),
 //! Retours (returns) and Suivi client (tracking search).
 
-use crate::local_store::*;
-use crate::supabase::build_adjust_stock_body;
 use crate::*;
 use eframe::egui;
 use pos_core::types::*;
 use pos_core::*;
-use std::io::Cursor;
+use pos_infra::local_store::*;
 
 fn order_status_label(status: OrderStatus) -> &'static str {
     match status {
@@ -89,45 +87,6 @@ impl PosApp {
         (order.total_minor - collected).max(0)
     }
 
-    fn signature_png(&self) -> Option<Vec<u8>> {
-        let has_draw = self.signature_strokes.iter().any(|s| s.len() > 1);
-        if !has_draw {
-            return None;
-        }
-        let (width, height) = (620u32, 165u32);
-        let mut buffer =
-            image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
-        let pad_w = 560.0f32;
-        let pad_h = 150.0f32;
-        let plot = |x: f32, y: f32, buffer: &mut image::RgbaImage| {
-            let px = (x * width as f32 / pad_w) as i32;
-            let py = (y * height as f32 / pad_h) as i32;
-            for dy in -1i32..=1 {
-                for dx in -1i32..=1 {
-                    let (qx, qy) = (px + dx, py + dy);
-                    if qx >= 0 && qy >= 0 && (qx as u32) < width && (qy as u32) < height {
-                        buffer.put_pixel(qx as u32, qy as u32, image::Rgba([0, 0, 0, 255]));
-                    }
-                }
-            }
-        };
-        for stroke in &self.signature_strokes {
-            for pair in stroke.windows(2) {
-                let (a, b) = (pair[0], pair[1]);
-                let steps = (((b.x - a.x).abs()).max((b.y - a.y).abs()) * 2.0) as i32;
-                for i in 0..=steps.max(1) {
-                    let t = i as f32 / steps.max(1) as f32;
-                    plot(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, &mut buffer);
-                }
-            }
-        }
-        let mut cursor = Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgba8(buffer)
-            .write_to(&mut cursor, image::ImageFormat::Png)
-            .ok()?;
-        Some(cursor.into_inner())
-    }
-
     fn submit_cod(&mut self) {
         let Some(order) = self.selected_order_data() else {
             self.error = Some("Sélectionnez d’abord une commande.".to_string());
@@ -142,10 +101,11 @@ impl PosApp {
             self.error = Some("Le code OTP doit contenir exactement 4 chiffres.".to_string());
             return;
         }
-        let Some(png) = self.signature_png() else {
+        let has_signature = self.signature_strokes.iter().any(|s| s.len() > 1);
+        if !has_signature {
             self.error = Some("La signature du client est obligatoire.".to_string());
             return;
-        };
+        }
         let remaining = self.cod_remaining_for(&order);
         let amount = match parse_dzd_minor(&self.cod_amount_input) {
             Some(v) => v,
@@ -167,14 +127,18 @@ impl PosApp {
         let key = gen_uuid_like();
         let signature_path = format!("{}/{}/{}.png", membership.organization_id, order.id, key);
         self.error = None;
+        let strokes: Vec<Vec<(f32, f32)>> = self
+            .signature_strokes
+            .iter()
+            .map(|s| s.iter().map(|p| (p.x, p.y)).collect())
+            .collect();
         self.send(Cmd::RecordCod {
             order_id: order.id.clone(),
             amount_minor: amount,
             recipient_name: recipient,
             otp: self.cod_otp.trim().to_string(),
-            png_bytes: png,
+            strokes,
             signature_path,
-            device_id: device_id(),
             idempotency_key: key,
         });
     }
@@ -270,16 +234,8 @@ impl PosApp {
             actor_member: Some(actor),
             now_iso: now_iso_utc(),
         };
-        match create_return_request(input) {
-            Ok(ret) => {
-                self.returns.insert(0, ret);
-                save_returns(&self.returns);
-                self.ret_reason.clear();
-                self.ret_qty_input.clear();
-                self.notice = Some("Demande de retour créée.".to_string());
-            }
-            Err(err) => self.error = Some(format!("{} — {}", err.code, err.message)),
-        }
+        self.error = None;
+        self.send(Cmd::ReturnCreate { input });
     }
 
     fn process_selected_return(
@@ -300,50 +256,28 @@ impl PosApp {
             .selected_store_data()
             .map(|s| s.warehouse_id.clone())
             .unwrap_or_default();
-        let result = process_return_step(ProcessReturnStepInput {
-            ret: ret.clone(),
-            next_status,
-            actor: actor.clone(),
-            warehouse_id: warehouse_id.clone(),
-            condition,
-            now_iso: now_iso_utc(),
+        let Some(membership) = self.membership().cloned() else {
+            return;
+        };
+        self.error = None;
+        self.send(Cmd::ReturnProcess {
+            input: ProcessReturnStepInput {
+                ret,
+                next_status,
+                actor,
+                warehouse_id: warehouse_id.clone(),
+                condition,
+                now_iso: now_iso_utc(),
+            },
+            org_id: membership.organization_id,
+            store_id: self
+                .returns
+                .iter()
+                .find(|r| r.id == ret_id)
+                .map(|r| r.store_id.clone())
+                .unwrap_or_default(),
+            warehouse_id,
         });
-        match result {
-            Ok(res) => {
-                if let Some(existing) = self
-                    .returns
-                    .iter_mut()
-                    .find(|r| r.id == res.updated_return.id)
-                {
-                    *existing = res.updated_return.clone();
-                }
-                save_returns(&self.returns);
-                self.error = None;
-                // Persist restock movements server-side as stock adjustments
-                // (the RPC accepts purchase_receipt/adjustment reasons).
-                for movement in &res.restock_movements {
-                    let Some(membership) = self.membership().cloned() else {
-                        continue;
-                    };
-                    let _ = self.cmd_tx.send(Cmd::AdjustStock {
-                        body: build_adjust_stock_body(
-                            &membership.organization_id,
-                            &ret.store_id,
-                            &warehouse_id,
-                            &movement.product_id,
-                            movement.delta,
-                            "adjustment",
-                            &movement.idempotency_key,
-                        ),
-                    });
-                }
-                if res.restock_movements.is_empty() {
-                    self.busy = false;
-                }
-                self.notice = Some("Retour mis à jour.".to_string());
-            }
-            Err(err) => self.error = Some(format!("{} — {}", err.code, err.message)),
-        }
     }
 
     fn order_detail(&mut self, ui: &mut egui::Ui, order: &WebOrder) {

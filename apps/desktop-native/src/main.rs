@@ -11,597 +11,24 @@
 //! Z report) and Backoffice product/stock management, for the spaces
 //! the signed-in role may access. See `docs/RUST_DESKTOP_MIGRATION.md`.
 
-mod local_store;
-mod orders_client;
-mod purchasing_client;
-mod supabase;
 mod ui;
 mod ui_orders;
 mod ui_purchasing;
 mod ui_views;
 
 use eframe::egui;
-use local_store::*;
 use pos_core::types::*;
 use pos_core::*;
-use serde_json::Value;
-use supabase::{
-    build_adjust_stock_body, build_create_product_body, build_finalize_sale_body,
-    build_update_product_body, ApiError, AuthSession, Client, ClosedSessionInfo,
-    FinalizeSaleRequest, ProductWritePayload, SupabaseConfig, WorkspaceData,
+use pos_infra::local_store::*;
+use pos_infra::protocol::{spawn_backend, Cmd, CmdSender, Msg, MsgReceiver};
+use pos_infra::supabase::{
+    build_adjust_stock_body, build_create_product_body, build_update_product_body,
+    ClosedSessionInfo, ProductWritePayload, SupabaseConfig, WorkspaceData,
 };
 
 // ---------------------------------------------------------------------------
 // Backend thread (tokio) <-> UI thread (egui) messaging
 // ---------------------------------------------------------------------------
-
-enum Cmd {
-    Configure(SupabaseConfig),
-    RestoreSession(String),
-    Login {
-        email: String,
-        password: String,
-    },
-    LoadMemberships {
-        user_id: String,
-    },
-    LoadWorkspace {
-        org_id: String,
-    },
-    LoadSessionSales {
-        org_id: String,
-        session_id: String,
-    },
-    OpenSession {
-        org_id: String,
-        store_id: String,
-        register_id: String,
-        opening_minor: i64,
-        opened_by_name: String,
-    },
-    CloseSession {
-        org_id: String,
-        session_id: String,
-        closing_minor: i64,
-    },
-    Finalize {
-        org_id: String,
-        body: Value,
-        idempotency_key: String,
-    },
-    SyncPending {
-        items: Vec<PendingSale>,
-    },
-    ReloadAfterSale {
-        org_id: String,
-        session_id: Option<String>,
-    },
-    CreateProduct {
-        body: Value,
-    },
-    UpdateProduct {
-        body: Value,
-    },
-    AdjustStock {
-        body: Value,
-    },
-    LoadOrders {
-        org_id: String,
-        store_ids: Vec<String>,
-    },
-    TransitionOrder {
-        order_id: String,
-        next: OrderStatus,
-        note: Option<String>,
-    },
-    AssignCourier {
-        order_id: String,
-        courier_uid: String,
-    },
-    TransitionDelivery {
-        order_id: String,
-        next: DeliveryStatus,
-        note: Option<String>,
-    },
-    RecordCod {
-        order_id: String,
-        amount_minor: i64,
-        recipient_name: String,
-        otp: String,
-        png_bytes: Vec<u8>,
-        signature_path: String,
-        device_id: String,
-        idempotency_key: String,
-    },
-    ReconcileCod {
-        org_id: String,
-        store_id: String,
-        courier_uid: String,
-        handed_over_minor: i64,
-        justification: Option<String>,
-        idempotency_key: String,
-    },
-    LoadPurchasing {
-        org_id: String,
-    },
-    SupplierCreate {
-        body: Value,
-    },
-    SupplierUpdate {
-        body: Value,
-    },
-    PoCreate {
-        body: Value,
-    },
-    PoUpdate {
-        body: Value,
-    },
-    PoCancel {
-        body: Value,
-    },
-    PoReceive {
-        body: Value,
-    },
-    ZoneUpsert {
-        body: Value,
-    },
-    MemberUpdate {
-        body: Value,
-    },
-    Logout,
-}
-
-enum Msg {
-    SessionReady(Result<AuthSession, ApiError>),
-    Memberships(Result<Vec<OrganizationMember>, ApiError>),
-    Workspace(Result<Box<WorkspaceData>, ApiError>),
-    SessionSales(Result<Vec<Sale>, ApiError>),
-    SessionOpened(Result<RegisterSession, ApiError>),
-    SessionClosed(Result<ClosedSessionInfo, ApiError>),
-    SaleFinalized {
-        result: Result<Sale, ApiError>,
-    },
-    PendingSynced {
-        done_keys: Vec<String>,
-        sales: Vec<Sale>,
-        error: Option<String>,
-    },
-    StockAndSales(Result<(Vec<StockMovement>, Vec<Sale>), ApiError>),
-    ProductCreated(Result<Product, ApiError>),
-    ProductUpdated(Result<Product, ApiError>),
-    StockAdjusted(Result<StockMovement, ApiError>),
-    OrdersLoaded(Result<orders_client::OrdersData, ApiError>),
-    OrdersMutation(Result<(), ApiError>),
-    CodRecorded(Result<orders_client::CodRpcOutcome, ApiError>),
-    Reconciled(Result<CourierReconciliation, ApiError>),
-    PurchasingLoaded(Result<purchasing_client::PurchasingData, ApiError>),
-    PurchasingMutation(Result<(), ApiError>),
-}
-
-fn spawn_backend(
-    tx: tokio::sync::mpsc::UnboundedSender<Msg>,
-) -> tokio::sync::mpsc::UnboundedSender<Cmd> {
-    let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel::<Cmd>();
-    std::thread::spawn(move || {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("tokio runtime");
-        runtime.block_on(async move {
-            let mut client: Option<Client> = None;
-            while let Some(cmd) = cmd_rx.recv().await {
-                match cmd {
-                    Cmd::Configure(config) => {
-                        client = Some(Client::new(config));
-                    }
-                    Cmd::Logout => {
-                        if let Some(c) = client.as_mut() {
-                            c.clear_session();
-                        }
-                    }
-                    Cmd::RestoreSession(refresh_token) => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                c.set_refresh_token(refresh_token);
-                                c.refresh().await
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SessionReady(result));
-                    }
-                    Cmd::Login { email, password } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.sign_in(&email, &password).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SessionReady(result));
-                    }
-                    Cmd::LoadMemberships { user_id } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.load_memberships(&user_id).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::Memberships(result));
-                    }
-                    Cmd::LoadWorkspace { org_id } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.load_workspace(&org_id).await.map(Box::new),
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::Workspace(result));
-                    }
-                    Cmd::LoadSessionSales { org_id, session_id } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.load_session_sales(&org_id, &session_id).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SessionSales(result));
-                    }
-                    Cmd::OpenSession {
-                        org_id,
-                        store_id,
-                        register_id,
-                        opening_minor,
-                        opened_by_name,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                c.open_session(
-                                    &org_id,
-                                    &store_id,
-                                    &register_id,
-                                    opening_minor,
-                                    &opened_by_name,
-                                )
-                                .await
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SessionOpened(result));
-                    }
-                    Cmd::CloseSession {
-                        org_id,
-                        session_id,
-                        closing_minor,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.close_session(&org_id, &session_id, closing_minor).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SessionClosed(result));
-                    }
-                    Cmd::Finalize {
-                        org_id,
-                        body,
-                        idempotency_key,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.finalize_sale(&org_id, body, &idempotency_key).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::SaleFinalized { result });
-                    }
-                    Cmd::SyncPending { items } => {
-                        let mut done_keys: Vec<String> = Vec::new();
-                        let mut sales: Vec<Sale> = Vec::new();
-                        let mut error: Option<String> = None;
-                        for item in &items {
-                            let org_id = item
-                                .rpc_body
-                                .pointer("/p_request/organization_id")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_string();
-                            let result = match client.as_mut() {
-                                Some(c) => {
-                                    c.finalize_sale(
-                                        &org_id,
-                                        item.rpc_body.clone(),
-                                        &item.idempotency_key,
-                                    )
-                                    .await
-                                }
-                                None => Err(ApiError::Business(
-                                    "Configuration Supabase manquante. Ouvrez Paramètres."
-                                        .to_string(),
-                                )),
-                            };
-                            match result {
-                                Ok(sale) => {
-                                    done_keys.push(item.idempotency_key.clone());
-                                    sales.push(sale);
-                                }
-                                Err(err) => {
-                                    error = Some(err.to_string());
-                                    break;
-                                }
-                            }
-                        }
-                        let _ = tx.send(Msg::PendingSynced {
-                            done_keys,
-                            sales,
-                            error,
-                        });
-                    }
-                    Cmd::ReloadAfterSale { org_id, session_id } => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                let movements = async {
-                                    let rows = c
-                                        .get_paged(
-                                            "stock_movements",
-                                            &[
-                                                ("select", "*".to_string()),
-                                                ("organization_id", format!("eq.{org_id}")),
-                                                ("order", "occurred_at.asc".to_string()),
-                                            ],
-                                            20000,
-                                        )
-                                        .await?;
-                                    Ok::<_, ApiError>(supabase::parse_movements(&rows))
-                                }
-                                .await;
-                                match movements {
-                                    Ok(movements) => {
-                                        let sales = match &session_id {
-                                            Some(sid) => c
-                                                .load_session_sales(&org_id, sid)
-                                                .await
-                                                .unwrap_or_default(),
-                                            None => Vec::new(),
-                                        };
-                                        Ok((movements, sales))
-                                    }
-                                    Err(err) => Err(err),
-                                }
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::StockAndSales(result));
-                    }
-                    Cmd::CreateProduct { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.create_product(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::ProductCreated(result));
-                    }
-                    Cmd::UpdateProduct { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.update_product(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::ProductUpdated(result));
-                    }
-                    Cmd::AdjustStock { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.adjust_stock(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::StockAdjusted(result));
-                    }
-                    Cmd::LoadOrders { org_id, store_ids } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.load_orders_workspace(&org_id, &store_ids).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::OrdersLoaded(result));
-                    }
-                    Cmd::TransitionOrder {
-                        order_id,
-                        next,
-                        note,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                c.transition_web_order(&order_id, next, note.as_deref())
-                                    .await
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::OrdersMutation(result));
-                    }
-                    Cmd::AssignCourier {
-                        order_id,
-                        courier_uid,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.assign_courier(&order_id, &courier_uid).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::OrdersMutation(result));
-                    }
-                    Cmd::TransitionDelivery {
-                        order_id,
-                        next,
-                        note,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                c.transition_web_delivery(&order_id, next, note.as_deref())
-                                    .await
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::OrdersMutation(result));
-                    }
-                    Cmd::RecordCod {
-                        order_id,
-                        amount_minor,
-                        recipient_name,
-                        otp,
-                        png_bytes,
-                        signature_path,
-                        device_id,
-                        idempotency_key,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => match c.upload_signature(&signature_path, png_bytes).await {
-                                Ok(()) => {
-                                    c.record_cod_collection(
-                                        &order_id,
-                                        amount_minor,
-                                        &recipient_name,
-                                        &otp,
-                                        &signature_path,
-                                        &device_id,
-                                        &idempotency_key,
-                                    )
-                                    .await
-                                }
-                                Err(err) => Err(err),
-                            },
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::CodRecorded(result));
-                    }
-                    Cmd::ReconcileCod {
-                        org_id,
-                        store_id,
-                        courier_uid,
-                        handed_over_minor,
-                        justification,
-                        idempotency_key,
-                    } => {
-                        let result = match client.as_mut() {
-                            Some(c) => {
-                                c.reconcile_courier_cod(
-                                    &org_id,
-                                    &store_id,
-                                    &courier_uid,
-                                    handed_over_minor,
-                                    justification,
-                                    &idempotency_key,
-                                )
-                                .await
-                            }
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::Reconciled(result));
-                    }
-                    Cmd::LoadPurchasing { org_id } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.load_purchasing(&org_id).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingLoaded(result));
-                    }
-                    Cmd::SupplierCreate { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.create_supplier(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::SupplierUpdate { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.update_supplier(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::PoCreate { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.create_purchase_order(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::PoUpdate { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.update_purchase_order(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::PoCancel { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.cancel_purchase_order(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::PoReceive { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.receive_purchase_order(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::ZoneUpsert { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.upsert_delivery_zone(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                    Cmd::MemberUpdate { body } => {
-                        let result = match client.as_mut() {
-                            Some(c) => c.update_organization_member(body).await,
-                            None => Err(ApiError::Business(
-                                "Configuration Supabase manquante. Ouvrez Paramètres.".to_string(),
-                            )),
-                        };
-                        let _ = tx.send(Msg::PurchasingMutation(result));
-                    }
-                }
-            }
-        });
-    });
-    cmd_tx
-}
 
 // ---------------------------------------------------------------------------
 // Config resolution
@@ -675,8 +102,6 @@ struct CartLine {
 #[derive(Debug, Clone)]
 struct CheckoutContext {
     key: String,
-    preview: Sale,
-    preview_movements: Vec<StockMovement>,
     org_id: String,
     store_id: String,
     register_id: String,
@@ -687,8 +112,8 @@ struct CheckoutContext {
 }
 
 struct PosApp {
-    cmd_tx: tokio::sync::mpsc::UnboundedSender<Cmd>,
-    msg_rx: tokio::sync::mpsc::UnboundedReceiver<Msg>,
+    cmd_tx: CmdSender,
+    msg_rx: MsgReceiver,
 
     settings: Settings,
     config: Option<SupabaseConfig>,
@@ -720,7 +145,6 @@ struct PosApp {
     last_sale: Option<Sale>,
     idem_counter: u64,
     checkout_context: Option<CheckoutContext>,
-    rpc_body_pending: Option<Value>,
 
     opening_cash_input: String,
     closing_cash_input: String,
@@ -769,6 +193,9 @@ struct PosApp {
     ret_qty_input: String,
     ret_reason: String,
     selected_return: Option<String>,
+    stats_margin: Option<SalesMarginReport>,
+    stats_analytics: Option<ProductDemandProfitAnalytics>,
+    stats_key: Option<String>,
 
     // Purchasing / stats / zones / members
     suppliers: Vec<Supplier>,
@@ -839,7 +266,7 @@ fn format_dzd_input(minor: i64) -> String {
 
 impl PosApp {
     fn new() -> Self {
-        let (msg_tx, msg_rx) = tokio::sync::mpsc::unbounded_channel::<Msg>();
+        let (msg_tx, msg_rx) = pos_infra::protocol::msg_channel();
         let cmd_tx = spawn_backend(msg_tx);
         let settings = load_settings();
         let config = resolve_config(&settings);
@@ -868,7 +295,7 @@ impl PosApp {
             workspace: None,
             selected_store: String::new(),
             session_sales: Vec::new(),
-            pending: load_pending_sales(),
+            pending: Vec::new(),
             tab: Tab::Caisse,
             cart: Vec::new(),
             search: String::new(),
@@ -881,7 +308,6 @@ impl PosApp {
             last_sale: None,
             idem_counter: 1,
             checkout_context: None,
-            rpc_body_pending: None,
             opening_cash_input: String::new(),
             closing_cash_input: String::new(),
             confirm_close: false,
@@ -905,7 +331,7 @@ impl PosApp {
             reconciliations: Vec::new(),
             zones: Vec::new(),
             org_members: Vec::new(),
-            returns: load_returns(),
+            returns: Vec::new(),
             selected_order: None,
             assign_courier_uid: String::new(),
             delivery_note: String::new(),
@@ -925,6 +351,9 @@ impl PosApp {
             ret_qty_input: String::new(),
             ret_reason: String::new(),
             selected_return: None,
+            stats_margin: None,
+            stats_analytics: None,
+            stats_key: None,
             suppliers: Vec::new(),
             purchase_orders: Vec::new(),
             all_sales: Vec::new(),
@@ -965,6 +394,7 @@ impl PosApp {
 
         let mut app = app;
         app.email = app.settings.last_email.clone();
+        let _ = app.cmd_tx.send(Cmd::LoadLocalState);
         if let Some(config) = &config {
             let _ = app.cmd_tx.send(Cmd::Configure(config.clone()));
             if let Some(token) = refresh_token {
@@ -1127,7 +557,9 @@ impl PosApp {
         };
         self.settings.supabase_url = config.base_url.clone();
         self.settings.publishable_key = config.publishable_key.clone();
-        save_settings(&self.settings);
+        let _ = self.cmd_tx.send(Cmd::SaveSettings {
+            settings: self.settings.clone(),
+        });
         self.config = Some(config.clone());
         // Reset auth state: a new backend config means a fresh login.
         self.user_id = None;
@@ -1135,7 +567,7 @@ impl PosApp {
         self.workspace = None;
         self.session_sales.clear();
         self.cart.clear();
-        clear_refresh_token();
+        let _ = self.cmd_tx.send(Cmd::ClearToken);
         let _ = self.cmd_tx.send(Cmd::Configure(config));
         self.error = None;
         self.notice = Some("Configuration enregistrée. Connectez-vous.".to_string());
@@ -1143,7 +575,7 @@ impl PosApp {
     }
 
     fn logout(&mut self) {
-        clear_refresh_token();
+        let _ = self.cmd_tx.send(Cmd::ClearToken);
         let _ = self.cmd_tx.send(Cmd::Logout);
         self.user_id = None;
         self.memberships.clear();
@@ -1287,7 +719,12 @@ impl PosApp {
         let mut existing = self.effective_sales();
         existing.retain(|s| s.session_id == session.id || s.session_id.is_empty());
 
-        let preview_input = FinalizePosSaleInput {
+        let key = format!("rust-native-{}-{}", now_ms(), self.idem_counter);
+        self.idem_counter += 1;
+
+        // The UI only assembles the domain input DTO; validation,
+        // preview computation and the RPC run in the backend worker.
+        let input = FinalizePosSaleInput {
             sale_id: format!("local-preview-{}-{}", now_ms(), self.idem_counter),
             receipt_number: "TK-LOCAL".to_string(),
             organization_id: membership.organization_id.clone(),
@@ -1305,7 +742,7 @@ impl PosApp {
             payment_method: self.payment,
             amount_tendered_minor,
             discount_minor,
-            items: items.clone(),
+            items,
             existing_sales: existing,
             stock_movements: self
                 .workspace
@@ -1314,40 +751,12 @@ impl PosApp {
                 .unwrap_or_default(),
             is_online: true,
             device_id: "desktop-native-windows".to_string(),
-            idempotency_key: String::new(), // preview only; the RPC key is generated below
+            idempotency_key: key.clone(),
             now_iso: now_iso_utc(),
         };
-        let preview = match finalize_pos_sale(preview_input) {
-            Ok(result) => result,
-            Err(err) => {
-                self.error = Some(format!("{} ” {}", err.code, err.message));
-                return;
-            }
-        };
-
-        let key = format!("rust-native-{}-{}", now_ms(), self.idem_counter);
-        self.idem_counter += 1;
-        let body = build_finalize_sale_body(&FinalizeSaleRequest {
-            organization_id: membership.organization_id.clone(),
-            store_id: store.id.clone(),
-            warehouse_id: store.warehouse_id.clone(),
-            register_id: store.register_id.clone(),
-            session_id: session.id.clone(),
-            idempotency_key: key.clone(),
-            payment_method: self.payment,
-            discount_minor,
-            amount_tendered_minor,
-            customer_name: self.customer_input.trim().to_string(),
-            items: items
-                .iter()
-                .map(|i| (i.product.id.clone(), i.quantity))
-                .collect(),
-        });
 
         self.checkout_context = Some(CheckoutContext {
             key: key.clone(),
-            preview: preview.sale.clone(),
-            preview_movements: preview.movements.clone(),
             org_id: membership.organization_id.clone(),
             store_id: store.id.clone(),
             register_id: store.register_id.clone(),
@@ -1356,11 +765,9 @@ impl PosApp {
             cashier_name: membership.display_name.clone(),
             customer_name: self.customer_input.trim().to_string(),
         });
-        self.rpc_body_pending = Some(body.clone());
-        self.send(Cmd::Finalize {
+        self.send(Cmd::Checkout {
             org_id: membership.organization_id.clone(),
-            body,
-            idempotency_key: key,
+            input,
         });
     }
 
@@ -1423,8 +830,10 @@ impl PosApp {
                     Ok(session) => {
                         self.user_id = Some(session.user_id.clone());
                         self.settings.last_email = session.email.clone();
-                        save_settings(&self.settings);
-                        save_refresh_token(&session.refresh_token);
+                        let _ = self.cmd_tx.send(Cmd::PersistSession {
+                            refresh_token: session.refresh_token.clone(),
+                            email: session.email.clone(),
+                        });
                         self.password.clear();
                         self.error = None;
                         self.send(Cmd::LoadMemberships {
@@ -1433,7 +842,7 @@ impl PosApp {
                     }
                     Err(err) => {
                         self.error = Some(err.to_string());
-                        clear_refresh_token();
+                        let _ = self.cmd_tx.send(Cmd::ClearToken);
                     }
                 }
             }
@@ -1521,11 +930,41 @@ impl PosApp {
                     Err(err) => self.error = Some(err.to_string()),
                 }
             }
-            Msg::SaleFinalized { result } => {
+            Msg::CheckoutDone { result } => {
                 self.busy = false;
                 let context = self.checkout_context.take();
                 match result {
-                    Ok(mut sale) => {
+                    Ok(outcome) if outcome.queued => {
+                        if let Some(ctx) = &context {
+                            let pending = PendingSale {
+                                idempotency_key: ctx.key.clone(),
+                                rpc_body: outcome.rpc_body.clone(),
+                                preview: outcome.preview_sale.clone(),
+                                created_at: now_iso_utc(),
+                            };
+                            self.pending.push(pending);
+                            let _ = self.cmd_tx.send(Cmd::SavePending {
+                                items: self.pending.clone(),
+                            });
+                            if let Some(ws) = &mut self.workspace {
+                                ws.movements
+                                    .extend(outcome.preview_movements.iter().cloned());
+                            }
+                            self.last_sale = Some(outcome.preview_sale.clone());
+                            self.cart.clear();
+                            self.discount_input.clear();
+                            self.tendered_input.clear();
+                            self.customer_input.clear();
+                            self.notice = Some(
+                                "Hors ligne : vente mise en file, synchronisation au retour du réseau."
+                                    .to_string(),
+                            );
+                        } else {
+                            self.error = Some("Réponse de vente invalide.".to_string());
+                        }
+                    }
+                    Ok(outcome) => {
+                        let mut sale = outcome.sale;
                         if let Some(ctx) = &context {
                             sale.organization_id = ctx.org_id.clone();
                             sale.store_id = ctx.store_id.clone();
@@ -1547,37 +986,10 @@ impl PosApp {
                         self.discount_input.clear();
                         self.tendered_input.clear();
                         self.customer_input.clear();
-                        self.rpc_body_pending = None;
                         self.notice = Some("Vente enregistrée.".to_string());
                     }
-                    Err(ApiError::Network(message)) => {
-                        if let Some(ctx) = &context {
-                            let pending = PendingSale {
-                                idempotency_key: ctx.key.clone(),
-                                rpc_body: self.rpc_body_pending.clone().unwrap_or(Value::Null),
-                                preview: ctx.preview.clone(),
-                                created_at: now_iso_utc(),
-                            };
-                            self.pending.push(pending);
-                            save_pending_sales(&self.pending);
-                            if let Some(ws) = &mut self.workspace {
-                                ws.movements.extend(ctx.preview_movements.iter().cloned());
-                            }
-                            self.last_sale = Some(ctx.preview.clone());
-                            self.cart.clear();
-                            self.discount_input.clear();
-                            self.tendered_input.clear();
-                            self.customer_input.clear();
-                            self.rpc_body_pending = None;
-                            self.notice = Some(format!(
-                                "Hors ligne ({message}) : vente mise en file, synchronisation au retour du réseau."
-                            ));
-                        } else {
-                            self.error = Some(format!("Réseau : {message}"));
-                        }
-                    }
-                    Err(ApiError::Business(message)) => {
-                        self.error = Some(message);
+                    Err(err) => {
+                        self.error = Some(err.to_string());
                     }
                 }
             }
@@ -1590,7 +1002,9 @@ impl PosApp {
                 if !done_keys.is_empty() {
                     self.pending
                         .retain(|p| !done_keys.contains(&p.idempotency_key));
-                    save_pending_sales(&self.pending);
+                    let _ = self.cmd_tx.send(Cmd::SavePending {
+                        items: self.pending.clone(),
+                    });
                     for sale in &sales {
                         self.session_sales.push(sale.clone());
                     }
@@ -1751,6 +1165,61 @@ impl PosApp {
                         self.load_purchasing();
                         self.load_orders();
                         self.reload_catalog();
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::StatsLoaded(result) => {
+                self.busy = false;
+                match result {
+                    Ok(data) => {
+                        self.stats_margin = Some(data.margin);
+                        self.stats_analytics = Some(data.analytics);
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::FileWritten(result) => {
+                self.busy = false;
+                match result {
+                    Ok(path) => self.notice = Some(format!("CSV enregistré : {path}")),
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::LocalStateLoaded { pending, returns } => {
+                self.pending = pending;
+                self.returns = returns;
+            }
+            Msg::ReturnCreated(result) => {
+                self.busy = false;
+                match result {
+                    Ok(ret) => {
+                        self.returns.insert(0, ret);
+                        let _ = self.cmd_tx.send(Cmd::SaveReturns {
+                            items: self.returns.clone(),
+                        });
+                        self.ret_reason.clear();
+                        self.ret_qty_input.clear();
+                        self.notice = Some("Demande de retour créée.".to_string());
+                    }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::ReturnProcessed(result) => {
+                self.busy = false;
+                match result {
+                    Ok((updated, movements)) => {
+                        if let Some(existing) = self.returns.iter_mut().find(|r| r.id == updated.id)
+                        {
+                            *existing = updated;
+                        }
+                        if let Some(ws) = &mut self.workspace {
+                            ws.movements.extend(movements);
+                        }
+                        let _ = self.cmd_tx.send(Cmd::SaveReturns {
+                            items: self.returns.clone(),
+                        });
+                        self.notice = Some("Retour mis à jour.".to_string());
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }

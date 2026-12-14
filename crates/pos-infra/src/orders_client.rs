@@ -634,6 +634,46 @@ pub fn parse_cod_response(row: &Value, order_id: &str) -> ApiResult<CodRpcOutcom
     })
 }
 
+/// Rasterizes signature strokes (relative (x, y) points on a
+/// 560×150 pad) to PNG bytes for the COD proof upload.
+/// Runs in the backend worker, never on the UI thread.
+pub fn strokes_to_png(strokes: &[Vec<(f32, f32)>]) -> Option<Vec<u8>> {
+    let has_draw = strokes.iter().any(|s| s.len() > 1);
+    if !has_draw {
+        return None;
+    }
+    let (width, height) = (620u32, 165u32);
+    let (pad_w, pad_h) = (560.0f32, 150.0f32);
+    let mut buffer = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
+    let plot = |x: f32, y: f32, buffer: &mut image::RgbaImage| {
+        let px = (x * width as f32 / pad_w) as i32;
+        let py = (y * height as f32 / pad_h) as i32;
+        for dy in -1i32..=1 {
+            for dx in -1i32..=1 {
+                let (qx, qy) = (px + dx, py + dy);
+                if qx >= 0 && qy >= 0 && (qx as u32) < width && (qy as u32) < height {
+                    buffer.put_pixel(qx as u32, qy as u32, image::Rgba([0, 0, 0, 255]));
+                }
+            }
+        }
+    };
+    for stroke in strokes {
+        for pair in stroke.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let steps = (((b.0 - a.0).abs()).max((b.1 - a.1).abs()) * 2.0) as i32;
+            for i in 0..=steps.max(1) {
+                let t = i as f32 / steps.max(1) as f32;
+                plot(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, &mut buffer);
+            }
+        }
+    }
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(buffer)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .ok()?;
+    Some(cursor.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

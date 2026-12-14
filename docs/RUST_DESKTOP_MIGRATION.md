@@ -17,23 +17,41 @@ L’application Tauri actuelle (React dans WebView2) continue d’être publiée
 | Données | 143 appels directs `supabase.*` depuis le TS |
 | Rust existant | Runtime PostgreSQL local embarqué + serveur axum (`src-tauri`), 1 seule commande exposée à l’UI |
 
-## Architecture cible
+## Architecture (workspace en couches)
 
 ```
-crates/pos-core/          Logique métier Rust pure (aucune UI) :
-                          types, permissions/espaces, TVA incluse,
-                          stock, remise, finalisation de vente
-                          idempotente, scan, format DZD fr-DZ,
-                          hash de payload bit-exact avec le TS.
-apps/desktop-native/      Application Windows egui/eframe :
-                          écran Caisse (milestone 1), puis les
-                          autres espaces écran par écran.
-src-tauri/                Runtime local Rust existant (PostgreSQL
-                          embarqué via sqlx + postgresql_embedded,
-                          serveur axum) : réutilisé tel quel à
-                          l’étape 2 (modules framework-agnostiques).
+crates/pos-core/          app-core — domaine & métier PUR :
+                          types, règles de validation, erreurs typées
+                          (thiserror, codes stables), rapports.
+                          Aucun runtime async, aucune UI, aucun I/O.
+                          Seuls serde/serde_json/thiserror comme deps.
+crates/pos-infra/         app-infra — accès données & async :
+                          client Supabase (reqwest/rustls, timeouts),
+                          commandes COD/achats, stockage local
+                          (settings, file hors-ligne, retours, jeton
+                          dans le gestionnaire d’identifiants windows)
+                          et WORKER tokio qui exécute tout le travail
+                          bloquant (réseau, disque, calculs lourds,
+                          rasterisation de signature, statistiques).
+apps/desktop-native/      app-ui — présentation egui uniquement :
+                          ViewState (chargement, erreur, sélection),
+                          formatage d’écran, envoi de Cmd typées et
+                          drainage des Msg à chaque frame (try_recv).
+                          Aucun appel réseau/disque, aucune règle
+                          métier : DTOs d’entrée en Cmd, DTOs de
+                          résumé en Msg.
+src-tauri/                Ancien runtime Tauri : conservé uniquement
+                          pour ses tests backend en CI.
 src/ (React)              Web/PWA + Android : inchangés pour l’instant.
 ```
+
+Protocole typé (`pos-infra/src/protocol.rs`) : `Cmd` (UI → worker :
+`Checkout`, `RecordCod`, `LoadStats`, `WriteTextFile`, `SavePending`,
+`ReturnCreate`, `ZoneUpsert`, …) et `Msg` (worker → UI :
+`CheckoutDone`, `StatsLoaded`, `LocalStateLoaded`, …). L’UI ne fait
+que `try_recv` par frame et met à jour son état local ; le worker
+sérialise les opérations sur son runtime tokio dédié avec un client
+HTTP à timeouts (connexion 10 s, requête 30 s).
 
 ## Étapes
 

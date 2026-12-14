@@ -115,9 +115,12 @@ jobs:
         shell: pwsh
         run: |
           cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
+          cargo fmt --manifest-path crates/pos-infra/Cargo.toml -- --check
           cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
           cargo test --manifest-path crates/pos-core/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'pos-core tests failed' }
+          cargo test --manifest-path crates/pos-infra/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'pos-infra tests failed' }
           cargo test --manifest-path apps/desktop-native/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'desktop-native tests failed' }
       - name: Stamp release version and build native exe

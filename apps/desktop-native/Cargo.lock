@@ -2516,6 +2516,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2523,11 +2524,20 @@ name = "pos-desktop-native"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "pos-core",
+ "pos-infra",
+ "rfd",
+ "serde_json",
+]
+
+[[package]]
+name = "pos-infra"
+version = "0.1.0"
+dependencies = [
  "image",
  "keyring",
  "pos-core",
  "reqwest",
- "rfd",
  "serde",
  "serde_json",
  "tokio",
