@@ -26,7 +26,9 @@ fn token_hash(token: &str) -> [u8; 32] {
 }
 
 fn validate_token(token: &str) -> Result<()> {
-    validate_token(token)?;
+    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!("Jeton de session locale invalide");
+    }
     Ok(())
 }
 
@@ -60,9 +62,7 @@ pub async fn create_session(pool: &PgPool, user_id: Uuid) -> Result<LocalSession
 }
 
 pub async fn authenticate_session(pool: &PgPool, token: &str) -> Result<AuthenticatedLocalSession> {
-    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        bail!("Jeton de session locale invalide");
-    }
+    validate_token(token)?;
     let hash = token_hash(token);
     let row = sqlx::query(
         "UPDATE pos_local_sessions SET last_seen_at = now() \
