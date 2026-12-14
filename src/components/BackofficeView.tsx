@@ -1084,7 +1084,6 @@ export function BackofficeView({
                       </label>
                     )}
                     {editingSupplierId && <button type="button" onClick={() => { setEditingSupplierId(null); setSupFormOpen(false); setSupIsActive(true); }} className="text-xs underline">Annuler la modification</button>}
-                    </div>
                   </form>
                 )}
 
