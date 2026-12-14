@@ -1,8 +1,9 @@
 import { Printer, X } from 'lucide-react';
-import { formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import { formatMoneyDzd } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { SessionZReport } from '../domain/reports';
 import type { ShopBrandConfig } from '../domain/types';
+import { BrandLogo } from './BrandLogo';
 
 interface ZReportModalProps {
   report: SessionZReport;
@@ -13,7 +14,6 @@ interface ZReportModalProps {
 
 export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReportModalProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
-  const resolvedLogo = brand.showLogoOnReceipt ? resolveAssetUrl(brand.logoUrl) : undefined;
 
   return (
     <div
@@ -50,9 +50,9 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
 
         <div className="printable-receipt-80mm rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
           <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2 space-y-1">
-            {resolvedLogo && (
-              <img
-                src={resolvedLogo}
+            {brand.showLogoOnReceipt && (
+              <BrandLogo
+                logoUrl={brand.logoUrl}
                 alt={`Logo ${brand.shopName}`}
                 className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
               />
