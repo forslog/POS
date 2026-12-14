@@ -1256,7 +1256,51 @@ export function BackofficeView({
                               );
                             })}
                           </td>
-                          <td className="py-3 pr-3 font-semibold">{po.status}</td>
+                          <td className="py-3 pr-3 font-semibold">
+                            <div>{po.status}</div>
+                            {po.cancellationReason && (
+                              <div className="mt-1 max-w-[180px] text-[10px] font-normal text-[#5F6C64] dark:text-[#94A199]">
+                                Motif : {po.cancellationReason}
+                              </div>
+                            )}
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {(po.status === 'draft' || po.status === 'ordered')
+                                && po.lines.every((line) => (line.receivedQuantity || 0) === 0) && (
+                                <button
+                                  type="button"
+                                  disabled={purchasingSaving}
+                                  onClick={() => {
+                                    setEditingPurchaseOrderId(po.id);
+                                    setPoEditSupplierId(po.supplierId);
+                                    setPoEditNote(po.note || '');
+                                    setPoEditLines(po.lines.map((line) => ({
+                                      lineId: line.id || '',
+                                      quantity: String(line.quantity),
+                                      unitCostDzd: String(line.unitCostMinor / 100),
+                                    })));
+                                    setCancelingPurchaseOrderId(null);
+                                  }}
+                                  className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-1 text-[10px] font-medium"
+                                >
+                                  Modifier
+                                </button>
+                              )}
+                              {(po.status === 'draft' || po.status === 'ordered' || po.status === 'partially_received') && (
+                                <button
+                                  type="button"
+                                  disabled={purchasingSaving}
+                                  onClick={() => {
+                                    setCancelingPurchaseOrderId(po.id);
+                                    setPoCancelReason('');
+                                    setEditingPurchaseOrderId(null);
+                                  }}
+                                  className="rounded-lg border border-red-300 dark:border-red-900 px-2 py-1 text-[10px] font-medium text-red-700 dark:text-red-300"
+                                >
+                                  {po.status === 'partially_received' ? 'Annuler reliquat' : 'Annuler'}
+                                </button>
+                              )}
+                            </div>
+                          </td>
                           <td className="py-3 pr-3 text-right font-mono-tabular">
                             {formatMoneyDzd(po.totalCostMinor)}
                           </td>
@@ -1327,6 +1371,122 @@ export function BackofficeView({
                     </tbody>
                   </table>
                 </div>
+
+                {editingPurchaseOrderId && (() => {
+                  const editingOrder = purchaseOrders.find((order) => order.id === editingPurchaseOrderId);
+                  if (!editingOrder) return null;
+                  const currentSupplierIsInactive = !activeSuppliers.some((supplier) => supplier.id === editingOrder.supplierId);
+                  return (
+                    <form
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        if (purchasingSaving) return;
+                        const lines = poEditLines.map((line) => ({
+                          purchaseOrderLineId: line.lineId,
+                          quantity: Number(line.quantity),
+                          unitCostMinor: Math.round(Number(line.unitCostDzd) * 100),
+                        }));
+                        if (lines.some((line) => !line.purchaseOrderLineId || !Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isSafeInteger(line.unitCostMinor) || line.unitCostMinor < 0)) {
+                          setFeedback('Vérifiez les quantités et les coûts unitaires du bon.');
+                          return;
+                        }
+                        setPurchasingSaving(true);
+                        try {
+                          await onUpdatePurchaseOrder({
+                            purchaseOrderId: editingOrder.id,
+                            supplierId: poEditSupplierId,
+                            note: poEditNote,
+                            expectedUpdatedAt: editingOrder.updatedAt,
+                            lines,
+                          });
+                          setEditingPurchaseOrderId(null);
+                          setFeedback('Bon de commande modifié. Aucun mouvement de stock n’a été créé.');
+                        } catch (err) {
+                          setFeedback(err instanceof Error ? err.message : 'Modification du bon impossible.');
+                        } finally {
+                          setPurchasingSaving(false);
+                        }
+                      }}
+                      className="mt-4 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] p-4 space-y-3"
+                    >
+                      <div className="text-sm font-semibold">Modifier {editingOrder.poNumber}</div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Fournisseur</label>
+                        <select value={poEditSupplierId} onChange={(event) => setPoEditSupplierId(event.target.value)} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs">
+                          {currentSupplierIsInactive && <option value={editingOrder.supplierId}>{editingOrder.supplierName} (inactif — fournisseur actuel)</option>}
+                          {activeSuppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Note</label>
+                        <textarea value={poEditNote} onChange={(event) => setPoEditNote(event.target.value)} rows={2} maxLength={1000} className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs" />
+                      </div>
+                      <div className="space-y-2">
+                        {poEditLines.map((line, index) => {
+                          const snapshot = editingOrder.lines.find((item) => item.id === line.lineId);
+                          return (
+                            <div key={line.lineId} className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg border border-[#E2DDD0] dark:border-[#26302B] p-3">
+                              <div className="text-xs font-medium sm:col-span-1">{snapshot?.snapshotSku || line.lineId}</div>
+                              <label className="text-[10px]">Quantité
+                                <input type="number" min="0.001" max="1000000" step="0.001" value={line.quantity} onChange={(event) => setPoEditLines((previous) => previous.map((item, i) => i === index ? { ...item, quantity: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2 py-2 text-xs font-mono-tabular" />
+                              </label>
+                              <label className="text-[10px]">Coût unitaire (DZD)
+                                <input type="number" min="0" max="90000000000000" step="0.01" value={line.unitCostDzd} onChange={(event) => setPoEditLines((previous) => previous.map((item, i) => i === index ? { ...item, unitCostDzd: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2 py-2 text-xs font-mono-tabular" />
+                              </label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="submit" disabled={purchasingSaving || !poEditSupplierId} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{purchasingSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
+                        <button type="button" disabled={purchasingSaving} onClick={() => setEditingPurchaseOrderId(null)} className="rounded-lg border border-[#D7D1C3] px-4 py-2 text-xs">Fermer</button>
+                      </div>
+                    </form>
+                  );
+                })()}
+
+                {cancelingPurchaseOrderId && (() => {
+                  const cancellingOrder = purchaseOrders.find((order) => order.id === cancelingPurchaseOrderId);
+                  if (!cancellingOrder) return null;
+                  return (
+                    <form
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        if (purchasingSaving) return;
+                        setPurchasingSaving(true);
+                        try {
+                          await onCancelPurchaseOrder({
+                            purchaseOrderId: cancellingOrder.id,
+                            reason: poCancelReason,
+                            expectedUpdatedAt: cancellingOrder.updatedAt,
+                          });
+                          setCancelingPurchaseOrderId(null);
+                          setPoCancelReason('');
+                          setFeedback('Bon annulé. Les réceptions déjà enregistrées et leur stock sont conservés.');
+                        } catch (err) {
+                          setFeedback(err instanceof Error ? err.message : 'Annulation du bon impossible.');
+                        } finally {
+                          setPurchasingSaving(false);
+                        }
+                      }}
+                      className="mt-4 rounded-xl border border-red-300 dark:border-red-900 bg-[#FFF8F6] dark:bg-[#241816] p-4 space-y-3"
+                    >
+                      <div className="text-sm font-semibold">Annuler {cancellingOrder.poNumber}</div>
+                      <p className="text-xs text-[#5F6C64] dark:text-[#C5B5B0]">
+                        {cancellingOrder.status === 'partially_received'
+                          ? 'Seul le reliquat est annulé. Les quantités déjà reçues, les preuves de réception et les mouvements de stock restent inchangés.'
+                          : 'Le bon sera clôturé sans créer ni supprimer de mouvement de stock.'}
+                      </p>
+                      <label className="block text-xs font-medium">Motif obligatoire
+                        <textarea required minLength={3} maxLength={500} value={poCancelReason} onChange={(event) => setPoCancelReason(event.target.value)} rows={3} className="mt-1 w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs" />
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="submit" disabled={purchasingSaving || poCancelReason.trim().length < 3} className="rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{purchasingSaving ? 'Annulation…' : 'Confirmer l’annulation'}</button>
+                        <button type="button" disabled={purchasingSaving} onClick={() => setCancelingPurchaseOrderId(null)} className="rounded-lg border border-[#D7D1C3] px-4 py-2 text-xs">Retour</button>
+                      </div>
+                    </form>
+                  );
+                })()}
               </div>
             </div>
           )}
