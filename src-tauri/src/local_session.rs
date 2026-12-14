@@ -116,6 +116,6 @@ mod tests {
         assert!(validate_token(&"a".repeat(63)).is_err());
         assert!(validate_token(&"a".repeat(65)).is_err());
         assert!(validate_token(&"a".repeat(64)).is_ok());
-        assert!(validate_token(&format!("{}\\n", "a".repeat(63))).is_err());
+        assert!(validate_token(&format!("{}\n", "a".repeat(63))).is_err());
     }
 }
