@@ -2,29 +2,49 @@
 
 ## Workflows
 
-- `.github/workflows/ci.yml` : TypeScript, tests métier et build Web sur chaque push/PR.
-- `.github/workflows/pages.yml` : PWA GitHub Pages.
-- `.github/workflows/release.yml` : Web/PWA, installateur Windows Tauri/Rust, version portable Windows, APK Android Capacitor natif et publication GitHub Release.
+- `.github/workflows/ci.yml` : typecheck, tests métier et build Web, tests Rust Windows et compilation Android debug. Le job Android inclut un smoke test d'installation/lancement sur émulateur.
+- `.github/workflows/pages.yml` : déploiement PWA sur GitHub Pages.
+- `.github/workflows/release.yml` : build Web/PWA, binaire Windows Rust/egui, ZIP portable, APK Android Capacitor signé et publication GitHub Release.
 
-## Cibles livrées
+## Artefacts réellement produits
 
 1. `pos-web-<version>.zip` et `.tar.gz`.
-2. `POS_<version>_x64-setup.exe` : Tauri 2 / Rust, bundle NSIS x64. Aucun Electron.
-3. `POS-<version>-portable.zip` : `POS.exe` + `LISEZ-MOI.txt`, sans installateur ni entrée de registre. C'est la cible recommandée quand Defender bloque l'installateur NSIS non signé.
-4. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo.
+2. `POS-<version>.exe` : application Windows Rust/egui native, sans WebView.
+3. `POS-<version>-portable.zip` : exécutable + LISEZ-MOI.txt, sans installateur.
+4. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo, signé avec le keystore de release.
 5. `SHA256SUMS.txt` : checksum des binaires.
 
-## Windows portable et faux positifs Defender
+**Important :** le workflow de release actuel ne produit pas d'installateur Tauri/NSIS. Le backend `src-tauri` est formaté/testé par la CI Windows, mais l'exécutable livré est celui de `apps/desktop-native` (egui). Toute documentation ou communication annonçant un installateur NSIS Tauri doit être corrigée avant de promettre cet artefact.
 
-L'installateur NSIS n'est pas signé Authenticode. Windows Defender le classe parfois en faux positif heuristique (`Trojan:Win32/Wacatac.B!ml`), ce qui bloque le téléchargement et supprime le fichier. Le stub NSIS et son plugin `NSISdl.dll` sont les déclencheurs ; l'exécutable applicatif `pos-desktop.exe` extrait du bundle a été analysé par Defender et n'est pas détecté.
+## Windows portable et signature
 
-En conséquence, chaque release publie aussi `POS-<version>-portable.zip` : l'application démarre sans installation et sans être bloquée par l'antivirus. Windows SmartScreen peut encore afficher un avertissement sur un exécutable non signé, mais il s'agit d'un simple clic sur « Informations complémentaires » puis « Exécuter quand même ». Le vrai correctif durable reste la signature Authenticode de l'exe et de l'installateur.
+Le binaire Windows Rust/egui et son ZIP portable ne sont pas signés Authenticode. SmartScreen peut afficher un avertissement. Le vrai correctif durable reste la signature Authenticode de l'exécutable et de tout installateur futur. Aucun installateur NSIS n'est généré par le workflow actuel.
 
-## Variables du dépôt GitHub
+## APK Android : critères de livraison
+
+Le workflow exige les quatre secrets de signature :
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Il refuse de publier un APK debug en remplacement d'un APK de production. Avant publication, il doit :
+- exécuter `assembleRelease` ;
+- vérifier le certificat avec `apksigner` ;
+- vérifier l'alignement avec `zipalign` ;
+- vérifier dans le manifeste le package `dz.selsebil.pos`, le `versionCode` calculé pour cette exécution et le `versionName` attendu ;
+- vérifier la taille maximale ;
+- installer et lancer l'APK sur un émulateur Android API 35.
+
+La CI sur `main` construit séparément un APK debug et vérifie aussi son installation/lancement sur émulateur. Ce test ne remplace pas la vérification de l'APK signé de release ni la recette sur appareil physique.
+
+Le `versionCode` Android doit être strictement croissant entre les versions publiées. Le pipeline échoue si Gradle ne contient pas les déclarations attendues ou si le manifeste final ne porte pas les valeurs attendues. Ne jamais changer le keystore de release sans vérifier la compatibilité de signature avec les APK déjà distribués.
+
+## Variables GitHub Actions
 
 Repository variables :
 - `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY` (clé publique Supabase)
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 - `VITE_GOOGLE_WEB_CLIENT_ID` (client OAuth Web Google, nécessaire au plugin Android)
 
 Repository secrets :
@@ -33,15 +53,9 @@ Repository secrets :
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Le workflow de release exige les quatre secrets du keystore. Il construit un APK `release`, vérifie la signature avec `apksigner`, l'alignement avec `zipalign` et la taille maximale avant publication. Si un secret manque ou si la vérification échoue, la release est bloquée : aucun APK debug n'est publié comme binaire de production.
+Dans Google Cloud Console, créer un client OAuth Android avec le package `dz.selsebil.pos` et les empreintes SHA-1 des certificats réellement utilisés (debug et release). Ajouter les clients Web et Android autorisés au fournisseur Google de Supabase.
 
-## Prérequis Google Android
-
-Dans Google Cloud Console, créer un client OAuth Android avec le package `dz.selsebil.pos` et les empreintes SHA-1 de chaque certificat de signature réellement utilisé (debug, keystore release et Play App Signing si applicable). Ajouter le client Web et les clients Android dans la liste des clients autorisés du fournisseur Google dans Supabase.
-
-## Prérequis Google Windows
-
-Ajouter `pos://auth/callback` à Supabase Authentication → URL Configuration → Redirect URLs. Le client OAuth Web doit autoriser le callback Supabase `https://<project-ref>.supabase.co/auth/v1/callback`.
+Pour Windows/Tauri, ajouter `pos://auth/callback` à Supabase Authentication → URL Configuration → Redirect URLs et autoriser le callback Supabase du projet.
 
 ## Déclencher une release
 
@@ -50,4 +64,8 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Ou lancer le workflow manuellement avec un tag/version explicite. Toute alpha, beta, RC ou stable doit avoir une GitHub Release avec ses binaires et les checksums.
+Ou lancer le workflow manuellement avec une version explicite. Toute alpha, beta, RC ou stable doit avoir une GitHub Release avec ses binaires et checksums.
+
+## Reproductibilité des dépendances
+
+Le dépôt ne possède actuellement pas de `package-lock.json`. Les workflows utilisent donc `npm install` au lieu de `npm ci`. Ajouter et vérifier un lockfile npm versionné est une tâche de fiabilité/supply-chain encore ouverte ; ne pas générer un lockfile à la main à partir de versions supposées.
