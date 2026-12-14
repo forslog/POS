@@ -112,7 +112,7 @@ L'inventaire local/distant reste divergent : 87 fichiers SQL locaux, 97 versions
 4. Les 43 RPC SECURITY DEFINER exécutables par authenticated ont un garde-fou d'identité/rôle détectable statiquement, mais la revue sémantique fonction par fonction reste à achever.
 5. Le schéma Storage/Realtime est audité ; les tests navigateur des fichiers et des subscriptions restent ouverts. Les default privileges du rôle plateforme supabase_admin ne sont pas modifiables par le rôle postgres connecté.
 
-**Conclusion :** la surface de privilèges publics est durcie et les tests SQL négatifs ciblés passent. Le chantier P0 n'est pas DONE : le registre Owner est vide et attend une affectation manuelle, la configuration Auth et les validations navigateur/sémantiques restent ouvertes.
+**Conclusion :** la surface de privilèges publics est durcie et les tests SQL négatifs et positifs ciblés passent. Le chantier P0 n'est pas DONE : le compte fondateur attendu est absent de Auth et du registre Owner ; la configuration Auth, les validations navigateur Storage/Realtime et la revue sémantique restante demeurent ouvertes.
 
 ---
 
