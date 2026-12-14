@@ -1,10 +1,10 @@
 # POS — Registre central consolidé des travaux
 
 > **Source unique de vérité pour l'état des chantiers : ce fichier.**
-> Dernière consolidation : 13 décembre 2026.
+> Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD applicatif vérifié au dernier audit SQL : aed37cac055bbad208f7a6b857352e6717c2fe8b (`fix: compare receipt line identifiers as UUIDs`).
+> HEAD `main` vérifié au dernier audit : 7c678d7567e51c37bd51fa079196caa1840b4b9a (`fix(cod): resolve idempotent replay before remaining balance checks`).
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -21,6 +21,17 @@
 10. Une synchronisation n'est acquittée qu'après commit durable du destinataire. Pas de last-write-wins pour ventes, paiements ou stock.
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
+
+
+## État P0/P1 revalidé — 14/12/2026
+
+- **System Owner / Founder : BLOCKED_EXTERNAL.** Introspection Auth/Supabase : 1 ligne existe dans `private.system_owners`, mais 0 compte Auth correspond à `forslog@gmail.com` et 0 compte confirmé correspond à cette adresse. Aucun utilisateur n'a été créé ni promu automatiquement. L'affectation Founder attend l'inscription/confirmation du compte exact, puis une liaison explicite et vérifiée ; ne pas substituer un autre compte.
+- **Populate / catalogue public :** RPC et page publique retournent les produits démo de la boutique de test ; 12 produits étaient visibles lors du contrôle direct. Les images de remplacement restent identifiées comme limite ; aucune photographie fournisseur non autorisée n'a été importée. Idempotence des mutations et rafraîchissement Backoffice renforcés ; recette navigateur Owner/Admin encore requise.
+- **Zones de livraison :** CRUD persistant, commune ou wilaya entière, seuil gratuit, minimum, délai et calcul transactionnel checkout. Tests Supabase rollback-only PASS ; recette commande navigateur réelle encore requise.
+- **COD / livreur :** collecte partielle, OTP, signature privée, attribution du livreur, rapprochement avec écart justifié et idempotence. Les preuves Storage sont append-only : aucune policy UPDATE sur `delivery-proofs`. Tests Supabase COD/checkout/populate/zones/privacy/security PASS en rollback-only ; les essais physiques et la simulation réseau post-commit restent externes.
+- **Migrations :** 120 sources locales pour 132 entrées distantes ; 0 source locale non appliquée et 0 mismatch version/nom. 12 sources historiques distantes restent absentes du dépôt ; aucune baseline complète reproductible ne peut être déclarée.
+- **PostgreSQL local Windows / LAN :** PostgreSQL 18 persistant et API Rust `GET /health` seulement. Auth locale, routes métier, pairing LAN, service Windows indépendant, sauvegarde/restauration et réplication durable restent non livrés. Android APK CI n'embarque pas ce runtime.
+- **Builds / release :** le pipeline du HEAD doit terminer sans annulation sur un SHA unique. Aucune GitHub Release finale avec APK/NSIS, notes et checksums n'est attestée par cette reprise.
 
 ## Audit de câblage fonctionnel — 14/12/2026
 
