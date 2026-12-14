@@ -5,7 +5,7 @@ import { getSupabasePublicRuntimeConfig, saveSupabaseRuntimeConfig, supabase, su
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
 import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
-import { getLocalRuntimeStatus, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
+import { createLocalSession, getLocalRuntimeStatus, revokeLocalSession, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
 import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
@@ -29,6 +29,7 @@ export interface OrganizationContextValue {
   membership: Membership;
   memberships: Membership[];
   setOrganizationId: (organizationId: string) => void;
+  localSessionToken: string | null;
 }
 
 const OrganizationContext = createContext<OrganizationContextValue | null>(null);
@@ -182,6 +183,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [seedMessage, setSeedMessage] = useState('');
   const [hasOperationalStore, setHasOperationalStore] = useState(false);
   const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
+  const [localSessionToken, setLocalSessionToken] = useState<string | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [supabaseUrlDraft, setSupabaseUrlDraft] = useState('');
   const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
@@ -207,6 +209,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
         if (verifiedIdentity.user_id !== user.id) {
           throw new Error('L’identité vérifiée par le moteur natif ne correspond pas à la session active.');
         }
+        if (!localSessionToken) {
+          const localSession = await createLocalSession(
+            config.url,
+            config.publishableKey,
+            currentSession.session.access_token,
+          );
+          if (localSession.user_id !== user.id) {
+            throw new Error('La session POS locale ne correspond pas à l’identité Supabase.');
+          }
+          setLocalSessionToken(localSession.token);
+        }
+      } else {
+        setLocalSessionToken(null);
       }
       const { data: isSystemOwner, error: ownerCheckError } = await supabase.rpc('pos_is_system_owner');
       if (ownerCheckError) throw new Error(`Impossible de vérifier le rôle système : ${ownerCheckError.message}`);
@@ -773,6 +788,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function handleSignOut() {
+    if (localSessionToken) {
+      try { await revokeLocalSession(localSessionToken); } catch (sessionError) {
+        setError(sessionError instanceof Error ? sessionError.message : 'Révocation de la session locale impossible.');
+      }
+      setLocalSessionToken(null);
+    }
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
   }
@@ -1089,6 +1110,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       membership,
       memberships: state.memberships,
       setOrganizationId: setSelectedOrganizationId,
+      localSessionToken,
     };
     if (hasOperationalStore) {
       return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
