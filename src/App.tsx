@@ -134,6 +134,9 @@ function mapPurchaseOrderRows(
       createdByUid: String(row.created_by || ''),
       createdAt: String(row.created_at || ''),
       note: typeof row.notes === 'string' ? row.notes : undefined,
+      updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
+      cancellationReason: typeof row.cancellation_reason === 'string' ? row.cancellation_reason : undefined,
+      cancelledAt: typeof row.cancelled_at === 'string' ? row.cancelled_at : undefined,
     };
   });
 }
@@ -1119,9 +1122,108 @@ export default function App() {
       createdByUid: activeStaffMember.authUserId,
       createdAt: String(result.created_at || new Date().toISOString()),
       note: typeof result.notes === 'string' ? result.notes : undefined,
+      updatedAt: typeof result.updated_at === 'string' ? result.updated_at : String(result.created_at || new Date().toISOString()),
     };
     if (!order.id || order.id === 'undefined') throw new Error('Réponse serveur bon de commande invalide.');
     setPurchaseOrders((prev) => [order, ...prev.filter((item) => item.id !== order.id)]);
+    await completePendingIdempotencyKey(scope, fingerprint);
+  }
+
+  async function handleUpdatePurchaseOrder(payload: {
+    purchaseOrderId: string;
+    supplierId: string;
+    note?: string;
+    expectedUpdatedAt?: string;
+    lines: Array<{ purchaseOrderLineId: string; quantity: number; unitCostMinor: number }>;
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session employé requise.');
+    if (!payload.lines.length || payload.lines.some((line) =>
+      !line.purchaseOrderLineId || !Number.isFinite(line.quantity) || line.quantity <= 0
+      || !Number.isSafeInteger(line.unitCostMinor) || line.unitCostMinor < 0
+    )) throw new Error('Les lignes du bon sont invalides.');
+    const requestPayload = {
+      organization_id: organizationId,
+      purchase_order_id: payload.purchaseOrderId,
+      supplier_id: payload.supplierId,
+      expected_updated_at: payload.expectedUpdatedAt || null,
+      notes: payload.note?.trim() || null,
+      lines: [...payload.lines]
+        .map((line) => ({
+          purchase_order_line_id: line.purchaseOrderLineId,
+          quantity: line.quantity,
+          unit_cost_minor: line.unitCostMinor,
+        }))
+        .sort((a, b) => a.purchase_order_line_id.localeCompare(b.purchase_order_line_id)),
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `purchase-order-update:${organizationId}:${payload.purchaseOrderId}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.rpc('pos_update_purchase_order', {
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        await rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      if (error.code === '40001' || error.message.includes('purchase_order_version_conflict')) {
+        throw new Error('Ce bon a changé entre-temps. Rechargez les données avant de le modifier.');
+      }
+      throw new Error(error.message || 'Modification du bon refusée.');
+    }
+    if (!isRecord(data)) throw new Error('Réponse de modification du bon invalide.');
+    const supplierName = String(data.supplier_name || suppliers.find((item) => item.id === payload.supplierId)?.name || '');
+    setPurchaseOrders((previous) => previous.map((order) => order.id === payload.purchaseOrderId ? {
+      ...order,
+      supplierId: payload.supplierId,
+      supplierName,
+      note: typeof data.notes === 'string' ? data.notes : payload.note,
+      totalCostMinor: Number(data.total_minor || order.totalCostMinor),
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : order.updatedAt,
+      lines: order.lines.map((line) => {
+        const changed = payload.lines.find((item) => item.purchaseOrderLineId === line.id);
+        return changed ? { ...line, quantity: changed.quantity, unitCostMinor: changed.unitCostMinor } : line;
+      }),
+    } : order));
+    await completePendingIdempotencyKey(scope, fingerprint);
+  }
+
+  async function handleCancelPurchaseOrder(payload: {
+    purchaseOrderId: string;
+    reason: string;
+    expectedUpdatedAt?: string;
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session employé requise.');
+    const reason = payload.reason.trim();
+    if (reason.length < 3 || reason.length > 500) throw new Error('Le motif d’annulation doit contenir entre 3 et 500 caractères.');
+    const requestPayload = {
+      organization_id: organizationId,
+      purchase_order_id: payload.purchaseOrderId,
+      expected_updated_at: payload.expectedUpdatedAt || null,
+      reason,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `purchase-order-cancel:${organizationId}:${payload.purchaseOrderId}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.rpc('pos_cancel_purchase_order', {
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        await rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      if (error.code === '40001' || error.message.includes('purchase_order_version_conflict')) {
+        throw new Error('Ce bon a changé entre-temps. Rechargez les données avant de l’annuler.');
+      }
+      throw new Error(error.message || 'Annulation du bon refusée.');
+    }
+    if (!isRecord(data)) throw new Error('Réponse d’annulation du bon invalide.');
+    setPurchaseOrders((previous) => previous.map((order) => order.id === payload.purchaseOrderId ? {
+      ...order,
+      status: 'cancelled',
+      cancellationReason: String(data.cancellation_reason || reason),
+      cancelledAt: typeof data.cancelled_at === 'string' ? data.cancelled_at : undefined,
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : order.updatedAt,
+    } : order));
     await completePendingIdempotencyKey(scope, fingerprint);
   }
 
