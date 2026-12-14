@@ -327,7 +327,19 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
           <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="inline-flex items-center gap-2 min-w-0 shrink-0">
-            <img src="/brand-logo.png" alt="Brico Yaïci" className="h-9 w-auto max-w-[150px] object-contain" />
+            <img
+              src={`${import.meta.env.BASE_URL}brand-logo.png`}
+              alt="Brico Yaïci"
+              onError={(event) => {
+                if (event.currentTarget.dataset.fallbackApplied === 'true') {
+                  event.currentTarget.hidden = true;
+                  return;
+                }
+                event.currentTarget.dataset.fallbackApplied = 'true';
+                event.currentTarget.src = `${import.meta.env.BASE_URL}brand-logo.png`;
+              }}
+              className="h-9 w-auto max-w-[150px] object-contain"
+            />
             <span className="sr-only">Accueil boutiques</span>
           </a>
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
@@ -368,6 +380,14 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     src={storefront.organization.shop_brand.logo_url}
                     alt=""
                     className="h-16 w-16 rounded-xl bg-white object-contain p-1.5"
+                    onError={(event) => {
+                      if (event.currentTarget.dataset.fallbackApplied === 'true') {
+                        event.currentTarget.hidden = true;
+                        return;
+                      }
+                      event.currentTarget.dataset.fallbackApplied = 'true';
+                      event.currentTarget.src = `${import.meta.env.BASE_URL}brand-logo.png`;
+                    }}
                     loading="lazy"
                     decoding="async"
                   />
