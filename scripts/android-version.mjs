@@ -1,6 +1,6 @@
 export function patchAndroidVersion(gradle, version, versionCode) {
   if (!Number.isSafeInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000) {
-    throw new Error(\`versionCode Android hors limite : \${versionCode}\`);
+    throw new Error('versionCode Android hors limite : ' + versionCode);
   }
 
   const codePattern = /(\bversionCode\s*(?:=\s*)?)\d+\b/;
@@ -14,11 +14,11 @@ export function patchAndroidVersion(gradle, version, versionCode) {
   }
 
   const updated = gradle
-    .replace(codePattern, (_match, prefix) => \`\${prefix}\${versionCode}\`)
-    .replace(namePattern, (_match, prefix) => \`\${prefix}"\${version}"\`);
+    .replace(codePattern, (_match, prefix) => prefix + versionCode)
+    .replace(namePattern, (_match, prefix) => prefix + '"' + version + '"');
 
-  const codeCheck = new RegExp(\`\\bversionCode\\s*(?:=\\s*)?\${versionCode}\\b\`);
-  if (!codeCheck.test(updated) || !updated.includes(\`versionName "\${version}"\`)) {
+  const codeCheck = new RegExp('\\bversionCode\\s*(?:=\\s*)?' + versionCode + '\\b');
+  if (!codeCheck.test(updated) || !updated.includes('versionName "' + version + '"')) {
     throw new Error('La version Android n’a pas été appliquée intégralement dans build.gradle.');
   }
 
