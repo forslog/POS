@@ -38,7 +38,7 @@ Il refuse de publier un APK debug en remplacement d'un APK de production. Avant 
 
 La CI sur `main` construit séparément un APK debug et vérifie aussi son installation/lancement sur émulateur. Ce test ne remplace pas la vérification de l'APK signé de release ni la recette sur appareil physique.
 
-Le `versionCode` Android doit être strictement croissant entre les versions publiées. Le pipeline échoue si Gradle ne contient pas les déclarations attendues ou si le manifeste final ne porte pas les valeurs attendues. Ne jamais changer le keystore de release sans vérifier la compatibilité de signature avec les APK déjà distribués.
+Le `versionCode` Android est dérivé de la version sémantique avec une formule unique partagée par debug et release : `major * 1 000 000 + minor * 1 000 + patch` (minor et patch doivent rester inférieurs à 1 000). Exemple : `1.0.11` donne `1 000 011`. Le pipeline échoue si Gradle ne contient pas les déclarations attendues ou si le manifeste final ne porte pas les valeurs attendues. Ne jamais changer le keystore de release sans vérifier la compatibilité de signature avec les APK déjà distribués. Un APK debug est signé avec le certificat debug ; Android refuse une mise à jour par-dessus avec le certificat release différent. Dans ce cas, une désinstallation préalable est nécessaire et peut effacer les données locales de l'application.
 
 ## Variables GitHub Actions
 
