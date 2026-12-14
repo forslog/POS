@@ -60,6 +60,13 @@ import { IntegrationsAdminPanel } from './IntegrationsAdminPanel';
 import { TaxSettingsPanel } from './TaxSettingsPanel';
 import { StockCountPanel } from './StockCountPanel';
 import { MembershipAdminPanel } from './MembershipAdminPanel';
+const organizationRoleLabels: Record<string, string> = {
+  owner: 'Responsable de l’organisation',
+  admin: 'Administrateur',
+  manager: 'Gestionnaire',
+  cashier: 'Caissier',
+  courier: 'Livreur',
+};
 import { StorefrontPublicationPanel } from './StorefrontPublicationPanel';
 import { ShopSettingsPanel } from './ShopSettingsPanel';
 const PopulatePanel = lazy(() => import('./PopulatePanel').then((module) => ({ default: module.PopulatePanel })));
@@ -2187,7 +2194,7 @@ export function BackofficeView({
                             <div className="font-medium">{m.displayName}</div>
                             <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">{m.email}</div>
                           </td>
-                          <td className="py-3 pr-4 capitalize">{m.role}</td>
+                          <td className="py-3 pr-4">{organizationRoleLabels[m.role] || m.role}</td>
                           <td className="py-3 pr-4 text-xs font-semibold">
                             {m.isActive ? 'Actif' : 'Suspendu'}
                           </td>
@@ -2277,8 +2284,8 @@ export function BackofficeView({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label className="text-xs font-medium">Rôle
                         <select value={memberDraft.role} disabled={isSelf || memberSaving} onChange={(event) => setMemberDraft((current) => ({ ...current, role: event.target.value as OrganizationMember['role'] }))} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2">
-                          {actor.role === 'owner' && <option value="owner">Owner</option>}
-                          {actor.role === 'owner' && <option value="admin">Admin</option>}
+                          {actor.role === 'owner' && <option value="owner">Responsable de l’organisation</option>}
+                          {actor.role === 'owner' && <option value="admin">Administrateur</option>}
                           <option value="manager">Manager</option>
                           <option value="cashier">Caissier</option>
                           <option value="courier">Livreur</option>
@@ -2321,7 +2328,7 @@ export function BackofficeView({
                         {activeStoresList.length === 0 && <p className="text-xs text-red-600">Aucun magasin actif disponible pour cette affectation.</p>}
                       </div>
                     ) : (
-                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Les rôles Owner et Admin disposent de l’accès à tous les magasins.</p>
+                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Les rôles Responsable de l’organisation et Administrateur disposent de l’accès à tous les magasins.</p>
                     )}
                     {isSelf && <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Votre propre rôle et votre statut ne peuvent pas être modifiés depuis cette session.</p>}
                     <div className="flex flex-wrap gap-2">
