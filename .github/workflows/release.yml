@@ -199,6 +199,7 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo "::error::VITE_SUPABASE_URL is missing"; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY is missing"; exit 1; }
+          test -n "$VITE_GOOGLE_WEB_CLIENT_ID" || { echo "::error::VITE_GOOGLE_WEB_CLIENT_ID is missing. Add the Google OAuth Web client ID as the POS repository Actions variable VITE_GOOGLE_WEB_CLIENT_ID (or secret) before building Android."; exit 1; }
           if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
           npm run lint
           npm run build
