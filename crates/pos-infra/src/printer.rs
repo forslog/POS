@@ -99,6 +99,81 @@ pub async fn print_tcp(host: &str, port: u16, payload: &[u8]) -> Result<(), Stri
     Ok(())
 }
 
+/// Sends raw ESC/POS bytes through the Windows spooler (USB or
+/// installed printer). An empty name targets the default printer.
+/// Blocking Win32 calls — only ever invoked from the backend worker.
+pub fn print_windows(printer_name: &str, payload: &[u8]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows::core::{PCWSTR, PWSTR};
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Graphics::Printing::*;
+
+        let name_wide: Vec<u16> = printer_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let name_arg = if printer_name.trim().is_empty() {
+            PCWSTR::null()
+        } else {
+            PCWSTR(name_wide.as_ptr())
+        };
+        let mut handle = HANDLE::default();
+        unsafe {
+            OpenPrinterW(name_arg, &mut handle as *mut HANDLE, None)
+                .map_err(|e| format!("Imprimante introuvable : {e}"))?;
+        }
+        let result = (|| -> Result<(), String> {
+            let mut doc_name: Vec<u16> = "POS Ticket"
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let mut datatype: Vec<u16> = "RAW".encode_utf16().chain(std::iter::once(0)).collect();
+            let doc = DOC_INFO_1W {
+                pDocName: PWSTR(doc_name.as_mut_ptr()),
+                pOutputFile: PWSTR::null(),
+                pDatatype: PWSTR(datatype.as_mut_ptr()),
+            };
+            unsafe {
+                let job_id = StartDocPrinterW(handle, 1, &doc);
+                if job_id == 0 {
+                    return Err(
+                        "Ouverture du document d’impression impossible.".to_string(),
+                    );
+                }
+                if !StartPagePrinter(handle).as_bool() {
+                    return Err(
+                        "Démarrage de la page d’impression impossible.".to_string(),
+                    );
+                }
+                let mut written: u32 = 0;
+                let ok = WritePrinter(
+                    handle,
+                    payload.as_ptr() as *const std::ffi::c_void,
+                    payload.len() as u32,
+                    &mut written as *mut u32,
+                )
+                .as_bool();
+                let _ = EndPagePrinter(handle);
+                let _ = EndDocPrinter(handle);
+                if !ok {
+                    return Err("Écriture vers l’imprimante impossible.".to_string());
+                }
+            }
+            Ok(())
+        })();
+        unsafe {
+            let _ = ClosePrinter(handle);
+        }
+        result
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (printer_name, payload);
+        Err("Impression spooler Windows non disponible sur cette plateforme.".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +201,11 @@ mod tests {
     fn wrap_breaks_long_words() {
         let wrapped = wrap_line("abcdefghijklmnop", 5);
         assert_eq!(wrapped, vec!["abcde", "fghij", "klmno", "p"]);
+    }
+
+    #[test]
+    fn windows_spooler_unknown_printer_errors() {
+        let result = print_windows("POS-IMPRIMANTE-INTROUVABLE-XYZ", b"test");
+        assert!(result.is_err());
     }
 }

@@ -1213,22 +1213,28 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                     }
                     Cmd::PrintReceipt { text } => {
                         let settings = crate::local_store::load_settings();
-                        let result = if settings.printer_mode == "tcp"
-                            && !settings.printer_host.trim().is_empty()
-                        {
-                            let payload = crate::printer::build_escpos(&text, 42);
-                            crate::printer::print_tcp(
-                                settings.printer_host.trim(),
-                                settings.printer_port,
-                                &payload,
-                            )
-                            .await
-                            .map_err(ApiError::Business)
-                        } else {
-                            Err(ApiError::Business(
-                                "Aucune imprimante réseau configurée (Paramètres)."
-                                    .to_string(),
-                            ))
+                        let result = match settings.printer_mode.as_str() {
+                            "tcp" if !settings.printer_host.trim().is_empty() => {
+                                let payload = crate::printer::build_escpos(&text, 42);
+                                crate::printer::print_tcp(
+                                    settings.printer_host.trim(),
+                                    settings.printer_port,
+                                    &payload,
+                                )
+                                .await
+                                .map_err(ApiError::Business)
+                            }
+                            "windows" => {
+                                let payload = crate::printer::build_escpos(&text, 42);
+                                crate::printer::print_windows(
+                                    settings.printer_name.trim(),
+                                    &payload,
+                                )
+                                .map_err(ApiError::Business)
+                            }
+                            _ => Err(ApiError::Business(
+                                "Aucune imprimante configurée (Paramètres).".to_string(),
+                            )),
                         };
                         let _ = tx.send(Msg::ReceiptPrinted(result));
                     }

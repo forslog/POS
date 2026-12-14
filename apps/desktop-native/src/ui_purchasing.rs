@@ -371,7 +371,7 @@ impl PosApp {
         let suppliers_snapshot: Vec<(String, String)> = self
             .suppliers
             .iter()
-            .map(|s| (s.id.clone(), s.name.clone()))
+            .map(|s| (s.id.clone(), display_text(&s.name)))
             .collect();
         let pos_snapshot: Vec<(String, String, String, String)> = self
             .purchase_orders
@@ -485,7 +485,12 @@ impl PosApp {
                         .map(|ws| {
                             ws.products
                                 .iter()
-                                .map(|p| (p.id.clone(), format!("{} — {}", p.sku, p.name)))
+                                .map(|p| {
+                                    (
+                                        p.id.clone(),
+                                        format!("{} — {}", p.sku, display_text(&p.name)),
+                                    )
+                                })
                                 .collect()
                         })
                         .unwrap_or_default();
@@ -558,12 +563,17 @@ impl PosApp {
                     ui.separator();
                     ui.heading(format!("Bon {} — {}", po.po_number, po.supplier_name));
                     ui.label(format!(
-                        "Statut : {} · Total : {}",
+                        "{} : {} · {} : {}",
+                        self.l("Statut", "Status", "الحالة"),
                         po_status_label(self.lang, po.status),
+                        self.l("Total", "Total", "المجموع"),
                         format_money_dzd(po.total_cost_minor)
                     ));
                     if let Some(reason) = &po.cancellation_reason {
-                        ui.label(format!("Motif d’annulation : {reason}"));
+                        ui.label(format!(
+                            "{} : {reason}",
+                            self.l("Motif d’annulation", "Cancellation reason", "سبب الإلغاء")
+                        ));
                     }
                     // Lines with receive + edit inputs.
                     let line_ids: Vec<String> =
@@ -712,7 +722,11 @@ impl PosApp {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Calcul des statistiques dans le worker…");
+                    ui.label(self.l(
+                        "Calcul des statistiques dans le worker…",
+                        "Computing statistics in the worker…",
+                        "جارٍ حساب الإحصائيات في الخلفية…",
+                    ));
                 });
             });
             return;
@@ -880,7 +894,7 @@ impl PosApp {
                         }
                         ui.end_row();
                         for row in &analytics.rows {
-                            ui.label(format!("{} ({})", row.name, row.sku));
+                            ui.label(format!("{} ({})", display_text(&row.name), row.sku));
                             ui.label(js_number(row.available_stock));
                             ui.label(js_number(row.stock_cover_ratio));
                             ui.label(row.total_order_frequency.to_string());
@@ -1156,7 +1170,7 @@ impl PosApp {
             .map(|ws| {
                 ws.stores
                     .iter()
-                    .map(|s| (s.id.clone(), s.name.clone()))
+                    .map(|s| (s.id.clone(), display_text(&s.name)))
                     .collect()
             })
             .unwrap_or_default();
@@ -1177,7 +1191,11 @@ impl PosApp {
                             m.display_name,
                             m.role.as_str(),
                             m.email,
-                            if m.is_active { "" } else { " · suspendu" }
+                            if m.is_active {
+                                String::new()
+                            } else {
+                                self.l(" · suspendu", " · suspended", " · موقوف")
+                            }
                         );
                         if ui.selectable_label(sel, label).clicked() {
                             select_id = Some(m.id.clone());

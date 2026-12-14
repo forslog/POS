@@ -112,6 +112,16 @@ pub(crate) fn tr(lang: Lang, fr: &str, en: &str, ar: &str) -> String {
     }
 }
 
+/// Shapes database text (product/customer/supplier names) for display
+/// when it contains Arabic script, whatever the interface language.
+pub(crate) fn display_text(s: &str) -> String {
+    if s.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c)) {
+        arabic::shape_arabic(s)
+    } else {
+        s.to_string()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Caisse,
@@ -272,6 +282,7 @@ struct PosApp {
     printer_mode_input: String,
     printer_host_input: String,
     printer_port_input: String,
+    printer_name_input: String,
     lang: Lang,
 }
 
@@ -432,6 +443,7 @@ impl PosApp {
             printer_mode_input: String::new(),
             printer_host_input: String::new(),
             printer_port_input: "9100".to_string(),
+            printer_name_input: String::new(),
             lang: Lang::Fr,
         };
 
@@ -440,6 +452,7 @@ impl PosApp {
         app.printer_mode_input = app.settings.printer_mode.clone();
         app.printer_host_input = app.settings.printer_host.clone();
         app.printer_port_input = app.settings.printer_port.to_string();
+        app.printer_name_input = app.settings.printer_name.clone();
         app.lang = Lang::from_code(&app.settings.language.clone());
         let _ = app.cmd_tx.send(Cmd::LoadLocalState);
         if let Some(config) = &config {
@@ -623,7 +636,11 @@ impl PosApp {
         let email = self.email.trim().to_string();
         let password = self.password.clone();
         if email.is_empty() || password.is_empty() {
-            self.error = Some("Saisissez votre email et votre mot de passe.".to_string());
+            self.error = Some(self.l(
+                "Saisissez votre email et votre mot de passe.",
+                "Enter your email and password.",
+                "أدخل بريدك الإلكتروني وكلمة المرور.",
+            ));
             return;
         }
         self.send(Cmd::Login { email, password });
@@ -652,7 +669,11 @@ impl PosApp {
         let _ = self.cmd_tx.send(Cmd::ClearToken);
         let _ = self.cmd_tx.send(Cmd::Configure(config));
         self.error = None;
-        self.notice = Some("Configuration enregistrée. Connectez-vous.".to_string());
+        self.notice = Some(self.l(
+            "Configuration enregistrée. Connectez-vous.",
+            "Configuration saved. Please log in.",
+            "تم حفظ التكوين. سجل الدخول.",
+        ));
         self.tab = Tab::Parametres;
     }
 
@@ -737,7 +758,16 @@ impl PosApp {
         match found {
             Some(id) => self.add_to_cart(&id),
             None => {
-                self.error = Some(format!("Code « {raw} » introuvable ou ambigu."));
+                self.error = Some(format!(
+                    "{} « {} » {}",
+                    self.l("Code", "Code", "الرمز"),
+                    raw,
+                    self.l(
+                        "introuvable ou ambigu",
+                        "not found or ambiguous",
+                        "غير موجود أو غامض"
+                    )
+                ));
             }
         }
     }
@@ -746,38 +776,57 @@ impl PosApp {
         self.error = None;
         self.notice = None;
         let Some(membership) = self.membership().cloned() else {
-            self.error = Some("Aucun membre connecté.".to_string());
+            self.error = Some(self.l(
+                "Aucun membre connecté.",
+                "No member connected.",
+                "لا يوجد عضو متصل.",
+            ));
             return;
         };
         let Some(store) = self.selected_store_data().cloned() else {
-            self.error = Some("Aucun magasin sélectionné.".to_string());
+            self.error = Some(self.l(
+                "Aucun magasin sélectionné.",
+                "No store selected.",
+                "لم يتم اختيار متجر.",
+            ));
             return;
         };
         let Some(session) = self.open_session() else {
-            self.error = Some("Ouvrez une session de caisse avant d’encaisser.".to_string());
+            self.error = Some(self.l(
+                "Ouvrez une session de caisse avant d’encaisser.",
+                "Open a register session before charging.",
+                "افتح جلسة صندوق قبل التحصيل.",
+            ));
             return;
         };
         if self.cart.is_empty() {
-            self.error = Some("Le panier est vide.".to_string());
+            self.error = Some(self.l("Le panier est vide.", "Cart is empty.", "السلة فارغة."));
             return;
         }
         let discount_minor = match parse_dzd_minor(&self.discount_input) {
             Some(v) => v,
             None => {
-                self.error = Some("Remise invalide.".to_string());
+                self.error = Some(self.l("Remise invalide.", "Invalid discount.", "خصم غير صالح."));
                 return;
             }
         };
         let amount_tendered_minor = if self.payment == PaymentMethod::Cash {
             if self.tendered_input.trim().is_empty() {
-                self.error =
-                    Some("Montant reçu invalide : saisissez l’argent du client.".to_string());
+                self.error = Some(self.l(
+                    "Montant reçu invalide : saisissez l’argent du client.",
+                    "Invalid amount received: enter the customer's money.",
+                    "المبلغ المستلم غير صالح: أدخل نقود الزبون.",
+                ));
                 return;
             }
             match parse_dzd_minor(&self.tendered_input) {
                 Some(v) => v,
                 None => {
-                    self.error = Some("Montant reçu invalide.".to_string());
+                    self.error = Some(self.l(
+                        "Montant reçu invalide.",
+                        "Invalid amount received.",
+                        "المبلغ المستلم غير صالح.",
+                    ));
                     return;
                 }
             }
@@ -788,13 +837,13 @@ impl PosApp {
         let actor = match self.actor() {
             Some(a) => a,
             None => {
-                self.error = Some("Acteur inconnu.".to_string());
+                self.error = Some(self.l("Acteur inconnu.", "Unknown actor.", "فاعل غير معروف."));
                 return;
             }
         };
         let items = self.cart_items();
         if items.is_empty() {
-            self.error = Some("Le panier est vide.".to_string());
+            self.error = Some(self.l("Le panier est vide.", "Cart is empty.", "السلة فارغة."));
             return;
         }
 
@@ -943,7 +992,8 @@ impl PosApp {
                         if !keep_cart {
                             self.cart.clear();
                         }
-                        self.notice = Some("Données chargées.".to_string());
+                        self.notice =
+                            Some(self.l("Données chargées.", "Data loaded.", "تم تحميل البيانات."));
                     }
                     Err(err) => {
                         self.error = Some(err.to_string());
@@ -964,7 +1014,11 @@ impl PosApp {
                         if let Some(ws) = &mut self.workspace {
                             ws.sessions.insert(0, session.clone());
                         }
-                        self.notice = Some("Session de caisse ouverte.".to_string());
+                        self.notice = Some(self.l(
+                            "Session de caisse ouverte.",
+                            "Register session opened.",
+                            "تم فتح جلسة الصندوق.",
+                        ));
                         self.refresh_session_sales();
                     }
                     Err(err) => self.error = Some(err.to_string()),
@@ -988,7 +1042,12 @@ impl PosApp {
                             }
                         }
                         self.notice = Some(format!(
-                            "Session clôturée. Écart : {}",
+                            "{} : {}",
+                            self.l(
+                                "Session clôturée. Écart",
+                                "Session closed. Variance",
+                                "تم إغلاق الجلسة. الفرق"
+                            ),
                             format_money_dzd(info.variance_minor)
                         ));
                         self.closing_cash_input.clear();
@@ -1026,7 +1085,11 @@ impl PosApp {
                                     .to_string(),
                             );
                         } else {
-                            self.error = Some("Réponse de vente invalide.".to_string());
+                            self.error = Some(self.l(
+                                "Réponse de vente invalide.",
+                                "Invalid sale response.",
+                                "استجابة بيع غير صالحة.",
+                            ));
                         }
                     }
                     Ok(outcome) => {
@@ -1052,7 +1115,8 @@ impl PosApp {
                         self.discount_input.clear();
                         self.tendered_input.clear();
                         self.customer_input.clear();
-                        self.notice = Some("Vente enregistrée.".to_string());
+                        self.notice =
+                            Some(self.l("Vente enregistrée.", "Sale recorded.", "تم تسجيل البيع."));
                     }
                     Err(err) => {
                         self.error = Some(err.to_string());
@@ -1080,9 +1144,20 @@ impl PosApp {
                     self.reload_catalog();
                 }
                 if let Some(error) = error {
-                    self.error = Some(format!("Synchronisation interrompue : {error}"));
+                    self.error = Some(format!(
+                        "{} : {error}",
+                        self.l(
+                            "Synchronisation interrompue",
+                            "Synchronization interrupted",
+                            "توقفت المزامنة"
+                        )
+                    ));
                 } else if !done_keys.is_empty() {
-                    self.notice = Some("Ventes en attente synchronisées.".to_string());
+                    self.notice = Some(self.l(
+                        "Ventes en attente synchronisées.",
+                        "Pending sales synchronized.",
+                        "تمت مزامنة المبيعات المعلقة.",
+                    ));
                 }
             }
             Msg::StockAndSales(result) => {
@@ -1106,7 +1181,8 @@ impl PosApp {
                         if let Some(ws) = &mut self.workspace {
                             ws.products.push(product);
                         }
-                        self.notice = Some("Produit créé.".to_string());
+                        self.notice =
+                            Some(self.l("Produit créé.", "Product created.", "تم إنشاء المنتج."));
                         self.clear_product_form();
                         self.reload_catalog();
                     }
@@ -1124,7 +1200,11 @@ impl PosApp {
                                 *existing = product;
                             }
                         }
-                        self.notice = Some("Produit mis à jour.".to_string());
+                        self.notice = Some(self.l(
+                            "Produit mis à jour.",
+                            "Product updated.",
+                            "تم تحديث المنتج.",
+                        ));
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }
@@ -1137,7 +1217,8 @@ impl PosApp {
                             ws.movements.push(movement);
                         }
                         self.adjust_delta_input.clear();
-                        self.notice = Some("Stock ajusté.".to_string());
+                        self.notice =
+                            Some(self.l("Stock ajusté.", "Stock adjusted.", "تم تعديل المخزون."));
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }
@@ -1159,7 +1240,11 @@ impl PosApp {
                 self.busy = false;
                 match result {
                     Ok(()) => {
-                        self.notice = Some("Commande mise à jour.".to_string());
+                        self.notice = Some(self.l(
+                            "Commande mise à jour.",
+                            "Order updated.",
+                            "تم تحديث الطلب.",
+                        ));
                         self.load_orders();
                     }
                     Err(err) => self.error = Some(err.to_string()),
@@ -1193,7 +1278,11 @@ impl PosApp {
                         self.cod_recipient.clear();
                         self.cod_amount_input.clear();
                         self.signature_strokes.clear();
-                        self.notice = Some("Encaissement COD enregistré.".to_string());
+                        self.notice = Some(self.l(
+                            "Encaissement COD enregistré.",
+                            "COD collection recorded.",
+                            "تم تسجيل تحصيل COD.",
+                        ));
                         self.load_orders();
                     }
                     Err(err) => self.error = Some(err.to_string()),
@@ -1206,7 +1295,11 @@ impl PosApp {
                         self.reconciliations.insert(0, rec);
                         self.reconcile_handed_input.clear();
                         self.reconcile_justification.clear();
-                        self.notice = Some("Caisse livreur rapprochée.".to_string());
+                        self.notice = Some(self.l(
+                            "Caisse livreur rapprochée.",
+                            "Courier cash reconciled.",
+                            "تمت تسوية صندوق المندوب.",
+                        ));
                         self.load_orders();
                     }
                     Err(err) => self.error = Some(err.to_string()),
@@ -1227,7 +1320,11 @@ impl PosApp {
                 self.busy = false;
                 match result {
                     Ok(()) => {
-                        self.notice = Some("Opération enregistrée.".to_string());
+                        self.notice = Some(self.l(
+                            "Opération enregistrée.",
+                            "Operation saved.",
+                            "تم حفظ العملية.",
+                        ));
                         self.load_purchasing();
                         self.load_orders();
                         self.reload_catalog();
@@ -1248,7 +1345,12 @@ impl PosApp {
             Msg::FileWritten(result) => {
                 self.busy = false;
                 match result {
-                    Ok(path) => self.notice = Some(format!("CSV enregistré : {path}")),
+                    Ok(path) => {
+                        self.notice = Some(format!(
+                            "{} : {path}",
+                            self.l("CSV enregistré", "CSV saved", "تم حفظ CSV")
+                        ))
+                    }
                     Err(err) => self.error = Some(err.to_string()),
                 }
             }
@@ -1266,7 +1368,11 @@ impl PosApp {
                         });
                         self.ret_reason.clear();
                         self.ret_qty_input.clear();
-                        self.notice = Some("Demande de retour créée.".to_string());
+                        self.notice = Some(self.l(
+                            "Demande de retour créée.",
+                            "Return request created.",
+                            "تم إنشاء طلب المرتجع.",
+                        ));
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }
@@ -1285,7 +1391,11 @@ impl PosApp {
                         let _ = self.cmd_tx.send(Cmd::SaveReturns {
                             items: self.returns.clone(),
                         });
-                        self.notice = Some("Retour mis à jour.".to_string());
+                        self.notice = Some(self.l(
+                            "Retour mis à jour.",
+                            "Return updated.",
+                            "تم تحديث المرتجع.",
+                        ));
                     }
                     Err(err) => self.error = Some(err.to_string()),
                 }
@@ -1293,7 +1403,13 @@ impl PosApp {
             Msg::ReceiptPrinted(result) => {
                 self.busy = false;
                 match result {
-                    Ok(()) => self.notice = Some("Ticket envoyé à l’imprimante.".to_string()),
+                    Ok(()) => {
+                        self.notice = Some(self.l(
+                            "Ticket envoyé à l’imprimante.",
+                            "Receipt sent to printer.",
+                            "تم إرسال الإيصال إلى الطابعة.",
+                        ))
+                    }
                     Err(err) => self.error = Some(err.to_string()),
                 }
             }
@@ -1381,11 +1497,19 @@ impl PosApp {
             return;
         };
         let Some(payload) = self.product_payload() else {
-            self.error = Some("Formulaire produit invalide (prix/TVA).".to_string());
+            self.error = Some(self.l(
+                "Formulaire produit invalide (prix/TVA).",
+                "Invalid product form (price/VAT).",
+                "نموذج المنتج غير صالح (السعر/الضريبة).",
+            ));
             return;
         };
         if payload.sku.is_empty() || payload.name.is_empty() {
-            self.error = Some("SKU et nom sont requis.".to_string());
+            self.error = Some(self.l(
+                "SKU et nom sont requis.",
+                "SKU and name are required.",
+                "رمز SKU والاسم مطلوبان.",
+            ));
             return;
         }
         let key = format!("rust-product-{}-{}", now_ms(), self.idem_counter);
@@ -1414,7 +1538,11 @@ impl PosApp {
             return;
         };
         let Some(payload) = self.product_payload() else {
-            self.error = Some("Formulaire produit invalide (prix/TVA).".to_string());
+            self.error = Some(self.l(
+                "Formulaire produit invalide (prix/TVA).",
+                "Invalid product form (price/VAT).",
+                "نموذج المنتج غير صالح (السعر/الضريبة).",
+            ));
             return;
         };
         let body = build_update_product_body(
@@ -1429,7 +1557,11 @@ impl PosApp {
 
     fn submit_stock_adjust(&mut self) {
         let Some(product_id) = self.selected_product.clone() else {
-            self.error = Some("Sélectionnez d’abord un produit.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez d’abord un produit.",
+                "Select a product first.",
+                "اختر منتجًا أولًا.",
+            ));
             return;
         };
         let Some(membership) = self.membership().cloned() else {
@@ -1441,7 +1573,8 @@ impl PosApp {
         let delta: f64 = match self.adjust_delta_input.trim().replace(',', ".").parse() {
             Ok(v) => v,
             Err(_) => {
-                self.error = Some("Quantité invalide.".to_string());
+                self.error =
+                    Some(self.l("Quantité invalide.", "Invalid quantity.", "كمية غير صالحة."));
                 return;
             }
         };

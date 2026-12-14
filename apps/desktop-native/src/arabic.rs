@@ -74,6 +74,21 @@ fn info(ch: char) -> Option<LetterInfo> {
         'ه' => f(0xFEE9, Some(0xFEEA), Some(0xFEEB), Some(0xFEEC)),
         'و' => f(0xFEED, Some(0xFEEE), None, None),
         'ي' => f(0xFEF1, Some(0xFEF2), Some(0xFEF3), Some(0xFEF4)),
+        // Extended letters (Urdu/Persian/Azeri alphabet), Forms-A block.
+        '\u{067E}' => f(0xFB56, Some(0xFB57), Some(0xFB58), Some(0xFB59)), // پ
+        '\u{0679}' => f(0xFB66, Some(0xFB67), Some(0xFB68), Some(0xFB69)), // ٹ
+        '\u{0686}' => f(0xFB7A, Some(0xFB7B), Some(0xFB7C), Some(0xFB7D)), // چ
+        '\u{0688}' => f(0xFB88, Some(0xFB89), None, None),                 // ڈ (right-joining)
+        '\u{0691}' => f(0xFB8C, Some(0xFB8D), None, None),                 // ڑ (right-joining)
+        '\u{0698}' => f(0xFB8A, Some(0xFB8B), None, None),                 // ژ (right-joining)
+        '\u{06A4}' => f(0xFB6A, Some(0xFB6B), Some(0xFB6C), Some(0xFB6D)), // ڤ
+        '\u{06A9}' => f(0xFB8E, Some(0xFB8F), Some(0xFB90), Some(0xFB91)), // ک
+        '\u{06AD}' => f(0xFBD3, Some(0xFBD4), Some(0xFBD5), Some(0xFBD6)), // ڭ
+        '\u{06AF}' => f(0xFB92, Some(0xFB93), Some(0xFB94), Some(0xFB95)), // گ
+        '\u{06BA}' => f(0xFB9E, Some(0xFB9F), Some(0xFB9E), Some(0xFB9F)), // ں
+        '\u{06C1}' => f(0xFBA6, Some(0xFBA7), Some(0xFBA8), Some(0xFBA9)), // ھ
+        '\u{06CC}' => f(0xFBFC, Some(0xFBFD), Some(0xFBFE), Some(0xFBFF)), // ی
+        '\u{06D2}' => f(0xFBAE, Some(0xFBAF), None, None),                 // ے (right-joining)
         _ => return None,
     };
     Some(letter)
@@ -338,5 +353,24 @@ mod tests {
     #[test]
     fn non_arabic_unchanged() {
         assert_eq!(shape_arabic("POS — Caisse 123"), "POS — Caisse 123");
+    }
+
+    #[test]
+    fn shapes_extended_letters() {
+        // پول: ل isolated, و final, پ initial (Forms-A FB58).
+        assert_eq!(
+            codes(&shape_arabic("\u{067e}\u{0648}\u{0644}")),
+            vec![0xFEDD, 0xFEEE, 0xFB58]
+        );
+        // گاو: و isolated, ا final, گ initial.
+        assert_eq!(
+            codes(&shape_arabic("\u{06af}\u{0627}\u{0648}")),
+            vec![0xFEED, 0xFE8E, 0xFB94]
+        );
+        // چای: Farsi yeh isolated, ا final, چ initial.
+        assert_eq!(
+            codes(&shape_arabic("\u{0686}\u{0627}\u{06cc}")),
+            vec![0xFBFC, 0xFE8E, 0xFB7C]
+        );
     }
 }

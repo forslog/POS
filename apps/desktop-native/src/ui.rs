@@ -21,7 +21,7 @@ impl PosApp {
                 ui.add_space(8.0);
 
                 if self.config.is_none() {
-                    ui.label(egui::RichText::new("Configuration Supabase requise :").strong());
+                    ui.label(egui::RichText::new(self.l("Configuration Supabase requise :", "Supabase configuration required:", "تكوين Supabase مطلوب :")).strong());
                     ui.label(self.l("URL du projet :", "Project URL:", "رابط المشروع :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.config_url_input)
@@ -310,7 +310,7 @@ impl PosApp {
                         .map(|(idx, line)| {
                             let (name, total) = match self.product_by_id(&line.product_id) {
                                 Some(p) => (
-                                    p.name.clone(),
+                                    display_text(&p.name),
                                     (p.unit_price_minor as f64 * line.quantity).round() as i64,
                                 ),
                                 None => (line.product_id.clone(), 0),
@@ -444,7 +444,10 @@ impl PosApp {
                 if let Some(sale) = &self.last_sale {
                     ui.add_space(10.0);
                     ui.separator();
-                    ui.label(egui::RichText::new("Dernier ticket").strong());
+                    ui.label(
+                        egui::RichText::new(self.l("Dernier ticket", "Last receipt", "آخر إيصال"))
+                            .strong(),
+                    );
                     ui.label(format!(
                         "{} {}",
                         self.l("N°", "No.", "رقم"),
@@ -464,8 +467,12 @@ impl PosApp {
                     }
                     if sale.sync_state == SyncState::PendingServer {
                         ui.label(
-                            egui::RichText::new("En attente de synchronisation (hors ligne).")
-                                .color(egui::Color32::from_rgb(180, 110, 0)),
+                            egui::RichText::new(self.l(
+                                "En attente de synchronisation (hors ligne).",
+                                "Pending synchronization (offline).",
+                                "بانتظار المزامنة (غير متصل).",
+                            ))
+                            .color(egui::Color32::from_rgb(180, 110, 0)),
                         );
                     }
                     if ui
@@ -536,7 +543,7 @@ impl PosApp {
                         .map(|p| {
                             (
                                 p.id.clone(),
-                                p.name.clone(),
+                                display_text(&p.name),
                                 p.unit_price_minor,
                                 self.stock_of(&p.id, &warehouse_id),
                             )

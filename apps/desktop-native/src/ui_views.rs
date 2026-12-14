@@ -43,7 +43,7 @@ impl PosApp {
                     .map(|p| {
                         (
                             p.id.clone(),
-                            p.name.clone(),
+                            display_text(&p.name),
                             p.sku.clone(),
                             p.unit_price_minor,
                             self.stock_of(&p.id, &warehouse_id),
@@ -368,11 +368,19 @@ impl PosApp {
                     }
                 } else {
                     let closing = parse_dzd_minor(&self.closing_cash_input).unwrap_or(0);
-                    ui.label(format!(
-                        "Confirmer la clôture avec {} comptés ? Écart attendu : {}.",
-                        format_money_dzd(closing),
-                        format_money_dzd(closing - report.expected_cash_minor)
-                    ));
+                    ui.label(
+                        self.l(
+                            "Confirmer la clôture avec {} comptés ? Écart attendu : {}.",
+                            "Confirm closing with {} counted? Expected variance: {}.",
+                            "تأكيد الإغلاق بمبلغ {} معدود؟ الفرق المتوقع: {}.",
+                        )
+                        .replacen("{}", &format_money_dzd(closing), 1)
+                        .replacen(
+                            "{}",
+                            &format_money_dzd(closing - report.expected_cash_minor),
+                            1,
+                        ),
+                    );
                     ui.horizontal(|ui| {
                         if ui
                             .button(self.l(
@@ -504,23 +512,46 @@ impl PosApp {
             ui.separator();
             ui.heading(self.l("Imprimante thermique (réseau ESC/POS)", "Thermal printer (ESC/POS network)", "الطابعة الحرارية (شبكة ESC/POS)"));
             egui::ComboBox::from_label(self.l("Mode", "Mode", "الوضع"))
-                .selected_text(if self.printer_mode_input == "tcp" {
-                    "Réseau TCP"
-                } else {
-                    "Aucune imprimante"
+                .selected_text(match self.printer_mode_input.as_str() {
+                    "tcp" => self.l("Réseau TCP", "TCP network", "شبكة TCP"),
+                    "windows" => self.l(
+                        "Imprimante Windows (USB)",
+                        "Windows printer (USB)",
+                        "طابعة ويندوز (USB)",
+                    ),
+                    _ => self.l("Aucune imprimante", "No printer", "لا توجد طابعة"),
                 })
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.printer_mode_input != "tcp", "Aucune imprimante")
+                        .selectable_label(
+                            self.printer_mode_input.is_empty(),
+                            self.l("Aucune imprimante", "No printer", "لا توجد طابعة"),
+                        )
                         .clicked()
                     {
                         self.printer_mode_input = String::new();
                     }
                     if ui
-                        .selectable_label(self.printer_mode_input == "tcp", "Réseau TCP")
+                        .selectable_label(
+                            self.printer_mode_input == "tcp",
+                            self.l("Réseau TCP", "TCP network", "شبكة TCP"),
+                        )
                         .clicked()
                     {
                         self.printer_mode_input = "tcp".to_string();
+                    }
+                    if ui
+                        .selectable_label(
+                            self.printer_mode_input == "windows",
+                            self.l(
+                                "Imprimante Windows (USB)",
+                                "Windows printer (USB)",
+                                "طابعة ويندوز (USB)",
+                            ),
+                        )
+                        .clicked()
+                    {
+                        self.printer_mode_input = "windows".to_string();
                     }
                 });
             ui.horizontal(|ui| {
@@ -535,6 +566,17 @@ impl PosApp {
                     egui::TextEdit::singleline(&mut self.printer_port_input).desired_width(70.0),
                 );
             });
+            ui.horizontal(|ui| {
+                ui.label(self.l(
+                    "Nom de l’imprimante Windows (vide = imprimante par défaut) :",
+                    "Windows printer name (empty = default printer):",
+                    "اسم طابعة ويندوز (فارغ = الطابعة الافتراضية) :",
+                ));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.printer_name_input)
+                        .desired_width(240.0),
+                );
+            });
             if ui.button(self.l("Enregistrer l’imprimante", "Save printer", "حفظ الطابعة")).clicked() {
                 do_save_printer = true;
             }
@@ -545,7 +587,7 @@ impl PosApp {
             ui.add_space(14.0);
             ui.separator();
             ui.label(self.l("POS natif Rust — version {}.", "Native POS Rust — version {}.", "POS الأصلي بلغة Rust — الإصدار {}.").replacen("{}", env!("CARGO_PKG_VERSION"), 1));
-            ui.label("Caisse, Backoffice, Commandes, Livreur/COD, Retours, Achats, Statistiques, Zones, Membres, Suivi client et Rapport Z sont natifs (egui) et branchés sur Supabase.");
+            ui.label(self.l("Caisse, Backoffice, Commandes, Livreur/COD, Retours, Achats, Statistiques, Zones, Membres, Suivi client et Rapport Z sont natifs (egui) et branchés sur Supabase.", "Checkout, Backoffice, Orders, Delivery/COD, Returns, Purchasing, Statistics, Zones, Members, Client tracking and Z report are native (egui) and connected to Supabase.", "الصندوق والمكتب الخلفي والطلبات والتوصيل/الدفع عند التسليم والمرتجعات والمشتريات والإحصائيات والمناطق والأعضاء وتتبع العميل وتقرير Z كلها أصلية (egui) ومتصلة بـ Supabase."));
         });
         if do_save {
             self.save_config_from_inputs();
@@ -554,6 +596,7 @@ impl PosApp {
             self.settings.printer_mode = self.printer_mode_input.clone();
             self.settings.printer_host = self.printer_host_input.trim().to_string();
             self.settings.printer_port = self.printer_port_input.trim().parse().unwrap_or(9100);
+            self.settings.printer_name = self.printer_name_input.trim().to_string();
             let _ = self.cmd_tx.send(Cmd::SaveSettings {
                 settings: self.settings.clone(),
             });
@@ -646,7 +689,7 @@ impl eframe::App for PosApp {
 
         egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.heading("POS — Rust natif");
+                ui.heading(self.l("POS — Rust natif", "POS — Native Rust", "POS — Rust أصلي"));
                 if let Some(m) = self.membership() {
                     let org_name = self
                         .workspace
@@ -667,7 +710,7 @@ impl eframe::App for PosApp {
                     .map(|ws| {
                         ws.stores
                             .iter()
-                            .map(|s| (s.id.clone(), s.name.clone()))
+                            .map(|s| (s.id.clone(), display_text(&s.name)))
                             .collect()
                     })
                     .unwrap_or_default();

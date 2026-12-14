@@ -119,10 +119,16 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      statiques de l’UI (285 appels `self.l`/`tr` : onglets, formulaires,
      boutons, aides de saisie, en-têtes, lignes de totaux et statuts —
      les statuts passent par des fonctions conscientes de la langue).
-     Restent en français certains messages dynamiques formatés avec
-     valeurs (détails d’erreurs longs, quelques lignes composées).
-   - Reste : impression USB/série (réseau ESC/POS seul pour l’instant),
-     traduction complète des libellés métier restants.
+   - Fait (v1.0.9) : messages dynamiques traduits (notices d’opération,
+     erreurs de saisie, totaux et confirmations) ; lettres arabes
+     étendues (پ چ گ ڤ ک ی ں ے ھ ٹ ڈ ڑ ژ ڭ) façonnées (formes vérifiées
+     contre `arabic-reshaper`) ; noms de données arabes façonnés à
+     l’affichage (`display_text`). Impression aussi via le **spooler
+     Windows en RAW** (imprimantes USB installées, nom configurable ou
+     imprimante par défaut) en plus du TCP réseau.
+   - Reste : impression série (COM) ; les gabarits de documents imprimés
+     (ticket, rapport Z) et les en-têtes CSV restent en français
+     canonique.
 
 4. **M4 — Bascule de la release Windows (faite pour l’exe)**
    - `release.yml` : le job Windows construit `apps/desktop-native`

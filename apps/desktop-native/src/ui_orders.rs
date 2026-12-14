@@ -369,7 +369,7 @@ impl PosApp {
             ui.label(format!(
                 "{} × {} — {}",
                 js_number(line.quantity),
-                line.snapshot_name,
+                display_text(&line.snapshot_name),
                 format_money_dzd(line.line_total_minor)
             ));
         }
@@ -437,7 +437,7 @@ impl PosApp {
                 (
                     o.id.clone(),
                     o.order_number.clone(),
-                    o.customer_name.clone(),
+                    display_text(&o.customer_name),
                     o.total_minor,
                     order_status_label(self.lang, o.order_status).to_string(),
                 )
@@ -485,7 +485,14 @@ impl PosApp {
                 }
             });
             ui.add_space(10.0);
-            ui.label(egui::RichText::new("Affecter un livreur").strong());
+            ui.label(
+                egui::RichText::new(self.l(
+                    "Affecter un livreur",
+                    "Assign a courier",
+                    "تعيين مندوب",
+                ))
+                .strong(),
+            );
             let couriers: Vec<(String, String)> = self
                 .org_members
                 .iter()
@@ -578,7 +585,7 @@ impl PosApp {
                 (
                     o.id.clone(),
                     o.order_number.clone(),
-                    o.customer_name.clone(),
+                    display_text(&o.customer_name),
                     delivery_status_label(self.lang, o.delivery_status).to_string(),
                 )
             })
@@ -619,7 +626,14 @@ impl PosApp {
                 };
                 self.order_detail(ui, order);
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new("Avancer la livraison").strong());
+                ui.label(
+                    egui::RichText::new(self.l(
+                        "Avancer la livraison",
+                        "Advance delivery",
+                        "تقدم التوصيل",
+                    ))
+                    .strong(),
+                );
                 ui.horizontal(|ui| {
                     for next in valid_delivery_transitions(order.delivery_status) {
                         // « Livrée » passe par l’encaissement COD ci-dessous.
@@ -687,7 +701,7 @@ impl PosApp {
                         ui.label(self.l("Code OTP :", "OTP code:", "رمز OTP :"));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.cod_otp)
-                                .hint_text("4 chiffres")
+                                .hint_text(tr(self.lang, "4 chiffres", "4 digits", "4 أرقام"))
                                 .desired_width(90.0),
                         );
                     });
@@ -947,14 +961,24 @@ impl PosApp {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 if let Some(ret) = &selected {
                     ui.heading(format!("{} — {}", ret.return_number, ret.source_reference));
-                    ui.label(format!("Statut : {}", ret.status.as_str()));
-                    ui.label(format!("Motif : {}", ret.reason));
                     ui.label(format!(
-                        "Inspection : {}",
+                        "{} : {}",
+                        self.l("Statut", "Status", "الحالة"),
+                        ret.status.as_str()
+                    ));
+                    ui.label(format!(
+                        "{} : {}",
+                        self.l("Motif", "Reason", "السبب"),
+                        ret.reason
+                    ));
+                    ui.label(format!(
+                        "{} : {}",
+                        self.l("Inspection", "Inspection", "الفحص"),
                         ret.inspection_condition.as_str()
                     ));
                     ui.label(format!(
-                        "Remboursement : {}",
+                        "{} : {}",
+                        self.l("Remboursement", "Refund", "المبلغ المسترد"),
                         format_money_dzd(ret.refund_amount_minor)
                     ));
                     for line in &ret.lines {
@@ -1113,7 +1137,7 @@ impl PosApp {
                         .map(|o| {
                             o.lines
                                 .iter()
-                                .map(|l| (l.product_id.clone(), l.snapshot_name.clone()))
+                                .map(|l| (l.product_id.clone(), display_text(&l.snapshot_name)))
                                 .collect()
                         })
                         .unwrap_or_default()
@@ -1124,7 +1148,7 @@ impl PosApp {
                         .map(|s| {
                             s.lines
                                 .iter()
-                                .map(|l| (l.product_id.clone(), l.snapshot_name.clone()))
+                                .map(|l| (l.product_id.clone(), display_text(&l.snapshot_name)))
                                 .collect()
                         })
                         .unwrap_or_default()
@@ -1221,7 +1245,7 @@ impl PosApp {
                     (
                         o.id.clone(),
                         o.order_number.clone(),
-                        o.customer_name.clone(),
+                        display_text(&o.customer_name),
                         format!(
                             "{} · {} · {}",
                             order_status_label(self.lang, o.order_status),
