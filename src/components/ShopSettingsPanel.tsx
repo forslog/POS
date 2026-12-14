@@ -412,7 +412,7 @@ export function ShopSettingsPanel({
             <BrandLogo
               logoUrl={draft.logoUrl}
               variant="icon"
-                  alt={`Aperçu logo ${draft.shopName}`}
+              alt={`Aperçu logo ${draft.shopName}`}
               className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-[#D7D1C3]"
             />
             <div className="min-w-0">
