@@ -143,6 +143,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(
     supabaseConfigured ? { status: 'loading' } : { status: 'configuration_error' },
   );
+  const stateRef = useRef<AuthState>(state);
+  stateRef.current = state;
+  const verifiedUserIdRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [organizationName, setOrganizationName] = useState('');
@@ -190,8 +193,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
   const [supabaseConfigError, setSupabaseConfigError] = useState('');
 
-  const refreshSession = useCallback(async (user: User) => {
-    setState({ status: 'checking_session', user });
+  const refreshSession = useCallback(async (user: User, force = false) => {
+    // Supabase may emit SIGNED_IN again when a background tab becomes active.
+    // A valid, already-verified identity must not restart the full-screen gate.
+    if (!force && verifiedUserIdRef.current === user.id) return;
+    verifiedUserIdRef.current = user.id;
+    const checkingState: AuthState = { status: 'checking_session', user };
+    stateRef.current = checkingState;
+    setState(checkingState);
     try {
       // Windows desktop additionally verifies the bearer token from the native
       // Rust process against Supabase Auth before loading any account permissions.
@@ -321,11 +330,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
       }
     } catch (cause) {
-      setState({
+      verifiedUserIdRef.current = null;
+      const errorState: AuthState = {
         status: 'error',
         user,
         message: cause instanceof Error ? cause.message : 'Erreur de session inconnue.',
-      });
+      };
+      stateRef.current = errorState;
+      setState(errorState);
     }
   }, []);
 
@@ -452,6 +464,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
+        verifiedUserIdRef.current = null;
+        stateRef.current = { status: 'signed_out' };
         const tokenToRevoke = localSessionTokenRef.current;
         localSessionTokenRef.current = null;
         setLocalSessionToken(null);
@@ -462,9 +476,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }
         setState({ status: 'signed_out' });
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-        // Re-evaluate identity and memberships only on explicit sign-in/profile updates.
-        // TOKEN_REFRESHED is a transport renewal, not a new login or navigation;
-        // Supabase keeps refreshing tokens and PostgreSQL RLS guards every request.
+        const current = stateRef.current;
+        const sameIdentity = 'user' in current && current.user.id === session.user.id;
+        if (sameIdentity && event === 'SIGNED_IN') {
+          // Supabase can re-emit SIGNED_IN after tab focus/visibility changes.
+          // Do not reload memberships or replace the active POS screen.
+          return;
+        }
+        if (sameIdentity && event === 'USER_UPDATED') {
+          const updatedState = { ...current, user: session.user } as AuthState;
+          stateRef.current = updatedState;
+          setState(updatedState);
+          return;
+        }
+        // A different identity or a real sign-in still gets full server-side
+        // membership verification. TOKEN_REFRESHED only renews the bearer token;
+        // RLS still validates every database request.
         queueMicrotask(() => {
           if (active) void refreshSession(session.user);
         });
@@ -628,7 +655,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       });
       if (createError) throw new Error(createError.message);
       setAccountOrganizationName('');
-      await refreshSession(state.user);
+      await refreshSession(state.user, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
     } finally {
@@ -1333,7 +1360,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     {state.status === 'no_membership' ? (
       <MembershipRequestPanel
         displayName={typeof state.user.user_metadata?.full_name === 'string' ? state.user.user_metadata.full_name : undefined}
-        onRefresh={() => void refreshSession(state.user)}
+        onRefresh={() => void refreshSession(state.user, true)}
       />
     ) : null}
     {state.status === 'no_membership' ? (
@@ -1348,7 +1375,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p role="alert" className="mt-4 text-sm text-red-600">{state.status === 'error' ? state.message : error}</p>
     )}
     {state.status === 'error' && state.user && (
-      <button onClick={() => void refreshSession(state.user!)} className="mt-3 min-h-[44px] text-sm underline">Réessayer</button>
+      <button onClick={() => void refreshSession(state.user!, true)} className="mt-3 min-h-[44px] text-sm underline">Réessayer</button>
     )}
     <div className="mt-5 border-t border-[#E2DDD0] dark:border-[#082F56] pt-4">
       <button
