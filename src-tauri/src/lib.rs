@@ -3,9 +3,21 @@ mod installation_identity;
 mod license;
 mod local_runtime;
 mod server_role;
+mod supabase_auth;
 
 use local_runtime::{run_local_runtime, LocalRuntimeControl, LocalRuntimeStatus};
 use tauri::{Manager, RunEvent, State};
+
+#[tauri::command]
+async fn verify_supabase_session(
+    raw_url: String,
+    publishable_key: String,
+    access_token: String,
+) -> Result<supabase_auth::VerifiedSupabaseIdentity, String> {
+    supabase_auth::verify_supabase_access_token(raw_url, publishable_key, access_token)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
 
 #[tauri::command]
 async fn get_local_runtime_status(
@@ -26,7 +38,7 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_deep_link::init())
-        .invoke_handler(tauri::generate_handler![get_local_runtime_status])
+        .invoke_handler(tauri::generate_handler![get_local_runtime_status, verify_supabase_session])
         .setup(|app| {
             #[cfg(all(debug_assertions, windows))]
             {
