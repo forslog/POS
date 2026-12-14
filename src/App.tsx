@@ -1927,6 +1927,7 @@ export default function App() {
             onCreateProduct={handleCreateProduct}
             onUpdateProduct={handleUpdateProduct}
             onCreateSupplier={handleCreateSupplier}
+            onUpdateSupplier={handleUpdateSupplier}
             onCreatePurchaseOrder={handleCreatePurchaseOrder}
             onReceivePurchaseOrder={handleReceivePurchaseOrder}
             onOrderTransition={handleOrderTransition}
