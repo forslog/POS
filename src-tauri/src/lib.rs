@@ -2,6 +2,7 @@ mod cod;
 mod installation_identity;
 mod license;
 mod local_runtime;
+mod local_session;
 mod server_role;
 mod supabase_auth;
 
@@ -15,6 +16,48 @@ async fn verify_supabase_session(
     access_token: String,
 ) -> Result<supabase_auth::VerifiedSupabaseIdentity, String> {
     supabase_auth::verify_supabase_access_token(raw_url, publishable_key, access_token)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+
+#[tauri::command]
+async fn create_local_session(
+    raw_url: String,
+    publishable_key: String,
+    access_token: String,
+    state: State<'_, LocalRuntimeControl>,
+) -> Result<local_session::LocalSession, String> {
+    let identity = supabase_auth::verify_supabase_access_token(raw_url, publishable_key, access_token)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
+    local_session::create_session(&pool, identity.user_id)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn verify_local_session(
+    session_token: String,
+    state: State<'_, LocalRuntimeControl>,
+) -> Result<local_session::AuthenticatedLocalSession, String> {
+    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
+    local_session::authenticate_session(&pool, &session_token)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn revoke_local_session(
+    session_token: String,
+    state: State<'_, LocalRuntimeControl>,
+) -> Result<bool, String> {
+    let pool = state.database_pool().await.map_err(|error| format!("{error:#}"))?;
+    let session = local_session::authenticate_session(&pool, &session_token)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    local_session::revoke_session(&pool, session.session_id, session.user_id)
         .await
         .map_err(|error| format!("{error:#}"))
 }
@@ -40,7 +83,10 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
             get_local_runtime_status,
-            verify_supabase_session
+            verify_supabase_session,
+            create_local_session,
+            verify_local_session,
+            revoke_local_session
         ])
         .setup(|app| {
             #[cfg(all(debug_assertions, windows))]
