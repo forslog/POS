@@ -2187,7 +2187,7 @@ export function BackofficeView({
                                     isActive: m.isActive,
                                     maxDiscountPercent: String(m.maxDiscountBps / 100),
                                     maxRefundDzd: String(m.maxRefundMinor / 100),
-                                    storeIds: [...m.storeIds],
+                                    storeIds: m.storeIds.filter((storeId) => activeStoresList.some((store) => store.id === storeId)),
                                   });
                                 }}
                                 className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-50"
