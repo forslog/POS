@@ -11,6 +11,16 @@ declare
   v_product uuid;
   v_supplier jsonb;
   v_supplier_replay jsonb;
+  v_supplier_update jsonb;
+  v_supplier_update_replay jsonb;
+  v_supplier_reactivate jsonb;
+  v_supplier_update_request jsonb;
+  v_supplier_id uuid;
+  v_supplier_updated_at timestamptz;
+  v_random_uid uuid := gen_random_uuid();
+  v_key_supplier_update text := gen_random_uuid()::text;
+  v_key_supplier_reactivate text := gen_random_uuid()::text;
+  v_key_supplier_stale text := gen_random_uuid()::text;
   v_po jsonb;
   v_po_replay jsonb;
   v_line uuid;
@@ -25,11 +35,13 @@ declare
   v_after numeric := 0;
 begin
   if has_function_privilege('anon','public.pos_create_supplier(jsonb)','EXECUTE')
+     or has_function_privilege('anon','public.pos_update_supplier(jsonb)','EXECUTE')
      or has_function_privilege('anon','public.pos_create_purchase_order(jsonb)','EXECUTE')
      or has_function_privilege('anon','public.pos_receive_purchase_order(jsonb)','EXECUTE') then
     raise exception 'anonymous role must not execute purchasing RPCs';
   end if;
   if not has_function_privilege('authenticated','public.pos_create_supplier(jsonb)','EXECUTE')
+     or not has_function_privilege('authenticated','public.pos_update_supplier(jsonb)','EXECUTE')
      or not has_function_privilege('authenticated','public.pos_create_purchase_order(jsonb)','EXECUTE')
      or not has_function_privilege('authenticated','public.pos_receive_purchase_order(jsonb)','EXECUTE') then
     raise exception 'authenticated role is missing purchasing RPC execute grants';
@@ -84,6 +96,61 @@ begin
   if v_supplier->>'supplier_id' is distinct from v_supplier_replay->>'supplier_id'
      or v_supplier_replay->>'replayed'<>'true' then
     raise exception 'supplier idempotency test failed';
+  end if;
+
+  v_supplier_id := (v_supplier->>'supplier_id')::uuid;
+  select updated_at into v_supplier_updated_at
+  from public.suppliers where organization_id=v_org and id=v_supplier_id;
+  v_supplier_update_request := jsonb_build_object(
+    'organization_id',v_org,'supplier_id',v_supplier_id,
+    'idempotency_key',v_key_supplier_update,
+    'expected_updated_at',v_supplier_updated_at,
+    'name','TEST fournisseur modifié','contact_name','Contact modifié',
+    'phone','0555000001','email','qa-updated@example.invalid',
+    'wilaya','Alger','tax_number','TEST-NIF-2','is_active',false
+  );
+  v_supplier_update := public.pos_update_supplier(v_supplier_update_request);
+  v_supplier_update_replay := public.pos_update_supplier(v_supplier_update_request);
+  if v_supplier_update->>'name'<>'TEST fournisseur modifié'
+     or v_supplier_update->>'is_active'<>'false'
+     or v_supplier_update_replay->>'replayed'<>'true'
+     or v_supplier_update_replay->>'supplier_id'<>v_supplier_id::text then
+    raise exception 'supplier update/deactivation idempotency test failed';
+  end if;
+  begin
+    perform public.pos_update_supplier(v_supplier_update_request || jsonb_build_object('name','Payload conflict'));
+    raise exception 'supplier update idempotency conflict not rejected';
+  exception when unique_violation then null;
+  end;
+
+  update public.suppliers
+  set updated_at=updated_at+interval '1 second'
+  where organization_id=v_org and id=v_supplier_id;
+  begin
+    perform public.pos_update_supplier(jsonb_build_object(
+      'organization_id',v_org,'supplier_id',v_supplier_id,
+      'idempotency_key',v_key_supplier_stale,
+      'expected_updated_at',v_supplier_update->>'updated_at',
+      'name','TEST fournisseur obsolète','contact_name','Contact modifié',
+      'phone','0555000001','email','qa-updated@example.invalid',
+      'wilaya','Alger','tax_number','TEST-NIF-2','is_active',false
+    ));
+    raise exception 'supplier stale version was not rejected';
+  exception when serialization_failure then null;
+  end;
+
+  select updated_at into v_supplier_updated_at
+  from public.suppliers where organization_id=v_org and id=v_supplier_id;
+  v_supplier_reactivate := public.pos_update_supplier(jsonb_build_object(
+    'organization_id',v_org,'supplier_id',v_supplier_id,
+    'idempotency_key',v_key_supplier_reactivate,
+    'expected_updated_at',v_supplier_updated_at,
+    'name','TEST fournisseur modifié','contact_name','Contact modifié',
+    'phone','0555000001','email','qa-updated@example.invalid',
+    'wilaya','Alger','tax_number','TEST-NIF-2','is_active',true
+  ));
+  if v_supplier_reactivate->>'is_active'<>'true' then
+    raise exception 'supplier reactivation failed';
   end if;
 
   v_po := public.pos_create_purchase_order(jsonb_build_object(
@@ -145,7 +212,26 @@ begin
         and sm.source_id=(v_po->>'purchase_order_id')::uuid)<>2 then
     raise exception 'expected exactly two receipt ledger entries';
   end if;
-  raise notice 'PASS: supplier/PO idempotency, partial and final receipt, stock projection and append-only ledger';
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub',v_random_uid::text,'role','authenticated')::text,true);
+  begin
+    perform public.pos_update_supplier(jsonb_build_object(
+      'organization_id',v_org,'supplier_id',v_supplier_id,
+      'idempotency_key',gen_random_uuid()::text,
+      'expected_updated_at',v_supplier_reactivate->>'updated_at',
+      'name','Intrusion','contact_name','Intrusion',
+      'phone','0555000002','email','intrusion@example.invalid',
+      'wilaya','Oran','is_active',true
+    ));
+    raise exception 'unauthorized supplier update was not rejected';
+  exception when insufficient_privilege then null;
+  end;
+  if has_table_privilege('authenticated','public.suppliers','UPDATE')
+     or has_table_privilege('authenticated','public.suppliers','INSERT')
+     or has_table_privilege('authenticated','public.suppliers','DELETE') then
+    raise exception 'direct supplier table mutations must remain revoked';
+  end if;
+  raise notice 'PASS: supplier create/update/deactivate/reactivate, idempotency, stale-version guard, PO receipt, stock projection and ledger';
 end;
 $test$;
 
