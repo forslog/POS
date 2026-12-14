@@ -1040,7 +1040,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="mt-2 break-words text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {state.status === 'no_membership'
           ? `Compte connecté : ${state.user.email || state.user.id}. Aucun membership actif n’est associé à ce compte. Demandez à l’administrateur de votre organisation de vous inviter ou d’approuver votre accès.`
-          : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
+          : new URLSearchParams(window.location.search).has('invite')
+            ? 'Une invitation POS vous attend. Connectez-vous avec la même adresse email que celle qui a reçu le lien.'
+            : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
       </p>
     </div>
     <LocalRuntimePanel status={localRuntimeStatus} />
