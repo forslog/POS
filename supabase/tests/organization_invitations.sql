@@ -108,6 +108,21 @@ begin
       and m.invited_by=v_actor_uid) then
     raise exception 'invited_member_not_created_with_expected_identity';
   end if;
+
+  begin
+    perform public.pos_create_organization_invitation(jsonb_build_object(
+      'organization_id',v_org,'email','manager-cannot-invite@example.invalid','role','cashier',
+      'store_ids',jsonb_build_array(v_store_id::text),'max_discount_bps',0,'max_refund_minor',0,
+      'idempotency_key',gen_random_uuid()::text
+    ));
+    raise exception 'manager_created_organization_invitation';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.pos_list_organization_invitations(v_org);
+    raise exception 'manager_listed_organization_invitations';
+  exception when insufficient_privilege then null;
+  end;
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_other_uid::text,'email','other@example.invalid','role','authenticated'
   )::text,true);
@@ -131,6 +146,19 @@ begin
     'store_ids',jsonb_build_array(v_store_id::text),
     'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
   ));
+
+  perform set_config('request.jwt.claims',jsonb_build_object(
+    'sub',v_invitee_uid::text,'email','invitee@example.invalid','role','authenticated'
+  )::text,true);
+  begin
+    perform public.pos_revoke_organization_invitation(jsonb_build_object(
+      'organization_id',v_org,'invitation_id',v_second_invite->>'invitation_id',
+      'idempotency_key',gen_random_uuid()::text
+    ));
+    raise exception 'manager_revoked_organization_invitation';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   v_replacement_invite:=public.pos_create_organization_invitation(jsonb_build_object(
     'organization_id',v_org,'email','revoke@example.invalid','role','cashier',
     'store_ids',jsonb_build_array(v_store_id::text),
