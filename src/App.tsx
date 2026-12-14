@@ -681,11 +681,9 @@ export default function App() {
     () => ({ id: authUser.id, authUserId: authUser.id, displayName: String(authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email || ''), phone: '', email: authUser.email || '', addresses: customerAddresses }),
     [authUser, customerAddresses],
   );
-  const activeStaffMember = useMemo(() => {
-    return (
-      members.find((m) => m.role === roleKey && m.isActive) || null
-    );
-  }, [members, roleKey]);
+  const activeStaffMember = useMemo(() => (
+    members.find((member) => member.authUserId === authUser.id && member.role === roleKey && member.isActive) || null
+  ), [members, roleKey, authUser.id]);
 
   const activeSession = useMemo(() => {
     return sessions.find((s) => s.storeId === activeStore.id && s.status === 'open') || null;
