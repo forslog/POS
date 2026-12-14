@@ -153,6 +153,7 @@ begin
   -- Owner can revoke the remaining scoped admin, then safely change the account mode.
   perform set_config('request.jwt.claim.sub',v_owner_b::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner_b::text,'role','authenticated')::text,true);
+  perform public.pos_revoke_customer_account_admin(v_account_b,v_org_b1);
   perform public.pos_revoke_customer_account_admin(v_account_b,v_org_b2);
   perform public.pos_set_customer_account_admin_mode(v_account_b,'single_admin');
   select count(*) into v_count from public.customer_account_members
