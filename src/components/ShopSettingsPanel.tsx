@@ -198,6 +198,7 @@ export function ShopSettingsPanel({
               <div className="flex items-center gap-3">
                 <BrandLogo
                   logoUrl={draft.logoUrl}
+                  variant="icon"
                   alt={`Logo ${draft.shopName}`}
                   className="h-14 w-14 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1.5"
                 />
@@ -410,7 +411,8 @@ export function ShopSettingsPanel({
           <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3.5 flex items-center gap-3">
             <BrandLogo
               logoUrl={draft.logoUrl}
-              alt={`Aperçu logo ${draft.shopName}`}
+              variant="icon"
+                  alt={`Aperçu logo ${draft.shopName}`}
               className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-[#D7D1C3]"
             />
             <div className="min-w-0">
@@ -429,6 +431,7 @@ export function ShopSettingsPanel({
               {draft.showLogoOnReceipt && (
                 <BrandLogo
                   logoUrl={draft.logoUrl}
+                  variant="icon"
                   alt={`Logo ticket ${draft.shopName}`}
                   className="mx-auto h-12 w-12 rounded-lg object-contain bg-white p-1 border border-[#E2DDD0]"
                 />
