@@ -7,42 +7,73 @@ use pos_core::types::*;
 use pos_core::*;
 use pos_infra::local_store::*;
 
-fn order_status_label(status: OrderStatus) -> &'static str {
+fn order_status_label(lang: Lang, status: OrderStatus) -> String {
     match status {
-        OrderStatus::Draft => "Brouillon",
-        OrderStatus::Placed => "Nouvelle",
-        OrderStatus::Accepted => "Acceptée",
-        OrderStatus::Preparing => "En préparation",
-        OrderStatus::ReadyForDispatch => "Prête à partir",
-        OrderStatus::Completed => "Terminée",
-        OrderStatus::Cancelled => "Annulée",
-        OrderStatus::Rejected => "Refusée",
+        OrderStatus::Draft => tr(lang, "Brouillon", "Draft", "مسودة"),
+        OrderStatus::Placed => tr(lang, "Nouvelle", "New", "جديد"),
+        OrderStatus::Accepted => tr(lang, "Acceptée", "Accepted", "مقبول"),
+        OrderStatus::Preparing => tr(lang, "En préparation", "In preparation", "قيد التحضير"),
+        OrderStatus::ReadyForDispatch => {
+            tr(lang, "Prête à partir", "Ready for dispatch", "جاهز للإرسال")
+        }
+        OrderStatus::Completed => tr(lang, "Terminée", "Completed", "مكتمل"),
+        OrderStatus::Cancelled => tr(lang, "Annulée", "Cancelled", "ملغي"),
+        OrderStatus::Rejected => tr(lang, "Refusée", "Rejected", "مرفوض"),
     }
 }
 
-fn delivery_status_label(status: DeliveryStatus) -> &'static str {
+fn delivery_status_label(lang: Lang, status: DeliveryStatus) -> String {
     match status {
-        DeliveryStatus::NotScheduled => "Non programmée",
-        DeliveryStatus::Scheduled => "Programmée",
-        DeliveryStatus::Assigned => "Affectée",
-        DeliveryStatus::PickedUp => "Prise en charge",
-        DeliveryStatus::InTransit => "En transit",
-        DeliveryStatus::OutForDelivery => "En livraison",
-        DeliveryStatus::Delivered => "Livrée",
-        DeliveryStatus::DeliveryFailed => "Échec de livraison",
-        DeliveryStatus::ReturnedToStore => "Retournée au magasin",
-        DeliveryStatus::ReturnInProgress => "Retour en cours",
+        DeliveryStatus::NotScheduled => tr(lang, "Non programmée", "Not scheduled", "غير مجدول"),
+        DeliveryStatus::Scheduled => tr(lang, "Programmée", "Scheduled", "مجدول"),
+        DeliveryStatus::Assigned => tr(lang, "Affectée", "Assigned", "تم التعيين"),
+        DeliveryStatus::PickedUp => tr(lang, "Prise en charge", "Picked up", "تم الاستلام"),
+        DeliveryStatus::InTransit => tr(lang, "En transit", "In transit", "قيد النقل"),
+        DeliveryStatus::OutForDelivery => {
+            tr(lang, "En livraison", "Out for delivery", "قيد التوصيل")
+        }
+        DeliveryStatus::Delivered => tr(lang, "Livrée", "Delivered", "تم التوصيل"),
+        DeliveryStatus::DeliveryFailed => {
+            tr(lang, "Échec de livraison", "Delivery failed", "فشل التوصيل")
+        }
+        DeliveryStatus::ReturnedToStore => tr(
+            lang,
+            "Retournée au magasin",
+            "Returned to store",
+            "أعيد إلى المتجر",
+        ),
+        DeliveryStatus::ReturnInProgress => tr(
+            lang,
+            "Retour en cours",
+            "Return in progress",
+            "العودة جارية",
+        ),
     }
 }
 
-fn payment_status_label(status: PaymentStatus) -> &'static str {
+fn payment_status_label(lang: Lang, status: PaymentStatus) -> String {
     match status {
-        PaymentStatus::PendingCollection => "En attente d’encaissement",
-        PaymentStatus::PartiallyCollected => "Partiellement encaissée",
-        PaymentStatus::Collected => "Encaissée",
-        PaymentStatus::CollectionFailed => "Échec d’encaissement",
-        PaymentStatus::Refunded => "Remboursée",
-        PaymentStatus::Cancelled => "Annulée",
+        PaymentStatus::PendingCollection => tr(
+            lang,
+            "En attente d’encaissement",
+            "Pending collection",
+            "بانتظار التحصيل",
+        ),
+        PaymentStatus::PartiallyCollected => tr(
+            lang,
+            "Partiellement encaissée",
+            "Partially collected",
+            "محصل جزئيًا",
+        ),
+        PaymentStatus::Collected => tr(lang, "Encaissée", "Collected", "محصل"),
+        PaymentStatus::CollectionFailed => tr(
+            lang,
+            "Échec d’encaissement",
+            "Collection failed",
+            "فشل التحصيل",
+        ),
+        PaymentStatus::Refunded => tr(lang, "Remboursée", "Refunded", "مسترد"),
+        PaymentStatus::Cancelled => tr(lang, "Annulée", "Cancelled", "ملغي"),
     }
 }
 
@@ -89,28 +120,48 @@ impl PosApp {
 
     fn submit_cod(&mut self) {
         let Some(order) = self.selected_order_data() else {
-            self.error = Some("Sélectionnez d’abord une commande.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez d’abord une commande.",
+                "Select an order first.",
+                "اختر طلبًا أولًا.",
+            ));
             return;
         };
         let recipient = self.cod_recipient.trim().to_string();
         if recipient.is_empty() {
-            self.error = Some("Le nom du réceptionnaire est requis.".to_string());
+            self.error = Some(self.l(
+                "Le nom du réceptionnaire est requis.",
+                "Recipient name is required.",
+                "اسم المستلم مطلوب.",
+            ));
             return;
         }
         if !(self.cod_otp.len() == 4 && self.cod_otp.bytes().all(|b| b.is_ascii_digit())) {
-            self.error = Some("Le code OTP doit contenir exactement 4 chiffres.".to_string());
+            self.error = Some(self.l(
+                "Le code OTP doit contenir exactement 4 chiffres.",
+                "The OTP code must contain exactly 4 digits.",
+                "يجب أن يحتوي رمز OTP على 4 أرقام بالضبط.",
+            ));
             return;
         }
         let has_signature = self.signature_strokes.iter().any(|s| s.len() > 1);
         if !has_signature {
-            self.error = Some("La signature du client est obligatoire.".to_string());
+            self.error = Some(self.l(
+                "La signature du client est obligatoire.",
+                "Customer signature is required.",
+                "توقيع الزبون إلزامي.",
+            ));
             return;
         }
         let remaining = self.cod_remaining_for(&order);
         let amount = match parse_dzd_minor(&self.cod_amount_input) {
             Some(v) => v,
             None => {
-                self.error = Some("Montant COD invalide.".to_string());
+                self.error = Some(self.l(
+                    "Montant COD invalide.",
+                    "Invalid COD amount.",
+                    "مبلغ COD غير صالح.",
+                ));
                 return;
             }
         };
@@ -151,13 +202,21 @@ impl PosApp {
             return;
         };
         if self.reconcile_courier_uid.is_empty() {
-            self.error = Some("Sélectionnez un livreur.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez un livreur.",
+                "Select a courier.",
+                "اختر مندوبًا.",
+            ));
             return;
         }
         let handed = match parse_dzd_minor(&self.reconcile_handed_input) {
             Some(v) => v,
             None => {
-                self.error = Some("Montant remis invalide.".to_string());
+                self.error = Some(self.l(
+                    "Montant remis invalide.",
+                    "Invalid handed-over amount.",
+                    "المبلغ المسلم غير صالح.",
+                ));
                 return;
             }
         };
@@ -182,13 +241,18 @@ impl PosApp {
 
     fn submit_return_create(&mut self) {
         let Some(actor) = self.actor() else {
-            self.error = Some("Aucun membre connecté.".to_string());
+            self.error = Some(self.l(
+                "Aucun membre connecté.",
+                "No member connected.",
+                "لا يوجد عضو متصل.",
+            ));
             return;
         };
         let qty: f64 = match self.ret_qty_input.trim().replace(',', ".").parse() {
             Ok(v) => v,
             Err(_) => {
-                self.error = Some("Quantité invalide.".to_string());
+                self.error =
+                    Some(self.l("Quantité invalide.", "Invalid quantity.", "كمية غير صالحة."));
                 return;
             }
         };
@@ -211,7 +275,11 @@ impl PosApp {
             }
         };
         if self.ret_product_id.is_empty() {
-            self.error = Some("Sélectionnez un article du document source.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez un article du document source.",
+                "Select an item from the source document.",
+                "اختر منتجًا من المستند المصدر.",
+            ));
             return;
         }
         let input = CreateReturnRequestInput {
@@ -290,7 +358,11 @@ impl PosApp {
             order.wilaya, order.commune, order.address_line
         ));
         if let Some(landmark) = &order.landmark {
-            ui.label(format!("Repère : {landmark}"));
+            ui.label(format!(
+                "{} : {}",
+                self.l("Repère", "Landmark", "معلم"),
+                landmark
+            ));
         }
         ui.separator();
         for line in &order.lines {
@@ -303,14 +375,20 @@ impl PosApp {
         }
         ui.separator();
         ui.label(format!(
-            "Sous-total : {}",
+            "{} : {}",
+            self.l("Sous-total", "Subtotal", "المجموع الفرعي"),
             format_money_dzd(order.subtotal_minor)
         ));
         ui.label(format!(
-            "Livraison : {}",
+            "{} : {}",
+            self.l("Livraison", "Delivery", "التوصيل"),
             format_money_dzd(order.delivery_fee_minor)
         ));
-        ui.label(format!("Total : {}", format_money_dzd(order.total_minor)));
+        ui.label(format!(
+            "{} : {}",
+            self.l("Total", "Total", "المجموع"),
+            format_money_dzd(order.total_minor)
+        ));
         let collected = self
             .collections
             .iter()
@@ -318,22 +396,33 @@ impl PosApp {
             .map(|c| c.amount_minor)
             .sum::<i64>();
         if collected > 0 {
-            ui.label(format!("Encaissé COD : {}", format_money_dzd(collected)));
+            ui.label(format!(
+                "{} : {}",
+                self.l("Encaissé COD", "COD collected", "المحصل نقدًا عند التوصيل"),
+                format_money_dzd(collected)
+            ));
         }
         ui.label(format!(
-            "Commande : {}",
-            order_status_label(order.order_status)
+            "{} : {}",
+            self.l("Commande", "Order", "الطلب"),
+            order_status_label(self.lang, order.order_status)
         ));
         ui.label(format!(
-            "Livraison : {}",
-            delivery_status_label(order.delivery_status)
+            "{} : {}",
+            self.l("Livraison", "Delivery", "التوصيل"),
+            delivery_status_label(self.lang, order.delivery_status)
         ));
         ui.label(format!(
-            "Paiement : {}",
-            payment_status_label(order.payment_status)
+            "{} : {}",
+            self.l("Paiement", "Payment", "الدفع"),
+            payment_status_label(self.lang, order.payment_status)
         ));
         if let Some(courier) = &order.assigned_courier_name {
-            ui.label(format!("Livreur : {courier}"));
+            ui.label(format!(
+                "{} : {}",
+                self.l("Livreur", "Courier", "المندوب"),
+                courier
+            ));
         }
     }
 
@@ -350,7 +439,7 @@ impl PosApp {
                     o.order_number.clone(),
                     o.customer_name.clone(),
                     o.total_minor,
-                    order_status_label(o.order_status).to_string(),
+                    order_status_label(self.lang, o.order_status).to_string(),
                 )
             })
             .collect();
@@ -378,7 +467,11 @@ impl PosApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             let Some(order) = &order else {
-                ui.label("Sélectionnez une commande.");
+                ui.label(self.l(
+                    "Sélectionnez une commande.",
+                    "Select an order.",
+                    "اختر طلبًا.",
+                ));
                 return;
             };
             self.order_detail(ui, order);
@@ -386,7 +479,7 @@ impl PosApp {
             ui.label(egui::RichText::new("Statut de la commande").strong());
             ui.horizontal(|ui| {
                 for next in valid_order_transitions(order.order_status) {
-                    if ui.button(order_status_label(*next)).clicked() {
+                    if ui.button(order_status_label(self.lang, *next)).clicked() {
                         do_transition = Some(*next);
                     }
                 }
@@ -400,7 +493,11 @@ impl PosApp {
                 .map(|m| (m.auth_user_id.clone(), m.display_name.clone()))
                 .collect();
             if couriers.is_empty() {
-                ui.label("Aucun livreur actif dans l’organisation.");
+                ui.label(self.l(
+                    "Aucun livreur actif dans l’organisation.",
+                    "No active courier in the organization.",
+                    "لا يوجد مندوب نشط في المنظمة.",
+                ));
             } else {
                 if self.assign_courier_uid.is_empty() {
                     self.assign_courier_uid = order
@@ -428,7 +525,7 @@ impl PosApp {
                 if ui
                     .add_enabled(
                         self.can(Permission::DeliveriesAssign) && !self.busy,
-                        egui::Button::new("Affecter"),
+                        egui::Button::new(self.l("Affecter", "Assign", "تعيين")),
                     )
                     .clicked()
                 {
@@ -482,7 +579,7 @@ impl PosApp {
                     o.id.clone(),
                     o.order_number.clone(),
                     o.customer_name.clone(),
-                    delivery_status_label(o.delivery_status).to_string(),
+                    delivery_status_label(self.lang, o.delivery_status).to_string(),
                 )
             })
             .collect();
@@ -511,7 +608,11 @@ impl PosApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let Some(order) = &order else {
-                    ui.label("Sélectionnez une livraison.");
+                    ui.label(self.l(
+                        "Sélectionnez une livraison.",
+                        "Select a delivery.",
+                        "اختر توصيلًا.",
+                    ));
                     ui.add_space(16.0);
                     self.show_reconcile_section(ui, &mut do_reconcile);
                     return;
@@ -525,7 +626,7 @@ impl PosApp {
                         if *next == DeliveryStatus::Delivered || *next == DeliveryStatus::Assigned {
                             continue;
                         }
-                        if ui.button(delivery_status_label(*next)).clicked() {
+                        if ui.button(delivery_status_label(self.lang, *next)).clicked() {
                             do_delivery = Some(*next);
                         }
                     }
@@ -533,12 +634,15 @@ impl PosApp {
                 if order.delivery_status == DeliveryStatus::OutForDelivery {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label("Motif d’échec :");
+                        ui.label(self.l("Motif d’échec :", "Failure reason:", "سبب الفشل :"));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.failed_reason)
                                 .desired_width(260.0),
                         );
-                        if ui.button("Enregistrer l’échec").clicked() {
+                        if ui
+                            .button(self.l("Enregistrer l’échec", "Record failure", "تسجيل الفشل"))
+                            .clicked()
+                        {
                             do_delivery = Some(DeliveryStatus::DeliveryFailed);
                         }
                     });
@@ -554,11 +658,20 @@ impl PosApp {
                         "تحصيل عند التسليم",
                     ));
                     ui.label(format!(
-                        "Solde restant à encaisser : {}",
+                        "{} : {}",
+                        self.l(
+                            "Solde restant à encaisser",
+                            "Remaining balance to collect",
+                            "الرصيد المتبقي للتحصيل"
+                        ),
                         format_money_dzd(remaining)
                     ));
                     ui.horizontal(|ui| {
-                        ui.label("Montant encaissé (DZD) :");
+                        ui.label(self.l(
+                            "Montant encaissé (DZD) :",
+                            "Amount collected (DZD):",
+                            "المبلغ المحصل (دج) :",
+                        ));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.cod_amount_input)
                                 .hint_text(format_dzd_input(remaining))
@@ -566,19 +679,23 @@ impl PosApp {
                         );
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Reçu par :");
+                        ui.label(self.l("Reçu par :", "Received by:", "استلمه :"));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.cod_recipient)
                                 .desired_width(240.0),
                         );
-                        ui.label("Code OTP :");
+                        ui.label(self.l("Code OTP :", "OTP code:", "رمز OTP :"));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.cod_otp)
                                 .hint_text("4 chiffres")
                                 .desired_width(90.0),
                         );
                     });
-                    ui.label("Signature du client :");
+                    ui.label(self.l(
+                        "Signature du client :",
+                        "Customer signature:",
+                        "توقيع الزبون :",
+                    ));
                     // Signature pad: strokes stored relative to the pad rect.
                     let pad_size = egui::vec2(560.0, 150.0);
                     let (rect, pad_response) =
@@ -613,21 +730,39 @@ impl PosApp {
                         }
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Effacer la signature").clicked() {
+                        if ui
+                            .button(self.l(
+                                "Effacer la signature",
+                                "Clear signature",
+                                "مسح التوقيع",
+                            ))
+                            .clicked()
+                        {
                             clear_signature = true;
                         }
                         let can_cod = self.can(Permission::CodRecordCollection)
                             && !self.busy
                             && !self.cod_amount_input.trim().is_empty();
                         if ui
-                            .add_enabled(can_cod, egui::Button::new("Enregistrer l’encaissement"))
+                            .add_enabled(
+                                can_cod,
+                                egui::Button::new(self.l(
+                                    "Enregistrer l’encaissement",
+                                    "Record collection",
+                                    "تسجيل التحصيل",
+                                )),
+                            )
                             .clicked()
                         {
                             do_cod = true;
                         }
                     });
                     if !self.can(Permission::CodRecordCollection) {
-                        ui.label("Votre rôle ne peut pas enregistrer d’encaissement COD.");
+                        ui.label(self.l(
+                            "Votre rôle ne peut pas enregistrer d’encaissement COD.",
+                            "Your role cannot record COD collections.",
+                            "لا يمكن لدورك تسجيل تحصيل COD.",
+                        ));
                     }
                 }
 
@@ -689,7 +824,11 @@ impl PosApp {
             .map(|m| (m.auth_user_id.clone(), m.display_name.clone()))
             .collect();
         if couriers.is_empty() {
-            ui.label("Aucun livreur actif.");
+            ui.label(self.l(
+                "Aucun livreur actif.",
+                "No active courier.",
+                "لا يوجد مندوب نشط.",
+            ));
             return;
         }
         if self.reconcile_courier_uid.is_empty() {
@@ -719,20 +858,31 @@ impl PosApp {
                 .filter(|c| c.courier_uid == self.reconcile_courier_uid && !c.reconciled)
                 .map(|c| c.amount_minor)
                 .sum();
-            ui.label(format!("Attendu : {}", format_money_dzd(pending_sum)));
+            ui.label(format!(
+                "{} : {}",
+                self.l("Attendu", "Expected", "المتوقع"),
+                format_money_dzd(pending_sum)
+            ));
         });
         ui.horizontal(|ui| {
-            ui.label("Remis (DZD) :");
+            ui.label(self.l("Remis (DZD) :", "Handed over (DZD):", "المسلم (دج) :"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.reconcile_handed_input).desired_width(120.0),
             );
-            ui.label("Justification (si écart) :");
+            ui.label(self.l(
+                "Justification (si écart) :",
+                "Justification (if variance):",
+                "التبرير (عند وجود فرق) :",
+            ));
             ui.add(
                 egui::TextEdit::singleline(&mut self.reconcile_justification).desired_width(220.0),
             );
         });
         if ui
-            .add_enabled(!self.busy, egui::Button::new("Rapprocher"))
+            .add_enabled(
+                !self.busy,
+                egui::Button::new(self.l("Rapprocher", "Reconcile", "تسوية")),
+            )
             .clicked()
         {
             *do_reconcile = true;
@@ -785,7 +935,11 @@ impl PosApp {
                     }
                 });
                 if returns_snapshot.is_empty() {
-                    ui.label("Aucun retour enregistré sur ce poste.");
+                    ui.label(self.l(
+                        "Aucun retour enregistré sur ce poste.",
+                        "No returns recorded on this workstation.",
+                        "لا توجد مرتجعات مسجلة على هذا الجهاز.",
+                    ));
                 }
             });
 
@@ -812,31 +966,58 @@ impl PosApp {
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Approuver").clicked() {
+                        if ui
+                            .button(self.l("Approuver", "Approve", "موافقة"))
+                            .clicked()
+                        {
                             do_approve = true;
                         }
-                        if ui.button("Inspecter : revendable").clicked() {
+                        if ui
+                            .button(self.l(
+                                "Inspecter : revendable",
+                                "Inspect: resellable",
+                                "فحص: قابل لإعادة البيع",
+                            ))
+                            .clicked()
+                        {
                             do_inspect_ok = true;
                         }
-                        if ui.button("Inspecter : endommagé").clicked() {
+                        if ui
+                            .button(self.l(
+                                "Inspecter : endommagé",
+                                "Inspect: damaged",
+                                "فحص: تالف",
+                            ))
+                            .clicked()
+                        {
                             do_inspect_bad = true;
                         }
-                        if ui.button("Rembourser").clicked() {
+                        if ui
+                            .button(self.l("Rembourser", "Refund", "استرداد"))
+                            .clicked()
+                        {
                             do_refund = true;
                         }
-                        if ui.button("Réintégrer au stock").clicked() {
+                        if ui
+                            .button(self.l("Réintégrer au stock", "Restock", "إعادة إلى المخزون"))
+                            .clicked()
+                        {
                             do_restock = true;
                         }
                     });
                 } else {
-                    ui.label("Sélectionnez un retour, ou créez-en un ci-dessous.");
+                    ui.label(self.l(
+                        "Sélectionnez un retour, ou créez-en un ci-dessous.",
+                        "Select a return, or create one below.",
+                        "اختر مرتجعًا أو أنشئ مرتجعًا أدناه.",
+                    ));
                 }
 
                 ui.add_space(16.0);
                 ui.separator();
                 ui.heading(self.l("Créer un retour", "Create a return", "إنشاء مرتجع"));
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_label("Source")
+                    egui::ComboBox::from_label(self.l("Source", "Source", "المصدر"))
                         .selected_text(if self.ret_source_type == "web_order" {
                             "Commande web"
                         } else {
@@ -895,7 +1076,11 @@ impl PosApp {
                         .collect()
                 };
                 if sources.is_empty() {
-                    ui.label("Aucun document source disponible (sessions/ventes chargées).");
+                    ui.label(self.l(
+                        "Aucun document source disponible (sessions/ventes chargées).",
+                        "No source document available (loaded sessions/sales).",
+                        "لا يوجد مستند مصدر متاح (الجلسات/المبيعات المحملة).",
+                    ));
                 } else {
                     if !sources.iter().any(|(id, _)| *id == self.ret_source_id) {
                         self.ret_source_id = sources[0].0.clone();
@@ -905,7 +1090,7 @@ impl PosApp {
                         .find(|(id, _)| *id == self.ret_source_id)
                         .map(|(_, label)| label.clone())
                         .unwrap_or_default();
-                    egui::ComboBox::from_label("Document")
+                    egui::ComboBox::from_label(self.l("Document", "Document", "المستند"))
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (id, label) in &sources {
@@ -949,7 +1134,7 @@ impl PosApp {
                         self.ret_product_id = source_lines[0].0.clone();
                         self.ret_product_name = source_lines[0].1.clone();
                     }
-                    egui::ComboBox::from_label("Article")
+                    egui::ComboBox::from_label(self.l("Article", "Item", "المنتج"))
                         .selected_text(&self.ret_product_name)
                         .show_ui(ui, |ui| {
                             for (pid, name) in &source_lines {
@@ -964,13 +1149,20 @@ impl PosApp {
                 }
 
                 ui.horizontal(|ui| {
-                    ui.label("Quantité :");
+                    ui.label(self.l("Quantité :", "Quantity:", "الكمية :"));
                     ui.add(egui::TextEdit::singleline(&mut self.ret_qty_input).desired_width(80.0));
-                    ui.label("Motif :");
+                    ui.label(self.l("Motif :", "Reason:", "السبب :"));
                     ui.add(egui::TextEdit::singleline(&mut self.ret_reason).desired_width(280.0));
                 });
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Créer la demande"))
+                    .add_enabled(
+                        !self.busy,
+                        egui::Button::new(self.l(
+                            "Créer la demande",
+                            "Create request",
+                            "إنشاء الطلب",
+                        )),
+                    )
                     .clicked()
                 {
                     do_create = true;
@@ -1032,9 +1224,9 @@ impl PosApp {
                         o.customer_name.clone(),
                         format!(
                             "{} · {} · {}",
-                            order_status_label(o.order_status),
-                            delivery_status_label(o.delivery_status),
-                            payment_status_label(o.payment_status)
+                            order_status_label(self.lang, o.order_status),
+                            delivery_status_label(self.lang, o.delivery_status),
+                            payment_status_label(self.lang, o.payment_status)
                         ),
                     )
                 })
@@ -1062,23 +1254,39 @@ impl PosApp {
                         }
                     }
                     if query.is_empty() {
-                        ui.label("Saisissez un numéro de commande, un téléphone ou un nom.");
+                        ui.label(self.l(
+                            "Saisissez un numéro de commande, un téléphone ou un nom.",
+                            "Enter an order number, phone or name.",
+                            "أدخل رقم طلب أو هاتفًا أو اسمًا.",
+                        ));
                     } else if matches.is_empty() {
-                        ui.label("Aucune commande trouvée.");
+                        ui.label(self.l(
+                            "Aucune commande trouvée.",
+                            "No order found.",
+                            "لم يتم العثور على أي طلب.",
+                        ));
                     }
                 });
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             let Some(order) = &selected else {
-                ui.label("Sélectionnez une commande pour voir son suivi.");
+                ui.label(self.l(
+                    "Sélectionnez une commande pour voir son suivi.",
+                    "Select an order to see its tracking.",
+                    "اختر طلبًا لعرض تتبعه.",
+                ));
                 return;
             };
             self.order_detail(ui, order);
             ui.add_space(10.0);
             ui.label(egui::RichText::new("Historique").strong());
             if order.timeline.is_empty() {
-                ui.label("Aucun événement enregistré.");
+                ui.label(self.l(
+                    "Aucun événement enregistré.",
+                    "No recorded events.",
+                    "لا توجد أحداث مسجلة.",
+                ));
             }
             for entry in &order.timeline {
                 let who = if entry.actor_name.is_empty() {

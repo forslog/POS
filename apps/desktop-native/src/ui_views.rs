@@ -59,7 +59,7 @@ impl PosApp {
                 ui.heading(self.l("Produits", "Products", "المنتجات"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.bo_search)
-                        .hint_text("Rechercher…")
+                        .hint_text(tr(self.lang, "Rechercher…", "Search…", "بحث…"))
                         .desired_width(380.0),
                 );
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -84,32 +84,36 @@ impl PosApp {
             }
             let is_new = self.selected_product.is_none();
             ui.horizontal(|ui| {
-                ui.label("Nom :");
+                ui.label(self.l("Nom :", "Name:", "الاسم :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_name).desired_width(320.0));
             });
             ui.horizontal(|ui| {
-                ui.label("SKU :");
+                ui.label(self.l("SKU :", "SKU:", "رمز SKU :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_sku).desired_width(200.0));
-                ui.label("Code-barres :");
+                ui.label(self.l("Code-barres :", "Barcode:", "الباركود :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_barcode).desired_width(180.0));
             });
             ui.horizontal(|ui| {
-                ui.label("Catégorie :");
+                ui.label(self.l("Catégorie :", "Category:", "الفئة :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_category).desired_width(200.0));
-                ui.label("Unité :");
+                ui.label(self.l("Unité :", "Unit:", "الوحدة :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_unit).desired_width(100.0));
             });
             ui.horizontal(|ui| {
-                ui.label("Prix de vente (DZD) :");
+                ui.label(self.l(
+                    "Prix de vente (DZD) :",
+                    "Sale price (DZD):",
+                    "سعر البيع (دج) :",
+                ));
                 ui.add(egui::TextEdit::singleline(&mut self.form_price_dzd).desired_width(120.0));
-                ui.label("Coût (DZD) :");
+                ui.label(self.l("Coût (DZD) :", "Cost (DZD):", "التكلفة (دج) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_cost_dzd).desired_width(120.0));
-                ui.label("TVA (bps) :");
+                ui.label(self.l("TVA (bps) :", "VAT (bps):", "الضريبة (bps) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.form_tax_bps).desired_width(70.0));
             });
             ui.horizontal(|ui| {
                 if is_new {
-                    ui.label("Stock initial :");
+                    ui.label(self.l("Stock initial :", "Initial stock:", "المخزون الأولي :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.form_initial_stock)
                             .desired_width(90.0),
@@ -119,13 +123,13 @@ impl PosApp {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button("Nouveau").clicked() {
+                if ui.button(self.l("Nouveau", "New", "جديد")).clicked() {
                     do_new = true;
                 }
                 if ui
                     .add_enabled(
                         can_manage && !self.busy && is_new,
-                        egui::Button::new("Créer"),
+                        egui::Button::new(self.l("Créer", "Create", "إنشاء")),
                     )
                     .clicked()
                 {
@@ -134,7 +138,7 @@ impl PosApp {
                 if ui
                     .add_enabled(
                         can_manage && !self.busy && !is_new,
-                        egui::Button::new("Enregistrer"),
+                        egui::Button::new(self.l("Enregistrer", "Save", "حفظ")),
                     )
                     .clicked()
                 {
@@ -149,13 +153,18 @@ impl PosApp {
                 ui.label("Votre rôle ne permet pas d’ajuster le stock (stock.adjust).");
             }
             ui.horizontal(|ui| {
-                ui.label("Variation (+/-) :");
+                ui.label(self.l("Variation (+/-) :", "Variation (+/-):", "التغيير (+/-) :"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.adjust_delta_input)
-                        .hint_text("ex. 12 ou -3")
+                        .hint_text(tr(
+                            self.lang,
+                            "ex. 12 ou -3",
+                            "e.g. 12 or -3",
+                            "مثال 12 أو -3",
+                        ))
                         .desired_width(110.0),
                 );
-                egui::ComboBox::from_label("Motif")
+                egui::ComboBox::from_label(self.l("Motif", "Reason", "السبب"))
                     .selected_text(&self.adjust_reason)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(
@@ -173,7 +182,11 @@ impl PosApp {
             if ui
                 .add_enabled(
                     can_adjust && !self.busy && self.selected_product.is_some(),
-                    egui::Button::new("Appliquer l’ajustement"),
+                    egui::Button::new(self.l(
+                        "Appliquer l’ajustement",
+                        "Apply adjustment",
+                        "تطبيق التعديل",
+                    )),
                 )
                 .clicked()
             {
@@ -231,7 +244,11 @@ impl PosApp {
                 "تقرير Z — جلسة الصندوق",
             ));
             let Some(session) = &session else {
-                ui.label("Aucune session pour ce magasin.");
+                ui.label(self.l(
+                    "Aucune session pour ce magasin.",
+                    "No session for this store.",
+                    "لا توجد جلسة لهذا المتجر.",
+                ));
                 return;
             };
             let report = compute_session_z_report(session, &sales);
@@ -246,41 +263,90 @@ impl PosApp {
                         ui.label(value);
                         ui.end_row();
                     };
-                    row("Session", report.session_id.clone());
-                    row("Caisse", report.register_id.clone());
-                    row("Ouverte par", report.opened_by_name.clone());
-                    row("Ouverte le", report.opened_at.clone());
-                    row("Statut", report.status.clone());
-                    row("Tickets", report.ticket_count.to_string());
+                    row(
+                        &self.l("Session", "Session", "الجلسة"),
+                        report.session_id.clone(),
+                    );
+                    row(
+                        &self.l("Caisse", "Register", "الصندوق"),
+                        report.register_id.clone(),
+                    );
+                    row(
+                        &self.l("Ouverte par", "Opened by", "فتحه"),
+                        report.opened_by_name.clone(),
+                    );
+                    row(
+                        &self.l("Ouverte le", "Opened on", "تاريخ الفتح"),
+                        report.opened_at.clone(),
+                    );
+                    row(&self.l("Statut", "Status", "الحالة"), report.status.clone());
+                    row(
+                        &self.l("Tickets", "Receipts", "الإيصالات"),
+                        report.ticket_count.to_string(),
+                    );
                     row(
                         "Fond de caisse",
                         format_money_dzd(report.opening_cash_minor),
                     );
-                    row("Total TTC", format_money_dzd(report.gross_ttc_minor));
-                    row("Remises", format_money_dzd(report.discount_minor));
-                    row("TVA incluse", format_money_dzd(report.vat_minor));
-                    row("Net HT", format_money_dzd(report.net_ht_minor));
-                    row("Ventes espèces", format_money_dzd(report.cash_sales_minor));
-                    row("Ventes carte", format_money_dzd(report.card_sales_minor));
-                    row("Ventes mixtes", format_money_dzd(report.mixed_sales_minor));
+                    row(
+                        &self.l("Total TTC", "Total (incl. VAT)", "المجموع مع الضريبة"),
+                        format_money_dzd(report.gross_ttc_minor),
+                    );
+                    row(
+                        &self.l("Remises", "Discounts", "الخصومات"),
+                        format_money_dzd(report.discount_minor),
+                    );
+                    row(
+                        &self.l("TVA incluse", "VAT included", "منها الضريبة"),
+                        format_money_dzd(report.vat_minor),
+                    );
+                    row(
+                        &self.l("Net HT", "Net excl. VAT", "الصافي دون ضريبة"),
+                        format_money_dzd(report.net_ht_minor),
+                    );
+                    row(
+                        &self.l("Ventes espèces", "Cash sales", "مبيعات نقدية"),
+                        format_money_dzd(report.cash_sales_minor),
+                    );
+                    row(
+                        &self.l("Ventes carte", "Card sales", "مبيعات بالبطاقة"),
+                        format_money_dzd(report.card_sales_minor),
+                    );
+                    row(
+                        &self.l("Ventes mixtes", "Mixed sales", "مبيعات مختلطة"),
+                        format_money_dzd(report.mixed_sales_minor),
+                    );
                     row(
                         "Espèces attendues",
                         format_money_dzd(report.expected_cash_minor),
                     );
                     if let Some(counted) = report.counted_cash_minor {
-                        row("Espèces comptées", format_money_dzd(counted));
-                        row("Écart", format_money_dzd(report.variance_minor));
+                        row(
+                            &self.l("Espèces comptées", "Counted cash", "النقدية المعدودة"),
+                            format_money_dzd(counted),
+                        );
+                        row(
+                            &self.l("Écart", "Variance", "الفرق"),
+                            format_money_dzd(report.variance_minor),
+                        );
                     }
                 });
 
-            if ui.button("Imprimer le rapport Z").clicked() {
+            if ui
+                .button(self.l("Imprimer le rapport Z", "Print Z report", "طباعة تقرير Z"))
+                .clicked()
+            {
                 do_print_z = true;
             }
 
             if is_open {
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    ui.label("Espèces comptées à la clôture (DZD) :");
+                    ui.label(self.l(
+                        "Espèces comptées à la clôture (DZD) :",
+                        "Cash counted at closing (DZD):",
+                        "النقدية المعدودة عند الإغلاق (دج) :",
+                    ));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.closing_cash_input)
                             .desired_width(120.0),
@@ -288,7 +354,14 @@ impl PosApp {
                 });
                 if !self.confirm_close {
                     if ui
-                        .add_enabled(!self.busy, egui::Button::new("Clôturer la session"))
+                        .add_enabled(
+                            !self.busy,
+                            egui::Button::new(self.l(
+                                "Clôturer la session",
+                                "Close session",
+                                "إغلاق الجلسة",
+                            )),
+                        )
                         .clicked()
                     {
                         self.confirm_close = true;
@@ -301,10 +374,17 @@ impl PosApp {
                         format_money_dzd(closing - report.expected_cash_minor)
                     ));
                     ui.horizontal(|ui| {
-                        if ui.button("Confirmer la clôture").clicked() {
+                        if ui
+                            .button(self.l(
+                                "Confirmer la clôture",
+                                "Confirm closing",
+                                "تأكيد الإغلاق",
+                            ))
+                            .clicked()
+                        {
                             do_close = true;
                         }
-                        if ui.button("Annuler").clicked() {
+                        if ui.button(self.l("Annuler", "Cancel", "إلغاء")).clicked() {
                             self.confirm_close = false;
                         }
                     });
@@ -359,13 +439,13 @@ impl PosApp {
                 } else {
                     config.publishable_key.clone()
                 };
-                ui.label(format!("Supabase : {} (clé {masked})", config.base_url));
+                ui.label(format!("Supabase : {} ({} {masked})", config.base_url, self.l("clé", "key", "المفتاح")));
             } else {
-                ui.label("Supabase : non configuré.");
+                ui.label(self.l("Supabase : non configuré.", "Supabase: not configured.", "Supabase : غير مكوّن."));
             }
-            ui.label("URL Supabase :");
+            ui.label(self.l("URL Supabase :", "Supabase URL:", "رابط Supabase :"));
             ui.add(egui::TextEdit::singleline(&mut self.config_url_input).desired_width(420.0));
-            ui.label("Clé publique (publishable/anon) :");
+            ui.label(self.l("Clé publique (publishable/anon) :", "Public key (publishable/anon):", "المفتاح العام (publishable/anon) :"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.config_key_input)
                     .password(true)
@@ -380,17 +460,17 @@ impl PosApp {
             ui.add_space(10.0);
             if let Some(m) = self.membership() {
                 ui.label(format!(
-                    "Connecté : {} — {} ({})",
+                    "{} : {} — {} ({})", self.l("Connecté", "Connected", "متصل"),
                     m.display_name,
                     m.email,
                     m.role.as_str()
                 ));
             }
             ui.label(format!(
-                "Ventes en attente de synchronisation : {}",
+                "{} : {}", self.l("Ventes en attente de synchronisation", "Sales pending synchronization", "مبيعات بانتظار المزامنة"),
                 self.pending.len()
             ));
-            if !self.pending.is_empty() && ui.button("Synchroniser maintenant").clicked() {
+            if !self.pending.is_empty() && ui.button(self.l("Synchroniser maintenant", "Sync now", "زامن الآن")).clicked() {
                 do_sync = true;
             }
             ui.add_space(10.0);
@@ -423,7 +503,7 @@ impl PosApp {
             ui.add_space(14.0);
             ui.separator();
             ui.heading(self.l("Imprimante thermique (réseau ESC/POS)", "Thermal printer (ESC/POS network)", "الطابعة الحرارية (شبكة ESC/POS)"));
-            egui::ComboBox::from_label("Mode")
+            egui::ComboBox::from_label(self.l("Mode", "Mode", "الوضع"))
                 .selected_text(if self.printer_mode_input == "tcp" {
                     "Réseau TCP"
                 } else {
@@ -444,18 +524,18 @@ impl PosApp {
                     }
                 });
             ui.horizontal(|ui| {
-                ui.label("Adresse IP :");
+                ui.label(self.l("Adresse IP :", "IP address:", "عنوان IP :"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.printer_host_input)
                         .hint_text("192.168.1.50")
                         .desired_width(170.0),
                 );
-                ui.label("Port :");
+                ui.label(self.l("Port :", "Port:", "المنفذ :"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.printer_port_input).desired_width(70.0),
                 );
             });
-            if ui.button("Enregistrer l’imprimante").clicked() {
+            if ui.button(self.l("Enregistrer l’imprimante", "Save printer", "حفظ الطابعة")).clicked() {
                 do_save_printer = true;
             }
             ui.add_space(10.0);
@@ -464,7 +544,7 @@ impl PosApp {
             }
             ui.add_space(14.0);
             ui.separator();
-            ui.label(format!("POS natif Rust — version {}.", env!("CARGO_PKG_VERSION")));
+            ui.label(self.l("POS natif Rust — version {}.", "Native POS Rust — version {}.", "POS الأصلي بلغة Rust — الإصدار {}.").replacen("{}", env!("CARGO_PKG_VERSION"), 1));
             ui.label("Caisse, Backoffice, Commandes, Livreur/COD, Retours, Achats, Statistiques, Zones, Membres, Suivi client et Rapport Z sont natifs (egui) et branchés sur Supabase.");
         });
         if do_save {
@@ -477,7 +557,11 @@ impl PosApp {
             let _ = self.cmd_tx.send(Cmd::SaveSettings {
                 settings: self.settings.clone(),
             });
-            self.notice = Some("Configuration imprimante enregistrée.".to_string());
+            self.notice = Some(self.l(
+                "Configuration imprimante enregistrée.",
+                "Printer configuration saved.",
+                "تم حفظ تكوين الطابعة.",
+            ));
         }
         if do_lang_save {
             self.settings.language = self.lang.code().to_string();

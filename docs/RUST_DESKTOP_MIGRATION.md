@@ -115,15 +115,12 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      Zones (validation domaine + `pos_upsert_delivery_zone`) et Membres
      (édition rôle/plafonds/magasins via `pos_update_organization_member` ;
      la création de compte membre passe par les invitations du web).
-   - Fait (v1.0.7) : interface FR/EN/AR. Police Noto Sans Arabic (OFL)
-     embarquée dans l’exe (`apps/desktop-native/assets/fonts/`, famille de
-     secours egui) et façonnage arabe maison (`src/arabic.rs` : formes
-     présentationnelles, ligatures lam-alif, marques combinantes, ordre
-     visuel RTL par runs — validé contre `arabic-reshaper` en test) car
-     egui/fontdue ne façonne pas l’arabe. Sélecteur de langue dans
-     Paramètres (persisté) ; la chrome principale (onglets, connexion,
-     barre haute, titres d’écrans, boutons caisse) est traduite FR/EN/AR,
-     le reste des libellés métier reste en français pour l’instant.
+   - Fait (v1.0.8) : traduction FR/EN/AR étendue à tous les libellés
+     statiques de l’UI (285 appels `self.l`/`tr` : onglets, formulaires,
+     boutons, aides de saisie, en-têtes, lignes de totaux et statuts —
+     les statuts passent par des fonctions conscientes de la langue).
+     Restent en français certains messages dynamiques formatés avec
+     valeurs (détails d’erreurs longs, quelques lignes composées).
    - Reste : impression USB/série (réseau ESC/POS seul pour l’instant),
      traduction complète des libellés métier restants.
 

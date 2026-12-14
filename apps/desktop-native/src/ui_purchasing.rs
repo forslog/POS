@@ -20,13 +20,18 @@ fn parse_role(value: &str) -> Option<StaffRole> {
     }
 }
 
-fn po_status_label(status: PurchaseOrderStatus) -> &'static str {
+fn po_status_label(lang: Lang, status: PurchaseOrderStatus) -> String {
     match status {
-        PurchaseOrderStatus::Draft => "Brouillon",
-        PurchaseOrderStatus::Ordered => "Commandé",
-        PurchaseOrderStatus::PartiallyReceived => "Partiellement reçu",
-        PurchaseOrderStatus::Received => "Reçu",
-        PurchaseOrderStatus::Cancelled => "Annulé",
+        PurchaseOrderStatus::Draft => tr(lang, "Brouillon", "Draft", "مسودة"),
+        PurchaseOrderStatus::Ordered => tr(lang, "Commandé", "Ordered", "تم الطلب"),
+        PurchaseOrderStatus::PartiallyReceived => tr(
+            lang,
+            "Partiellement reçu",
+            "Partially received",
+            "تم الاستلام جزئيًا",
+        ),
+        PurchaseOrderStatus::Received => tr(lang, "Reçu", "Received", "تم الاستلام"),
+        PurchaseOrderStatus::Cancelled => tr(lang, "Annulé", "Cancelled", "ملغي"),
     }
 }
 
@@ -82,7 +87,11 @@ impl PosApp {
         };
         let payload = self.supplier_payload();
         if payload.name.is_empty() {
-            self.error = Some("Le nom du fournisseur est requis.".to_string());
+            self.error = Some(self.l(
+                "Le nom du fournisseur est requis.",
+                "Supplier name is required.",
+                "اسم المورد مطلوب.",
+            ));
             return;
         }
         let body = build_create_supplier_body(&m.organization_id, &payload, &gen_uuid_like());
@@ -102,7 +111,11 @@ impl PosApp {
         };
         let payload = self.supplier_payload();
         if payload.name.is_empty() {
-            self.error = Some("Le nom du fournisseur est requis.".to_string());
+            self.error = Some(self.l(
+                "Le nom du fournisseur est requis.",
+                "Supplier name is required.",
+                "اسم المورد مطلوب.",
+            ));
             return;
         }
         let body = build_update_supplier_body(
@@ -147,24 +160,37 @@ impl PosApp {
             return;
         };
         if self.po_supplier_id.is_empty() {
-            self.error = Some("Sélectionnez un fournisseur.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez un fournisseur.",
+                "Select a supplier.",
+                "اختر موردًا.",
+            ));
             return;
         }
         if self.po_product_id.is_empty() {
-            self.error = Some("Sélectionnez un produit.".to_string());
+            self.error = Some(self.l(
+                "Sélectionnez un produit.",
+                "Select a product.",
+                "اختر منتجًا.",
+            ));
             return;
         }
         let qty: f64 = match self.po_qty_input.trim().replace(',', ".").parse() {
             Ok(v) if v > 0.0 => v,
             _ => {
-                self.error = Some("Quantité invalide.".to_string());
+                self.error =
+                    Some(self.l("Quantité invalide.", "Invalid quantity.", "كمية غير صالحة."));
                 return;
             }
         };
         let cost = match parse_dzd_minor(&self.po_cost_input) {
             Some(v) if v >= 0 => v,
             _ => {
-                self.error = Some("Coût unitaire invalide.".to_string());
+                self.error = Some(self.l(
+                    "Coût unitaire invalide.",
+                    "Invalid unit cost.",
+                    "تكلفة الوحدة غير صالحة.",
+                ));
                 return;
             }
         };
@@ -209,7 +235,11 @@ impl PosApp {
             {
                 Ok(v) if v > 0.0 => v,
                 _ => {
-                    self.error = Some("Quantités de lignes invalides.".to_string());
+                    self.error = Some(self.l(
+                        "Quantités de lignes invalides.",
+                        "Invalid line quantities.",
+                        "كميات الأسطر غير صالحة.",
+                    ));
                     return;
                 }
             };
@@ -221,14 +251,22 @@ impl PosApp {
             ) {
                 Some(v) if v >= 0 => v,
                 _ => {
-                    self.error = Some("Coûts de lignes invalides.".to_string());
+                    self.error = Some(self.l(
+                        "Coûts de lignes invalides.",
+                        "Invalid line costs.",
+                        "تكاليف الأسطر غير صالحة.",
+                    ));
                     return;
                 }
             };
             lines.push((lid.clone(), qty, cost));
         }
         if lines.is_empty() {
-            self.error = Some("Aucune ligne à modifier.".to_string());
+            self.error = Some(self.l(
+                "Aucune ligne à modifier.",
+                "No lines to edit.",
+                "لا توجد أسطر لتعديلها.",
+            ));
             return;
         }
         let body = build_update_purchase_order_body(
@@ -257,8 +295,11 @@ impl PosApp {
         };
         let reason = self.po_cancel_reason.trim();
         if !(3..=500).contains(&reason.len()) {
-            self.error =
-                Some("Le motif d’annulation doit contenir entre 3 et 500 caractères.".to_string());
+            self.error = Some(self.l(
+                "Le motif d’annulation doit contenir entre 3 et 500 caractères.",
+                "Cancellation reason must be 3 to 500 characters.",
+                "يجب أن يكون سبب الإلغاء بين 3 و500 حرف.",
+            ));
             return;
         }
         let body = build_cancel_purchase_order_body(
@@ -293,7 +334,11 @@ impl PosApp {
             match raw.replace(',', ".").parse::<f64>() {
                 Ok(v) if v > 0.0 => items.push((lid.clone(), v)),
                 _ => {
-                    self.error = Some("Quantités de réception invalides.".to_string());
+                    self.error = Some(self.l(
+                        "Quantités de réception invalides.",
+                        "Invalid receipt quantities.",
+                        "كميات الاستلام غير صالحة.",
+                    ));
                     return;
                 }
             }
@@ -336,7 +381,7 @@ impl PosApp {
                     p.id.clone(),
                     p.po_number.clone(),
                     p.supplier_name.clone(),
-                    po_status_label(p.status).to_string(),
+                    po_status_label(self.lang, p.status).to_string(),
                 )
             })
             .collect();
@@ -357,32 +402,32 @@ impl PosApp {
                         }
                     });
                 ui.separator();
-                ui.label("Nom :");
+                ui.label(self.l("Nom :", "Name:", "الاسم :"));
                 ui.add(egui::TextEdit::singleline(&mut self.sup_name).desired_width(280.0));
-                ui.label("Contact :");
+                ui.label(self.l("Contact :", "Contact:", "جهة الاتصال :"));
                 ui.add(egui::TextEdit::singleline(&mut self.sup_contact).desired_width(280.0));
                 ui.horizontal(|ui| {
-                    ui.label("Téléphone :");
+                    ui.label(self.l("Téléphone :", "Phone:", "الهاتف :"));
                     ui.add(egui::TextEdit::singleline(&mut self.sup_phone).desired_width(140.0));
-                    ui.label("Wilaya :");
+                    ui.label(self.l("Wilaya :", "Wilaya:", "الولاية :"));
                     ui.add(egui::TextEdit::singleline(&mut self.sup_wilaya).desired_width(120.0));
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Email :");
+                    ui.label(self.l("Email :", "Email:", "البريد الإلكتروني :"));
                     ui.add(egui::TextEdit::singleline(&mut self.sup_email).desired_width(180.0));
-                    ui.label("NIF :");
+                    ui.label(self.l("NIF :", "Tax ID:", "الرقم الضريبي :"));
                     ui.add(egui::TextEdit::singleline(&mut self.sup_nif).desired_width(120.0));
                 });
                 ui.checkbox(&mut self.sup_active, "Actif");
                 ui.horizontal(|ui| {
-                    if ui.button("Nouveau").clicked() {
+                    if ui.button(self.l("Nouveau", "New", "جديد")).clicked() {
                         do_sup_new = true;
                     }
                     let is_new = self.selected_supplier.is_none();
                     if ui
                         .add_enabled(
                             can_suppliers && !self.busy && is_new,
-                            egui::Button::new("Créer"),
+                            egui::Button::new(self.l("Créer", "Create", "إنشاء")),
                         )
                         .clicked()
                     {
@@ -391,7 +436,7 @@ impl PosApp {
                     if ui
                         .add_enabled(
                             can_suppliers && !self.busy && !is_new,
-                            egui::Button::new("Enregistrer"),
+                            egui::Button::new(self.l("Enregistrer", "Save", "حفظ")),
                         )
                         .clicked()
                     {
@@ -399,7 +444,11 @@ impl PosApp {
                     }
                 });
                 if !can_suppliers {
-                    ui.label("Votre rôle ne peut pas gérer les fournisseurs (suppliers.manage).");
+                    ui.label(self.l(
+                        "Votre rôle ne peut pas gérer les fournisseurs (suppliers.manage).",
+                        "Your role cannot manage suppliers (suppliers.manage).",
+                        "لا يمكن لدورك إدارة الموردين (suppliers.manage).",
+                    ));
                 }
             });
 
@@ -417,7 +466,7 @@ impl PosApp {
                         .find(|(id, _)| *id == self.po_supplier_id)
                         .map(|(_, n)| n.clone())
                         .unwrap_or_else(|| "Fournisseur…".to_string());
-                    egui::ComboBox::from_label("Fournisseur")
+                    egui::ComboBox::from_label(self.l("Fournisseur", "Supplier", "المورد"))
                         .selected_text(current)
                         .show_ui(ui, |ui| {
                             for (id, name) in &suppliers_snapshot {
@@ -445,7 +494,7 @@ impl PosApp {
                     } else {
                         self.po_product_name.clone()
                     };
-                    egui::ComboBox::from_label("Produit")
+                    egui::ComboBox::from_label(self.l("Produit", "Product", "المنتج"))
                         .selected_text(current_p)
                         .show_ui(ui, |ui| {
                             for (id, label) in &products_snapshot {
@@ -459,13 +508,17 @@ impl PosApp {
                         });
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Quantité :");
+                    ui.label(self.l("Quantité :", "Quantity:", "الكمية :"));
                     ui.add(egui::TextEdit::singleline(&mut self.po_qty_input).desired_width(80.0));
-                    ui.label("Coût unitaire (DZD) :");
+                    ui.label(self.l(
+                        "Coût unitaire (DZD) :",
+                        "Unit cost (DZD):",
+                        "تكلفة الوحدة (دج) :",
+                    ));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.po_cost_input).desired_width(110.0),
                     );
-                    ui.label("Note :");
+                    ui.label(self.l("Note :", "Note:", "ملاحظة :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.po_note_input).desired_width(200.0),
                     );
@@ -473,7 +526,7 @@ impl PosApp {
                 if ui
                     .add_enabled(
                         can_suppliers && !self.busy,
-                        egui::Button::new("Créer le bon"),
+                        egui::Button::new(self.l("Créer le bon", "Create order", "إنشاء الأمر")),
                     )
                     .clicked()
                 {
@@ -493,7 +546,11 @@ impl PosApp {
                     }
                 }
                 if pos_snapshot.is_empty() {
-                    ui.label("Aucun bon de commande.");
+                    ui.label(self.l(
+                        "Aucun bon de commande.",
+                        "No purchase orders.",
+                        "لا توجد أوامر شراء.",
+                    ));
                 }
 
                 if let Some(po) = &selected_po {
@@ -502,7 +559,7 @@ impl PosApp {
                     ui.heading(format!("Bon {} — {}", po.po_number, po.supplier_name));
                     ui.label(format!(
                         "Statut : {} · Total : {}",
-                        po_status_label(po.status),
+                        po_status_label(self.lang, po.status),
                         format_money_dzd(po.total_cost_minor)
                     ));
                     if let Some(reason) = &po.cancellation_reason {
@@ -522,13 +579,13 @@ impl PosApp {
                                 js_number(line.quantity),
                                 js_number(line.received_quantity.unwrap_or(0.0))
                             ));
-                            ui.label("Réception :");
+                            ui.label(self.l("Réception :", "Receipt:", "الاستلام :"));
                             let entry = self.po_line_qty.entry(lid.clone()).or_default();
                             ui.add(egui::TextEdit::singleline(entry).desired_width(60.0));
-                            ui.label("Commandé :");
+                            ui.label(self.l("Commandé :", "Ordered:", "تم الطلب :"));
                             let entry2 = self.po_line_ordered.entry(lid.clone()).or_default();
                             ui.add(egui::TextEdit::singleline(entry2).desired_width(60.0));
-                            ui.label("Coût DZD :");
+                            ui.label(self.l("Coût DZD :", "Cost (DZD):", "التكلفة (دج) :"));
                             let entry3 = self.po_line_cost.entry(lid.clone()).or_default();
                             ui.add(egui::TextEdit::singleline(entry3).desired_width(80.0));
                         });
@@ -541,7 +598,7 @@ impl PosApp {
                                     && !self.busy
                                     && po.status != PurchaseOrderStatus::Received
                                     && po.status != PurchaseOrderStatus::Cancelled,
-                                egui::Button::new("Réceptionner"),
+                                egui::Button::new(self.l("Réceptionner", "Receive", "استلام")),
                             )
                             .clicked()
                         {
@@ -550,7 +607,11 @@ impl PosApp {
                         if ui
                             .add_enabled(
                                 can_suppliers && !self.busy,
-                                egui::Button::new("Enregistrer le bon"),
+                                egui::Button::new(self.l(
+                                    "Enregistrer le bon",
+                                    "Save order",
+                                    "حفظ الأمر",
+                                )),
                             )
                             .clicked()
                         {
@@ -558,7 +619,11 @@ impl PosApp {
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Motif d’annulation :");
+                        ui.label(self.l(
+                            "Motif d’annulation :",
+                            "Cancellation reason:",
+                            "سبب الإلغاء :",
+                        ));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.po_cancel_reason)
                                 .desired_width(280.0),
@@ -568,7 +633,11 @@ impl PosApp {
                                 can_suppliers
                                     && !self.busy
                                     && po.status != PurchaseOrderStatus::Cancelled,
-                                egui::Button::new("Annuler le bon"),
+                                egui::Button::new(self.l(
+                                    "Annuler le bon",
+                                    "Cancel order",
+                                    "إلغاء الأمر",
+                                )),
                             )
                             .clicked()
                         {
@@ -655,50 +724,126 @@ impl PosApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading(self.l("Statistiques de ventes", "Sales statistics", "إحصائيات المبيعات"));
-                ui.label(format!("Tickets analysés : {}", margin.ticket_count));
-                ui.label(format!("Chiffre d’affaires TTC : {}", format_money_dzd(margin.revenue_ttc_minor)));
-                ui.label(format!("TVA incluse : {}", format_money_dzd(margin.vat_minor)));
-                ui.label(format!("Chiffre d’affaires HT : {}", format_money_dzd(margin.revenue_ht_minor)));
-                ui.label(format!("Coût des marchandises : {}", format_money_dzd(margin.cogs_minor)));
+                ui.heading(self.l(
+                    "Statistiques de ventes",
+                    "Sales statistics",
+                    "إحصائيات المبيعات",
+                ));
+                ui.label(format!(
+                    "{} : {}",
+                    self.l("Tickets analysés", "Receipts analyzed", "الإيصالات المحللة"),
+                    margin.ticket_count
+                ));
+                ui.label(format!(
+                    "{} : {}",
+                    self.l(
+                        "Chiffre d’affaires TTC",
+                        "Revenue incl. VAT",
+                        "الرقم التجاري مع الضريبة"
+                    ),
+                    format_money_dzd(margin.revenue_ttc_minor)
+                ));
+                ui.label(format!(
+                    "{} : {}",
+                    self.l("TVA incluse", "VAT included", "منها الضريبة"),
+                    format_money_dzd(margin.vat_minor)
+                ));
+                ui.label(format!(
+                    "{} : {}",
+                    self.l(
+                        "Chiffre d’affaires HT",
+                        "Revenue excl. VAT",
+                        "الرقم التجاري دون ضريبة"
+                    ),
+                    format_money_dzd(margin.revenue_ht_minor)
+                ));
+                ui.label(format!(
+                    "{} : {}",
+                    self.l("Coût des marchandises", "Cost of goods", "تكلفة البضائع"),
+                    format_money_dzd(margin.cogs_minor)
+                ));
                 if margin.cost_data_complete {
                     ui.label(format!(
-                        "Marge brute : {} ({}%)",
+                        "{} : {} ({}%)",
+                        self.l("Marge brute", "Gross margin", "الهامش الإجمالي"),
                         format_money_dzd(margin.gross_margin_minor),
                         js_number(margin.margin_percent)
                     ));
                 } else {
                     ui.label(format!(
-                        "Marge non calculable : {} produit(s) sans coût d’achat.",
-                        margin.cost_missing_products
+                        "{} : {} {}",
+                        self.l(
+                            "Marge non calculable",
+                            "Margin not computable",
+                            "الهامش غير قابل للحساب"
+                        ),
+                        margin.cost_missing_products,
+                        self.l(
+                            "produit(s) sans coût d’achat",
+                            "product(s) without purchase cost",
+                            "منتج (منتجات) بدون تكلفة شراء"
+                        )
                     ));
                 }
                 ui.label(format!(
-                    "Par paiement — Espèces : {} · Carte : {} · Mixte : {}",
+                    "{} — {} : {} · {} : {} · {} : {}",
+                    self.l("Par paiement", "By payment", "حسب الدفع"),
+                    self.l("Espèces", "Cash", "نقدًا"),
                     format_money_dzd(margin.by_method.cash_minor),
+                    self.l("Carte", "Card", "بطاقة"),
                     format_money_dzd(margin.by_method.card_minor),
+                    self.l("Mixte", "Mixed", "مختلط"),
                     format_money_dzd(margin.by_method.mixed_minor)
                 ));
                 ui.horizontal(|ui| {
-                    if ui.button("Actualiser").clicked() {
+                    if ui
+                        .button(self.l("Actualiser", "Refresh", "تحديث"))
+                        .clicked()
+                    {
                         do_refresh_stats = true;
                     }
-                    if ui.button("Exporter les ventes (CSV)").clicked() {
+                    if ui
+                        .button(self.l(
+                            "Exporter les ventes (CSV)",
+                            "Export sales (CSV)",
+                            "تصدير المبيعات (CSV)",
+                        ))
+                        .clicked()
+                    {
                         do_export_sales = true;
                     }
-                    if ui.button("Exporter l’analyse produits (CSV)").clicked() {
+                    if ui
+                        .button(self.l(
+                            "Exporter l’analyse produits (CSV)",
+                            "Export product analysis (CSV)",
+                            "تصدير تحليل المنتجات (CSV)",
+                        ))
+                        .clicked()
+                    {
                         do_export_analytics = true;
                     }
                 });
 
                 ui.add_space(14.0);
                 ui.separator();
-                ui.heading(self.l("Analyse demande / profit par produit", "Demand / profit analysis by product", "تحليل الطلب / الربح حسب المنتج"));
+                ui.heading(self.l(
+                    "Analyse demande / profit par produit",
+                    "Demand / profit analysis by product",
+                    "تحليل الطلب / الربح حسب المنتج",
+                ));
                 ui.label(format!(
-                    "Profit total (produits avec coût) : {} · CA HT : {} · Unités achetées : {} · Commandes : {}",
+                    "{} : {} · {} : {} · {} : {} · {} : {}",
+                    self.l(
+                        "Profit total (produits avec coût)",
+                        "Total profit (costed products)",
+                        "الربح الإجمالي (منتجات بتكلفة)"
+                    ),
                     format_money_dzd(analytics.total_profit_minor),
+                    self.l("CA HT", "Revenue excl. VAT", "الرقم التجاري دون ضريبة"),
                     format_money_dzd(analytics.total_revenue_ht_minor),
+                    self.l("Unités achetées", "Units purchased", "الوحدات المشتراة"),
                     js_number(analytics.total_units_purchased),
+                    self.l("Commandes", "Orders", "الطلبات"),
                     analytics.total_orders_count
                 ));
 
@@ -721,7 +866,16 @@ impl PosApp {
                     .spacing(egui::vec2(14.0, 4.0))
                     .striped(true)
                     .show(ui, |ui| {
-                        for header in ["Produit", "Stock", "Couverture", "Fréq.", "Achetées", "Profit", "Marge", "Coût complet"] {
+                        for header in [
+                            "Produit",
+                            "Stock",
+                            "Couverture",
+                            "Fréq.",
+                            "Achetées",
+                            "Profit",
+                            "Marge",
+                            "Coût complet",
+                        ] {
                             ui.label(egui::RichText::new(header).strong());
                         }
                         ui.end_row();
@@ -863,7 +1017,11 @@ impl PosApp {
                         }
                     }
                     if zone_rows.is_empty() {
-                        ui.label("Aucune zone pour ce magasin.");
+                        ui.label(self.l(
+                            "Aucune zone pour ce magasin.",
+                            "No zones for this store.",
+                            "لا توجد مناطق لهذا المتجر.",
+                        ));
                     }
                 });
             });
@@ -875,21 +1033,25 @@ impl PosApp {
                 "Nouvelle zone"
             });
             ui.horizontal(|ui| {
-                ui.label("Wilaya :");
+                ui.label(self.l("Wilaya :", "Wilaya:", "الولاية :"));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_wilaya).desired_width(180.0));
-                ui.label("Commune :");
+                ui.label(self.l("Commune :", "Commune:", "البلدية :"));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_commune).desired_width(200.0));
             });
             ui.horizontal(|ui| {
-                ui.label("Frais (DZD) :");
+                ui.label(self.l("Frais (DZD) :", "Fee (DZD):", "الرسوم (دج) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_fee_input).desired_width(100.0));
-                ui.label("Seuil gratuité (DZD, vide = jamais) :");
+                ui.label(self.l(
+                    "Seuil gratuité (DZD, vide = jamais) :",
+                    "Free threshold (DZD, empty = never):",
+                    "عتبة المجاني (دج، فارغ = أبدًا) :",
+                ));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_free_input).desired_width(110.0));
-                ui.label("Minimum (DZD) :");
+                ui.label(self.l("Minimum (DZD) :", "Minimum (DZD):", "الحد الأدنى (دج) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_min_input).desired_width(100.0));
             });
             ui.horizontal(|ui| {
-                ui.label("Délai estimé :");
+                ui.label(self.l("Délai estimé :", "Estimated delay:", "المدة التقديرية :"));
                 ui.add(egui::TextEdit::singleline(&mut self.zone_delay).desired_width(160.0));
                 ui.checkbox(&mut self.zone_active, "Active");
             });
@@ -900,7 +1062,7 @@ impl PosApp {
                 if ui
                     .add_enabled(
                         self.can(Permission::DeliveriesManageZones) && !self.busy,
-                        egui::Button::new("Enregistrer"),
+                        egui::Button::new(self.l("Enregistrer", "Save", "حفظ")),
                     )
                     .clicked()
                 {
@@ -908,7 +1070,11 @@ impl PosApp {
                 }
             });
             if !self.can(Permission::DeliveriesManageZones) {
-                ui.label("Votre rôle ne peut pas gérer les zones (deliveries.manage_zones).");
+                ui.label(self.l(
+                    "Votre rôle ne peut pas gérer les zones (deliveries.manage_zones).",
+                    "Your role cannot manage zones (deliveries.manage_zones).",
+                    "لا يمكن لدورك إدارة المناطق (deliveries.manage_zones).",
+                ));
             }
         });
 
@@ -1026,12 +1192,12 @@ impl PosApp {
                 .find(|m| Some(&m.id) == self.memb_sel.as_ref())
                 .cloned()
             else {
-                ui.label("Sélectionnez un membre à modifier. La création d’un compte membre se fait par invitation depuis l’application web.");
+                ui.label(self.l("Sélectionnez un membre à modifier. La création d’un compte membre se fait par invitation depuis l’application web.", "Select a member to edit. Member accounts are created by invitation from the web app.", "اختر عضوًا لتعديله. يتم إنشاء حسابات الأعضاء عبر الدعوات من تطبيق الويب."));
                 return;
             };
             ui.heading(format!("{} — {}", member.display_name, member.email));
             ui.horizontal(|ui| {
-                egui::ComboBox::from_label("Rôle")
+                egui::ComboBox::from_label(self.l("Rôle", "Role", "الدور"))
                     .selected_text(&self.memb_role)
                     .show_ui(ui, |ui| {
                         for role in ["owner", "admin", "manager", "cashier", "courier"] {
@@ -1043,12 +1209,12 @@ impl PosApp {
                 ui.checkbox(&mut self.memb_active, "Actif");
             });
             ui.horizontal(|ui| {
-                ui.label("Remise max (%) :");
+                ui.label(self.l("Remise max (%) :", "Max discount (%):", "الخصم الأقصى (%) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.memb_discount_input).desired_width(80.0));
-                ui.label("Plafond remboursement (DZD) :");
+                ui.label(self.l("Plafond remboursement (DZD) :", "Refund cap (DZD):", "سقف الاسترداد (دج) :"));
                 ui.add(egui::TextEdit::singleline(&mut self.memb_refund_input).desired_width(130.0));
             });
-            ui.label("Magasins autorisés :");
+            ui.label(self.l("Magasins autorisés :", "Allowed stores:", "المتاجر المسموحة :"));
             for (id, name) in &stores_snapshot {
                 let mut checked = self.memb_store_ids.contains(id);
                 if ui.checkbox(&mut checked, name).changed() {
@@ -1062,13 +1228,13 @@ impl PosApp {
                 }
             }
             if ui
-                .add_enabled(self.can(Permission::UsersManage) && !self.busy, egui::Button::new("Enregistrer le membre"))
+                .add_enabled(self.can(Permission::UsersManage) && !self.busy, egui::Button::new(self.l("Enregistrer le membre", "Save member", "حفظ العضو")))
                 .clicked()
             {
                 do_save = true;
             }
             if !self.can(Permission::UsersManage) {
-                ui.label("Votre rôle ne peut pas gérer les membres (users.manage).");
+                ui.label(self.l("Votre rôle ne peut pas gérer les membres (users.manage).", "Your role cannot manage members (users.manage).", "لا يمكن لدورك إدارة الأعضاء (users.manage)."));
             }
         });
 
@@ -1103,7 +1269,7 @@ impl PosApp {
             return;
         };
         let Some(role) = parse_role(&self.memb_role) else {
-            self.error = Some("Rôle invalide.".to_string());
+            self.error = Some(self.l("Rôle invalide.", "Invalid role.", "دور غير صالح."));
             return;
         };
         let discount_bps = self

@@ -10,30 +10,30 @@ impl PosApp {
         let mut do_login = false;
         let mut do_google = false;
         let mut do_save_config = false;
-        egui::Window::new("POS — Connexion")
+        egui::Window::new(self.l("POS — Connexion", "POS — Log in", "POS — تسجيل الدخول"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
             .show(ctx, |ui| {
                 ui.set_width(420.0);
                 ui.heading(self.l("POS — Caisse", "POS — Checkout", "نقطة البيع"));
-                ui.label("Application windows native Rust (egui, sans WebView).");
+                ui.label(self.l("Application windows native Rust (egui, sans WebView).", "Native Windows Rust app (egui, no WebView).", "تطبيق ويندوز أصلي بلغة Rust (egui، بدون WebView)."));
                 ui.add_space(8.0);
 
                 if self.config.is_none() {
                     ui.label(egui::RichText::new("Configuration Supabase requise :").strong());
-                    ui.label("URL du projet :");
+                    ui.label(self.l("URL du projet :", "Project URL:", "رابط المشروع :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.config_url_input)
                             .desired_width(360.0),
                     );
-                    ui.label("Clé publique (publishable/anon) :");
+                    ui.label(self.l("Clé publique (publishable/anon) :", "Public key (publishable/anon):", "المفتاح العام (publishable/anon) :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.config_key_input)
                             .password(true)
                             .desired_width(360.0),
                     );
-                    if ui.button("Enregistrer la configuration").clicked() {
+                    if ui.button(self.l("Enregistrer la configuration", "Save configuration", "حفظ التكوين")).clicked() {
                         do_save_config = true;
                     }
                     ui.add_space(8.0);
@@ -72,7 +72,7 @@ impl PosApp {
                 if self.busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Connexion en cours…");
+                        ui.label(self.l("Connexion en cours…", "Connecting…", "جارٍ الاتصال…"));
                     });
                 }
                 if let Some(error) = &self.error {
@@ -113,33 +113,39 @@ impl PosApp {
     pub(crate) fn show_org_picker(&mut self, ctx: &egui::Context) {
         let memberships = self.memberships.clone();
         let mut picked: Option<usize> = None;
-        egui::Window::new("Choisir une organisation")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.set_width(420.0);
-                ui.label("Plusieurs organisations sont liées à votre compte :");
-                for (idx, m) in memberships.iter().enumerate() {
-                    let label = format!(
-                        "{} — {} ({})",
-                        m.display_name,
-                        m.organization_id,
-                        m.role.as_str()
-                    );
-                    if ui.button(label).clicked() {
-                        picked = Some(idx);
-                    }
+        egui::Window::new(self.l(
+            "Choisir une organisation",
+            "Choose an organization",
+            "اختيار منظمة",
+        ))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(self.l(
+                "Plusieurs organisations sont liées à votre compte :",
+                "Multiple organizations are linked to your account:",
+                "عدة منظمات مرتبطة بحسابك :",
+            ));
+            for (idx, m) in memberships.iter().enumerate() {
+                let label = format!(
+                    "{} — {} ({})",
+                    m.display_name,
+                    m.organization_id,
+                    m.role.as_str()
+                );
+                if ui.button(label).clicked() {
+                    picked = Some(idx);
                 }
-                if self.busy {
-                    ui.spinner();
-                }
-                if let Some(error) = &self.error {
-                    ui.label(
-                        egui::RichText::new(error).color(egui::Color32::from_rgb(200, 40, 40)),
-                    );
-                }
-            });
+            }
+            if self.busy {
+                ui.spinner();
+            }
+            if let Some(error) = &self.error {
+                ui.label(egui::RichText::new(error).color(egui::Color32::from_rgb(200, 40, 40)));
+            }
+        });
         if let Some(idx) = picked {
             if idx < self.memberships.len() {
                 let chosen = self.memberships.remove(idx);
@@ -159,7 +165,11 @@ impl PosApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Chargement de l’organisation…");
+                    ui.label(self.l(
+                        "Chargement de l’organisation…",
+                        "Loading organization…",
+                        "جارٍ تحميل المنظمة…",
+                    ));
                 });
                 if let Some(error) = &self.error {
                     ui.label(
@@ -182,22 +192,39 @@ impl PosApp {
         match self.open_session() {
             Some(session) => {
                 ui.label(format!(
-                    "Session ouverte par {} le {} — fond de caisse : {}",
+                    "{} {} {} — {} : {}",
+                    self.l(
+                        "Session ouverte par",
+                        "Session opened by",
+                        "جلسة مفتوحة بواسطة"
+                    ),
                     session.opened_by_name,
                     session.opened_at,
+                    self.l("fond de caisse", "opening cash", "صندوق النقدية الافتتاحي"),
                     format_money_dzd(session.opening_cash_minor)
                 ));
             }
             None => {
                 let mut open_clicked = false;
                 ui.horizontal(|ui| {
-                    ui.label("Aucune session ouverte. Fond de caisse (DZD) :");
+                    ui.label(self.l(
+                        "Aucune session ouverte. Fond de caisse (DZD) :",
+                        "No open session. Opening cash (DZD):",
+                        "لا توجد جلسة مفتوحة. صندوق النقدية الافتتاحي (دج) :",
+                    ));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.opening_cash_input)
                             .desired_width(110.0),
                     );
                     if ui
-                        .add_enabled(!self.busy, egui::Button::new("Ouvrir la caisse"))
+                        .add_enabled(
+                            !self.busy,
+                            egui::Button::new(self.l(
+                                "Ouvrir la caisse",
+                                "Open register",
+                                "فتح الصندوق",
+                            )),
+                        )
                         .clicked()
                     {
                         open_clicked = true;
@@ -244,13 +271,25 @@ impl PosApp {
                 if !self.pending.is_empty() {
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} vente(s) en attente de synchronisation.",
-                            self.pending.len()
+                            "{} {}",
+                            self.pending.len(),
+                            self.l(
+                                "vente(s) en attente de synchronisation",
+                                "sale(s) pending synchronization",
+                                "عملية (عمليات) بانتظار المزامنة"
+                            )
                         ))
                         .color(egui::Color32::from_rgb(180, 110, 0)),
                     );
                     if ui
-                        .add_enabled(!self.busy, egui::Button::new("Synchroniser maintenant"))
+                        .add_enabled(
+                            !self.busy,
+                            egui::Button::new(self.l(
+                                "Synchroniser maintenant",
+                                "Sync now",
+                                "زامن الآن",
+                            )),
+                        )
                         .clicked()
                     {
                         sync_now = true;
@@ -258,7 +297,11 @@ impl PosApp {
                 }
 
                 if self.cart.is_empty() {
-                    ui.label("Le panier est vide. Touchez un produit ou scannez un code-barres.");
+                    ui.label(self.l(
+                        "Le panier est vide. Touchez un produit ou scannez un code-barres.",
+                        "Cart is empty. Tap a product or scan a barcode.",
+                        "السلة فارغة. المس منتجًا أو امسح الباركود.",
+                    ));
                 } else {
                     let lines: Vec<(usize, String, f64, i64)> = self
                         .cart
@@ -308,43 +351,70 @@ impl PosApp {
                 let totals = self.totals();
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label("Client (optionnel) :");
+                    ui.label(self.l(
+                        "Client (optionnel) :",
+                        "Customer (optional):",
+                        "الزبون (اختياري) :",
+                    ));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.customer_input).desired_width(150.0),
                     );
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Remise (DZD) :");
+                    ui.label(self.l("Remise (DZD) :", "Discount (DZD):", "الخصم (دج) :"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.discount_input).desired_width(90.0),
                     );
                 });
                 ui.label(format!(
-                    "Sous-total : {}",
+                    "{} : {}",
+                    self.l("Sous-total", "Subtotal", "المجموع الفرعي"),
                     format_money_dzd(totals.subtotal_minor)
                 ));
                 if totals.applied_discount_minor > 0 {
                     ui.label(format!(
-                        "Remise appliquée : -{}",
+                        "{} : -{}",
+                        self.l("Remise appliquée", "Discount applied", "الخصم المطبق"),
                         format_money_dzd(totals.applied_discount_minor)
                     ));
                 }
                 ui.label(format!(
-                    " dont TVA incluse : {}",
+                    " {} : {}",
+                    self.l("dont TVA incluse", "incl. VAT", "منها الضريبة"),
                     format_money_dzd(totals.tax_minor)
                 ));
-                ui.heading(format!("Total : {}", format_money_dzd(totals.total_minor)));
+                ui.heading(format!(
+                    "{} : {}",
+                    self.l("Total", "Total", "المجموع"),
+                    format_money_dzd(totals.total_minor)
+                ));
 
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    ui.label("Paiement :");
-                    ui.radio_value(&mut self.payment, PaymentMethod::Cash, "Espèces");
-                    ui.radio_value(&mut self.payment, PaymentMethod::Card, "Carte");
-                    ui.radio_value(&mut self.payment, PaymentMethod::Mixed, "Mixte");
+                    ui.label(self.l("Paiement :", "Payment:", "الدفع :"));
+                    ui.radio_value(
+                        &mut self.payment,
+                        PaymentMethod::Cash,
+                        tr(self.lang, "Espèces", "Cash", "نقدًا"),
+                    );
+                    ui.radio_value(
+                        &mut self.payment,
+                        PaymentMethod::Card,
+                        tr(self.lang, "Carte", "Card", "بطاقة"),
+                    );
+                    ui.radio_value(
+                        &mut self.payment,
+                        PaymentMethod::Mixed,
+                        tr(self.lang, "Mixte", "Mixed", "مختلط"),
+                    );
                 });
                 if self.payment == PaymentMethod::Cash {
                     ui.horizontal(|ui| {
-                        ui.label("Montant reçu (DZD) :");
+                        ui.label(self.l(
+                            "Montant reçu (DZD) :",
+                            "Amount received (DZD):",
+                            "المبلغ المستلم (دج) :",
+                        ));
                         ui.add(
                             egui::TextEdit::singleline(&mut self.tendered_input)
                                 .desired_width(110.0),
@@ -375,11 +445,20 @@ impl PosApp {
                     ui.add_space(10.0);
                     ui.separator();
                     ui.label(egui::RichText::new("Dernier ticket").strong());
-                    ui.label(format!("N° {}", sale.receipt_number));
-                    ui.label(format!("Total : {}", format_money_dzd(sale.total_minor)));
+                    ui.label(format!(
+                        "{} {}",
+                        self.l("N°", "No.", "رقم"),
+                        sale.receipt_number
+                    ));
+                    ui.label(format!(
+                        "{} : {}",
+                        self.l("Total", "Total", "المجموع"),
+                        format_money_dzd(sale.total_minor)
+                    ));
                     if sale.payment_method == PaymentMethod::Cash {
                         ui.label(format!(
-                            "Monnaie à rendre : {}",
+                            "{} : {}",
+                            self.l("Monnaie à rendre", "Change due", "الباقي المسترجع"),
                             format_money_dzd(sale.change_due_minor)
                         ));
                     }
@@ -406,16 +485,26 @@ impl PosApp {
 
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Recherche :");
+                ui.label(self.l("Recherche :", "Search:", "بحث :"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.search)
-                        .hint_text("Nom, SKU, code-barres, catégorie…")
+                        .hint_text(tr(
+                            self.lang,
+                            "Nom, SKU, code-barres, catégorie…",
+                            "Name, SKU, barcode, category…",
+                            "الاسم، رمز SKU، الباركود، الفئة…",
+                        ))
                         .desired_width(300.0),
                 );
-                ui.label("Scan :");
+                ui.label(self.l("Scan :", "Scan:", "مسح :"));
                 let scan_resp = ui.add(
                     egui::TextEdit::singleline(&mut self.scan)
-                        .hint_text("Code-barres puis Entrée")
+                        .hint_text(tr(
+                            self.lang,
+                            "Code-barres puis Entrée",
+                            "Barcode then Enter",
+                            "الباركود ثم Enter",
+                        ))
                         .desired_width(220.0),
                 );
                 if scan_resp.lost_focus()
@@ -457,7 +546,11 @@ impl PosApp {
                 .unwrap_or_default();
 
             if products.is_empty() {
-                ui.label("Aucun produit dans le catalogue de ce magasin.");
+                ui.label(self.l(
+                    "Aucun produit dans le catalogue de ce magasin.",
+                    "No products in this store catalog.",
+                    "لا توجد منتجات في كتالوج هذا المتجر.",
+                ));
             }
             egui::ScrollArea::vertical().show(ui, |ui| {
                 egui::Grid::new("product_grid")
@@ -465,9 +558,13 @@ impl PosApp {
                     .show(ui, |ui| {
                         for (index, (id, name, price, stock)) in products.iter().enumerate() {
                             let stock_label = if *stock <= 0.0 {
-                                "Rupture".to_string()
+                                self.l("Rupture", "Out of stock", "نفد من المخزون")
                             } else {
-                                format!("Stock : {}", js_number(*stock))
+                                format!(
+                                    "{} : {}",
+                                    self.l("Stock", "Stock", "المخزون"),
+                                    js_number(*stock)
+                                )
                             };
                             let label =
                                 format!("{name}\n{}\n{stock_label}", format_money_dzd(*price));
@@ -513,7 +610,11 @@ impl PosApp {
         if copy_receipt {
             if let Some(sale) = &self.last_sale {
                 ctx.copy_text(Self::receipt_text(sale));
-                self.notice = Some("Ticket copié dans le presse-papiers.".to_string());
+                self.notice = Some(self.l(
+                    "Ticket copié dans le presse-papiers.",
+                    "Receipt copied to clipboard.",
+                    "تم نسخ الإيصال إلى الحافظة.",
+                ));
             }
         }
         if do_print {

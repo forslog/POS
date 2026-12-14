@@ -103,6 +103,15 @@ impl Lang {
     }
 }
 
+/// Free translation helper shared by status-label functions.
+pub(crate) fn tr(lang: Lang, fr: &str, en: &str, ar: &str) -> String {
+    match lang {
+        Lang::Fr => fr.to_string(),
+        Lang::En => en.to_string(),
+        Lang::Ar => arabic::shape_arabic(ar),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Caisse,
@@ -576,11 +585,7 @@ impl PosApp {
     /// Localized label: French default, English translation, and
     /// Arabic shaped to visual order for egui's renderer.
     pub(crate) fn l(&self, fr: &str, en: &str, ar: &str) -> String {
-        match self.lang {
-            Lang::Fr => fr.to_string(),
-            Lang::En => en.to_string(),
-            Lang::Ar => arabic::shape_arabic(ar),
-        }
+        tr(self.lang, fr, en, ar)
     }
 
     fn on_session_ready(&mut self, result: Result<AuthSession, ApiError>, adopt_in_worker: bool) {
