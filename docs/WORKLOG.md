@@ -1418,3 +1418,18 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Contrôle complémentaire de l'advisory Supabase : `private.web_order_delivery_secrets` a RLS désactivé. Le contrôle effectif des privilèges n'a observé aucun accès de table SELECT/INSERT/UPDATE pour `anon` ou `authenticated` ; `anon` n'a pas USAGE sur le schéma `private`, et seuls les privilèges du rôle `postgres` sont présents sur la table. L'alerte RLS reste à traiter comme durcissement en défense en profondeur, mais les preuves actuelles ne confirment pas l'exposition directe annoncée par le texte générique de l'advisory. **Aucune activation automatique de RLS sans politiques vérifiées.**
 - **Statut Populate : BACKEND_SQL_VALIDATED / BROWSER_E2E_BLOCKED_EXTERNAL.** Le chantier reste ouvert uniquement sur la recette navigateur isolée et l'obtention d'une CI complète sur le SHA final. Les données métier existantes sont intactes ; aucun lot existant n'a été nettoyé.
 - Prochaine action unique : disposer d'un compte Owner de recette et d'une cible de test dédiée (ou d'un environnement Supabase de staging), puis exécuter le parcours navigateur complet et vérifier l'absence de résidus après nettoyage.
+
+
+## Correctif authentification Google Android — 14/12/2026
+
+- Diagnostic confirmé dans `src/auth/googleNative.ts` : `initializeGoogleNative()` lit `import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID` au runtime. La valeur doit donc être injectée au build Vite ; la seule activation `google: true` dans Capacitor ne fournit pas le Client ID.
+- Le workflow CI Android transmettait déjà `VITE_GOOGLE_WEB_CLIENT_ID` depuis `vars` ou `secrets`, mais n'en vérifiait pas la présence. Un APK pouvait donc être construit avec une valeur vide et échouer seulement au démarrage de l'authentification.
+- Corrections commitées directement sur `main` :
+  - `.github/workflows/ci.yml` : échec explicite avant build Android si le Client ID Web est absent.
+  - `.github/workflows/release.yml` : même garde avant génération de l'APK de release.
+  - `scripts/prepare-android.mjs` : vérification bloquante pour les builds Android locaux et CI, avant modification des fichiers natifs.
+  - `src/auth/googleNative.ts` : message runtime précisant qu'il faut le Client ID OAuth de type **Application Web**, et non le Client ID Android.
+- Configuration attendue : GitHub → Settings → Secrets and variables → Actions → Variables → New repository variable : nom `VITE_GOOGLE_WEB_CLIENT_ID`, valeur du client OAuth **Web** Google Cloud se terminant généralement par `.apps.googleusercontent.com`. Cette valeur est un identifiant client public, pas un secret. Le même nom doit être présent dans le `.env.local` des builds locaux (le fichier est ignoré par Git).
+- La configuration Google Cloud doit aussi contenir un client OAuth Android pour le package `dz.selsebil.pos` et les empreintes SHA-1 debug/release correspondantes ; les clients Web et Android doivent être autorisés dans le fournisseur Google de Supabase.
+- Limite : l'outil GitHub connecté ne permet pas de lire ou créer les variables Actions (endpoints sensibles non exposés). La valeur réelle de `VITE_GOOGLE_WEB_CLIENT_ID` n'a donc pas pu être vérifiée ni ajoutée par cette intervention. Le prochain build Android échouera volontairement avec un message explicite tant que la variable ne sera pas renseignée.
+- Validation : revue des chemins d'injection CI/release, du module d'authentification natif et du script de préparation. Les workflows du SHA final doivent encore être exécutés ; aucune réussite de build APK n'est revendiquée à ce stade.
