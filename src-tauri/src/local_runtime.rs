@@ -64,7 +64,11 @@ impl LocalRuntimeControl {
     }
 
     pub async fn database_pool(&self) -> Result<PgPool> {
-        self.database_pool.read().await.clone().context("PostgreSQL local n'est pas prêt")
+        self.database_pool
+            .read()
+            .await
+            .clone()
+            .context("PostgreSQL local n'est pas prêt")
     }
 
     pub fn request_shutdown(&self) {
