@@ -56,6 +56,7 @@ export interface OrganizationMember {
   maxDiscountBps: number; // e.g., 1000 = 10%
   maxRefundMinor: number; // integer minor units (100 = 1 DZD)
   isActive: boolean;
+  updatedAt?: string;
 }
 
 export interface CustomerProfile {
