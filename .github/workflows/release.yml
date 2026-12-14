@@ -191,7 +191,6 @@ jobs:
       - name: Install, build and sync Capacitor Android
         env:
           APP_VERSION: ${{ needs.build-web.outputs.version }}
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
           VITE_BASE_PATH: ./
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -209,7 +208,6 @@ jobs:
       - name: Build and verify signed production APK
         env:
           APP_VERSION: ${{ needs.build-web.outputs.version }}
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -250,7 +248,8 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK_SRC")"
           VERSION_NAME="${APP_VERSION#v}"
-          EXPECTED_PACKAGE="package: name='dz.selsebil.pos' versionCode='${ANDROID_VERSION_CODE}' versionName='${VERSION_NAME}'"
+          EXPECTED_VERSION_CODE="$(node --input-type=module -e 'import { calculateAndroidVersionCode } from "./scripts/android-version.mjs"; process.stdout.write(String(calculateAndroidVersionCode(process.env.APP_VERSION))); ')"
+          EXPECTED_PACKAGE="package: name='dz.selsebil.pos' versionCode='${EXPECTED_VERSION_CODE}' versionName='${VERSION_NAME}'"
           if ! grep -Fq "$EXPECTED_PACKAGE" <<< "$BADGING"; then
             echo "::error::APK manifest mismatch. Expected: $EXPECTED_PACKAGE"
             echo "$BADGING" | grep '^package:' || true
