@@ -23,8 +23,15 @@ pub async fn verify_supabase_access_token(
     access_token: String,
 ) -> Result<VerifiedSupabaseIdentity> {
     let parsed = reqwest::Url::parse(raw_url.trim()).context("URL Supabase invalide")?;
-    if parsed.scheme() != "https" || parsed.host_str().is_none() {
-        bail!("La connexion Supabase doit utiliser HTTPS");
+    let host = parsed.host_str().unwrap_or_default();
+    if parsed.scheme() != "https"
+        || !host.ends_with(".supabase.co")
+        || host.len() <= ".supabase.co".len()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+    {
+        bail!("Utilisez le domaine HTTPS officiel du projet Supabase, sans identifiants ni port personnalisé");
     }
     if parsed.query().is_some() || parsed.fragment().is_some() || parsed.path() != "/" {
         bail!("L'URL Supabase doit désigner la racine du projet");
@@ -82,14 +89,25 @@ mod tests {
     fn rejects_non_https_supabase_urls() {
         assert!(reqwest::Url::parse("http://example.com").is_ok());
         assert!(verify_url_shape("http://example.com").is_err());
-        assert!(verify_url_shape("https://example.com").is_ok());
-        assert!(verify_url_shape("https://example.com/path").is_err());
+        assert!(verify_url_shape("https://project-ref.supabase.co").is_ok());
+        assert!(verify_url_shape("https://example.com").is_err());
+        assert!(verify_url_shape("https://project-ref.supabase.co/path").is_err());
+        assert!(verify_url_shape("https://user:pass@project-ref.supabase.co").is_err());
+        assert!(verify_url_shape("https://project-ref.supabase.co:8443").is_err());
     }
 
     fn verify_url_shape(raw: &str) -> Result<()> {
         let parsed = reqwest::Url::parse(raw)?;
-        if parsed.scheme() != "https" || parsed.host_str().is_none()
-            || parsed.query().is_some() || parsed.fragment().is_some() || parsed.path() != "/"
+        let host = parsed.host_str().unwrap_or_default();
+        if parsed.scheme() != "https"
+            || !host.ends_with(".supabase.co")
+            || host.len() <= ".supabase.co".len()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.port().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+            || parsed.path() != "/"
         {
             bail!("URL invalide");
         }
