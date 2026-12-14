@@ -318,6 +318,7 @@ export default function App() {
         suppliersResult,
         purchaseOrdersResult,
         membersResult,
+        memberStoreScopesResult,
         zonesResult,
         movementsResult,
         sessionsResult,
