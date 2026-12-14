@@ -369,6 +369,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
               <div className="flex flex-wrap items-center gap-4">
                 <BrandLogo
                   logoUrl={storefront.organization.shop_brand?.logo_url}
+                  variant="icon"
                   alt={`Logo ${storefront.organization.shop_brand?.shop_name || storefront.organization.name}`}
                   className="h-16 w-16 rounded-xl bg-white object-contain p-1.5"
                   loading="lazy"
