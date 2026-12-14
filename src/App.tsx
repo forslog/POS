@@ -98,6 +98,7 @@ function mapSupplierRows(rows: Array<Record<string, unknown>>): Supplier[] {
       : '')),
     nif: typeof row.tax_number === 'string' ? row.tax_number : undefined,
     isActive: row.is_active === true,
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
   }));
 }
 
@@ -329,7 +330,7 @@ export default function App() {
         supabase.from('warehouses').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
         supabase.from('registers').select('id, store_id').eq('organization_id', organizationId).eq('status', 'active').range(0, 199),
         supabase.from('products').select('*').eq('organization_id', organizationId).eq('is_active', true).is('deleted_at', null).order('name').range(0, 199),
-        supabase.from('suppliers').select('*').eq('organization_id', organizationId).eq('is_active', true).order('name').range(0, 99),
+        supabase.from('suppliers').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('purchase_orders').select('*, purchase_order_lines(*)').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, is_active, max_discount_bps, max_refund_minor').eq('organization_id', organizationId).eq('is_active', true).eq('status', 'active').range(0, 199),
         supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
@@ -988,9 +989,66 @@ export default function App() {
       wilaya: String(result.wilaya || ''),
       nif: typeof result.tax_number === 'string' ? result.tax_number : undefined,
       isActive: result.is_active === true,
+      updatedAt: typeof result.updated_at === 'string' ? result.updated_at : undefined,
     };
     if (!supplier.id || supplier.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
+    await completePendingIdempotencyKey(scope, fingerprint);
+  }
+
+  async function handleUpdateSupplier(payload: {
+    supplierId: string;
+    name: string;
+    contactName: string;
+    phone: string;
+    email: string;
+    wilaya: string;
+    nif?: string;
+    isActive: boolean;
+    expectedUpdatedAt?: string;
+  }): Promise<void> {
+    if (!activeStaffMember) throw new Error('Session employé requise.');
+    const requestPayload = {
+      organization_id: organizationId,
+      supplier_id: payload.supplierId,
+      expected_updated_at: payload.expectedUpdatedAt || null,
+      name: payload.name.trim(),
+      contact_name: payload.contactName.trim(),
+      phone: payload.phone.trim(),
+      email: payload.email.trim(),
+      wilaya: payload.wilaya.trim(),
+      tax_number: payload.nif?.trim() || null,
+      is_active: payload.isActive,
+    };
+    const fingerprint = JSON.stringify(requestPayload);
+    const scope = `supplier-update:${organizationId}:${payload.supplierId}`;
+    const idempotencyKey = await getPendingIdempotencyKey(scope, fingerprint);
+    const { data, error } = await supabase.rpc('pos_update_supplier', {
+      p_request: { ...requestPayload, idempotency_key: idempotencyKey },
+    });
+    if (error) {
+      if (typeof error.code === 'string' && (/^[0-9A-Z]{5}$/.test(error.code) || error.code.startsWith('PGRST'))) {
+        await rejectPendingIdempotencyKey(scope, fingerprint);
+      }
+      if (error.code === '40001' || error.message.includes('supplier_version_conflict')) {
+        throw new Error('Ce fournisseur a été modifié entre-temps. Rechargez sa fiche avant de réessayer.');
+      }
+      throw new Error(error.message || 'Modification du fournisseur refusée.');
+    }
+    if (!isRecord(data)) throw new Error('Réponse fournisseur invalide.');
+    const supplier: Supplier = {
+      id: String(data.supplier_id || payload.supplierId),
+      organizationId: String(data.organization_id || organizationId),
+      name: String(data.name || requestPayload.name),
+      contactName: String(data.contact_name || requestPayload.contact_name),
+      phone: String(data.phone || ''),
+      email: String(data.email || ''),
+      wilaya: String(data.wilaya || ''),
+      nif: typeof data.tax_number === 'string' ? data.tax_number : undefined,
+      isActive: data.is_active === true,
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : payload.expectedUpdatedAt,
+    };
+    setSuppliers((previous) => previous.map((item) => item.id === supplier.id ? supplier : item));
     await completePendingIdempotencyKey(scope, fingerprint);
   }
 
