@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ImagePlus, Printer, RotateCcw, Save, Store as StoreIcon } from 'lucide-react';
-import { formatMoneyDzd, resolveAssetUrl, sanitizeShopConfig } from '../domain/rules';
-import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
+import { formatMoneyDzd, sanitizeShopConfig } from '../domain/rules';
 import type { OrganizationMember, ShopBrandConfig } from '../domain/types';
 import { supabase } from '../auth/supabase';
+import { BrandLogo } from './BrandLogo';
 
 interface ShopSettingsPanelProps {
   actor: OrganizationMember;
@@ -26,8 +26,6 @@ export function ShopSettingsPanel({
   useEffect(() => {
     setDraft(shopConfig);
   }, [shopConfig]);
-
-  const previewLogoSrc = resolveAssetUrl(draft.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl);
 
   function managedLogoPath(url: string, organizationId: string): string | null {
     const marker = '/storage/v1/object/public/product-images/';
@@ -198,13 +196,11 @@ export function ShopSettingsPanel({
           <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                {previewLogoSrc && (
-                  <img
-                    src={previewLogoSrc}
-                    alt={`Logo ${draft.shopName}`}
-                    className="h-14 w-14 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1.5"
-                  />
-                )}
+                <BrandLogo
+                  logoUrl={draft.logoUrl}
+                  alt={`Logo ${draft.shopName}`}
+                  className="h-14 w-14 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1.5"
+                />
                 <div>
                   <div className="text-sm font-semibold">Logo de la boutique</div>
                   <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
@@ -412,13 +408,11 @@ export function ShopSettingsPanel({
 
           {/* Storefront header preview */}
           <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-3.5 flex items-center gap-3">
-            {previewLogoSrc && (
-              <img
-                src={previewLogoSrc}
-                alt={`Aperçu logo ${draft.shopName}`}
-                className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-[#D7D1C3]"
-              />
-            )}
+            <BrandLogo
+              logoUrl={draft.logoUrl}
+              alt={`Aperçu logo ${draft.shopName}`}
+              className="h-9 w-9 rounded-lg object-contain bg-white p-0.5 border border-[#D7D1C3]"
+            />
             <div className="min-w-0">
               <div className="font-display text-sm font-semibold truncate">
                 {draft.shopName || 'Ma Boutique'}
@@ -432,9 +426,9 @@ export function ShopSettingsPanel({
           {/* 80mm Thermal Receipt Preview */}
           <div className="mx-auto max-w-[320px] rounded-xl border border-dashed border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
             <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2.5 space-y-1">
-              {draft.showLogoOnReceipt && previewLogoSrc && (
-                <img
-                  src={previewLogoSrc}
+              {draft.showLogoOnReceipt && (
+                <BrandLogo
+                  logoUrl={draft.logoUrl}
                   alt={`Logo ticket ${draft.shopName}`}
                   className="mx-auto h-12 w-12 rounded-lg object-contain bg-white p-1 border border-[#E2DDD0]"
                 />
