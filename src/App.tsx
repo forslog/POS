@@ -1864,9 +1864,9 @@ export default function App() {
             className="inline-flex min-w-0 max-w-[170px] sm:max-w-none items-center gap-2 font-display text-sm sm:text-xl font-semibold tracking-tight text-[#1D2420] dark:text-[#EEF1EE] whitespace-nowrap text-left"
           >
             <img
-              src={resolveAssetUrl(shopConfig.logoUrl) || resolveAssetUrl(DEFAULT_SHOP_CONFIG.logoUrl) || '/bricoyaici-logo.svg'}
+              src={resolveAssetUrl(shopConfig.logoUrl) || '/bricoyaici-logo.svg'}
               alt={`Logo ${shopConfig.shopName}`}
-              className="h-7 w-7 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0] dark:border-[#2C3731] shrink-0"
+              className="h-8 w-auto max-w-[132px] rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0] dark:border-[#2C3731] shrink-0"
             />
             <span className="truncate">{shopConfig.shopName || t.brandName}</span>
           </button>
