@@ -118,14 +118,8 @@ interface BackofficeViewProps {
   onAddStockMovement: (productId: string, delta: number, reason: 'purchase_receipt' | 'adjustment') => Promise<void>;
   onCreateProduct: (payload: ProductFormPayload) => Promise<void>;
   onUpdateProduct: (productId: string, payload: ProductFormPayload) => Promise<void>;
-  onCreateSupplier: (payload: {
-    name: string;
-    contactName: string;
-    phone: string;
-    email: string;
-    wilaya: string;
-    nif?: string;
-  }) => Promise<void>;
+  onCreateSupplier: (payload: { name: string; contactName: string; phone: string; email: string; wilaya: string; nif?: string }) => Promise<void>;
+  onUpdateSupplier: (payload: { supplierId: string; expectedUpdatedAt?: string; name: string; contactName: string; phone: string; email: string; wilaya: string; nif?: string; isActive: boolean }) => Promise<void>;
   onCreatePurchaseOrder: (payload: {
     supplierId: string;
     productId: string;
@@ -198,6 +192,7 @@ export function BackofficeView({
   onCreateProduct,
   onUpdateProduct,
   onCreateSupplier,
+  onUpdateSupplier,
   onCreatePurchaseOrder,
   onReceivePurchaseOrder,
   onOrderTransition,
@@ -273,6 +268,8 @@ export function BackofficeView({
 
   // Supplier & PO state
   const [supFormOpen, setSupFormOpen] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [supIsActive, setSupIsActive] = useState(true);
   const [supName, setSupName] = useState('');
   const [supContact, setSupContact] = useState('');
   const [supPhone, setSupPhone] = useState('');
@@ -289,11 +286,13 @@ export function BackofficeView({
   const [purchasingSaving, setPurchasingSaving] = useState(false);
   const [receivingLineIds, setReceivingLineIds] = useState<Set<string>>(() => new Set());
 
+  const activeSuppliers = useMemo(() => suppliers.filter((supplier) => supplier.isActive), [suppliers]);
+
   useEffect(() => {
-    if (suppliers.length > 0 && !suppliers.some((supplier) => supplier.id === poSupplierId)) {
-      setPoSupplierId(suppliers[0].id);
+    if (activeSuppliers.length > 0 && !activeSuppliers.some((supplier) => supplier.id === poSupplierId)) {
+      setPoSupplierId(activeSuppliers[0].id);
     }
-  }, [suppliers, poSupplierId]);
+  }, [activeSuppliers, poSupplierId]);
 
   useEffect(() => {
     if (products.length > 0 && !products.some((product) => product.id === poProductId)) {
@@ -991,21 +990,38 @@ export function BackofficeView({
                       if (purchasingSaving) return;
                       setPurchasingSaving(true);
                       try {
-                        await onCreateSupplier({
-                          name: supName,
-                          contactName: supContact,
-                          phone: supPhone,
-                          email: supEmail,
-                          wilaya: supWilaya,
-                          nif: supNif,
-                        });
+                        if (editingSupplierId) {
+                          const current = suppliers.find((supplier) => supplier.id === editingSupplierId);
+                          await onUpdateSupplier({
+                            supplierId: editingSupplierId,
+                            expectedUpdatedAt: current?.updatedAt,
+                            name: supName,
+                            contactName: supContact,
+                            phone: supPhone,
+                            email: supEmail,
+                            wilaya: supWilaya,
+                            nif: supNif,
+                            isActive: supIsActive,
+                          });
+                        } else {
+                          await onCreateSupplier({
+                            name: supName,
+                            contactName: supContact,
+                            phone: supPhone,
+                            email: supEmail,
+                            wilaya: supWilaya,
+                            nif: supNif,
+                          });
+                        }
+                        setEditingSupplierId(null);
+                        setSupIsActive(true);
                         setSupName('');
                         setSupContact('');
                         setSupPhone('');
                         setSupEmail('');
                         setSupNif('');
                         setSupFormOpen(false);
-                        setFeedback('Fournisseur enregistré dans la base de données.');
+                        setFeedback(editingSupplierId ? 'Fournisseur modifié.' : 'Fournisseur enregistré dans la base de données.');
                       } catch (err) {
                         setFeedback(err instanceof Error ? err.message : 'Échec de création du fournisseur.');
                       } finally {
@@ -1014,6 +1030,7 @@ export function BackofficeView({
                     }}
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 border border-[#E2DDD0] dark:border-[#26302B]"
                   >
+                    <div className="sm:col-span-2 lg:col-span-3 text-xs font-semibold">{editingSupplierId ? 'Modifier le fournisseur' : 'Nouveau fournisseur'}</div>
                     <input
                       required
                       placeholder="Raison sociale *"
@@ -1057,8 +1074,16 @@ export function BackofficeView({
                         className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs font-mono-tabular"
                       />
                       <button type="submit" disabled={purchasingSaving} className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-                        {purchasingSaving ? 'Enregistrement…' : 'Ajouter'}
+                        {purchasingSaving ? 'Enregistrement…' : editingSupplierId ? 'Enregistrer' : 'Ajouter'}
                       </button>
+                    </div>
+                    {editingSupplierId && (
+                      <label className="flex items-center gap-2 text-xs">
+                        <input type="checkbox" checked={supIsActive} onChange={(e) => setSupIsActive(e.target.checked)} />
+                        Fournisseur actif (désactiver sans supprimer l’historique)
+                      </label>
+                    )}
+                    {editingSupplierId && <button type="button" onClick={() => { setEditingSupplierId(null); setSupFormOpen(false); setSupIsActive(true); }} className="text-xs underline">Annuler la modification</button>}
                     </div>
                   </form>
                 )}
@@ -1066,7 +1091,10 @@ export function BackofficeView({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {suppliers.map((sup) => (
                     <div key={sup.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-4 space-y-1 text-xs">
-                      <div className="font-semibold text-sm">{sup.name}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-semibold text-sm">{sup.name}</div>
+                        <span className={sup.isActive ? 'text-emerald-700' : 'text-amber-700'}>{sup.isActive ? 'Actif' : 'Désactivé'}</span>
+                      </div>
                       <div className="text-[#5F6C64] dark:text-[#94A199]">
                         Contact : {sup.contactName} · {sup.wilaya}
                       </div>
@@ -1074,10 +1102,9 @@ export function BackofficeView({
                         {sup.phone} {sup.email ? `· ${sup.email}` : ''}
                       </div>
                       {sup.nif && (
-                        <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">
-                          NIF : {sup.nif}
-                        </div>
+                        <div className="font-mono-tabular text-[11px] text-[#5F6C64] dark:text-[#94A199]">NIF : {sup.nif}</div>
                       )}
+                      <button type="button" onClick={() => { setEditingSupplierId(sup.id); setSupName(sup.name); setSupContact(sup.contactName); setSupPhone(sup.phone); setSupEmail(sup.email); setSupWilaya(sup.wilaya); setSupNif(sup.nif || ''); setSupIsActive(sup.isActive); setSupFormOpen(true); }} className="mt-2 inline-flex rounded-lg border border-[#D7D1C3] px-2.5 py-1.5 text-xs">Modifier</button>
                     </div>
                   ))}
                 </div>
@@ -1119,7 +1146,7 @@ export function BackofficeView({
                       onChange={(e) => setPoSupplierId(e.target.value)}
                       className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-xs"
                     >
-                      {suppliers.map((s) => (
+                      {activeSuppliers.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
                         </option>
