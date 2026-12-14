@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` vérifié après finalisation du formulaire fournisseur : `b6d22ecdd24ec086d8c46d0d8f66f3697be0b88c`.
+> HEAD `main` revalidé après le cycle fournisseurs/achats : `b37674621e4cffd9557101b2effe42eb184618da`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -22,6 +22,17 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+
+## Revalidation fournisseurs et cycle des bons de commande — 14/12/2026
+
+- HEAD `main` refetché : `b37674621e4cffd9557101b2effe42eb184618da`. Aucun autre branch n'est présent ; le travail reste exclusivement sur `main`.
+- Les migrations distantes `20261214001334_supplier_update_and_soft_deactivation`, `20261214002458_purchase_order_edit_and_cancellation`, `20261214002808_purchase_order_edit_preserve_inactive_supplier` et `20261214002931_purchase_order_update_array_validation` sont présentes dans l'historique Supabase.
+- Exécution sur le projet `mevzxtxsctuxmogywwyw` des tests rollback-only récupérés de `main` :
+  - `supabase/tests/persistent_supplier_purchase_receipts.sql` : aucune erreur SQL ; scénario fournisseur create/update/deactivate/reactivate, idempotence, version optimiste, réception partielle/finale, projection stock et ledger.
+  - `supabase/tests/purchase_order_lifecycle.sql` : aucune erreur SQL ; scénario édition avant réception, fournisseur désactivé conservé lors d'une édition du bon existant, replay idempotent, conflit de payload, version obsolète, interdiction d'édition après réception, annulation après réception partielle, conservation historique/ledger et refus d'un acteur non autorisé.
+- Les deux scripts terminent par `ROLLBACK` ; aucune donnée métier de test ne doit persister.
+- Les deux workflows déclenchés sur le SHA `b376746` (CI #1419 et Pages #1396) se sont terminés avec `cancelled`, pas avec succès. La tentative de relance GitHub a été refusée (403 : workflow run non réessayable). **La tranche fournisseurs/achats n'est donc pas certifiée DONE** tant qu'une CI verte sur un SHA unique et une recette navigateur Owner/Admin n'ont pas été obtenues.
+- Prochaine action : obtenir une exécution CI complète sur un SHA stable, puis recette navigateur Owner/Admin du CRUD fournisseur, édition/annulation de PO et réception partielle. Ne pas écrire de données persistantes de test dans les organisations réelles.
 
 ## Raccordement Backoffice fournisseurs — 14/12/2026
 
