@@ -992,6 +992,14 @@ export default function App() {
       updatedAt: typeof result.updated_at === 'string' ? result.updated_at : undefined,
     };
     if (!supplier.id || supplier.id === 'undefined') throw new Error('Réponse serveur fournisseur invalide.');
+    if (!supplier.updatedAt) {
+      const { data: supplierVersion } = await supabase.from('suppliers')
+        .select('updated_at')
+        .eq('organization_id', organizationId)
+        .eq('id', supplier.id)
+        .maybeSingle();
+      supplier.updatedAt = supplierVersion?.updated_at;
+    }
     setSuppliers((prev) => [supplier, ...prev.filter((item) => item.id !== supplier.id)]);
     await completePendingIdempotencyKey(scope, fingerprint);
   }
