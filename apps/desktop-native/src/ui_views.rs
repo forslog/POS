@@ -200,8 +200,30 @@ impl PosApp {
 
     pub(crate) fn show_z_report(&mut self, ctx: &egui::Context) {
         let mut do_close = false;
+        let mut do_print_z = false;
         let session = self.display_session();
         let sales = self.effective_sales();
+        let z_text: Option<String> = session.as_ref().map(|s| {
+            let r = compute_session_z_report(s, &sales);
+            format!(
+                "RAPPORT Z\nSession {}\nCaisse {}\nOuverte par {}\n{} \nTickets: {}\nFond de caisse: {}\nTotal TTC: {}\nRemises: {}\nTVA: {}\nNet HT: {}\nEspeces: {}\nCarte: {}\nMixte: {}\nEspeces attendues: {}\nStatut: {}",
+                r.session_id,
+                r.register_id,
+                r.opened_by_name,
+                r.opened_at,
+                r.ticket_count,
+                format_money_dzd(r.opening_cash_minor),
+                format_money_dzd(r.gross_ttc_minor),
+                format_money_dzd(r.discount_minor),
+                format_money_dzd(r.vat_minor),
+                format_money_dzd(r.net_ht_minor),
+                format_money_dzd(r.cash_sales_minor),
+                format_money_dzd(r.card_sales_minor),
+                format_money_dzd(r.mixed_sales_minor),
+                format_money_dzd(r.expected_cash_minor),
+                r.status
+            )
+        });
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Rapport Z — Session de caisse");
             let Some(session) = &session else {
@@ -246,6 +268,10 @@ impl PosApp {
                         row("Écart", format_money_dzd(report.variance_minor));
                     }
                 });
+
+            if ui.button("Imprimer le rapport Z").clicked() {
+                do_print_z = true;
+            }
 
             if is_open {
                 ui.add_space(12.0);
@@ -305,6 +331,11 @@ impl PosApp {
                     session_id: open.id.clone(),
                     closing_minor: closing,
                 });
+            }
+        }
+        if do_print_z {
+            if let Some(text) = z_text {
+                self.send(Cmd::PrintReceipt { text });
             }
         }
     }

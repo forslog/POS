@@ -218,11 +218,20 @@ pub enum Cmd {
     PrintReceipt {
         text: String,
     },
+    /// Starts the Google OAuth PKCE flow in a spawned task; the result
+    /// comes back as `Msg::GoogleSession`.
+    GoogleLogin,
+    /// Installs tokens obtained by the OAuth task into the worker client.
+    AdoptSession {
+        access_token: String,
+        refresh_token: String,
+    },
     Logout,
 }
 
 pub enum Msg {
     SessionReady(Result<AuthSession, ApiError>),
+    GoogleSession(Result<AuthSession, ApiError>),
     Memberships(Result<Vec<OrganizationMember>, ApiError>),
     Workspace(Result<Box<WorkspaceData>, ApiError>),
     SessionSales(Result<Vec<Sale>, ApiError>),
@@ -267,6 +276,171 @@ pub fn msg_channel() -> (tokio::sync::mpsc::UnboundedSender<Msg>, MsgReceiver) {
     tokio::sync::mpsc::unbounded_channel::<Msg>()
 }
 
+fn base64url_nopad(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(ALPHABET[((triple >> 18) & 63) as usize] as char);
+        out.push(ALPHABET[((triple >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(ALPHABET[((triple >> 6) & 63) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(ALPHABET[(triple & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+/// PKCE S256 challenge: base64url(SHA-256(verifier)), no padding.
+pub fn pkce_challenge(verifier: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(verifier.as_bytes());
+    base64url_nopad(&digest)
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(b) => {
+                        out.push(b);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub fn build_authorize_url(base_url: &str, port: u16, challenge: &str, state: &str) -> String {
+    let redirect = format!("http://127.0.0.1:{port}/auth/callback");
+    format!(
+        "{}/auth/v1/authorize?provider=google&code_challenge={}&code_challenge_method=s256&redirect_to={}&state={}",
+        base_url.trim_end_matches('/'),
+        percent_encode(challenge),
+        percent_encode(&redirect),
+        percent_encode(state),
+    )
+}
+
+/// Parses `(code, state)` from the loopback callback request line.
+pub fn parse_callback_request(request_line: &str) -> Option<(String, String)> {
+    let path = request_line.split_whitespace().nth(1)?;
+    let query = path.split_once('?').map(|(_, q)| q)?;
+    let mut code: Option<String> = None;
+    let mut state: Option<String> = None;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            match k {
+                "code" => code = Some(percent_decode(v)),
+                "state" => state = Some(percent_decode(v)),
+                _ => {}
+            }
+        }
+    }
+    match (code, state) {
+        (Some(c), Some(s)) if !c.is_empty() => Some((c, s)),
+        _ => None,
+    }
+}
+
+/// Full Google PKCE flow: bind a loopback listener, open the system
+/// browser on the Supabase authorize URL, wait for the redirect,
+/// then exchange the code. Runs as its own task so the worker loop
+/// stays responsive.
+async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| ApiError::Business(format!("Port de retour OAuth indisponible : {e}")))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| ApiError::Business(format!("Port de retour OAuth indisponible : {e}")))?
+        .port();
+    let verifier_seed = format!(
+        "{}{}",
+        crate::local_store::gen_uuid_like().replace('-', ""),
+        crate::local_store::gen_uuid_like().replace('-', "")
+    );
+    let challenge = pkce_challenge(&verifier_seed);
+    let state = crate::local_store::gen_uuid_like();
+    let url = build_authorize_url(&config.base_url, port, &challenge, &state);
+
+    std::process::Command::new("cmd")
+        .args(["/C", "start", "", &url])
+        .spawn()
+        .map_err(|e| ApiError::Business(format!("Impossible d’ouvrir le navigateur : {e}")))?;
+
+    let accepted = tokio::time::timeout(std::time::Duration::from_secs(180), listener.accept())
+        .await
+        .map_err(|_| ApiError::Business("Délai dépassé : aucun retour de Google.".to_string()))?
+        .map_err(|e| ApiError::Network(e.to_string()))?;
+    let (mut stream, _) = accepted;
+    let mut buf = vec![0u8; 8192];
+    let read =
+        tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut buf)).await;
+    let request_text = match read {
+        Ok(Ok(n)) => String::from_utf8_lossy(&buf[..n]).into_owned(),
+        _ => String::new(),
+    };
+    let html = "<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;text-align:center;padding:48px\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        html.len(),
+        html
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+    let _ = stream.flush().await;
+
+    let first_line = request_text.lines().next().unwrap_or("");
+    let (code, returned_state) = parse_callback_request(first_line).ok_or_else(|| {
+        ApiError::Business("Retour de Google invalide (code manquant).".to_string())
+    })?;
+    if returned_state != state {
+        return Err(ApiError::Business(
+            "État OAuth invalide (réponse ignorée).".to_string(),
+        ));
+    }
+    let mut client = Client::new(config);
+    client.exchange_pkce(&code, &verifier_seed).await
+}
+
 pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
     let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel::<Cmd>();
     std::thread::spawn(move || {
@@ -284,6 +458,32 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                     Cmd::Logout => {
                         if let Some(c) = client.as_mut() {
                             c.clear_session();
+                        }
+                    }
+                    Cmd::GoogleLogin => {
+                        let config = client.as_ref().map(|c| c.config().clone());
+                        match config {
+                            Some(config) => {
+                                let task_tx = tx.clone();
+                                tokio::spawn(async move {
+                                    let result = run_google_pkce(config).await;
+                                    let _ = task_tx.send(Msg::GoogleSession(result));
+                                });
+                            }
+                            None => {
+                                let _ = tx.send(Msg::GoogleSession(Err(ApiError::Business(
+                                    "Configuration Supabase manquante. Ouvrez Paramètres."
+                                        .to_string(),
+                                ))));
+                            }
+                        }
+                    }
+                    Cmd::AdoptSession {
+                        access_token,
+                        refresh_token,
+                    } => {
+                        if let Some(c) = client.as_mut() {
+                            c.set_tokens(access_token, refresh_token);
                         }
                     }
                     Cmd::RestoreSession(refresh_token) => {
@@ -1037,4 +1237,38 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
         });
     });
     cmd_tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_challenge_matches_rfc7636_vector() {
+        assert_eq!(
+            pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[test]
+    fn authorize_url_encodes_loopback_redirect() {
+        let url = build_authorize_url("https://demo.supabase.co/", 54321, "chal-lenge_1", "st ate");
+        assert!(url.starts_with("https://demo.supabase.co/auth/v1/authorize?provider=google"));
+        assert!(url.contains("code_challenge_method=s256"));
+        assert!(url.contains("redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fauth%2Fcallback"));
+        assert!(url.contains("state=st%20ate"));
+    }
+
+    #[test]
+    fn callback_request_parsing() {
+        let parsed =
+            parse_callback_request("GET /auth/callback?code=aBc-123&state=xy%20z HTTP/1.1");
+        assert_eq!(parsed, Some(("aBc-123".to_string(), "xy z".to_string())));
+        assert_eq!(parse_callback_request("GET /favicon.ico HTTP/1.1"), None);
+        assert_eq!(
+            parse_callback_request("GET /auth/callback?state=s HTTP/1.1"),
+            None
+        );
+    }
 }

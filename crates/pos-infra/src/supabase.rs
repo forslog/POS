@@ -98,6 +98,11 @@ impl Client {
         self.refresh_token = Some(token.into());
     }
 
+    pub fn set_tokens(&mut self, access_token: String, refresh_token: String) {
+        self.access_token = Some(access_token);
+        self.refresh_token = Some(refresh_token);
+    }
+
     pub fn clear_session(&mut self) {
         self.access_token = None;
         self.refresh_token = None;
@@ -205,6 +210,37 @@ impl Client {
         }
         let value: Value = serde_json::from_str(&text)
             .map_err(|err| business(format!("Réponse d’authentification illisible : {err}")))?;
+        let session = parse_auth_session(&value)?;
+        self.access_token = Some(session.access_token.clone());
+        self.refresh_token = Some(session.refresh_token.clone());
+        Ok(session)
+    }
+
+    /// Exchanges a PKCE authorization code (Google OAuth via the
+    /// system browser) for a Supabase session.
+    pub async fn exchange_pkce(&mut self, code: &str, verifier: &str) -> ApiResult<AuthSession> {
+        let url = self.url("auth/v1/token", &[("grant_type", "pkce".to_string())]);
+        let body = json!({ "auth_code": code, "code_verifier": verifier });
+        let response = match self
+            .http
+            .post(url)
+            .header("apikey", &self.config.publishable_key)
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(err) => return Err(ApiError::Network(err.to_string())),
+        };
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            let message = extract_error_message(&text)
+                .unwrap_or_else(|| "Échange du code OAuth refusé.".to_string());
+            return Err(business(message));
+        }
+        let value: Value = serde_json::from_str(&text)
+            .map_err(|err| business(format!("Réponse de session illisible : {err}")))?;
         let session = parse_auth_session(&value)?;
         self.access_token = Some(session.access_token.clone());
         self.refresh_token = Some(session.refresh_token.clone());
@@ -536,7 +572,7 @@ fn extract_error_message(text: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-fn parse_auth_session(value: &Value) -> ApiResult<AuthSession> {
+pub(crate) fn parse_auth_session(value: &Value) -> ApiResult<AuthSession> {
     let user = value.get("user").cloned().unwrap_or(Value::Null);
     Ok(AuthSession {
         access_token: req_str(value, "access_token")?,

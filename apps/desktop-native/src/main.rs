@@ -22,8 +22,8 @@ use pos_core::*;
 use pos_infra::local_store::*;
 use pos_infra::protocol::{spawn_backend, Cmd, CmdSender, Msg, MsgReceiver};
 use pos_infra::supabase::{
-    build_adjust_stock_body, build_create_product_body, build_update_product_body,
-    ClosedSessionInfo, ProductWritePayload, SupabaseConfig, WorkspaceData,
+    build_adjust_stock_body, build_create_product_body, build_update_product_body, ApiError,
+    AuthSession, ClosedSessionInfo, ProductWritePayload, SupabaseConfig, WorkspaceData,
 };
 
 // ---------------------------------------------------------------------------
@@ -544,6 +544,35 @@ impl PosApp {
 
     // -- actions ------------------------------------------------------------
 
+    fn on_session_ready(&mut self, result: Result<AuthSession, ApiError>, adopt_in_worker: bool) {
+        self.busy = false;
+        match result {
+            Ok(session) => {
+                if adopt_in_worker {
+                    let _ = self.cmd_tx.send(Cmd::AdoptSession {
+                        access_token: session.access_token.clone(),
+                        refresh_token: session.refresh_token.clone(),
+                    });
+                }
+                self.user_id = Some(session.user_id.clone());
+                self.settings.last_email = session.email.clone();
+                let _ = self.cmd_tx.send(Cmd::PersistSession {
+                    refresh_token: session.refresh_token.clone(),
+                    email: session.email.clone(),
+                });
+                self.password.clear();
+                self.error = None;
+                self.send(Cmd::LoadMemberships {
+                    user_id: session.user_id,
+                });
+            }
+            Err(err) => {
+                self.error = Some(err.to_string());
+                let _ = self.cmd_tx.send(Cmd::ClearToken);
+            }
+        }
+    }
+
     fn do_login(&mut self) {
         self.error = None;
         self.notice = None;
@@ -834,26 +863,10 @@ impl PosApp {
     fn apply_msg(&mut self, msg: Msg) {
         match msg {
             Msg::SessionReady(result) => {
-                self.busy = false;
-                match result {
-                    Ok(session) => {
-                        self.user_id = Some(session.user_id.clone());
-                        self.settings.last_email = session.email.clone();
-                        let _ = self.cmd_tx.send(Cmd::PersistSession {
-                            refresh_token: session.refresh_token.clone(),
-                            email: session.email.clone(),
-                        });
-                        self.password.clear();
-                        self.error = None;
-                        self.send(Cmd::LoadMemberships {
-                            user_id: session.user_id,
-                        });
-                    }
-                    Err(err) => {
-                        self.error = Some(err.to_string());
-                        let _ = self.cmd_tx.send(Cmd::ClearToken);
-                    }
-                }
+                self.on_session_ready(result, false);
+            }
+            Msg::GoogleSession(result) => {
+                self.on_session_ready(result, true);
             }
             Msg::Memberships(result) => match result {
                 Ok(mut memberships) => {

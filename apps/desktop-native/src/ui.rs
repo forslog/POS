@@ -8,6 +8,7 @@ use pos_core::*;
 impl PosApp {
     pub(crate) fn show_login(&mut self, ctx: &egui::Context) {
         let mut do_login = false;
+        let mut do_google = false;
         let mut do_save_config = false;
         egui::Window::new("POS — Connexion")
             .collapsible(false)
@@ -59,6 +60,15 @@ impl PosApp {
                 {
                     do_login = true;
                 }
+                if ui
+                    .add_enabled(
+                        !self.busy && self.config.is_some(),
+                        egui::Button::new("Se connecter avec Google"),
+                    )
+                    .clicked()
+                {
+                    do_google = true;
+                }
                 if self.busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -82,7 +92,7 @@ impl PosApp {
                 ui.add_space(6.0);
                 ui.label(
                     egui::RichText::new(
-                        "Connexion email/mot de passe Supabase. Le jeton de session est conservé dans le gestionnaire d’identifiants windows.",
+                        "Connexion email/mot de passe ou Google (navigateur système, retour automatique). Le jeton de session est conservé dans le gestionnaire d’identifiants windows.",
                     )
                     .small(),
                 );
@@ -92,6 +102,11 @@ impl PosApp {
         }
         if do_login {
             self.do_login();
+        }
+        if do_google {
+            self.error = None;
+            self.notice = None;
+            self.send(Cmd::GoogleLogin);
         }
     }
 

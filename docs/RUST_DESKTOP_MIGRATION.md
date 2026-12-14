@@ -77,9 +77,13 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      `pos_open_register_session`, `pos_close_register_session`, `pos_create_product`,
      `pos_update_product`, `pos_adjust_stock`) — mapping des lignes calqué sur
      `src/App.tsx` / `src/lib/posTransactions.ts`, testé contre un faux serveur local.
-   - Auth email/mot de passe Supabase ; jeton de rafraîchissement dans le
-     gestionnaire d’identifiants windows (`keyring`), rafraîchissement automatique
-     sur 401. Google OAuth n’est pas disponible dans l’exe natif (email/mot de passe).
+   - Auth email/mot de passe + **Google OAuth natif** (PKCE dans le navigateur
+     système, retour loopback `http://127.0.0.1:<port>/auth/callback`, échange
+     du code dans le worker) ; jeton de rafraîchissement dans le gestionnaire
+     d’identifiants windows (`keyring`), rafraîchissement automatique sur 401.
+     Prérequis Supabase : autoriser le retour loopback dans Authentication →
+     URL Configuration (motif `http://127.0.0.1:**`), sinon Google/Supabase
+     renverra une erreur de redirection non autorisée.
    - Configuration Supabase : injectée au build CI (`POS_SUPABASE_URL` /
      `POS_SUPABASE_PUBLISHABLE_KEY` depuis les variables/secrets du dépôt),
      sinon surchargeable par variables d’environnement ou par l’écran Paramètres
@@ -111,10 +115,10 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      Zones (validation domaine + `pos_upsert_delivery_zone`) et Membres
      (édition rôle/plafonds/magasins via `pos_update_organization_member` ;
      la création de compte membre passe par les invitations du web).
-   - Reste : impression thermique de ticket, interface arabe (police dédiée).
-   - i18n fr/en complète ; l’arabe exigera une police arabe embarquée (la police
-     par défaut d’egui ne couvre pas l’arabe).
-   - Google OAuth dans l’exe natif (aujourd’hui : email/mot de passe uniquement).
+   - Reste : interface arabe (police dédiée + façonnage), impression USB/série
+     (réseau ESC/POS seul pour l’instant).
+   - i18n fr/en complète ; l’arabe exigera une police arabe embarquée et un
+     façonnage (egui/fontdue ne fait ni ligatures ni ordre RTL).
 
 4. **M4 — Bascule de la release Windows (faite pour l’exe)**
    - `release.yml` : le job Windows construit `apps/desktop-native`
