@@ -2175,6 +2175,26 @@ export function BackofficeView({
                           <td className="py-3 pr-4 text-right font-mono-tabular">{(m.maxDiscountBps / 100).toFixed(0)}%</td>
                           <td className="py-3 pr-4 text-right font-mono-tabular">{formatMoneyDzd(m.maxRefundMinor)}</td>
                           <td className="py-3 text-right">
+                            {['owner','admin'].includes(actor.role)
+                              && (actor.role === 'owner' || !['owner','admin'].includes(m.role)) && (
+                              <button
+                                type="button"
+                                disabled={memberSaving}
+                                onClick={() => {
+                                  setEditingMemberId(m.id);
+                                  setMemberDraft({
+                                    role: m.role,
+                                    isActive: m.isActive,
+                                    maxDiscountPercent: String(m.maxDiscountBps / 100),
+                                    maxRefundDzd: String(m.maxRefundMinor / 100),
+                                    storeIds: [...m.storeIds],
+                                  });
+                                }}
+                                className="rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-50"
+                              >
+                                Gérer
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2182,6 +2202,115 @@ export function BackofficeView({
                   </table>
                 </div>
               </div>
+
+              {editingMemberId && (() => {
+                const editingMember = activeMembersList.find((member) => member.id === editingMemberId);
+                if (!editingMember) return null;
+                const isSelf = editingMember.authUserId === actor.authUserId;
+                const needsStoreScope = !['owner','admin'].includes(memberDraft.role);
+                return (
+                  <form
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      if (memberSaving) return;
+                      const discountPercent = Number(memberDraft.maxDiscountPercent);
+                      const refundDzd = Number(memberDraft.maxRefundDzd);
+                      if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100
+                          || !Number.isFinite(refundDzd) || refundDzd < 0 || refundDzd > 90000000000000) {
+                        setFeedback('Les plafonds de remise ou de remboursement sont invalides.');
+                        return;
+                      }
+                      if (needsStoreScope && memberDraft.storeIds.length === 0) {
+                        setFeedback('Attribuez au moins un magasin à ce rôle opérationnel.');
+                        return;
+                      }
+                      setMemberSaving(true);
+                      try {
+                        await onUpdateOrganizationMember({
+                          memberId: editingMember.id,
+                          role: memberDraft.role,
+                          isActive: memberDraft.isActive,
+                          maxDiscountBps: Math.round(discountPercent * 100),
+                          maxRefundMinor: Math.round(refundDzd * 100),
+                          storeIds: memberDraft.storeIds,
+                          expectedUpdatedAt: editingMember.updatedAt,
+                        });
+                        setEditingMemberId(null);
+                        setFeedback('Rôle, statut, plafonds et magasins du membre enregistrés.');
+                      } catch (err) {
+                        setFeedback(err instanceof Error ? err.message : 'Modification du membre impossible.');
+                      } finally {
+                        setMemberSaving(false);
+                      }
+                    }}
+                    className="mt-4 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold">Gérer {editingMember.displayName || editingMember.email}</h3>
+                        <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">{editingMember.email}</p>
+                      </div>
+                      <button type="button" onClick={() => setEditingMemberId(null)} disabled={memberSaving} aria-label="Fermer">
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="text-xs font-medium">Rôle
+                        <select value={memberDraft.role} disabled={isSelf || memberSaving} onChange={(event) => setMemberDraft((current) => ({ ...current, role: event.target.value as OrganizationMember['role'] }))} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2">
+                          {actor.role === 'owner' && <option value="owner">Owner</option>}
+                          {actor.role === 'owner' && <option value="admin">Admin</option>}
+                          <option value="manager">Manager</option>
+                          <option value="cashier">Caissier</option>
+                          <option value="courier">Livreur</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-medium">Statut
+                        <select value={memberDraft.isActive ? 'active' : 'suspended'} disabled={isSelf || memberSaving} onChange={(event) => setMemberDraft((current) => ({ ...current, isActive: event.target.value === 'active' }))} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2">
+                          <option value="active">Actif</option>
+                          <option value="suspended">Suspendu</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-medium">Plafond remise (%)
+                        <input type="number" min="0" max="100" step="1" value={memberDraft.maxDiscountPercent} onChange={(event) => setMemberDraft((current) => ({ ...current, maxDiscountPercent: event.target.value }))} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2 font-mono-tabular" />
+                      </label>
+                      <label className="text-xs font-medium">Plafond remboursement (DZD)
+                        <input type="number" min="0" max="90000000000000" step="0.01" value={memberDraft.maxRefundDzd} onChange={(event) => setMemberDraft((current) => ({ ...current, maxRefundDzd: event.target.value }))} className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#121714] px-3 py-2 font-mono-tabular" />
+                      </label>
+                    </div>
+                    {needsStoreScope ? (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold">Magasins autorisés</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {activeStoresList.map((store) => (
+                            <label key={store.id} className="flex items-center gap-2 rounded-lg border border-[#E2DDD0] dark:border-[#26302B] px-3 py-2 text-xs">
+                              <input
+                                type="checkbox"
+                                checked={memberDraft.storeIds.includes(store.id)}
+                                disabled={memberSaving}
+                                onChange={(event) => setMemberDraft((current) => ({
+                                  ...current,
+                                  storeIds: event.target.checked
+                                    ? [...current.storeIds, store.id]
+                                    : current.storeIds.filter((id) => id !== store.id),
+                                }))}
+                              />
+                              {store.name}
+                            </label>
+                          ))}
+                        </div>
+                        {activeStoresList.length === 0 && <p className="text-xs text-red-600">Aucun magasin actif disponible pour cette affectation.</p>}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Les rôles Owner et Admin disposent de l’accès à tous les magasins.</p>
+                    )}
+                    {isSelf && <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Votre propre rôle et votre statut ne peuvent pas être modifiés depuis cette session.</p>}
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" disabled={memberSaving} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{memberSaving ? 'Enregistrement…' : 'Enregistrer les droits'}</button>
+                      <button type="button" disabled={memberSaving} onClick={() => setEditingMemberId(null)} className="rounded-lg border border-[#D7D1C3] px-4 py-2 text-xs">Annuler</button>
+                    </div>
+                  </form>
+                );
+              })()}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {[
