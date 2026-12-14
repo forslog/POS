@@ -234,6 +234,9 @@ struct PosApp {
     memb_discount_input: String,
     memb_refund_input: String,
     memb_store_ids: Vec<String>,
+    printer_mode_input: String,
+    printer_host_input: String,
+    printer_port_input: String,
 }
 
 fn js_number(value: f64) -> String {
@@ -390,10 +393,16 @@ impl PosApp {
             memb_discount_input: String::new(),
             memb_refund_input: String::new(),
             memb_store_ids: Vec::new(),
+            printer_mode_input: String::new(),
+            printer_host_input: String::new(),
+            printer_port_input: "9100".to_string(),
         };
 
         let mut app = app;
         app.email = app.settings.last_email.clone();
+        app.printer_mode_input = app.settings.printer_mode.clone();
+        app.printer_host_input = app.settings.printer_host.clone();
+        app.printer_port_input = app.settings.printer_port.to_string();
         let _ = app.cmd_tx.send(Cmd::LoadLocalState);
         if let Some(config) = &config {
             let _ = app.cmd_tx.send(Cmd::Configure(config.clone()));
@@ -1221,6 +1230,13 @@ impl PosApp {
                         });
                         self.notice = Some("Retour mis à jour.".to_string());
                     }
+                    Err(err) => self.error = Some(err.to_string()),
+                }
+            }
+            Msg::ReceiptPrinted(result) => {
+                self.busy = false;
+                match result {
+                    Ok(()) => self.notice = Some("Ticket envoyé à l’imprimante.".to_string()),
                     Err(err) => self.error = Some(err.to_string()),
                 }
             }

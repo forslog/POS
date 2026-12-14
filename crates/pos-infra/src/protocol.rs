@@ -213,6 +213,11 @@ pub enum Cmd {
         store_id: String,
         warehouse_id: String,
     },
+    /// Prints a plain-text receipt through the configured ESC/POS
+    /// network printer (settings are read by the worker).
+    PrintReceipt {
+        text: String,
+    },
     Logout,
 }
 
@@ -249,6 +254,7 @@ pub enum Msg {
     },
     ReturnCreated(Result<ReturnRecord, ApiError>),
     ReturnProcessed(Result<(ReturnRecord, Vec<StockMovement>), ApiError>),
+    ReceiptPrinted(Result<(), ApiError>),
 }
 
 /// UI → backend command channel (owned by the UI, drained by the worker).
@@ -1004,6 +1010,27 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                             ))),
                         };
                         let _ = tx.send(Msg::ReturnProcessed(result));
+                    }
+                    Cmd::PrintReceipt { text } => {
+                        let settings = crate::local_store::load_settings();
+                        let result = if settings.printer_mode == "tcp"
+                            && !settings.printer_host.trim().is_empty()
+                        {
+                            let payload = crate::printer::build_escpos(&text, 42);
+                            crate::printer::print_tcp(
+                                settings.printer_host.trim(),
+                                settings.printer_port,
+                                &payload,
+                            )
+                            .await
+                            .map_err(ApiError::Business)
+                        } else {
+                            Err(ApiError::Business(
+                                "Aucune imprimante réseau configurée (Paramètres)."
+                                    .to_string(),
+                            ))
+                        };
+                        let _ = tx.send(Msg::ReceiptPrinted(result));
                     }
                 }
             }

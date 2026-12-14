@@ -213,6 +213,7 @@ impl PosApp {
         let mut dec: Option<usize> = None;
         let mut remove: Option<usize> = None;
         let mut copy_receipt = false;
+        let mut do_print = false;
         let mut do_scan = false;
 
         egui::SidePanel::right("cart_panel")
@@ -367,6 +368,9 @@ impl PosApp {
                     if ui.button("Copier le ticket").clicked() {
                         copy_receipt = true;
                     }
+                    if ui.button("Imprimer le ticket").clicked() {
+                        do_print = true;
+                    }
                 }
             });
 
@@ -480,6 +484,12 @@ impl PosApp {
             if let Some(sale) = &self.last_sale {
                 ctx.copy_text(Self::receipt_text(sale));
                 self.notice = Some("Ticket copié dans le presse-papiers.".to_string());
+            }
+        }
+        if do_print {
+            if let Some(sale) = &self.last_sale {
+                let text = Self::receipt_text(sale);
+                self.send(Cmd::PrintReceipt { text });
             }
         }
         if let Some(id) = clicked_product {

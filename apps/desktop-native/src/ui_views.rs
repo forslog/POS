@@ -313,6 +313,7 @@ impl PosApp {
         let mut do_save = false;
         let mut do_logout = false;
         let mut do_sync = false;
+        let mut do_save_printer = false;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Paramètres");
             ui.add_space(6.0);
@@ -356,6 +357,44 @@ impl PosApp {
             if !self.pending.is_empty() && ui.button("Synchroniser maintenant").clicked() {
                 do_sync = true;
             }
+            ui.add_space(14.0);
+            ui.separator();
+            ui.heading("Imprimante thermique (réseau ESC/POS)");
+            egui::ComboBox::from_label("Mode")
+                .selected_text(if self.printer_mode_input == "tcp" {
+                    "Réseau TCP"
+                } else {
+                    "Aucune imprimante"
+                })
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(self.printer_mode_input != "tcp", "Aucune imprimante")
+                        .clicked()
+                    {
+                        self.printer_mode_input = String::new();
+                    }
+                    if ui
+                        .selectable_label(self.printer_mode_input == "tcp", "Réseau TCP")
+                        .clicked()
+                    {
+                        self.printer_mode_input = "tcp".to_string();
+                    }
+                });
+            ui.horizontal(|ui| {
+                ui.label("Adresse IP :");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.printer_host_input)
+                        .hint_text("192.168.1.50")
+                        .desired_width(170.0),
+                );
+                ui.label("Port :");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.printer_port_input).desired_width(70.0),
+                );
+            });
+            if ui.button("Enregistrer l’imprimante").clicked() {
+                do_save_printer = true;
+            }
             ui.add_space(10.0);
             if ui.button("Se déconnecter").clicked() {
                 do_logout = true;
@@ -367,6 +406,15 @@ impl PosApp {
         });
         if do_save {
             self.save_config_from_inputs();
+        }
+        if do_save_printer {
+            self.settings.printer_mode = self.printer_mode_input.clone();
+            self.settings.printer_host = self.printer_host_input.trim().to_string();
+            self.settings.printer_port = self.printer_port_input.trim().parse().unwrap_or(9100);
+            let _ = self.cmd_tx.send(Cmd::SaveSettings {
+                settings: self.settings.clone(),
+            });
+            self.notice = Some("Configuration imprimante enregistrée.".to_string());
         }
         if do_sync {
             self.sync_pending();

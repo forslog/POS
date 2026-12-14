@@ -45,11 +45,36 @@ pub fn app_data_dir() -> PathBuf {
     dir
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+fn default_printer_port() -> u16 {
+    9100
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub supabase_url: String,
     pub publishable_key: String,
+    #[serde(default)]
     pub last_email: String,
+    /// "" or "none" = no printer, "tcp" = network ESC/POS printer.
+    #[serde(default)]
+    pub printer_mode: String,
+    #[serde(default)]
+    pub printer_host: String,
+    #[serde(default = "default_printer_port")]
+    pub printer_port: u16,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            supabase_url: String::new(),
+            publishable_key: String::new(),
+            last_email: String::new(),
+            printer_mode: String::new(),
+            printer_host: String::new(),
+            printer_port: default_printer_port(),
+        }
+    }
 }
 
 fn settings_path() -> PathBuf {

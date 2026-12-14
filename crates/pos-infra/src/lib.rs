@@ -10,6 +10,7 @@
 
 pub mod local_store;
 pub mod orders_client;
+pub mod printer;
 pub mod protocol;
 pub mod purchasing_client;
 pub mod supabase;
