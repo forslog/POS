@@ -477,7 +477,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setState({ status: 'signed_out' });
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         const current = stateRef.current;
-        const sameIdentity = 'user' in current && current.user.id === session.user.id;
+        const sameIdentity = 'user' in current && current.user?.id === session.user.id;
         if (sameIdentity && current.status !== 'error' && event === 'SIGNED_IN') {
           // Supabase can re-emit SIGNED_IN after tab focus/visibility changes.
           // Do not reload memberships or replace the active POS screen.
