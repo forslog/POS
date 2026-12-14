@@ -975,7 +975,7 @@ export function BackofficeView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSupFormOpen(!supFormOpen)}
+                    onClick={() => { setSupFormOpen(!supFormOpen); setEditingSupplierId(null); setSupIsActive(true); }}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -988,6 +988,7 @@ export function BackofficeView({
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (purchasingSaving) return;
+                      const wasEditingSupplier = Boolean(editingSupplierId);
                       setPurchasingSaving(true);
                       try {
                         if (editingSupplierId) {
@@ -1021,7 +1022,7 @@ export function BackofficeView({
                         setSupEmail('');
                         setSupNif('');
                         setSupFormOpen(false);
-                        setFeedback(editingSupplierId ? 'Fournisseur modifié.' : 'Fournisseur enregistré dans la base de données.');
+                        setFeedback(wasEditingSupplier ? 'Fournisseur modifié.' : 'Fournisseur enregistré dans la base de données.');
                       } catch (err) {
                         setFeedback(err instanceof Error ? err.message : 'Échec de création du fournisseur.');
                       } finally {
