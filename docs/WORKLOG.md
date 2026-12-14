@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` vérifié au dernier audit : 7c678d7567e51c37bd51fa079196caa1840b4b9a (`fix(cod): resolve idempotent replay before remaining balance checks`).
+> HEAD `main` vérifié après raccordement fournisseur : `f961bef8d3d2bb6da36948e5c2faa588d77aa5b8`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -22,6 +22,15 @@
 11. Les tests physiques/OAuth/compte réel doivent être marqués BLOCKED_EXTERNAL tant qu'ils ne sont pas réalisés ; ne jamais prétendre les avoir exécutés.
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
+
+## Raccordement Backoffice fournisseurs — 14/12/2026
+
+- Audit du HEAD précédent : la RPC `pos_update_supplier(jsonb)` et ses tests étaient présents, mais aucune interface ne l'appelait. Le chargement du référentiel devait inclure les fournisseurs inactifs pour permettre leur réactivation ; la sélection des bons de commande doit, elle, rester limitée aux fournisseurs actifs.
+- Le Backoffice affiche maintenant les fournisseurs actifs et désactivés, expose la modification des coordonnées et du NIF, et permet la désactivation/réactivation sans suppression de l'historique.
+- `App.tsx` appelle la RPC `pos_update_supplier` avec une clé d'idempotence stable par fournisseur et un `expected_updated_at` pour détecter les éditions concurrentes. Le state local est actualisé uniquement après succès RPC.
+- Le sélecteur de création de bons de commande ne propose que les fournisseurs actifs.
+- Commits sur `main` : `718aed1` (handler RPC), `e415603` (interface), `e698fdf` (raccordement props), `f961bef` (correction structure formulaire).
+- Validation CI sur le SHA final et recette navigateur restent en attente. Le test SQL `persistent_supplier_purchase_receipts.sql` couvre la RPC, pas le nouveau parcours React. Ne pas déclarer le chantier fournisseurs terminé avant CI verte et recette Owner/Admin.
 
 ## État P0/P1 revalidé — 14/12/2026
 
