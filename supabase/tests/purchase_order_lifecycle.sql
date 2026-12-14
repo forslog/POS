@@ -66,10 +66,14 @@ begin
   if v_org is null then raise exception 'purchase_order_lifecycle_fixture_missing'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_uid,'role','authenticated')::text,true);
 
-  select coalesce(sum(sm.quantity_delta),0) into v_before
-  from public.stock_movements sm
-  where sm.organization_id=v_org and sm.warehouse_id=v_warehouse
-    and sm.product_id=v_product and sm.variant_id is null;
+  select coalesce(
+    (select b.quantity_on_hand from public.stock_balances b
+      where b.organization_id=v_org and b.warehouse_id=v_warehouse
+        and b.product_id=v_product and b.variant_id is null limit 1),
+    (select coalesce(sum(sm.quantity_delta),0) from public.stock_movements sm
+      where sm.organization_id=v_org and sm.warehouse_id=v_warehouse
+        and sm.product_id=v_product and sm.variant_id is null)
+  ) into v_before;
 
 
   v_supplier:=public.pos_create_supplier(jsonb_build_object(
