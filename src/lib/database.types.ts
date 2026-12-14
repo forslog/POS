@@ -2712,6 +2712,9 @@ export type Database = {
       }
       purchase_orders: {
         Row: {
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancellation_reason: string | null
           created_at: string
           created_by: string
           currency: string
@@ -2734,6 +2737,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancellation_reason?: string | null
           created_at?: string
           created_by: string
           currency?: string
