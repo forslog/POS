@@ -41,6 +41,9 @@ export type Database = {
           title: string
         }
         Update: {
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          cancellation_reason?: string | null
           created_at?: string
           entity_id?: string | null
           entity_type?: string | null
@@ -2737,9 +2740,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          cancelled_at?: string | null
-          cancelled_by?: string | null
-          cancellation_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
           cancellation_reason?: string | null
