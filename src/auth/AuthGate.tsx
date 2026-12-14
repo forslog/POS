@@ -67,6 +67,7 @@ type AuthState =
   | { status: 'signed_out' }
   | { status: 'checking_session'; user: User }
   | { status: 'no_membership'; user: User }
+  | { status: 'account_owner_no_organization'; user: User; accountId: string }
   | { status: 'account_admin_no_organization'; user: User; accountId: string }
   | { status: 'system_owner'; user: User }
   | { status: 'ready'; user: User; memberships: Membership[] }
@@ -212,6 +213,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
         currentUrl.searchParams.delete('invite');
         window.history.replaceState({}, '', currentUrl.toString());
       }
+      const { data: accountMemberships, error: accountMembershipError } = await supabase
+        .from('customer_account_members')
+        .select('account_id, role, organization_id')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .limit(20);
+      if (accountMembershipError) throw new Error('Impossible de vérifier le compte acheteur : ' + accountMembershipError.message);
+      const ownerMembership = (accountMemberships || []).find((membership) => membership.role === 'account_owner');
+      if (ownerMembership?.account_id) {
+        setHasOperationalStore(false);
+        setState({ status: 'account_owner_no_organization', user, accountId: ownerMembership.account_id });
+        return;
+      }
       const memberships = await requestSession(user);
       if (memberships.length) {
         // A user may belong to several organizations and hold different roles in each.
@@ -236,16 +250,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setHasOperationalStore((stores || []).length > 0);
         setState({ status: 'ready', user, memberships });
       } else {
-        const { data: accountMemberships, error: accountMembershipError } = await supabase
-          .from('customer_account_members')
-          .select('account_id')
-          .eq('user_id', user.id)
-          .eq('status', 'active')
-          .limit(1);
-        if (accountMembershipError) throw new Error(`Impossible de vérifier le compte acheteur : ${accountMembershipError.message}`);
-        if (accountMemberships?.[0]?.account_id) {
+        const accountAdminMembership = (accountMemberships || []).find((membership) => membership.role === 'account_admin' && membership.organization_id === null);
+        if (accountAdminMembership?.account_id) {
           setHasOperationalStore(false);
-          setState({ status: 'account_admin_no_organization', user, accountId: accountMemberships[0].account_id });
+          setState({ status: 'account_admin_no_organization', user, accountId: accountAdminMembership.account_id });
         } else {
           setHasOperationalStore(false);
           setState({ status: 'no_membership', user });
@@ -439,7 +447,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function handleCreateAccountOrganization() {
-    if (state.status !== 'account_admin_no_organization') return;
+    if (state.status !== 'account_admin_no_organization' && state.status !== 'account_owner_no_organization') return;
     const name = accountOrganizationName.trim();
     if (name.length < 2 || name.length > 120) {
       setError('Le nom de l’organisation doit contenir entre 2 et 120 caractères.');
