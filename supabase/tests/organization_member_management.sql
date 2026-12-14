@@ -38,7 +38,6 @@ begin
   select m.organization_id,m.firebase_uid,m.id,s.id
   into v_org,v_actor_uid,v_actor_member_id,v_store_id
   from public.organization_members m
-  join auth.users u on u.id::text=m.firebase_uid
   join public.stores s on s.organization_id=m.organization_id and s.status='active' and s.deleted_at is null
   where m.is_active and m.status='active' and m.role='owner'
   order by m.created_at,s.created_at limit 1;
