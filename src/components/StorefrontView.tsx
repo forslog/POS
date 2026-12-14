@@ -62,7 +62,7 @@ export function StorefrontView({
   shopConfig,
 }: StorefrontViewProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
-  const brandLogo = resolveAssetUrl(brand.logoUrl) || '/brand-logo.png';
+  const brandLogo = resolveAssetUrl(brand.logoUrl) || `${import.meta.env.BASE_URL}brand-logo.png`;
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
@@ -192,6 +192,14 @@ export function StorefrontView({
               {brandLogo && (
                 <img
                   src={brandLogo}
+                  onError={(event) => {
+                    if (event.currentTarget.dataset.fallbackApplied === 'true') {
+                      event.currentTarget.hidden = true;
+                      return;
+                    }
+                    event.currentTarget.dataset.fallbackApplied = 'true';
+                    event.currentTarget.src = `${import.meta.env.BASE_URL}brand-logo.png`;
+                  }}
                   alt={`Logo ${brand.shopName}`}
                   className="h-10 w-10 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1 shrink-0"
                 />
