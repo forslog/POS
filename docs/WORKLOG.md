@@ -23,6 +23,18 @@
 12. Une release n'est terminée qu'après publication d'une GitHub Release avec binaires, notes et checksums. Un artefact CI seul n'est pas une release.
 
 
+## Chantier actif — Authentification native Windows vers Supabase Auth — 14/12/2026
+
+- Audit : le backend Rust Tauri exposait uniquement `GET /health`; le frontend chargeait les autorisations après l'authentification Supabase JS, sans vérification d'identité complémentaire dans le processus natif.
+- Implémentation sur `main` : nouveau module `src-tauri/src/supabase_auth.rs`. Il valide le format de l'URL HTTPS, refuse les clés `sb_secret_` et `service_role`, limite les tailles des entrées, désactive les redirections HTTP et interroge `/auth/v1/user` avec le bearer token. Il ne renvoie que l'UUID et l'e-mail de l'identité vérifiée, jamais le jeton.
+- Raccordement Tauri : commande IPC `verify_supabase_session`; le `AuthGate` Windows appelle cette commande et compare l'UUID renvoyé à l'utilisateur de la session Supabase avant `pos_is_system_owner`, les memberships et les permissions. Web et Android conservent leur parcours actuel.
+- Tests unitaires ajoutés pour les URLs HTTP non sûres, les chemins d'URL inattendus et l'absence de jeton dans le résultat sérialisé.
+- Dépendance native ajoutée : `reqwest 0.12` avec TLS Rustls. Aucun secret serveur n'est ajouté au client ou au dépôt. Aucun changement de données Supabase.
+- Commits sur `main` : `afb58f5`, `f58419c`, `e40fe98`, `6a2f073`, `647508f`, `94dd95a`, `571468f`, `005407c`, `57a8669`.
+- **Statut : EN COURS / validation CI en attente.** La commande vérifie l'identité à chaque rafraîchissement de session, mais il n'existe pas encore de session locale Rust persistante, de révocation locale/expiration indépendante, ni de preuve de possession pour les requêtes métier. Aucune route métier locale ne doit être activée avant la conception et les tests de ces contrôles.
+- Recette réelle Windows/OAuth et tests d'expiration/révocation restent `BLOCKED_EXTERNAL`. Ne pas déclarer l'auth native complète sur la seule présence de la commande IPC.
+
+
 ## Chantier 2 — System Owner, sessions Auth et isolation inter-organisations — 14/12/2026
 
 - HEAD de départ revalidé sur `main` : `6f3aece6f1dfe5810c1d701b6b4ff2ddb493fa3a`. Aucun changement de code applicatif ni mutation persistante de compte n'a été effectué pendant cet audit.
