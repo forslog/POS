@@ -1571,3 +1571,13 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - Correctifs committés sur main : \`b554adf\`, \`e6ba45d\`, \`72abfa1\`, documentation \`0d3e018\`.
 - Limite externe restante : le Client Secret Google Web enregistré dans Supabase doit être remplacé dans le Dashboard par la valeur active du client OAuth Web Google Cloud. Cette valeur secrète n'est pas accessible via le dépôt et ne doit jamais être commitée ou exposée en variable Vite.
 - Validation CI déclenchée sur main ; attendre la fin des jobs avant de déclarer le build certifié. Une recette réelle sur Android et une nouvelle connexion PWA après correction du secret restent nécessaires.
+
+
+## Refonte UX de l’administration Founder — 14/12/2026
+
+- Interface de la console Founder restructurée sur `main` : en-tête avec état Founder vérifié, indicateurs alimentés par les listes chargées, schéma hiérarchique Founder → compte acheteur → organisations et stepper en quatre étapes.
+- Ajout d’explications contextuelles pour la création d’un compte acheteur, la portée des rôles, les quotas/licences, le cycle de vie des organisations et les limites de la prévisualisation de fusion.
+- Les handlers Supabase, RPC, formulaires, règles d’autorisation, archivage/restauration, attribution Admin et déconnexion sont conservés ; aucune mutation métier ni migration SQL n’a été introduite.
+- Animations d’entrée et pulsation discrète limitées à `opacity/transform`, avec désactivation via `prefers-reduced-motion`.
+- Commits applicatifs sur `main` : `f271bcd079e0753e8bab1b3a181ec46847afc3d4` (structure visuelle), puis `75774cee660a38bcd1b36c4261372ebd13af79af` (explications détaillées).
+- Validation : HEAD vérifié sur le second commit. Aucun run GitHub Actions ni statut de commit n’a été retourné pour ce SHA ; build/typecheck et recette navigateur restent donc **NON VALIDÉS**. Vérifier la console aux largeurs mobile/tablette/desktop avant de clôturer le chantier.
