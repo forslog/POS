@@ -25,6 +25,11 @@ fn token_hash(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
+fn validate_token(token: &str) -> Result<()> {
+    validate_token(token)?;
+    Ok(())
+}
+
 fn new_token() -> String {
     // Two independently generated UUIDv4 values provide 244 bits of random token material.
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
@@ -106,9 +111,11 @@ mod tests {
 
     #[test]
     fn token_validation_rejects_malformed_values() {
-        assert!(token_hash("x").len() == 32);
-        assert!(!("x".len() == 64 && "x".bytes().all(|byte| byte.is_ascii_hexdigit())));
-        let valid_shape = "a".repeat(64);
-        assert!(valid_shape.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(validate_token("x").is_err());
+        assert!(validate_token(&"g".repeat(64)).is_err());
+        assert!(validate_token(&"a".repeat(63)).is_err());
+        assert!(validate_token(&"a".repeat(65)).is_err());
+        assert!(validate_token(&"a".repeat(64)).is_ok());
+        assert!(validate_token(&format!("{}\\n", "a".repeat(63))).is_err());
     }
 }
