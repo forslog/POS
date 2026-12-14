@@ -136,6 +136,15 @@ interface BackofficeViewProps {
     lines: Array<{ purchaseOrderLineId: string; quantity: number; unitCostMinor: number }>;
   }) => Promise<void>;
   onCancelPurchaseOrder: (payload: { purchaseOrderId: string; reason: string; expectedUpdatedAt?: string }) => Promise<void>;
+  onUpdateOrganizationMember: (payload: {
+    memberId: string;
+    role: OrganizationMember['role'];
+    isActive: boolean;
+    maxDiscountBps: number;
+    maxRefundMinor: number;
+    storeIds: string[];
+    expectedUpdatedAt?: string;
+  }) => Promise<void>;
   onOrderTransition: (orderId: string, nextStatus: OrderStatus, note?: string) => void;
   onAssignCourier: (orderId: string, courierUid: string) => void;
   onReconcileCourier: (courierUid: string, handedOverMinor: number, justification: string | undefined, idempotencyKey: string) => Promise<void>;
@@ -205,6 +214,7 @@ export function BackofficeView({
   onReceivePurchaseOrder,
   onUpdatePurchaseOrder,
   onCancelPurchaseOrder,
+  onUpdateOrganizationMember,
   onOrderTransition,
   onAssignCourier,
   onReconcileCourier,
@@ -232,6 +242,9 @@ export function BackofficeView({
   const [stockQty, setStockQty] = useState('10');
   const [stockSaving, setStockSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [memberDraft, setMemberDraft] = useState({ role: 'cashier' as OrganizationMember['role'], isActive: true, maxDiscountPercent: '0', maxRefundDzd: '0', storeIds: [] as string[] });
+  const [memberSaving, setMemberSaving] = useState(false);
   const [zoneId, setZoneId] = useState('');
   const [zoneWilaya, setZoneWilaya] = useState('');
   const [zoneCommune, setZoneCommune] = useState('');
