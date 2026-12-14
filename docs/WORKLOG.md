@@ -4,7 +4,7 @@
 > Dernière consolidation : 14 décembre 2026.
 > Dépôt : https://github.com/forslog/POS
 > Branche autorisée : main uniquement.
-> HEAD `main` revalidé après la consolidation des preuves SQL : `33895ccc2f4bf8eb6244f7963971baaa3f0202d2`.
+> HEAD `main` revalidé après la consolidation des preuves SQL : `8d1d640b845429003d64bec3ce803ad37ca15f3b`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
 ## 0. Règles de reprise obligatoires
@@ -44,6 +44,14 @@
 - **System Owner toujours bloqué externe** : le compte Auth exact attendu n'est pas lié au registre Owner ; aucune promotion ni substitution de compte n'a été faite.
 - CI/Pages : les runs code sur `b376746` sont annulés ; le commit documentaire `33895cc` n'a déclenché aucun workflow (filtres de chemins). Aucun statut vert n'est donc revendiqué pour le HEAD. Les recettes navigateur Owner/Admin, client, livreur et les tests physiques restent à faire.
 - Statut global de ces modules : backend/RPC et tests SQL ciblés largement implémentés/testés ; **pas DONE** avant CI verte, recette UI réelle et validation des parcours externes.
+
+## Revalidation sécurité, TVA et inventaire — 14/12/2026
+
+- Tests rollback-only exécutés sans erreur sur le projet Supabase actif : `tax_configuration.sql`, `stock_count_workflow.sql`, `membership_request_workflow.sql`, `tenant_isolation.sql`, `customer_account_tenancy.sql`, `security_surface_regression.sql`, `system_owner_security.sql`, `security_definer_internal_acl.sql`, `stock_ledger_privileges.sql`, `public_storefront_privacy.sql`, `demo_checkout_rpc_boundary.sql` et `keepalive_insert_only.sql`.
+- Les résultats `set_config`/NOTICE de certains scripts sont des sorties de contrôle ; aucune exception SQL n'a été retournée. Les tests sont transactionnels et leurs scripts annulent leurs mutations.
+- Contrôle Supabase `get_issues(type=all,severity=critical)` : 0 finding critique ; couverture security/performance/health indiquée complète. Des warnings de fonctions SECURITY DEFINER intentionnellement accessibles aux utilisateurs authentifiés persistent : ils ne sont pas révoqués en bloc ; la revue sémantique fonction par fonction et les recettes multi-sessions restent ouvertes.
+- Le test Owner négatif passe, mais la voie positive Owner réelle n'est pas certifiée : le compte attendu n'est pas disponible/lié au registre. Les tests JWT simulés ne remplacent pas la session navigateur réelle.
+- Les tests de TVA et d'inventaire valident les invariants SQL rollback-only, pas le scanner physique, la concurrence multi-caissiers, les crash/reprises de l'interface ni les installations Windows/Android.
 
 ## Raccordement Backoffice fournisseurs — 14/12/2026
 
