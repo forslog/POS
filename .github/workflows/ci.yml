@@ -121,12 +121,17 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2 3 4; do
-            ./gradlew assembleDebug --no-daemon && exit 0
+            ./gradlew assembleDebug --no-daemon && break
             status=$?
             if [ "$attempt" -eq 4 ]; then exit "$status"; fi
             echo "Gradle dependency resolution failed; retrying in 30 seconds (attempt $attempt/4)..."
             sleep 30
           done
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH"
+          echo "Android debug signing certificate (register this SHA-1 in Google Cloud Android OAuth):"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK_PATH" | tee /tmp/pos-debug-apk-cert.txt
+          grep -i "certificate SHA-1 digest" /tmp/pos-debug-apk-cert.txt || { echo "::error::Could not extract debug certificate SHA-1"; exit 1; }
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
