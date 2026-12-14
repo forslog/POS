@@ -80,8 +80,22 @@ begin
   v_result := public.pos_create_account_organization(v_account_a,'Single admin organization two');
   v_org_a2 := (v_result->>'organization_id')::uuid;
 
-  perform set_config('request.jwt.claim.sub',v_global_admin::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_global_admin::text,'role','authenticated')::text,true);
+  -- Reassigning the single global admin revokes the previous admin across every org.
+  perform set_config('request.jwt.claim.sub',v_owner_a::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner_a::text,'role','authenticated')::text,true);
+  perform public.pos_add_customer_account_admin_by_email(
+    v_account_a,'replacement-admin-'||v_replacement_admin::text||'@example.invalid'
+  );
+  select count(*) into v_count from public.customer_account_members
+  where account_id=v_account_a and role='account_admin' and organization_id is null and status='active';
+  if v_count<>1 then raise exception 'SINGLE_ADMIN_MODE_ALLOWED_MULTIPLE_GLOBAL_ADMINS'; end if;
+  select count(*) into v_count from public.organization_members
+  where organization_id in (v_org_a1,v_org_a2) and firebase_uid=v_global_admin::text
+    and status='revoked' and not is_active;
+  if v_count<>2 then raise exception 'REPLACED_GLOBAL_ADMIN_NOT_REVOKED_IN_ALL_ORGS'; end if;
+
+  perform set_config('request.jwt.claim.sub',v_replacement_admin::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_replacement_admin::text,'role','authenticated')::text,true);
   select count(*) into v_count from public.organizations where id in (v_org_a1,v_org_a2);
   if v_count<>2 then raise exception 'GLOBAL_ACCOUNT_ADMIN_CANNOT_ACCESS_ALL_ACCOUNT_ORGS'; end if;
 
