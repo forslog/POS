@@ -190,6 +190,28 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setState({ status: 'system_owner', user });
         return;
       }
+      let pendingInvitationToken = new URLSearchParams(window.location.search).get('invite') || '';
+      if (!pendingInvitationToken) {
+        try { pendingInvitationToken = localStorage.getItem('pos.pending-organization-invitation.v1') || ''; } catch { /* storage optional */ }
+      }
+      if (pendingInvitationToken) {
+        const { data: acceptedInvitation, error: invitationError } = await supabase.rpc('pos_accept_organization_invitation', {
+          p_token: pendingInvitationToken,
+        });
+        if (invitationError) throw new Error(`Impossible d’accepter l’invitation : ${invitationError.message}`);
+        if (!acceptedInvitation || typeof acceptedInvitation !== 'object' || Array.isArray(acceptedInvitation)
+            || typeof (acceptedInvitation as Record<string, unknown>).organization_id !== 'string') {
+          throw new Error('Réponse d’acceptation d’invitation invalide.');
+        }
+        const invitedOrganizationId = (acceptedInvitation as Record<string, unknown>).organization_id as string;
+        try {
+          localStorage.setItem('pos.active-organization.v1', invitedOrganizationId);
+          localStorage.removeItem('pos.pending-organization-invitation.v1');
+        } catch { /* storage optional */ }
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete('invite');
+        window.history.replaceState({}, '', currentUrl.toString());
+      }
       const memberships = await requestSession(user);
       if (memberships.length) {
         // A user may belong to several organizations and hold different roles in each.
@@ -363,12 +385,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
+      const invitationToken = new URLSearchParams(window.location.search).get('invite');
+      if (invitationToken) {
+        try { localStorage.setItem('pos.pending-organization-invitation.v1', invitationToken); } catch { /* storage optional */ }
+      }
       if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
         await signInWithGoogleNative();
       } else if (isWindowsNativeApp()) {
         await signInWithGoogleWindows();
       } else {
         const redirectUrl = new URL(import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0]);
+        if (invitationToken) redirectUrl.searchParams.set('invite', invitationToken);
         redirectUrl.hash = '#/staff';
         const redirectTo = redirectUrl.toString();
         const { error: authError } = await supabase.auth.signInWithOAuth({
