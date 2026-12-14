@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { patchAndroidVersion } from './android-version.mjs';
+import { calculateAndroidVersionCode, patchAndroidVersion } from './android-version.mjs';
 
 const root = process.cwd();
 const googleWebClientId = process.env.VITE_GOOGLE_WEB_CLIENT_ID?.trim();
@@ -78,11 +78,7 @@ console.log(`Android Google Sign-In configured in ${activityPath}`);
 const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
 if (!fs.existsSync(gradlePath)) throw new Error('android/app/build.gradle introuvable.');
 const version = (process.env.APP_VERSION || '1.0.0').replace(/^v/, '');
-const stableVersion = version.split('-')[0];
-const [major, minor, patch] = stableVersion.split('.').map(Number);
-if (![major, minor, patch].every(Number.isInteger)) throw new Error(`Version Android invalide : ${version}`);
-const calculatedVersionCode = major * 1_000_000 + minor * 1_000 + patch;
-const versionCode = process.env.ANDROID_VERSION_CODE ? Number(process.env.ANDROID_VERSION_CODE) : calculatedVersionCode;
+const versionCode = calculateAndroidVersionCode(version);
 let gradle = fs.readFileSync(gradlePath, 'utf8');
 gradle = patchAndroidVersion(gradle, version, versionCode);
 fs.writeFileSync(gradlePath, gradle);
