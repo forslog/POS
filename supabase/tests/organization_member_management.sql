@@ -77,6 +77,25 @@ begin
     raise exception 'member_update_idempotency_conflict_not_rejected';
   exception when unique_violation then null;
   end;
+
+  begin
+    perform public.pos_update_organization_member(jsonb_build_object(
+      'organization_id',v_org,'member_id',v_target_id,'idempotency_key',gen_random_uuid()::text,
+      'role','cashier','is_active',true,'max_discount_bps',500,'max_refund_minor',250000,
+      'store_ids','[]'::jsonb
+    ));
+    raise exception 'operational_member_without_store_scope_not_rejected';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.pos_update_organization_member(jsonb_build_object(
+      'organization_id',v_org,'member_id',v_target_id,'idempotency_key',gen_random_uuid()::text,
+      'role','cashier','is_active',true,'max_discount_bps',500,'max_refund_minor',250000,
+      'store_ids',jsonb_build_array(gen_random_uuid()::text)
+    ));
+    raise exception 'foreign_or_missing_store_scope_not_rejected';
+  exception when invalid_parameter_value then null;
+  end;
   begin
     perform public.pos_update_organization_member(jsonb_build_object(
       'organization_id',v_org,'member_id',v_target_id,'idempotency_key',gen_random_uuid()::text,
