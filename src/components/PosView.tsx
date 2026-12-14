@@ -7,7 +7,6 @@ import {
   computeStockBalance,
   formatMoneyDzd,
   hasPermission,
-  resolveAssetUrl,
   resolveProductFromScan,
   shouldIgnoreDuplicateScanBurst,
 } from '../domain/rules';
@@ -17,6 +16,7 @@ import type { Json } from '../lib/database.types';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import type { PosBottomAction } from './RoleBottomBar';
 import { ZReportModal } from './ZReportModal';
+import { BrandLogo } from './BrandLogo';
 import type { Translations } from '../domain/i18n';
 import type {
   OrganizationMember,
@@ -98,7 +98,6 @@ export function PosView({
   allowReturns = false,
 }: PosViewProps) {
   const brand = shopConfig ?? DEFAULT_SHOP_CONFIG;
-  const receiptLogoSrc = brand.showLogoOnReceipt ? resolveAssetUrl(brand.logoUrl) : undefined;
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Tous');
@@ -1395,9 +1394,9 @@ export function PosView({
             </div>
             <div className="printable-receipt-80mm rounded-xl bg-[#F9F7F2] dark:bg-[#121714] p-4 font-mono-tabular text-xs space-y-2">
               <div className="text-center border-b border-dashed border-[#D7D1C3] dark:border-[#2C3731] pb-2 space-y-1">
-                {receiptLogoSrc && (
-                  <img
-                    src={receiptLogoSrc}
+                {brand.showLogoOnReceipt && (
+                  <BrandLogo
+                    logoUrl={brand.logoUrl}
                     alt={`Logo ${brand.shopName}`}
                     className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
                   />
