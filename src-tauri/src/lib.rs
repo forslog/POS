@@ -38,7 +38,10 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_deep_link::init())
-        .invoke_handler(tauri::generate_handler![get_local_runtime_status, verify_supabase_session])
+        .invoke_handler(tauri::generate_handler![
+            get_local_runtime_status,
+            verify_supabase_session
+        ])
         .setup(|app| {
             #[cfg(all(debug_assertions, windows))]
             {
