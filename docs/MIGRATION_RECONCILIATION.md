@@ -273,3 +273,46 @@ Le relevé précédent comptait les noms distincts, pas toutes les entrées de v
 - Les 34 migrations à nom simple et 22 migrations dont le nom distant contenait déjà l'ancien préfixe ont été réalignées en une seule opération Git atomique sur `main`. Les fichiers actifs locaux sont maintenant exactement appariés aux versions distantes qu'ils représentent.
 - La source d'affectation du premier administrateur reste archivée, car les deux entrées distantes du même nom ne permettent pas d'identifier quelle version correspond au fichier local.
 - La baseline demeure non reproductible tant que les 12 entrées manquantes ne sont pas récupérées et rejouées dans un environnement jetable. Aucun reset, repair ou db push n'a été exécuté.
+
+
+## Reconciliation exacte après les migrations du compte client — 14/12/2026
+
+Contrôle effectué après refetch de main et comparaison stricte du couple version + name entre les fichiers actifs et Supabase :
+
+- Fichiers SQL actifs locaux : **137**.
+- Entrées de migration distantes : **149**.
+- Fichiers locaux sans entrée distante exacte : **0**.
+- Entrées distantes sans fichier local exact : **12**.
+- Mismatches de nom pour une version commune : **0**.
+
+Huit fichiers avaient le bon nom de migration mais un préfixe timestamp local différent du timestamp réellement enregistré à distance. Ils ont été renommés sans modifier leur contenu, en réutilisant les mêmes blobs Git :
+
+| Ancien fichier | Version distante retenue |
+|---|---|
+| 20261214120000_customer_account_owner_and_admin_scope.sql | 20261214093804 |
+| 20261214150000_align_customer_account_roles_and_admin_modes.sql | 20261214100416 |
+| 20261214153000_scope_account_admin_rls_by_organization.sql | 20261214100558 |
+| 20261214160000_revoke_replaced_scoped_account_admin.sql | 20261214100816 |
+| 20261214161000_preserve_archived_org_account_quota.sql | 20261214100914 |
+| 20261214162000_enforce_single_account_admin.sql | 20261214101001 |
+| 20261214163000_customer_account_admin_lifecycle.sql | 20261214103056 |
+| 20261214164000_use_suspended_status_for_revoked_account_admins.sql | 20261214103156 |
+
+Commit de renommage : 8ac9b65e4b6714ca042d87e6134355fa349d1d75. Aucun SQL n'a été exécuté, appliqué, réparé ou rejoué pendant cette réconciliation.
+
+Les 12 entrées distantes sans source locale exacte restent historiques et non reconstituées :
+
+1. 20261211212100 — pos_core_schema_and_storage
+2. 20261211212229 — pos_integrity_bootstrap_and_privileges
+3. 20261211212325 — pos_compat_returns_expenses_and_bootstrap
+4. 20261211212348 — lock_down_admin_rpc_and_helpers
+5. 20261211212449 — pos_store_scoped_rls_storefront_and_realtime
+6. 20261211212614 — pos_public_catalog_and_scoped_access
+7. 20261211212831 — pos_updated_at_and_ledger_immutability
+8. 20261212190030 — pending_membership_requests_and_admin_notifications
+9. 20261212190052 — membership_requests_allow_multi_org_and_validate_decision
+10. 20261212190504 — system_owner_initial_organization_admin_assignment
+11. 20261212190519 — system_owner_initial_organization_admin_assignment
+12. 20261212191404 — 20261212230000_pos_multi_cart_drafts
+
+La correspondance des fichiers actifs récents est désormais exacte, mais la baseline complète demeure non reproductible sans les 12 sources historiques ou un dump officiel vérifié. Ne pas lancer db push, migration repair ou db reset pour supprimer cet écart.
