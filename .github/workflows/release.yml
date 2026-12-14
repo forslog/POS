@@ -208,6 +208,8 @@ jobs:
           npm run android:prepare
       - name: Build and verify signed production APK
         env:
+          APP_VERSION: ${{ needs.build-web.outputs.version }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -245,6 +247,15 @@ jobs:
           test -s "$APK_SRC"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK_SRC"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK_SRC"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK_SRC")"
+          VERSION_NAME="${APP_VERSION#v}"
+          EXPECTED_PACKAGE="package: name='dz.selsebil.pos' versionCode='${ANDROID_VERSION_CODE}' versionName='${VERSION_NAME}'"
+          if ! grep -Fq "$EXPECTED_PACKAGE" <<< "$BADGING"; then
+            echo "::error::APK manifest mismatch. Expected: $EXPECTED_PACKAGE"
+            echo "$BADGING" | grep '^package:' || true
+            exit 1
+          fi
           APK_SIZE="$(stat -c%s "$APK_SRC")"
           if [ "$APK_SIZE" -gt 26214400 ]; then
             echo "::error::Release APK is ${APK_SIZE} bytes; maximum allowed is 26214400 bytes."
@@ -258,6 +269,17 @@ jobs:
           name: android-apk
           path: release-apk/*.apk
           if-no-files-found: error
+      - name: Install and launch APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r "release-apk/pos-${{ needs.build-web.outputs.version }}.apk"
+            adb shell monkey -p dz.selsebil.pos 1
+            adb shell pm path dz.selsebil.pos
 
   publish-github-release:
     name: Publish versioned GitHub Release
