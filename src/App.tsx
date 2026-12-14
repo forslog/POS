@@ -337,7 +337,7 @@ export default function App() {
         supabase.from('suppliers').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('purchase_orders').select('*, purchase_order_lines(*)').eq('organization_id', organizationId).order('created_at', { ascending: false }).range(0, 199),
         supabase.from('organization_members').select('id, organization_id, firebase_uid, display_name, email, role, status, is_active, max_discount_bps, max_refund_minor, updated_at').eq('organization_id', organizationId).range(0, 199),
-        supabase.from('member_store_scopes').select('member_id, store_id').eq('organization_id', organizationId).range(0, 999),
+        supabase.from('member_store_scopes').select('member_id, store_id').eq('organization_id', organizationId).range(0, 4999),
         supabase.from('delivery_zones').select('*').eq('organization_id', organizationId).order('name').range(0, 99),
         supabase.from('stock_movements').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).range(0, 199),
         supabase.from('register_sessions').select('*').eq('organization_id', organizationId).order('opened_at', { ascending: false }).range(0, 199),
