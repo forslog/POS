@@ -111,7 +111,7 @@ async function requestSession(user: User): Promise<Membership[]> {
 function Panel({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-screen flex items-center justify-center bg-[#F3EFE5] dark:bg-[#151A17] p-4 sm:p-6">
-      <section className="w-full max-w-md rounded-2xl border border-[#E2DDD0] dark:border-[#354239] bg-white dark:bg-[#202923] p-5 sm:p-7 shadow-xl text-[#1D2420] dark:text-[#EEF1EE]">
+      <section className="w-full max-w-md rounded-2xl border border-[#E2DDD0] dark:border-[#082F56] bg-white dark:bg-[#061F3A] p-5 sm:p-7 shadow-xl text-[#1D2420] dark:text-[#EEF1EE]">
         {children}
       </section>
     </main>
@@ -128,7 +128,7 @@ function LocalRuntimePanel({ status }: { status: LocalRuntimeStatus | null }) {
         ? 'Arrêté'
         : 'Initialisation';
   return (
-    <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-3">
+    <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-3">
       <div className="flex items-center justify-between gap-3 text-sm font-medium">
         <span>PostgreSQL local · Windows</span>
         <span className={status.state === 'engine_ready' ? 'text-emerald-700' : status.state === 'error' ? 'text-red-600' : 'text-amber-700'}>{label}</span>
@@ -861,15 +861,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
         @media (prefers-reduced-motion: reduce) { .founder-enter,.founder-step,.founder-node { animation: none !important; } }
       `}</style>
       <div className="mx-auto w-full max-w-6xl space-y-6 pb-4">
-        <header className="founder-enter overflow-hidden rounded-3xl border border-[#D8D3C7] bg-[#F5F4EF] p-5 text-[#202923] dark:border-[#354239] dark:bg-[#202923] dark:text-white sm:p-7">
+        <header className="founder-enter overflow-hidden rounded-3xl border border-[#D8D3C7] bg-[#F5F4EF] p-5 text-[#061F3A] dark:border-[#082F56] dark:bg-[#061F3A] dark:text-white sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 rounded-full border border-emerald-700/20 bg-emerald-700/10 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-600" /> Accès Founder vérifié</div>
-              <p className="mt-4 text-xs font-bold uppercase tracking-[.18em] text-[#557461] dark:text-[#A8C5B2]">Administration plateforme</p>
+              <p className="mt-4 text-xs font-bold uppercase tracking-[.18em] text-[#B85D00] dark:text-[#F5C58D]">Administration plateforme</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Console Founder</h1>
               <p className="mt-3 max-w-xl text-sm leading-6 text-[#5F6C64] dark:text-[#B6C1B9]">Gérez les entreprises clientes, leurs licences et leurs organisations depuis un espace transversal. Votre identité Founder est contrôlée par Supabase : elle ne dépend d’aucun membership d’organisation.</p>
             </div>
-            <div className="founder-node flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-emerald-800/15 bg-white text-5xl shadow-sm dark:bg-[#2A3930]" aria-hidden="true">🛡️</div>
+            <div className="founder-node flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-emerald-800/15 bg-white text-5xl shadow-sm dark:bg-[#0B2947]" aria-hidden="true">🛡️</div>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-black/5 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5"><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Comptes acheteurs</div><div className="mt-1 text-2xl font-semibold tabular-nums">{platformAccounts.length}</div></div>
@@ -877,8 +877,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <div className="rounded-2xl border border-black/5 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5"><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Périmètre</div><div className="mt-1 text-sm font-semibold">Plateforme entière</div><div className="text-xs text-[#68756C] dark:text-[#B6C1B9]">Sans rôle opérationnel implicite</div></div>
           </div>
         </header>
-        <section className="founder-enter rounded-2xl border border-[#D8D3C7] bg-white p-4 dark:border-[#354239] dark:bg-[#202923] sm:p-5" aria-labelledby="founder-flow-title">
-          <div><p className="text-xs font-bold uppercase tracking-widest text-[#557461] dark:text-[#A8C5B2]">Vue d’ensemble</p><h2 id="founder-flow-title" className="mt-1 text-lg font-semibold">Comment les accès sont organisés</h2></div>
+        <section className="founder-enter rounded-2xl border border-[#D8D3C7] bg-white p-4 dark:border-[#082F56] dark:bg-[#061F3A] sm:p-5" aria-labelledby="founder-flow-title">
+          <div><p className="text-xs font-bold uppercase tracking-widest text-[#B85D00] dark:text-[#F5C58D]">Vue d’ensemble</p><h2 id="founder-flow-title" className="mt-1 text-lg font-semibold">Comment les accès sont organisés</h2></div>
           <div className="mt-4 grid items-center gap-2 text-center sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <div className="rounded-xl border border-emerald-700/20 bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-2xl" aria-hidden="true">🛡️</div><div className="mt-1 text-sm font-semibold">Founder</div><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Contrôle global de la plateforme</p></div>
             <div className="text-xl font-semibold text-emerald-700" aria-hidden="true">→</div>
@@ -894,11 +894,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
             { n: '02', icon: '🪪', title: 'Gérer la licence', detail: 'Régler le quota, la période et le statut.' },
             { n: '03', icon: '🏬', title: 'Gérer les organisations', detail: 'Créer, attribuer un Admin, archiver ou restaurer.' },
             { n: '04', icon: '🔗', title: 'Analyser une fusion', detail: 'Contrôler les dépendances avant toute décision.' },
-          ].map((step) => <div key={step.n} className="founder-step rounded-xl border border-[#D8D3C7] bg-white p-3 dark:border-[#354239] dark:bg-[#202923]"><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF1EC] text-lg dark:bg-emerald-950/40">{step.icon}</span><span className="text-xs font-bold tracking-widest text-[#557461]">{step.n}</span></div><div className="mt-2 text-sm font-semibold">{step.title}</div><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{step.detail}</p></div>)}
+          ].map((step) => <div key={step.n} className="founder-step rounded-xl border border-[#D8D3C7] bg-white p-3 dark:border-[#082F56] dark:bg-[#061F3A]"><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF1EC] text-lg dark:bg-emerald-950/40">{step.icon}</span><span className="text-xs font-bold tracking-widest text-[#B85D00]">{step.n}</span></div><div className="mt-2 text-sm font-semibold">{step.title}</div><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{step.detail}</p></div>)}
         </nav>
         <div className="space-y-5">
           <div className="flex items-center gap-3 px-1"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">1</span><div><h2 className="text-lg font-semibold">Créer un compte acheteur</h2><p className="text-xs text-slate-500 dark:text-slate-400">Pré-requis : le futur propriétaire doit déjà s’être connecté au moins une fois avec Google et avoir confirmé son adresse.</p></div></div>
-      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Créer un compte acheteur</div>
         <div className="mt-2 rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
           <strong>Ce que cette action crée :</strong> un compte commercial indépendant, lié à un utilisateur déjà confirmé dans Supabase Auth. Cet utilisateur reçoit le rôle <code>account_owner</code> sur le compte acheteur. Il ne reçoit ni le privilège Founder, ni automatiquement un rôle Admin dans chaque organisation.
@@ -909,25 +909,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <label htmlFor="customer-account-name" className="mt-3 block text-xs font-medium">Entreprise cliente</label>
         <input id="customer-account-name" value={customerAccountName} maxLength={160}
           onChange={(event) => setCustomerAccountName(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
           placeholder="Nom de l’entreprise" />
         <label htmlFor="customer-account-admin-email" className="mt-3 block text-xs font-medium">E-mail du propriétaire du compte</label>
         <input id="customer-account-admin-email" type="email" value={customerAccountAdminEmail}
           onChange={(event) => setCustomerAccountAdminEmail(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
           placeholder="proprietaire@entreprise.dz" />
         <label htmlFor="customer-account-quota" className="mt-3 block text-xs font-medium">Quota d’organisations dans la licence</label>
         <input id="customer-account-quota" type="number" min="1" max="10000" step="1" value={customerAccountQuota}
           onChange={(event) => setCustomerAccountQuota(event.target.value)}
-          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+          className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm" />
         <button type="button" onClick={() => void handleCreateCustomerAccount()}
           disabled={customerAccountBusy || customerAccountName.trim().length < 2 || !customerAccountAdminEmail.includes('@')}
-          className="mt-3 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-sm font-semibold text-white disabled:opacity-50">
+          className="mt-3 min-h-10 w-full rounded-lg bg-[#082F56] px-3 text-sm font-semibold text-white disabled:opacity-50">
           {customerAccountBusy ? 'Création sécurisée…' : 'Créer le compte acheteur'}
         </button>
         {customerAccountMessage ? <p className="mt-2 text-xs text-emerald-700">{customerAccountMessage}</p> : null}
       </div>
-      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Comptes acheteurs et licences ({platformAccounts.length})</div>
         <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">La licence détermine la capacité du compte acheteur : nombre maximal d’organisations, période de validité et état d’accès. Une organisation archivée reste comptabilisée dans le quota afin d’éviter qu’un archivage permette de contourner la limite contractuelle.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -996,7 +996,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </ul>
         {licenseMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{licenseMessage}</p> : null}
       </div>
-      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Une organisation est un établissement ou un périmètre opérationnel. L’attribution d’un Admin initial exige un compte Supabase existant et confirmé. L’archivage suspend les accès sans supprimer l’historique ; la restauration réactive l’organisation selon les memberships conservés.</p>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
@@ -1005,7 +1005,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <label htmlFor="initial-admin-email" className="text-xs font-medium">Compte existant confirmé à désigner Admin initial</label>
           <input id="initial-admin-email" type="email" value={initialAdminEmail}
             onChange={(event) => setInitialAdminEmail(event.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 bg-transparent text-sm"
+            className="mt-1 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 bg-transparent text-sm"
             placeholder="admin@exemple.com" />
           <p className="mt-1 text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">
             Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Aucun Owner organisationnel n’est créé.
@@ -1085,13 +1085,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
           ) : null}
         </div>
       </div>
-      <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+      <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Créer une organisation</div>
         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Cette action crée un périmètre organisationnel sans fabriquer de membership Owner. Après création, utilisez « Attribuer Admin initial » pour associer un utilisateur existant et confirmé. Le rôle Founder reste réservé au registre système.</p>
         <input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)}
-          maxLength={120} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 bg-transparent" placeholder="Nom de l’organisation" />
+          maxLength={120} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 bg-transparent" placeholder="Nom de l’organisation" />
         <button onClick={() => void handleCreateOrganization()} disabled={busy}
-          className="mt-3 min-h-[44px] w-full rounded-lg bg-[#2F684E] text-white p-3 font-medium disabled:opacity-50">
+          className="mt-3 min-h-[44px] w-full rounded-lg bg-[#082F56] text-white p-3 font-medium disabled:opacity-50">
           {busy ? 'Création…' : 'Créer sans membership Owner'}
         </button>
       </div>
@@ -1099,7 +1099,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       {restoreTarget ? (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="restore-organization-title"
-            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#354239] dark:bg-[#202923] sm:rounded-2xl">
+            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#082F56] dark:bg-[#061F3A] sm:rounded-2xl">
             <h2 id="restore-organization-title" className="text-lg font-semibold">Restaurer l’organisation</h2>
             <p className="mt-2 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
               L’organisation sera réactivée et les memberships retrouveront les statuts et rôles enregistrés avant l’archivage.
@@ -1121,7 +1121,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       {archiveTarget ? (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="archive-organization-title"
-            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#354239] dark:bg-[#202923] sm:rounded-2xl">
+            className="w-full max-w-lg rounded-t-2xl border bg-white p-5 shadow-2xl dark:border-[#082F56] dark:bg-[#061F3A] sm:rounded-2xl">
             <h2 id="archive-organization-title" className="text-lg font-semibold">Archiver l’organisation</h2>
             <p className="mt-2 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
               L’organisation sera retirée du site public et ses memberships suspendus. Les produits, commandes, ventes, stocks et journaux seront conservés. Cette opération est réversible par restauration.
@@ -1140,7 +1140,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </section>
         </div>
       ) : null}
-      <button onClick={() => void handleSignOut()} className="mt-5 min-h-[48px] w-full rounded-xl border border-[#D8D3C7] bg-white p-3 font-semibold transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:border-[#354239] dark:bg-[#202923] dark:hover:bg-white/5">Se déconnecter</button>
+      <button onClick={() => void handleSignOut()} className="mt-5 min-h-[48px] w-full rounded-xl border border-[#D8D3C7] bg-white p-3 font-semibold transition hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:border-[#082F56] dark:bg-[#061F3A] dark:hover:bg-white/5">Se déconnecter</button>
         </div>
       </div>
     </Panel>;
@@ -1149,12 +1149,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'account_admin_no_organization' || state.status === 'account_owner_no_organization') {
     const isAccountOwner = state.status === 'account_owner_no_organization';
     return <Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Gérer le compte et ses organisations</h1>
+      <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Gérer le compte et ses organisations</h1>
       <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {isAccountOwner ? 'Votre rôle account_owner est confirmé par PostgreSQL. Vous gérez le compte commercial, sans privilèges Founder.' : 'Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur.'}
       </p>
-      {isAccountOwner ? <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-3">
+      {isAccountOwner ? <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-3">
         <label htmlFor="account-admin-mode" className="block text-xs font-medium">Mode d’administration</label>
         <select id="account-admin-mode" value={accountAdminMode} onChange={(event) => setAccountAdminMode(event.target.value as 'single_admin' | 'per_organization')}
           className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm">
@@ -1172,9 +1172,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
             placeholder="admin@entreprise.dz" className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm" />
           <button type="button" onClick={() => void handleAssignAccountAdmin()}
             disabled={accountOrganizationBusy || !accountAdminEmail.includes('@') || (accountAdminMode === 'per_organization' && !accountAdminOrganizationId)}
-            className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-sm font-semibold text-white disabled:opacity-50">Attribuer l’administrateur</button>
+            className="mt-2 min-h-10 w-full rounded-lg bg-[#082F56] px-3 text-sm font-semibold text-white disabled:opacity-50">Attribuer l’administrateur</button>
         </div>
-        <div className="mt-4 border-t border-[#D8D3C7] dark:border-[#354239] pt-3">
+        <div className="mt-4 border-t border-[#D8D3C7] dark:border-[#082F56] pt-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold">Administrateurs attribués</p>
             <button type="button" onClick={() => void handleLoadAccountAdmins()} disabled={accountAdminsBusy}
@@ -1183,7 +1183,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </button>
           </div>
           {accountAdmins.length ? <ul className="mt-2 space-y-2">
-            {accountAdmins.map((admin) => <li key={admin.user_id + (admin.organization_id || 'account')} className="rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 text-xs">
+            {accountAdmins.map((admin) => <li key={admin.user_id + (admin.organization_id || 'account')} className="rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 text-xs">
               <div className="font-semibold">{admin.display_name || admin.email}</div>
               <div className="text-[#5F6C64] dark:text-[#B6C1B9]">{admin.email} · {admin.organization_name || 'Tout le compte'} · {admin.status}</div>
               {admin.status === 'active' ? <button type="button" onClick={() => void handleRevokeAccountAdmin(admin.organization_id)}
@@ -1192,22 +1192,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </ul> : <p className="mt-2 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Aucun administrateur chargé. Appuyez sur Actualiser.</p>}
         </div>
       </div> : null}
-      {accountOrganizations.length ? <div className="mt-4 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">
+      {accountOrganizations.length ? <div className="mt-4 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">
         <p className="text-xs font-semibold">Organisations du compte</p>
         <ul className="mt-2 space-y-1 text-sm">{accountOrganizations.map((org) => <li key={org.id}>{org.name}</li>)}</ul>
       </div> : null}
       <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
       <input id="account-organization-name" value={accountOrganizationName}
         onChange={(event) => setAccountOrganizationName(event.target.value)}
-        maxLength={120} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm"
+        maxLength={120} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
         placeholder="Nom du magasin ou établissement" />
       {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
       <button type="button" onClick={() => void handleCreateAccountOrganization()}
         disabled={accountOrganizationBusy || accountOrganizationName.trim().length < 2}
-        className="mt-4 min-h-11 w-full rounded-lg bg-[#2F684E] px-4 text-sm font-semibold text-white disabled:opacity-50">
+        className="mt-4 min-h-11 w-full rounded-lg bg-[#082F56] px-4 text-sm font-semibold text-white disabled:opacity-50">
         {accountOrganizationBusy ? 'Création transactionnelle…' : 'Créer l’organisation'}
       </button>
-      <button onClick={() => void handleSignOut()} className="mt-3 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
+      <button onClick={() => void handleSignOut()} className="mt-3 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">Se déconnecter</button>
     </Panel>;
   }
 
@@ -1225,8 +1225,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
     }
     return <OrganizationContext.Provider value={context}><Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Identité vérifiée</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">Compte autorisé</h1>
+      <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Identité vérifiée</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Compte autorisé</h1>
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
@@ -1235,12 +1235,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
         Aucun magasin actif n’est configuré dans cette organisation. Créez les données d’exemple ou configurez un magasin avant d’ouvrir l’espace métier.
       </p>
       {['owner', 'admin'].includes(membership.role) ? (
-        <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#354239] p-4">
+        <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
           <div className="font-medium text-sm">Jeu de données d’exemple (facultatif)</div>
           <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
             Insère dans cette organisation Supabase un magasin, un dépôt, une caisse, trois produits et une zone. Aucun client, vente ou paiement fictif n’est créé.
           </p>
-          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 font-medium disabled:opacity-50">
+          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 font-medium disabled:opacity-50">
             {seedBusy ? 'Insertion dans Supabase…' : 'Créer les données d’exemple dans Supabase'}
           </button>
           {seedMessage ? <p className="mt-2 text-xs text-emerald-700">{seedMessage}</p> : null}
@@ -1250,12 +1250,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <button
         type="button"
         onClick={() => setTutorialOpen(true)}
-        className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
+        className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 text-xs font-semibold text-[#082F56] dark:text-[#FFD29A] hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947]"
       >
         <BookOpen className="h-3.5 w-3.5" />
         <span>Guide nouvel utilisateur</span>
       </button>
-      <button onClick={() => void handleSignOut()} className="mt-2.5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3">Se déconnecter</button>
+      <button onClick={() => void handleSignOut()} className="mt-2.5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">Se déconnecter</button>
     </Panel>
     <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
     </OrganizationContext.Provider>;
@@ -1268,7 +1268,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state.status === 'configuration_error') {
     return <>
       <Panel>
-        <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">Installation client</p>
+        <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Installation client</p>
         <h1 className="text-xl font-semibold mt-2 mb-3">Connecter le projet Supabase</h1>
         <p className="text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
           Chaque commerce utilise son propre projet Supabase. Renseignez l’URL du projet et sa clé publique. Cette configuration est enregistrée sur cet appareil ; aucune clé secrète serveur n’est acceptée.
@@ -1288,17 +1288,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <input id="supabase-project-url" type="url" required value={supabaseUrlDraft}
               onChange={(event) => setSupabaseUrlDraft(event.target.value)}
               placeholder="https://xxxx.supabase.co"
-              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm" />
           </div>
           <div>
             <label htmlFor="supabase-publishable-key" className="block text-xs font-medium mb-1">Clé publique (publishable / anon)</label>
             <input id="supabase-publishable-key" type="password" required value={supabaseKeyDraft}
               onChange={(event) => setSupabaseKeyDraft(event.target.value)}
               autoComplete="off" placeholder="sb_publishable_…"
-              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#354239] bg-transparent px-3 text-sm" />
+              className="w-full min-h-[44px] rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm" />
           </div>
           {supabaseConfigError ? <p role="alert" className="text-sm text-red-600">{supabaseConfigError}</p> : null}
-          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#2F684E] px-4 py-2.5 text-sm font-semibold text-white">
+          <button type="submit" className="min-h-[44px] w-full rounded-lg bg-[#082F56] px-4 py-2.5 text-sm font-semibold text-white">
             Enregistrer et connecter ce commerce
           </button>
         </form>
@@ -1306,7 +1306,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           Le schéma et les migrations requis doivent être installés dans le projet avant la première connexion.
         </p>
         <button type="button" onClick={() => setTutorialOpen(true)}
-          className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]">
+          className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 text-xs font-semibold text-[#082F56] dark:text-[#FFD29A] hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947]">
           <BookOpen className="h-3.5 w-3.5" /><span>Guide nouvel utilisateur</span>
         </button>
       </Panel>
@@ -1317,8 +1317,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return <>
   <Panel>
     <div className="mb-6">
-      <p className="text-xs font-semibold tracking-widest text-[#2F684E] uppercase">POS · Compte sécurisé</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#202923] dark:text-white">
+      <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">POS · Compte sécurisé</p>
+      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">
         {state.status === 'no_membership' ? 'Accès en attente' : 'Connexion'}
       </h1>
       <p className="mt-2 break-words text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
@@ -1340,7 +1340,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <button onClick={() => void handleSignOut()} className="min-h-[44px] w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
       <button onClick={() => void handleGoogleSignIn()} disabled={busy}
-        className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E] disabled:opacity-50">
+        className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947] disabled:opacity-50">
         {busy ? 'Connexion à Google…' : 'Continuer avec Google'}
       </button>
     )}
@@ -1350,11 +1350,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     {state.status === 'error' && state.user && (
       <button onClick={() => void refreshSession(state.user!)} className="mt-3 min-h-[44px] text-sm underline">Réessayer</button>
     )}
-    <div className="mt-5 border-t border-[#E2DDD0] dark:border-[#354239] pt-4">
+    <div className="mt-5 border-t border-[#E2DDD0] dark:border-[#082F56] pt-4">
       <button
         type="button"
         onClick={() => setTutorialOpen(true)}
-        className="min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#354239] p-2.5 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#F3EFE5] dark:hover:bg-[#2A352E]"
+        className="min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 text-xs font-semibold text-[#082F56] dark:text-[#FFD29A] hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947]"
       >
         <BookOpen className="h-3.5 w-3.5" />
         <span>Guide nouvel utilisateur</span>

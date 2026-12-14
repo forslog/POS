@@ -784,7 +784,7 @@ export function PosView({
               type="button"
               onClick={() => void submitOpenSession(Math.round((Number(openingInputDzd) || 0) * 100))}
               disabled={isSubmitting}
-              className="w-full rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
+              className="w-full rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:opacity-95"
             >
               {t.posOpenSession}
             </button>
@@ -907,7 +907,7 @@ export function PosView({
               <div key={s.id} className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-tabular font-semibold">{s.receiptNumber}</span>
-                  <span className="font-mono-tabular font-bold text-[#2F684E] dark:text-[#7EC49E]">{formatMoneyDzd(s.totalMinor)}</span>
+                  <span className="font-mono-tabular font-bold text-[#082F56] dark:text-[#FFD29A]">{formatMoneyDzd(s.totalMinor)}</span>
                 </div>
                 <div className="text-[#5F6C64] dark:text-[#94A199]">
                   {s.cashierName} · <span className="capitalize">{s.paymentMethod}</span> · {s.syncState}
@@ -935,7 +935,7 @@ export function PosView({
                         setReturnProductId(s.lines[0]?.productId || '');
                         setReturnQty(1);
                       }}
-                      className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs text-white"
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#082F56] px-3 py-1.5 text-xs text-white"
                     >
                       <RotateCcw className="h-3 w-3" />
                       Retour
@@ -990,7 +990,7 @@ export function PosView({
                             setReturnProductId(s.lines[0]?.productId || '');
                             setReturnQty(1);
                           }}
-                          className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-2.5 py-1 text-xs text-white"
+                          className="min-h-[34px] inline-flex items-center gap-1 rounded-lg bg-[#1D2420] dark:bg-[#082F56] px-2.5 py-1 text-xs text-white"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Retour
@@ -1017,7 +1017,7 @@ export function PosView({
                 onClick={() => setMobilePane(pane.id)}
                 className={`min-h-[40px] flex-1 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                   mobilePane === pane.id
-                    ? 'bg-[#2F684E] text-white'
+                    ? 'bg-[#082F56] text-white'
                     : 'text-[#5F6C64] dark:text-[#94A199]'
                 }`}
               >
@@ -1040,7 +1040,7 @@ export function PosView({
                   onClick={() => setMobilePane(pane.id)}
                   className={`min-h-[38px] rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#2F684E] text-white'
+                      ? 'bg-[#082F56] text-white'
                       : 'border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] text-[#5F6C64] dark:text-[#94A199]'
                   }`}
                 >
@@ -1059,16 +1059,16 @@ export function PosView({
               </div>
               <div className="flex gap-2 lg:flex-col">
                 <button type="button" disabled={draftBusy || !cart.length} onClick={() => void suspendCurrentTicket()} className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2 py-2 text-xs font-semibold disabled:opacity-40">{draftBusy ? 'Sauvegarde…' : 'Suspendre'}</button>
-                <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="flex-1 rounded-lg bg-[#2F684E] px-2 py-2 text-xs font-semibold text-white disabled:opacity-40">Nouveau</button>
+                <button type="button" disabled={draftBusy} onClick={() => void startNewTicket()} className="flex-1 rounded-lg bg-[#082F56] px-2 py-2 text-xs font-semibold text-white disabled:opacity-40">Nouveau</button>
               </div>
               <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F9F7F2] dark:bg-[#121714] p-1 text-[11px]">
-                <button type="button" onClick={() => setTicketFilter('open')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'open' ? 'bg-white dark:bg-[#1B221E] text-[#2F684E] shadow-xs' : 'text-[#5F6C64]'}`}>
+                <button type="button" onClick={() => setTicketFilter('open')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'open' ? 'bg-white dark:bg-[#1B221E] text-[#082F56] shadow-xs' : 'text-[#5F6C64]'}`}>
                   En cours ({openDrafts.length})
                 </button>
-                <button type="button" onClick={() => setTicketFilter('parked')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'parked' ? 'bg-white dark:bg-[#1B221E] text-[#2F684E] shadow-xs' : 'text-[#5F6C64]'}`}>
+                <button type="button" onClick={() => setTicketFilter('parked')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'parked' ? 'bg-white dark:bg-[#1B221E] text-[#082F56] shadow-xs' : 'text-[#5F6C64]'}`}>
                   Susp. ({parkedDrafts.length})
                 </button>
-                <button type="button" onClick={() => setTicketFilter('paid')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'paid' ? 'bg-white dark:bg-[#1B221E] text-[#2F684E] shadow-xs' : 'text-[#5F6C64]'}`}>
+                <button type="button" onClick={() => setTicketFilter('paid')} className={`rounded-md py-1 font-semibold ${ticketFilter === 'paid' ? 'bg-white dark:bg-[#1B221E] text-[#082F56] shadow-xs' : 'text-[#5F6C64]'}`}>
                   Payés ({storeSales.length})
                 </button>
               </div>
@@ -1080,11 +1080,11 @@ export function PosView({
                         key={sale.id}
                         type="button"
                         onClick={() => setLastReceipt(sale)}
-                        className="min-w-[175px] shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs hover:border-[#2F684E] lg:w-full lg:min-w-0"
+                        className="min-w-[175px] shrink-0 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-left text-xs hover:border-[#082F56] lg:w-full lg:min-w-0"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono-tabular font-semibold truncate">{sale.receiptNumber}</span>
-                          <span className="font-mono-tabular font-bold text-[#2F684E]">{formatMoneyDzd(sale.totalMinor)}</span>
+                          <span className="font-mono-tabular font-bold text-[#082F56]">{formatMoneyDzd(sale.totalMinor)}</span>
                         </div>
                         <span className="mt-0.5 block truncate text-[#5F6C64] dark:text-[#94A199]">{sale.customerName || 'Client comptoir'}</span>
                         <span className="block text-[11px] text-[#5F6C64] dark:text-[#94A199]">
@@ -1109,13 +1109,13 @@ export function PosView({
                         onClick={() => void resumeCartDraft(draft)}
                         className={`min-w-[175px] shrink-0 rounded-lg border px-3 py-2 text-left text-xs disabled:opacity-75 lg:w-full lg:min-w-0 ${
                           isActive
-                            ? 'border-[#2F684E] bg-[#2F684E]/10 ring-1 ring-[#2F684E]'
-                            : 'border-[#D7D1C3] dark:border-[#2C3731] hover:border-[#2F684E]'
+                            ? 'border-[#082F56] bg-[#082F56]/10 ring-1 ring-[#082F56]'
+                            : 'border-[#D7D1C3] dark:border-[#2C3731] hover:border-[#082F56]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono-tabular text-[11px] text-[#5F6C64]">#{draft.id.slice(0, 6)}</span>
-                          <span className="font-mono-tabular font-bold text-[#2F684E]">{formatMoneyDzd(draftTotalMinor)}</span>
+                          <span className="font-mono-tabular font-bold text-[#082F56]">{formatMoneyDzd(draftTotalMinor)}</span>
                         </div>
                         <span className="mt-0.5 block truncate font-semibold">{draft.customer_name || 'Client comptoir'}</span>
                         <span className="mt-0.5 block text-[11px] text-[#5F6C64] dark:text-[#94A199]">
@@ -1152,15 +1152,15 @@ export function PosView({
                     spellCheck={false}
                     inputMode="search"
                     placeholder="SCANNER CODE-BARRES / QR OU RECHERCHER…"
-                    className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-[#2F684E]"
+                    className="min-h-[42px] w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-[#082F56]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 py-2.5 text-xs font-semibold hover:border-[#2F684E] whitespace-nowrap shrink-0"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3.5 py-2.5 text-xs font-semibold hover:border-[#082F56] whitespace-nowrap shrink-0"
                 >
-                  <ScanBarcode className="h-4 w-4 text-[#2F684E]" />
+                  <ScanBarcode className="h-4 w-4 text-[#082F56]" />
                   <span>Scanner</span>
                 </button>
               </div>
@@ -1172,7 +1172,7 @@ export function PosView({
                     onClick={() => setCategory(cat)}
                     className={`min-h-[38px] rounded-xl px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       category === cat
-                        ? 'bg-[#1D2420] text-white dark:bg-[#2F684E]'
+                        ? 'bg-[#1D2420] text-white dark:bg-[#082F56]'
                         : 'bg-white dark:bg-[#161C19] border border-[#D7D1C3] dark:border-[#2C3731]'
                     }`}
                   >
@@ -1192,7 +1192,7 @@ export function PosView({
                     type="button"
                     disabled={disabled}
                     onClick={() => addProduct(p)}
-                    className="flex flex-col justify-between rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3.5 sm:p-4 text-left hover:border-[#2F684E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors min-h-[112px]"
+                    className="flex flex-col justify-between rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-3.5 sm:p-4 text-left hover:border-[#082F56] disabled:opacity-45 disabled:cursor-not-allowed transition-colors min-h-[112px]"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
@@ -1201,7 +1201,7 @@ export function PosView({
                       </div>
                       <div className="text-sm font-semibold leading-snug line-clamp-2">{p.name}</div>
                     </div>
-                    <div className="pt-3 font-mono-tabular text-base font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                    <div className="pt-3 font-mono-tabular text-base font-bold text-[#082F56] dark:text-[#FFD29A]">
                       {formatMoneyDzd(p.unitPriceMinor)}
                     </div>
                   </button>
@@ -1221,7 +1221,7 @@ export function PosView({
                   ) : hasUnsavedChanges ? (
                     <span className="text-[11px] font-medium text-[#5F6C64] dark:text-[#94A199]">· Non sauvegardé</span>
                   ) : activeDraftId ? (
-                    <span className="text-[11px] font-medium text-[#2F684E] dark:text-[#7EC49E]">· Sauvegardé v{activeDraftVersion}</span>
+                    <span className="text-[11px] font-medium text-[#082F56] dark:text-[#FFD29A]">· Sauvegardé v{activeDraftVersion}</span>
                   ) : null}
                 </div>
                 {cart.length > 0 && (
@@ -1315,7 +1315,7 @@ export function PosView({
                     onClick={() => setPaymentMethod(method)}
                     className={`min-h-[38px] rounded-lg py-2 text-xs font-medium border ${
                       paymentMethod === method
-                        ? 'border-[#2F684E] bg-[#2F684E]/10 text-[#2F684E] dark:text-[#7EC49E]'
+                        ? 'border-[#082F56] bg-[#082F56]/10 text-[#082F56] dark:text-[#FFD29A]'
                         : 'border-[#D7D1C3] dark:border-[#2C3731]'
                     }`}
                   >
@@ -1341,7 +1341,7 @@ export function PosView({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#2F684E]/25 bg-[#2F684E]/5 dark:bg-[#2F684E]/15 px-4 py-3.5">
+              <div className="rounded-2xl border border-[#082F56]/25 bg-[#082F56]/5 dark:bg-[#082F56]/15 px-4 py-3.5">
                 <div className="text-xs font-semibold uppercase tracking-wide text-[#5F6C64] dark:text-[#B8C6BD]">Montant à payer</div>
                 <div className="mt-1 font-mono-tabular text-3xl sm:text-4xl xl:text-5xl font-extrabold leading-none tracking-tight text-[#1D2420] dark:text-white tabular-nums truncate">
                   {formatMoneyDzd(totalMinor)}
@@ -1360,7 +1360,7 @@ export function PosView({
                 type="button"
                 disabled={cart.length === 0 || isSubmitting}
                 onClick={handleCheckout}
-                className="min-h-[46px] w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+                className="min-h-[46px] w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 transition-colors"
               >
                 {isSubmitting ? 'Enregistrement sécurisé…' : `${t.posPayNow} (F2) · ${formatMoneyDzd(totalMinor)}`}
               </button>
@@ -1376,14 +1376,14 @@ export function PosView({
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between no-print">
               <div className="flex items-center gap-2 font-semibold">
-                <Printer className="h-4 w-4 text-[#2F684E]" />
+                <Printer className="h-4 w-4 text-[#082F56]" />
                 <span>Ticket {lastReceipt.receiptNumber}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#061F3A]"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   <span>Imprimer 80 mm</span>
@@ -1496,7 +1496,7 @@ export function PosView({
                 <span>Total attendu en tiroir</span>
                 <span>{formatMoneyDzd(liveZPreview.expectedCashMinor)}</span>
               </div>
-              <div className={`flex justify-between font-bold ${liveVariancePreview === 0 ? 'text-[#2F684E]' : 'text-red-600'}`}>
+              <div className={`flex justify-between font-bold ${liveVariancePreview === 0 ? 'text-[#082F56]' : 'text-red-600'}`}>
                 <span>Écart estimé</span>
                 <span>{liveVariancePreview > 0 ? '+' : ''}{formatMoneyDzd(liveVariancePreview)}</span>
               </div>
@@ -1684,7 +1684,7 @@ export function PosView({
               >
                 Annuler
               </button>
-              <button type="submit" className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white">
+              <button type="submit" className="rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white">
                 Créer le retour
               </button>
             </div>

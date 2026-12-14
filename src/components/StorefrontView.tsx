@@ -200,7 +200,7 @@ export function StorefrontView({
                 <p className="text-xs font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
                   {brand.shopName}
                 </p>
-                <p className="text-xs font-medium tracking-wide text-[#2F684E] dark:text-[#7EC49E]">
+                <p className="text-xs font-medium tracking-wide text-[#082F56] dark:text-[#FFD29A]">
                   {activeStore.name} · {brand.wilaya || activeStore.wilaya} · Paiement à la livraison
                 </p>
               </div>
@@ -215,7 +215,7 @@ export function StorefrontView({
           <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
             <a
               href="#catalogue"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#082F56] px-5 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] transition-colors whitespace-nowrap shrink-0"
             >
               {t.heroCta}
             </a>
@@ -246,7 +246,7 @@ export function StorefrontView({
                 onClick={() => setSelectedCategory(cat)}
                 className={`min-h-[38px] px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   selectedCategory === cat
-                    ? 'bg-[#2F684E] text-white'
+                    ? 'bg-[#082F56] text-white'
                     : 'bg-[#EFECE4] dark:bg-[#1B221E] text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#E4DFD3] dark:hover:bg-[#232B26]'
                 }`}
               >
@@ -261,7 +261,7 @@ export function StorefrontView({
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7870]" />
               <input id="storefront-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm text-[#1D2420] dark:text-[#EEF1EE] focus:outline-none focus:ring-2 focus:ring-[#2F684E]" />
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] py-2.5 pl-9 pr-3 text-sm text-[#1D2420] dark:text-[#EEF1EE] focus:outline-none focus:ring-2 focus:ring-[#082F56]" />
             </div>
             <select aria-label="Filtrer par disponibilité" value={availabilityFilter}
               onChange={(e) => setAvailabilityFilter(e.target.value as typeof availabilityFilter)}
@@ -296,7 +296,7 @@ export function StorefrontView({
                   setSearch('');
                   setSelectedCategory('Tous');
                 }}
-                className="rounded-xl bg-[#2F684E] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#25543E] transition-colors"
+                className="rounded-xl bg-[#082F56] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#061F3A] transition-colors"
               >
                 Afficher tout le catalogue
               </button>
@@ -333,7 +333,7 @@ export function StorefrontView({
                       <button
                         type="button"
                         onClick={() => setDetailProduct(product)}
-                        className="text-left text-base font-semibold text-[#1D2420] dark:text-[#EEF1EE] hover:text-[#2F684E] dark:hover:text-[#7EC49E] transition-colors"
+                        className="text-left text-base font-semibold text-[#1D2420] dark:text-[#EEF1EE] hover:text-[#082F56] dark:hover:text-[#FFD29A] transition-colors"
                       >
                         {product.name}
                       </button>
@@ -343,7 +343,7 @@ export function StorefrontView({
                       <dl className="pt-2 border-t border-[#F0ECE2] dark:border-[#222B26] space-y-1 text-xs font-mono-tabular">
                         <div className="flex items-center justify-between gap-2">
                           <dt className="text-[#5F6C64] dark:text-[#94A199]">Stock disponible</dt>
-                          <dd className={stock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : stock <= 5 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'font-semibold text-[#2F684E] dark:text-[#7EC49E]'}>
+                          <dd className={stock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : stock <= 5 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'font-semibold text-[#082F56] dark:text-[#FFD29A]'}>
                             {stock > 0 ? `${stock} ${product.unit}` : t.outOfStock}
                           </dd>
                         </div>
@@ -370,7 +370,7 @@ export function StorefrontView({
                       type="button"
                       disabled={stock <= 0}
                       onClick={() => onAddToCart(product, 1)}
-                      className="min-h-[40px] rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[40px] rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                     >
                       {stock <= 0 ? 'Indisponible' : t.addToCart}
                     </button>
@@ -418,7 +418,7 @@ export function StorefrontView({
                     <h2 className="font-display text-2xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
                       {detailProduct.name}
                     </h2>
-                    <p className="font-mono-tabular text-xl font-semibold text-[#2F684E] dark:text-[#7EC49E]">
+                    <p className="font-mono-tabular text-xl font-semibold text-[#082F56] dark:text-[#FFD29A]">
                       {formatMoneyDzd(detailProduct.unitPriceMinor)}
                     </p>
                     <p className="text-sm leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE]">
@@ -427,7 +427,7 @@ export function StorefrontView({
                     <dl className="border-t border-b border-[#F0ECE2] dark:border-[#222B26] py-3 space-y-1.5 text-xs font-mono-tabular">
                       <div className="flex items-center justify-between gap-2">
                         <dt className="text-[#5F6C64] dark:text-[#94A199]">Stock disponible</dt>
-                        <dd className={detailStats.availableStock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'font-semibold text-[#2F684E] dark:text-[#7EC49E]'}>
+                        <dd className={detailStats.availableStock <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'font-semibold text-[#082F56] dark:text-[#FFD29A]'}>
                           {detailStats.availableStock > 0 ? `${detailStats.availableStock} ${detailProduct.unit}` : t.outOfStock}
                         </dd>
                       </div>
@@ -459,7 +459,7 @@ export function StorefrontView({
                       setDetailProduct(null);
                       onSetCartOpen(true);
                     }}
-                    className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     {detailStats.availableStock <= 0 ? t.outOfStock : t.addToCart}
                   </button>
@@ -481,7 +481,7 @@ export function StorefrontView({
           <div className="flex h-full w-full max-w-lg flex-col bg-[#F9F7F2] dark:bg-[#131815] border-l border-[#E2DDD0] dark:border-[#26302B] shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E2DDD0] dark:border-[#26302B] px-6 py-4">
               <div className="flex items-center gap-2">
-                <ShoppingBag className="h-5 w-5 text-[#2F684E] dark:text-[#7EC49E]" />
+                <ShoppingBag className="h-5 w-5 text-[#082F56] dark:text-[#FFD29A]" />
                 <h2 className="font-display text-lg font-semibold">{t.checkoutTitle}</h2>
               </div>
               <button
@@ -499,8 +499,8 @@ export function StorefrontView({
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {confirmedOrder ? (
-                <div className="rounded-2xl border border-[#2F684E]/30 bg-white dark:bg-[#18201C] p-6 space-y-4">
-                  <div className="flex items-center gap-2 text-[#2F684E] dark:text-[#7EC49E] font-semibold">
+                <div className="rounded-2xl border border-[#082F56]/30 bg-white dark:bg-[#18201C] p-6 space-y-4">
+                  <div className="flex items-center gap-2 text-[#082F56] dark:text-[#FFD29A] font-semibold">
                     <Check className="h-5 w-5" />
                     <span>Commande enregistrée : {confirmedOrder.orderNumber}</span>
                   </div>
@@ -525,7 +525,7 @@ export function StorefrontView({
                       onSetCartOpen(false);
                       onOpenTracking(token);
                     }}
-                    className="w-full rounded-xl bg-[#2F684E] px-4 py-3 text-sm font-semibold text-white hover:bg-[#25543E]"
+                    className="w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A]"
                   >
                     Ouvrir la page de suivi
                   </button>
@@ -711,7 +711,7 @@ export function StorefrontView({
                     )}
 
                     <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] p-4 space-y-2 text-sm">
-                      <div className="flex items-center gap-2 font-medium text-[#2F684E] dark:text-[#7EC49E]">
+                      <div className="flex items-center gap-2 font-medium text-[#082F56] dark:text-[#FFD29A]">
                         <Truck className="h-4 w-4" />
                         <span>{t.codLabel}</span>
                       </div>
@@ -745,7 +745,7 @@ export function StorefrontView({
                   type="submit"
                   form="cod-checkout-form"
                   disabled={Boolean(deliveryPreview.error) || checkoutBusy}
-                  className="min-h-[46px] w-full rounded-xl bg-[#2F684E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#25543E] disabled:opacity-40 transition-colors"
+                  className="min-h-[46px] w-full rounded-xl bg-[#082F56] px-5 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 transition-colors"
                 >
                   {checkoutBusy ? 'Enregistrement sécurisé…' : `${t.placeOrder} · ${formatMoneyDzd(totalMinor)}`}
                 </button>

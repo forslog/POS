@@ -1880,7 +1880,7 @@ export default function App() {
                 onClick={() => setSpace(item.id)}
                 className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 pb-0.5 border-b-2 ${
                   space === item.id
-                    ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
+                    ? 'border-[#082F56] text-[#082F56] dark:text-[#FFD29A]'
                     : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE] hover:text-[#1D2420] dark:hover:text-white'
                 }`}
               >
@@ -1917,7 +1917,7 @@ export default function App() {
                   setSpace('storefront');
                   setIsCartOpen(true);
                 }}
-                className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl bg-[#2F684E] px-3 sm:px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl bg-[#082F56] px-3 sm:px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#061F3A] transition-colors whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>
@@ -1928,7 +1928,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSpace(getDefaultSpaceForRole(roleKey))}
-                className="inline-flex min-h-[36px] sm:min-h-[38px] max-w-[125px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-2.5 sm:px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[36px] sm:min-h-[38px] max-w-[125px] sm:max-w-none items-center gap-2 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-2.5 sm:px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 <span className="truncate">Espace établissement</span>
               </button>
@@ -1950,7 +1950,7 @@ export default function App() {
               onClick={() => setSpace(item.id)}
               className={`text-xs font-medium whitespace-nowrap shrink-0 pb-1 border-b-2 ${
                 space === item.id
-                  ? 'border-[#2F684E] text-[#2F684E] dark:text-[#7EC49E]'
+                  ? 'border-[#082F56] text-[#082F56] dark:text-[#FFD29A]'
                   : 'border-transparent text-[#4E5A53] dark:text-[#A9B5AE]'
               }`}
             >
@@ -1991,7 +1991,7 @@ export default function App() {
               onClick={() => setTutorialOpen(true)}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium text-[#1D2420] dark:text-[#EEF1EE] hover:bg-[#EFECE4] dark:hover:bg-[#232B26] whitespace-nowrap shrink-0"
             >
-              <BookOpen className="h-3.5 w-3.5 text-[#2F684E] dark:text-[#7EC49E]" />
+              <BookOpen className="h-3.5 w-3.5 text-[#082F56] dark:text-[#FFD29A]" />
               <span>Tutoriel</span>
             </button>
             <PWAInstallButton />
@@ -2004,7 +2004,7 @@ export default function App() {
                   : 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
               }`}
             >
-              {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#2F684E]" /> : <WifiOff className="h-3.5 w-3.5" />}
+              {isOnline ? <Wifi className="h-3.5 w-3.5 text-[#082F56]" /> : <WifiOff className="h-3.5 w-3.5" />}
               <span className="hidden sm:inline">{isOnline ? 'Réseau disponible · Supabase requis' : 'Hors ligne · ventes bloquées'}</span>
               <span className="sm:hidden">{isOnline ? 'En ligne' : 'Hors ligne'}</span>
             </span>
@@ -2016,7 +2016,7 @@ export default function App() {
                   type="button"
                   onClick={() => setLang(code)}
                   className={`min-h-[26px] rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                    lang === code ? 'bg-[#2F684E] text-white' : 'text-[#5F6C64] dark:text-[#94A199]'
+                    lang === code ? 'bg-[#082F56] text-white' : 'text-[#5F6C64] dark:text-[#94A199]'
                   }`}
                 >
                   {code}

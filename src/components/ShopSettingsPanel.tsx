@@ -160,7 +160,7 @@ export function ShopSettingsPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD0] dark:border-[#26302B] pb-4">
             <div className="flex items-center gap-2.5">
-              <div className="rounded-xl bg-[#2F684E]/10 p-2 text-[#2F684E] dark:text-[#7EC49E]">
+              <div className="rounded-xl bg-[#082F56]/10 p-2 text-[#082F56] dark:text-[#FFD29A]">
                 <StoreIcon className="h-5 w-5" />
               </div>
               <div>
@@ -186,7 +186,7 @@ export function ShopSettingsPanel({
               role="status"
               className={`rounded-xl border px-4 py-3 text-xs font-medium ${
                 statusMsg.type === 'ok'
-                  ? 'border-[#2F684E]/40 bg-[#2F684E]/10 text-[#1D2420] dark:text-[#EEF1EE]'
+                  ? 'border-[#082F56]/40 bg-[#082F56]/10 text-[#1D2420] dark:text-[#EEF1EE]'
                   : 'border-red-300 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
               }`}
             >
@@ -212,7 +212,7 @@ export function ShopSettingsPanel({
                   </div>
                 </div>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95">
                 <ImagePlus className="h-3.5 w-3.5" />
                 <span>Importer logo</span>
                 <input
@@ -246,7 +246,7 @@ export function ShopSettingsPanel({
                     onChange={(e) =>
                       setDraft((prev) => ({ ...prev, showLogoOnReceipt: e.target.checked }))
                     }
-                    className="h-4 w-4 accent-[#2F684E]"
+                    className="h-4 w-4 accent-[#082F56]"
                   />
                   <span>Afficher le logo sur les tickets 80 mm (POS &amp; Z)</span>
                 </label>
@@ -395,7 +395,7 @@ export function ShopSettingsPanel({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#2F684E] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#082F56] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#061F3A] disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
               <span>{saving ? 'Enregistrement…' : 'Enregistrer la configuration boutique'}</span>
@@ -406,7 +406,7 @@ export function ShopSettingsPanel({
         {/* Live 80mm Ticket & Storefront Brand Preview */}
         <aside className="xl:col-span-5 rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Printer className="h-4 w-4 text-[#2F684E]" />
+            <Printer className="h-4 w-4 text-[#082F56]" />
             <span>Aperçu en direct · En-tête &amp; Ticket 80 mm</span>
           </div>
 

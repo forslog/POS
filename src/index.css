@@ -3,15 +3,32 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+    --brand-navy: #082F56;
+    --brand-navy-deep: #061F3A;
+    --brand-orange: #FF8500;
+    --brand-orange-deep: #B85D00;
+    --brand-orange-soft: #FFD29A;
+    --brand-paper: #F9F7F2;
+    --brand-ink: #1D2420;
     --font-display: 'Fraunces', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   html {
+    accent-color: var(--brand-orange);
     font-family: var(--font-sans);
     scroll-behavior: smooth;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-orange);
+    outline-offset: 2px;
+  }
+
+  .brand-accent { color: var(--brand-orange-deep); }
+  .brand-accent-surface { background-color: var(--brand-orange-soft); color: var(--brand-navy-deep); }
 
   .font-display {
     font-family: var(--font-display);

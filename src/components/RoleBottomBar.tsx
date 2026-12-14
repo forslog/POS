@@ -434,7 +434,7 @@ export function RoleBottomBar({
             <div className="border-t border-[#E2DDD0] dark:border-[#26302B] pt-3 text-xs text-[#5F6C64] dark:text-[#94A199]">
               Gestion commerciale, caisse, catalogue et inventaire.
             </div>
-            <button type="button" onClick={() => setAboutOpen(false)} className="w-full rounded-xl bg-[#2F684E] px-4 py-2.5 text-sm font-semibold text-white">Fermer</button>
+            <button type="button" onClick={() => setAboutOpen(false)} className="w-full rounded-xl bg-[#082F56] px-4 py-2.5 text-sm font-semibold text-white">Fermer</button>
           </section>
         </div>
       )}
@@ -476,8 +476,8 @@ export function RoleBottomBar({
                     }}
                     className={`min-h-[44px] flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors ${
                       item.active
-                        ? 'border-[#2F684E] bg-[#2F684E] text-white'
-                        : 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] text-[#1D2420] dark:text-[#EEF1EE] hover:border-[#2F684E]'
+                        ? 'border-[#082F56] bg-[#082F56] text-white'
+                        : 'border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] text-[#1D2420] dark:text-[#EEF1EE] hover:border-[#082F56]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -521,7 +521,7 @@ export function RoleBottomBar({
                 aria-current={item.active ? 'page' : undefined}
                 className={`relative min-h-[44px] md:min-h-[40px] flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 rounded-xl px-1.5 md:px-3 py-1.5 text-[11px] md:text-xs font-semibold whitespace-nowrap ${
                   item.active
-                    ? 'bg-[#2F684E] text-white'
+                    ? 'bg-[#082F56] text-white'
                     : item.danger
                       ? 'text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30'
                       : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'
@@ -534,7 +534,7 @@ export function RoleBottomBar({
                       className={`md:hidden rounded-md px-1 font-mono-tabular text-[10px] font-bold leading-tight ${
                         item.active
                           ? 'bg-white/25 text-white'
-                          : 'bg-[#2F684E]/15 text-[#2F684E] dark:text-[#7EC49E]'
+                          : 'bg-[#082F56]/15 text-[#082F56] dark:text-[#FFD29A]'
                       }`}
                     >
                       {item.badge}
@@ -547,7 +547,7 @@ export function RoleBottomBar({
                     className={`hidden md:inline-block rounded-md px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold ${
                       item.active
                         ? 'bg-white/20 text-white'
-                        : 'bg-[#2F684E]/15 text-[#2F684E] dark:text-[#7EC49E]'
+                        : 'bg-[#082F56]/15 text-[#082F56] dark:text-[#FFD29A]'
                     }`}
                   >
                     {item.badge}
@@ -564,7 +564,7 @@ export function RoleBottomBar({
               aria-expanded={drawerOpen}
               className={`min-h-[44px] md:min-h-[40px] flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 rounded-xl px-1.5 md:px-3 py-1.5 text-[11px] md:text-xs font-semibold transition-colors whitespace-nowrap ${
                 drawerOpen || hasOverflowActive
-                  ? 'bg-[#1D2420] text-white dark:bg-[#2F684E]'
+                  ? 'bg-[#1D2420] text-white dark:bg-[#082F56]'
                   : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'
               }`}
             >

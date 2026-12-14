@@ -646,7 +646,7 @@ export function BackofficeView({
                     }}
                     className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 text-left ${
                       active
-                        ? 'bg-[#2F684E] text-white'
+                        ? 'bg-[#082F56] text-white'
                         : 'text-[#3F4B44] dark:text-[#C5CFC9] hover:bg-[#EFECE4] dark:hover:bg-[#1B221E]'
                     }`}
                   >
@@ -661,7 +661,7 @@ export function BackofficeView({
         {/* Main Content Viewport */}
         <main className="min-w-0 lg:col-span-9 xl:col-span-10 space-y-6">
           {feedback && (
-            <div role="status" className="rounded-xl border border-[#2F684E]/40 bg-[#2F684E]/10 px-4 py-3 text-sm">
+            <div role="status" className="rounded-xl border border-[#082F56]/40 bg-[#082F56]/10 px-4 py-3 text-sm">
               {feedback}
             </div>
           )}
@@ -670,7 +670,7 @@ export function BackofficeView({
             const priorityMeta: Record<RecommendationPriority, { label: string; className: string }> = {
               urgent: { label: 'Urgent', className: 'text-red-700 dark:text-red-400' },
               high: { label: 'Prioritaire', className: 'text-amber-700 dark:text-amber-400' },
-              growth: { label: 'Croissance', className: 'text-[#2F684E] dark:text-[#7EC49E]' },
+              growth: { label: 'Croissance', className: 'text-[#082F56] dark:text-[#FFD29A]' },
             };
             const canManageCatalog = hasPermission(actor, 'products.manage');
             return (
@@ -683,7 +683,7 @@ export function BackofficeView({
                   </div>
                   <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
                     <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Bénéfice brut calculé (coût d’achat renseigné)</div>
-                    <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                    <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#082F56] dark:text-[#FFD29A]">
                       {formatMoneyDzd(demandProfitAnalytics.totalProfitMinor)}
                     </div>
                     <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
@@ -747,7 +747,7 @@ export function BackofficeView({
                                   setStockQty(String(rec.recommendedIncreaseUnits));
                                   selectTab('catalog');
                                 }}
-                                className="shrink-0 rounded-xl bg-[#2F684E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap"
+                                className="shrink-0 rounded-xl bg-[#082F56] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#061F3A] transition-colors whitespace-nowrap"
                               >
                                 Réapprovisionner (+{rec.recommendedIncreaseUnits})
                               </button>
@@ -809,7 +809,7 @@ export function BackofficeView({
                             onClick={() => setDashboardSort(key)}
                             className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
                               dashboardSort === key
-                                ? 'bg-[#2F684E] text-white'
+                                ? 'bg-[#082F56] text-white'
                                 : 'text-[#4E5A53] dark:text-[#B6C1B9] hover:text-[#1D2420]'
                             }`}
                           >
@@ -851,7 +851,7 @@ export function BackofficeView({
                             </td>
                             <td className="py-2.5 pr-4 text-right font-mono-tabular font-medium">{row.unitsPurchased}</td>
                             <td className="py-2.5 pr-4 text-right font-mono-tabular">{formatMoneyDzd(row.revenueHtMinor)}</td>
-                            <td className="py-2.5 text-right font-mono-tabular font-semibold text-[#2F684E] dark:text-[#7EC49E]">
+                            <td className="py-2.5 text-right font-mono-tabular font-semibold text-[#082F56] dark:text-[#FFD29A]">
                               {row.costDataComplete ? <>{formatMoneyDzd(row.profitMinor)} <span className="text-[11px] font-normal text-[#5F6C64] dark:text-[#94A199]">({row.marginPercent}%)</span></> : <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Coût d’achat manquant</span>}
                             </td>
                           </tr>
@@ -909,7 +909,7 @@ export function BackofficeView({
                   <button
                     type="button"
                     onClick={openCreateProductModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Nouveau produit</span>
@@ -964,7 +964,7 @@ export function BackofficeView({
                   <button
                     type="submit"
                     disabled={stockSaving}
-                    className="rounded-xl bg-[#2F684E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-50"
+                    className="rounded-xl bg-[#082F56] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#061F3A] disabled:opacity-50"
                   >
                     {stockSaving ? 'Enregistrement…' : 'Enregistrer réception'}
                   </button>
@@ -1003,7 +1003,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => openEditProductModal(p)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#082F56]"
                             >
                               <Pencil className="h-3 w-3" />
                               Modifier
@@ -1032,7 +1032,7 @@ export function BackofficeView({
                   <button
                     type="button"
                     onClick={() => { setSupFormOpen(!supFormOpen); setEditingSupplierId(null); setSupIsActive(true); }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>{supFormOpen ? 'Fermer' : 'Nouveau fournisseur'}</span>
@@ -1130,7 +1130,7 @@ export function BackofficeView({
                         onChange={(e) => setSupNif(e.target.value)}
                         className="flex-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 text-xs font-mono-tabular"
                       />
-                      <button type="submit" disabled={purchasingSaving} className="rounded-lg bg-[#2F684E] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                      <button type="submit" disabled={purchasingSaving} className="rounded-lg bg-[#082F56] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
                         {purchasingSaving ? 'Enregistrement…' : editingSupplierId ? 'Enregistrer' : 'Ajouter'}
                       </button>
                     </div>
@@ -1259,7 +1259,7 @@ export function BackofficeView({
                   <button
                     type="submit"
                     disabled={purchasingSaving || !poSupplierId || !poProductId || activeSuppliers.length === 0}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     <FilePlus2 className="h-3.5 w-3.5" />
                     <span>{purchasingSaving ? 'Création…' : 'Créer bon'}</span>
@@ -1348,7 +1348,7 @@ export function BackofficeView({
                             {po.status === 'cancelled' ? (
                               <span className="font-medium text-red-700 dark:text-red-300">Annulé</span>
                             ) : po.status === 'received' ? (
-                              <span className="text-[#2F684E] dark:text-[#7EC49E] font-medium">
+                              <span className="text-[#082F56] dark:text-[#FFD29A] font-medium">
                                 Reçu ({po.receivedAt ? new Date(po.receivedAt).toLocaleDateString('fr-FR') : 'OK'})
                               </span>
                             ) : (po.status === 'ordered' || po.status === 'partially_received') ? (
@@ -1398,7 +1398,7 @@ export function BackofficeView({
                                             });
                                           }
                                         }}
-                                        className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#25543E] disabled:opacity-40"
+                                        className="rounded-lg bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40"
                                       >
                                         {receivingLineIds.has(lineId) ? 'Réception…' : 'Recevoir'}
                                       </button>
@@ -1482,7 +1482,7 @@ export function BackofficeView({
                         })}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <button type="submit" disabled={purchasingSaving || !poEditSupplierId} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{purchasingSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
+                        <button type="submit" disabled={purchasingSaving || !poEditSupplierId} className="rounded-lg bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{purchasingSaving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>
                         <button type="button" disabled={purchasingSaving} onClick={() => setEditingPurchaseOrderId(null)} className="rounded-lg border border-[#D7D1C3] px-4 py-2 text-xs">Fermer</button>
                       </div>
                     </form>
@@ -1570,7 +1570,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onOrderTransition(ord.id, 'accepted', 'Commande acceptée par le magasin')}
-                              className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Accepter
                             </button>
@@ -1579,7 +1579,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onOrderTransition(ord.id, 'preparing', 'Préparation colis en cours')}
-                              className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#1D2420] dark:bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Préparer
                             </button>
@@ -1588,7 +1588,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onOrderTransition(ord.id, 'ready_for_dispatch', 'Prête pour remise au livreur')}
-                              className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#1D2420] dark:bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Prête expédition
                             </button>
@@ -1685,7 +1685,7 @@ export function BackofficeView({
                               setReconcileSaving(false);
                             }
                           }}
-                          className="w-full rounded-lg bg-[#2F684E] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                          className="w-full rounded-lg bg-[#082F56] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
                         >
                           {reconcileSaving ? 'Rapprochement…' : 'Valider le rapprochement'}
                         </button>
@@ -1699,7 +1699,7 @@ export function BackofficeView({
                     {reconciliations.filter((item) => item.storeId === activeStore.id).slice(0, 8).map((item) => (
                       <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0ECE2] dark:border-[#222B26] py-2 text-xs">
                         <div><strong>{item.courierName}</strong><div className="text-[#5F6C64] dark:text-[#94A199]">{new Date(item.createdAt).toLocaleString()}</div></div>
-                        <div className="text-right font-mono-tabular"><div>{formatMoneyDzd(item.handedOverMinor)} remis</div><div className={item.varianceMinor === 0 ? 'text-[#2F684E]' : 'text-amber-700 dark:text-amber-300'}>Écart {formatMoneyDzd(item.varianceMinor)}</div></div>
+                        <div className="text-right font-mono-tabular"><div>{formatMoneyDzd(item.handedOverMinor)} remis</div><div className={item.varianceMinor === 0 ? 'text-[#082F56]' : 'text-amber-700 dark:text-amber-300'}>Écart {formatMoneyDzd(item.varianceMinor)}</div></div>
                       </div>
                     ))}
                     {reconciliations.filter((item) => item.storeId === activeStore.id).length === 0 && <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Aucun rapprochement enregistré.</p>}
@@ -1744,7 +1744,7 @@ export function BackofficeView({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="flex items-center gap-2 text-xs">
-                      <input type="checkbox" checked={zoneIsActive} onChange={(e) => setZoneIsActive(e.target.checked)} className="h-4 w-4 accent-[#2F684E]" />
+                      <input type="checkbox" checked={zoneIsActive} onChange={(e) => setZoneIsActive(e.target.checked)} className="h-4 w-4 accent-[#082F56]" />
                       Zone active
                     </label>
                     <div className="flex gap-2">
@@ -1792,7 +1792,7 @@ export function BackofficeView({
                             setZoneSaving(false);
                           }
                         }}
-                        className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                        className="rounded-lg bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                       >
                         {zoneSaving ? 'Enregistrement…' : zoneId ? 'Enregistrer les modifications' : 'Ajouter la zone'}
                       </button>
@@ -1938,7 +1938,7 @@ export function BackofficeView({
                         className="w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-2.5 py-1.5"
                       />
                     </div>
-                    <button type="submit" className="rounded-lg bg-[#2F684E] px-3 py-2 font-semibold text-white">
+                    <button type="submit" className="rounded-lg bg-[#082F56] px-3 py-2 font-semibold text-white">
                       Créer dossier retour
                     </button>
                   </form>
@@ -1968,7 +1968,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onProcessReturn(ret.id, 'approved')}
-                              className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Approuver
                             </button>
@@ -1977,7 +1977,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onProcessReturn(ret.id, 'inspected', 'resellable')}
-                              className="rounded-lg bg-[#1D2420] dark:bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#1D2420] dark:bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Inspecter (Revendable)
                             </button>
@@ -1995,7 +1995,7 @@ export function BackofficeView({
                             <button
                               type="button"
                               onClick={() => onProcessReturn(ret.id, 'restocked')}
-                              className="rounded-lg bg-[#2F684E] px-3 py-1.5 text-xs font-semibold text-white"
+                              className="rounded-lg bg-[#082F56] px-3 py-1.5 text-xs font-semibold text-white"
                             >
                               Réintégrer stock
                             </button>
@@ -2039,7 +2039,7 @@ export function BackofficeView({
                 </div>
                 <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-5">
                   <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">Marge brute réalisée</div>
-                  <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#2F684E] dark:text-[#7EC49E]">
+                  <div className="mt-2 font-mono-tabular text-2xl font-bold text-[#082F56] dark:text-[#FFD29A]">
                     {marginReport.costDataComplete ? formatMoneyDzd(marginReport.grossMarginMinor) : 'Non calculable'}
                   </div>
                   <div className="mt-1 font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
@@ -2062,33 +2062,33 @@ export function BackofficeView({
                   <button
                     type="button"
                     onClick={handleExportSalesCsv}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#082F56]"
                   >
-                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <Download className="h-4 w-4 text-[#082F56]" />
                     <span>Ventes POS ({sales.length})</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleExportStockCsv}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#082F56]"
                   >
-                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <Download className="h-4 w-4 text-[#082F56]" />
                     <span>Journal stock ({stockMovements.length})</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleExportOrdersCsv}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#082F56]"
                   >
-                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <Download className="h-4 w-4 text-[#082F56]" />
                     <span>Commandes COD ({orders.length})</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleExportAuditCsv}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#2F684E]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-4 py-3 text-xs font-semibold hover:border-[#082F56]"
                   >
-                    <Download className="h-4 w-4 text-[#2F684E]" />
+                    <Download className="h-4 w-4 text-[#082F56]" />
                     <span>Journal d’audit ({auditLogs.length})</span>
                   </button>
                 </div>
@@ -2106,7 +2106,7 @@ export function BackofficeView({
                 <button
                   type="button"
                   onClick={handleExportJsonBackup}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-4 py-2 text-xs font-semibold text-white"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Exporter JSON</span>
@@ -2145,7 +2145,7 @@ export function BackofficeView({
                           <button
                             type="button"
                             onClick={() => setActiveZReport(computeSessionZReport(s, sales))}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#2F684E]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] px-2.5 py-1 text-xs hover:border-[#082F56]"
                           >
                             <Printer className="h-3 w-3" />
                             Ticket Z
@@ -2332,7 +2332,7 @@ export function BackofficeView({
                     )}
                     {isSelf && <p className="text-xs text-[#5F6C64] dark:text-[#94A199]">Votre propre rôle et votre statut ne peuvent pas être modifiés depuis cette session.</p>}
                     <div className="flex flex-wrap gap-2">
-                      <button type="submit" disabled={memberSaving} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{memberSaving ? 'Enregistrement…' : 'Enregistrer les droits'}</button>
+                      <button type="submit" disabled={memberSaving} className="rounded-lg bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{memberSaving ? 'Enregistrement…' : 'Enregistrer les droits'}</button>
                       <button type="button" disabled={memberSaving} onClick={() => setEditingMemberId(null)} className="rounded-lg border border-[#D7D1C3] px-4 py-2 text-xs">Annuler</button>
                     </div>
                   </form>
@@ -2413,7 +2413,7 @@ export function BackofficeView({
                     </div>
                   )}
                   <div className="sm:col-span-2">
-                    <button type="submit" disabled={invitationSaving || !inviteEmail.trim() || (!['owner','admin'].includes(inviteRole) && inviteStoreIds.length===0)} className="rounded-lg bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                    <button type="submit" disabled={invitationSaving || !inviteEmail.trim() || (!['owner','admin'].includes(inviteRole) && inviteStoreIds.length===0)} className="rounded-lg bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
                       {invitationSaving ? 'Création…' : 'Créer et envoyer l’invitation'}
                     </button>
                   </div>
@@ -2720,7 +2720,7 @@ export function BackofficeView({
                   type="checkbox"
                   checked={prodIsExactPhoto}
                   onChange={(e) => setProdIsExactPhoto(e.target.checked)}
-                  className="accent-[#2F684E]"
+                  className="accent-[#082F56]"
                 />
                 Photo fidèle au produit vendu
               </label>
@@ -2729,7 +2729,7 @@ export function BackofficeView({
                   type="checkbox"
                   checked={prodAllowOffline}
                   onChange={(e) => setProdAllowOffline(e.target.checked)}
-                  className="accent-[#2F684E]"
+                  className="accent-[#082F56]"
                 />
                 Autoriser vente POS hors ligne
               </label>
@@ -2738,7 +2738,7 @@ export function BackofficeView({
                   type="checkbox"
                   checked={prodIsPublic}
                   onChange={(e) => setProdIsPublic(e.target.checked)}
-                  className="accent-[#2F684E]"
+                  className="accent-[#082F56]"
                 />
                 Visible boutique publique
               </label>
@@ -2752,7 +2752,7 @@ export function BackofficeView({
               >
                 Annuler
               </button>
-              <button type="submit" disabled={productSaving} className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              <button type="submit" disabled={productSaving} className="rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
                 {productSaving ? 'Enregistrement Supabase…' : editingProduct ? 'Enregistrer modifications' : 'Créer le produit'}
               </button>
             </div>

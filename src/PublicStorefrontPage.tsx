@@ -336,21 +336,21 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
               onClick={() => setTutorialOpen(true)}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
-              <BookOpen className="h-4 w-4 text-[#1D3477]" />
+              <BookOpen className="h-4 w-4 text-[#082F56]" />
               <span className="hidden min-[380px]:inline">Guide</span>
             </button>
             <button
               type="button"
               onClick={onOpenAccount}
               title={email || 'Mon compte'}
-              className="min-h-[40px] max-w-[115px] sm:max-w-[200px] truncate rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-[#1D3477] shrink-0"
+              className="min-h-[40px] max-w-[115px] sm:max-w-[200px] truncate rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-[#082F56] shrink-0"
             >
               {email || 'Mon compte'}
             </button>
             <button
               type="button"
               onClick={onOpenStaff}
-              className="min-h-[40px] rounded-xl bg-[#1D3477] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0"
+              className="min-h-[40px] rounded-xl bg-[#082F56] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0"
             >
               <span className="hidden sm:inline">Espace établissement</span>
               <span className="sm:hidden">Équipe</span>
@@ -361,7 +361,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       <div className="mx-auto max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
         {slug && storefront ? (
           <>
-            <div className="rounded-2xl bg-[#1D3477] px-5 py-6 text-white sm:px-9 sm:py-8">
+            <div className="rounded-2xl bg-[#082F56] px-5 py-6 text-white sm:px-9 sm:py-8">
               <div className="flex flex-wrap items-center gap-4">
                 {storefront.organization.shop_brand?.logo_url ? (
                   <img
@@ -449,7 +449,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     return (
                       <article key={product.id} className={`flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 transition-opacity ${outOfStock ? 'opacity-60 grayscale' : ''}`}>
                         <div>
-                          <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#1D3477]">
+                          <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#082F56]">
                             {hasImage ? (
                               <img
                                 src={product.metadata?.image_url}
@@ -478,12 +478,12 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                           </dl>
                         </div>
                         <div>
-                          <p className="mt-3 text-base font-bold tabular-nums text-[#1D3477]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
+                          <p className="mt-3 text-base font-bold tabular-nums text-[#082F56]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
                           <button
                             type="button"
                             disabled={outOfStock}
                             onClick={() => addToCart(product)}
-                            className="mt-3 min-h-[42px] w-full rounded-lg bg-[#1D3477] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                            className="mt-3 min-h-[42px] w-full rounded-lg bg-[#082F56] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             {outOfStock ? 'Rupture de stock' : inCartQty > 0 ? `Ajouter (${inCartQty})` : 'Ajouter au panier'}
                           </button>
@@ -538,7 +538,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                       <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(totalMinor, storefront.organization.currency)}</span></div>
                     </div>
                     {!email ? <p className="text-xs text-amber-700">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-slate-500">Connecté : {email}</p>}
-                    <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet} className="min-h-[44px] w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
                       {checkoutBusy ? 'Validation…' : email ? 'Confirmer la commande' : 'Se connecter pour commander'}
                     </button>
                   </form>
@@ -548,7 +548,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           </>
         ) : !slug ? (
           <>
-            <div className="rounded-2xl bg-[#1D3477] px-5 py-8 text-white sm:px-10 sm:py-10">
+            <div className="rounded-2xl bg-[#082F56] px-5 py-8 text-white sm:px-10 sm:py-10">
               <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Commerce en ligne</p>
               <h1 className="mt-2 text-2xl font-bold sm:text-4xl">Découvrez nos boutiques</h1>
               <p className="mt-3 max-w-2xl text-sm text-blue-100">Consultez les catalogues publics des établissements disponibles.</p>
@@ -561,7 +561,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     <p className="mt-1 text-xs text-slate-500 tabular-nums">{listing.stores.length} magasin(s)</p>
                     <ul className="mt-3 space-y-2">{listing.stores.map((store) => <li key={store.id} className="text-sm text-slate-600">{store.name}</li>)}</ul>
                   </div>
-                  <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#1D3477] px-4 py-2 text-sm font-semibold text-white">Voir la boutique</a>
+                  <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#082F56] px-4 py-2 text-sm font-semibold text-white">Voir la boutique</a>
                 </article>
               ))}
             </section>
@@ -585,7 +585,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           <button
             type="button"
             onClick={() => document.getElementById('public-checkout-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white shadow-xl"
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white shadow-xl"
           >
             <span className="tabular-nums">{totalCartUnits} article(s) · {money(totalMinor, storefront.organization.currency)}</span>
             <span className="whitespace-nowrap shrink-0">Voir panier →</span>
