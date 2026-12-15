@@ -405,6 +405,9 @@ test('Role space isolation dedicates each interface strictly to its target role'
   assert.equal(canAccessSpace('admin', 'backoffice'), true);
   assert.equal(canAccessSpace('admin', 'storefront'), true);
   assert.equal(canAccessSpace('admin', 'pos'), false);
+  assert.equal(canAccessSpace('manager', 'backoffice'), true);
+  assert.equal(canAccessSpace('manager', 'pos'), true);
+  assert.equal(canAccessSpace('manager', 'storefront'), true);
   assert.equal(canAccessSpace('owner', 'backoffice'), true);
   assert.equal(canAccessSpace('owner', 'pos'), true);
   assert.equal(canAccessSpace('owner', 'storefront'), true);
