@@ -32,7 +32,7 @@ Il refuse de publier un APK debug en remplacement d'un APK de production. Avant 
 - exécuter `assembleRelease` ;
 - vérifier le certificat avec `apksigner` ;
 - vérifier l'alignement avec `zipalign` ;
-- vérifier dans le manifeste le package `dz.selsebil.pos`, le `versionCode` calculé pour cette exécution et le `versionName` attendu ;
+- vérifier dans le manifeste le package `<ANDROID_APPLICATION_ID>`, le `versionCode` calculé pour cette exécution et le `versionName` attendu ;
 - vérifier la taille maximale ;
 - installer et lancer l'APK sur un émulateur Android API 35.
 
@@ -53,7 +53,7 @@ Repository secrets :
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-Dans Google Cloud Console, créer un client OAuth Android avec le package `dz.selsebil.pos` et les empreintes SHA-1 des certificats réellement utilisés (debug et release). Ajouter les clients Web et Android autorisés au fournisseur Google de Supabase.
+Dans Google Cloud Console, créer un client OAuth Android avec le package `<ANDROID_APPLICATION_ID>` et les empreintes SHA-1 des certificats réellement utilisés (debug et release). Ajouter les clients Web et Android autorisés au fournisseur Google de Supabase.
 
 Pour Windows/Tauri, ajouter `pos://auth/callback` à Supabase Authentication → URL Configuration → Redirect URLs et autoriser le callback Supabase du projet.
 
