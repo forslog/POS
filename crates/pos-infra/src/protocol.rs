@@ -448,7 +448,7 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         let Some((candidate_code, returned_state)) = parse_callback_request(first_line) else {
             let body = "Retour OAuth invalide. Retournez dans POS et réessayez.";
             let response = format!(
-                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
@@ -459,7 +459,7 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         if returned_state != state {
             let body = "État OAuth invalide. Retournez dans POS et réessayez.";
             let response = format!(
-                "HTTP/1.1 403 Forbidden\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
@@ -468,9 +468,9 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
             continue;
         }
 
-        let html = "<html><head><meta charset=\\"utf-8\\"></head><body style=\\"font-family:sans-serif;text-align:center;padding:48px\\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
+        let html = "<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;text-align:center;padding:48px\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
         let response = format!(
-            "HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             html.len(),
             html
         );
