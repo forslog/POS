@@ -1686,3 +1686,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Renouvellement cloud éventuel : récupérer un paquet de licence signé puis continuer localement selon la fenêtre offline. Aucun appel cloud par vente.
 - Spécification mise à jour dans `docs/LOCAL_LICENSE_ACTIVATION.md`, commit `8ffc57a`.
 - **Statut : REQUIREMENT_CONFIRMED_AND_SPECIFIED / IMPLEMENTATION_AUDIT_PENDING.** Ne pas présenter ce comportement comme livré avant audit et recette du binaire `apps/desktop-native`.
+
+## Exigence confirmée — Démo 15 jours + générateur licence Android Owner — 15/12/2026
+
+- Première installation / premier lancement sans licence commerciale : POS démarre en mode Démo local pendant 15 jours calendaires, sans dépendance Internet. Affichage du temps restant et action d'activation QR disponible dès le premier jour.
+- À expiration : état `demo_expired`, blocage des opérations métier de création/vente, mais maintien de l'écran d'activation et de l'accès nécessaire à la récupération/export ; aucune suppression/chiffrement des données.
+- L'essai doit être lié à l'installation/appareil et protégé contre réinstallation, effacement des fichiers et recul d'horloge ; les limites TPM/secure storage doivent être explicites.
+- L'activation est émise depuis l'application Android POS via une fonction « Générateur de licences » visible uniquement au rôle Owner. Owner scanne le QR de demande, attribue une licence, puis l'app affiche le PIN 10 chiffres à usage unique et le QR de réponse signé.
+- La clé privée de signature reste dans le backend/KMS ; l'APK Owner ne signe jamais localement. Autorisation vérifiée côté serveur et audit de chaque émission.
+- POS importe le QR/PIN et vérifie localement la signature, l'installation, le nonce, l'appareil, les quotas et les dates ; Internet n'est pas nécessaire sur le poste caisse.
+- Mise à jour de `docs/LOCAL_LICENSE_ACTIVATION.md` : spécification fonctionnelle seulement, pas preuve de livraison.
+- **Statut : REQUIREMENT_SPECIFIED / IMPLEMENTATION_NOT_AUDITED.** Étape suivante : audit du moteur de démo dans `apps/desktop-native`, du générateur dans l'application Android Owner et du service backend d'émission.
