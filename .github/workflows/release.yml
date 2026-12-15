@@ -232,11 +232,21 @@ jobs:
           KEYSTORE_PATH="$PWD/app/release-keystore.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           trap 'rm -f "$KEYSTORE_PATH"' EXIT
-          KEYSTORE_TYPE="$(keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>&1 | sed -n 's/^Keystore type: //p' | head -n 1)"
+          KEYSTORE_INFO="$(keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1)" || {
+            echo "::error::Android release keystore cannot be opened. Check ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."
+            printf '%s\\n' "$KEYSTORE_INFO"
+            exit 1
+          }
+          KEYSTORE_TYPE="$(printf '%s\\n' "$KEYSTORE_INFO" | sed -n 's/^Keystore type: //p' | head -n 1)"
           if [ -z "$KEYSTORE_TYPE" ]; then
-            echo "::error::Could not detect the Android release keystore type."
+            echo "::error::Could not detect the Android release keystore type. keytool output:"
+            printf '%s\\n' "$KEYSTORE_INFO"
             exit 1
           fi
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null || {
+            echo "::error::ANDROID_KEY_ALIAS is not present in the release keystore."
+            exit 1
+          }
           echo "Detected Android release keystore type: $KEYSTORE_TYPE"
           # Retry on transient dependency-resolution failures (e.g. Maven Central HTTP 429).
           for attempt in 1 2 3 4; do
