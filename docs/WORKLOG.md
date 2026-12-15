@@ -1750,3 +1750,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Mode `demo_expired` : aucun gate runtime n'a été trouvé dans le véritable exécutable Windows `apps/desktop-native`; le moteur de licence est dans `src-tauri`, qui n'est pas le binaire natif egui. La règle de verrouillage complet reste non implémentée dans l'exécutable distribué.
 - CI : aucun workflow run/status n'est retourné pour le SHA final de ce lot ; les tests n'ont donc pas été confirmés exécutés par GitHub Actions.
 - **Statut : FRONTEND_ROLE_NAV_IMPLEMENTED / TESTS_AND_SERVER_AUTHZ_PENDING / NATIVE_DEMO_EXPIRY_NOT_IMPLEMENTED.**
+
+## Reprise des deux points ouverts — Founder storefront et moteur Démo natif — 15/12/2026
+
+- Founder : ajout d'une section/entrée « Site e-commerce » dans `src/auth/AuthGate.tsx`, visible uniquement dans le rendu `system_owner`. Elle lit `VITE_STOREFRONT_URL`, valide une URL HTTPS avant d'afficher le lien externe, et indique clairement quand la variable n'est pas configurée. Commit `42aee40`.
+- POS Windows natif : confirmé que `apps/desktop-native` est un exécutable eframe/egui indépendant, sans WebView, et ne dépend pas de `src-tauri`. Le vérificateur Ed25519 de `src-tauri/src/license.rs` ne peut donc pas être supposé actif dans ce binaire.
+- Tentative d'un minuteur d'essai isolé dans le coffre Windows annulée avant livraison : sans liaison préalable à un état de licence commerciale signé et persistant, ce minuteur aurait pu verrouiller des clients déjà licenciés après 15 jours. Le code de garde UI et le helper isolé ont été retirés. Aucun verrouillage démo incomplet n'est conservé.
+- Le véritable chantier natif doit d'abord intégrer un cycle complet licence/installation : identité d'installation, challenge/QR demande, vérification Ed25519 dans un module partagé, stockage sécurisé du paquet signé, état trial/active/expired, horloge monotone protégée et test de reprise après redémarrage. Le contrôle `demo_expired` doit ensuite entourer toutes les actions et tous les écrans, en laissant uniquement le parcours d'activation.
+- Statut : **FOUNDER_STOREFRONT_LINK_IMPLEMENTED / VITE_STOREFRONT_URL_REQUIRED / NATIVE_LICENSE_RUNTIME_NOT_YET_IMPLEMENTED**. Pas de test Windows natif réussi déclaré pour ce lot.
