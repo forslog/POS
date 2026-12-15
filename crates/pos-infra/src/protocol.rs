@@ -264,6 +264,7 @@ pub enum Msg {
     ReturnCreated(Result<ReturnRecord, ApiError>),
     ReturnProcessed(Result<(ReturnRecord, Vec<StockMovement>), ApiError>),
     ReceiptPrinted(Result<(), ApiError>),
+    RefreshTokenPersisted(Result<(), String>),
 }
 
 /// UI → backend command channel (owned by the UI, drained by the worker).
@@ -1179,7 +1180,9 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                         refresh_token,
                         email,
                     } => {
-                        crate::local_store::save_refresh_token(&refresh_token);
+                        let persist_result =
+                            crate::local_store::save_refresh_token(&refresh_token);
+                        let _ = tx.send(Msg::RefreshTokenPersisted(persist_result));
                         let mut settings = crate::local_store::load_settings();
                         settings.last_email = email;
                         crate::local_store::save_settings(&settings);
