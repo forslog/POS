@@ -1729,3 +1729,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Les espaces non autorisés doivent être masqués et refusés côté API/RLS/RPC, même par URL directe ou état frontend falsifié.
 - Spécification fonctionnelle mise à jour ; implémentation non certifiée.
 - **Statut : REQUIREMENTS_UPDATED / IMPLEMENTATION_AND_AUTHORIZATION_AUDIT_PENDING.**
+
+### Première correction UI livrée — entrée Espace établissement — 15/12/2026
+
+- Le bouton « Espace établissement » a été retiré de l'en-tête global et ajouté dans le panneau authentifié « Mon compte ».
+- L'action ferme le panneau et ouvre l'espace par défaut du rôle actif, via `getDefaultSpaceForRole`.
+- Commits : `fef4327` (App) et `e03377a` (AccountPanel).
+- La matrice complète des espaces n'est pas encore livrée : le menu actuel expose encore le storefront à tous les rôles authentifiés, et le rôle « Admin général » n'est pas encore distingué explicitement de « Admin Organisation ». Le parcours Livreur doit aussi être vérifié dans la navigation principale et la bottom bar.
+- Les restrictions `demo_expired` sont spécifiées mais leur enforcement runtime n'est pas encore implémenté/audité.
