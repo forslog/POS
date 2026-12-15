@@ -1397,11 +1397,13 @@ mod tests {
         assert!(validated_callback_error(
             "GET /auth/callback?error=access_denied&state=attacker HTTP/1.1",
             "expected",
-        ).is_none());
+        )
+        .is_none());
         assert!(validated_callback_error(
             "GET /auth/callback?error=access_denied&state=expected HTTP/1.1",
             "expected",
-        ).is_some());
+        )
+        .is_some());
     }
 
     #[test]
