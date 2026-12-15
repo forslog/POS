@@ -169,10 +169,10 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <main className="min-h-screen bg-[#F8F9FC] text-slate-900 pb-10">
+    <main className="min-h-screen bg-[#F9F7F2] text-slate-900 pb-10">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <button type="button" onClick={onBack} className="min-h-[44px] inline-flex items-center px-2 -ml-2 text-sm font-semibold text-[#1D3477] whitespace-nowrap shrink-0">← Boutique</button>
+          <button type="button" onClick={onBack} className="min-h-[44px] inline-flex items-center px-2 -ml-2 text-sm font-semibold text-[#082F56] whitespace-nowrap shrink-0">← Boutique</button>
           <span className="text-sm font-semibold">Espace client</span>
         </div>
       </header>
@@ -191,14 +191,14 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
               <input id="customer-email" type="email" autoComplete="email" required value={emailInput}
                 onChange={(event) => setEmailInput(event.target.value)} placeholder="vous@exemple.com"
                 className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm" />
-              <button type="submit" disabled={busy} className="min-h-[44px] w-full rounded-xl bg-[#1D3477] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="submit" disabled={busy} className="min-h-[44px] w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
                 {busy ? 'Envoi…' : 'Recevoir un lien de connexion'}
               </button>
             </form>
             {magicLinkSent ? <p role="status" className="mt-3 text-sm text-emerald-700">Lien envoyé. Consultez votre boîte e-mail pour ouvrir votre compte.</p> : null}
             <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />ou<span className="h-px flex-1 bg-slate-200" /></div>
             <button type="button" onClick={() => void signIn()} disabled={busy}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1D3477] disabled:opacity-50">
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#082F56] disabled:opacity-50">
               {busy ? 'Redirection…' : 'Continuer avec Google'}
             </button>
             </>
@@ -210,7 +210,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
               </div>
               <div className="mt-7 flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Mes commandes</h2>
-                <button type="button" onClick={() => void loadOrders()} className="min-h-[40px] px-2 text-xs font-semibold text-[#1D3477] whitespace-nowrap shrink-0">Actualiser</button>
+                <button type="button" onClick={() => void loadOrders()} className="min-h-[40px] px-2 text-xs font-semibold text-[#082F56] whitespace-nowrap shrink-0">Actualiser</button>
               </div>
               {loading ? <p className="mt-4 text-sm text-slate-500">Chargement…</p> : orders.length ? (
                 <div className="mt-4 space-y-3">
@@ -221,7 +221,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                           <p className="font-semibold tabular-nums">{order.order_number}</p>
                           <p className="text-xs text-slate-500 tabular-nums">{new Date(order.created_at).toLocaleString('fr-DZ')}</p>
                         </div>
-                        <span className="text-xs font-semibold uppercase tracking-wide text-[#1D3477]">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-[#082F56]">
                           {order.delivery_status.replaceAll('_', ' ')}
                         </span>
                         {order.status === 'placed' && order.delivery_status === 'not_scheduled' ? (
@@ -257,7 +257,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Suivi de livraison</p>
                         {order.events?.length ? <ol className="mt-3 space-y-3 border-l border-slate-200 pl-4">
                           {order.events.map((event, index) => <li key={`${order.id}-event-${index}`} className="relative">
-                            <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#1D3477]" />
+                            <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#082F56]" />
                             <p className="text-sm font-medium">{event.description}</p>
                             <p className="text-[11px] text-slate-500 tabular-nums">{new Date(event.occurred_at).toLocaleString('fr-DZ')}{event.location_label ? ` · ${event.location_label}` : ''}</p>
                           </li>)}
