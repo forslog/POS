@@ -380,8 +380,10 @@ export default function App() {
       if (!active) return;
 
       if (organizationSettingsResult.error || !organizationSettingsResult.data) {
-        setShopOrganizationName('');
-        setShopConfig(DEFAULT_SHOP_CONFIG);
+        // Keep the current tenant identity even if optional branding settings are unavailable.
+        // A global demo brand must never leak into another organization's header.
+        setShopOrganizationName(membership.organizationName);
+        setShopConfig({ ...DEFAULT_SHOP_CONFIG, shopName: membership.organizationName });
         if (organizationSettingsResult.error) {
           console.warn('Shop brand settings unavailable:', organizationSettingsResult.error.message);
         }
@@ -1185,16 +1187,58 @@ export default function App() {
       throw new Error(error.message || 'Modification du membre refusée.');
     }
     if (!isRecord(data)) throw new Error('Réponse membre invalide.');
+    if (data.member_id !== payload.memberId || data.role !== payload.role || data.is_active !== payload.isActive) {
+      await rejectPendingIdempotencyKey(scope, fingerprint);
+      throw new Error('Supabase a renvoyé un état membre différent de la demande. Rechargez la fiche avant de réessayer.');
+    }
+
+    // Verify the committed row instead of trusting an optimistic UI update or a replayed receipt.
+    const { data: persistedMember, error: persistedMemberError } = await supabase
+      .from('organization_members')
+      .select('role, status, is_active, max_discount_bps, max_refund_minor, updated_at')
+      .eq('organization_id', organizationId)
+      .eq('id', payload.memberId)
+      .maybeSingle();
+    if (persistedMemberError) {
+      throw new Error(`Vérification du rôle après enregistrement impossible : ${persistedMemberError.message}`);
+    }
+    if (!persistedMember
+        || persistedMember.role !== payload.role
+        || persistedMember.is_active !== payload.isActive
+        || persistedMember.status !== (payload.isActive ? 'active' : 'suspended')
+        || persistedMember.max_discount_bps !== payload.maxDiscountBps
+        || Number(persistedMember.max_refund_minor) !== payload.maxRefundMinor) {
+      await rejectPendingIdempotencyKey(scope, fingerprint);
+      await refreshWorkspace();
+      throw new Error('La base Supabase ne confirme pas les droits demandés. La fiche a été rechargée ; rouvrez-la avant une nouvelle tentative.');
+    }
+
+    const { data: persistedScopes, error: persistedScopesError } = await supabase
+      .from('member_store_scopes')
+      .select('store_id')
+      .eq('organization_id', organizationId)
+      .eq('member_id', payload.memberId);
+    if (persistedScopesError) {
+      throw new Error(`Vérification des magasins affectés impossible : ${persistedScopesError.message}`);
+    }
+    const persistedStoreIds = (persistedScopes || []).map((scope) => scope.store_id).sort();
+    if (JSON.stringify(persistedStoreIds) !== JSON.stringify(requestPayload.store_ids)) {
+      await rejectPendingIdempotencyKey(scope, fingerprint);
+      await refreshWorkspace();
+      throw new Error('Les magasins affectés ne correspondent pas à la demande. La fiche a été rechargée.');
+    }
+
     setMembers((previous) => previous.map((member) => member.id === payload.memberId ? {
       ...member,
-      role: payload.role,
-      isActive: data.is_active === true,
-      maxDiscountBps: Number(data.max_discount_bps ?? payload.maxDiscountBps),
-      maxRefundMinor: Number(data.max_refund_minor ?? payload.maxRefundMinor),
-      storeIds: Array.isArray(data.store_ids) ? data.store_ids.filter((id): id is string => typeof id === 'string') : requestPayload.store_ids,
-      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : member.updatedAt,
+      role: persistedMember.role as StaffRole,
+      isActive: persistedMember.is_active === true && persistedMember.status === 'active',
+      maxDiscountBps: persistedMember.max_discount_bps,
+      maxRefundMinor: Number(persistedMember.max_refund_minor),
+      storeIds: persistedStoreIds,
+      updatedAt: persistedMember.updated_at,
     } : member));
     await completePendingIdempotencyKey(scope, fingerprint);
+    await refreshWorkspace();
   }
 
   async function handleUpdateSupplier(payload: {
