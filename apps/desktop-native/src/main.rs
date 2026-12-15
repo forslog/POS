@@ -1615,7 +1615,7 @@ impl PosApp {
 }
 
 fn main() -> eframe::Result<()> {
-    let icon = image::load_from_memory(include_bytes!("../assets/iconbrico.png"))
+    let icon = image::load_from_memory(include_bytes!("../../../assets/iconbrico.png"))
         .expect("Brico Yaïci application icon must be a valid PNG")
         .into_rgba8();
     let (icon_width, icon_height) = icon.dimensions();
