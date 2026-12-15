@@ -266,6 +266,7 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const updateNetworkState = () => setIsOnline(navigator.onLine);
@@ -354,16 +355,28 @@ export default function App() {
         supabase.rpc('pos_get_shop_brand_settings', { p_organization_id: organizationId }),
       ]);
 
-      const failed = [
-        storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
-        suppliersResult.error, purchaseOrdersResult.error, membersResult.error, memberStoreScopesResult.error, zonesResult.error, movementsResult.error,
-        sessionsResult.error, salesResult.error, webOrdersResult.error,
-        webOrderLinesResult.error, webTrackingEventsResult.error, codCollectionsResult.error, courierReconciliationsResult.error,
-      ].find(Boolean);
+      // A courier must not be blocked by unrelated back-office/POS reads.
+      // Keep only the datasets required to resolve the courier profile and delivery route.
+      const requiredReadErrors = roleKey === 'courier'
+        ? [
+            storesResult.error, membersResult.error, memberStoreScopesResult.error,
+            zonesResult.error, webOrdersResult.error, webOrderLinesResult.error,
+            webTrackingEventsResult.error, codCollectionsResult.error, courierReconciliationsResult.error,
+          ]
+        : [
+            storesResult.error, warehousesResult.error, registersResult.error, productsResult.error,
+            suppliersResult.error, purchaseOrdersResult.error, membersResult.error, memberStoreScopesResult.error, zonesResult.error, movementsResult.error,
+            sessionsResult.error, salesResult.error, webOrdersResult.error,
+            webOrderLinesResult.error, webTrackingEventsResult.error, codCollectionsResult.error, courierReconciliationsResult.error,
+          ];
+      const failed = requiredReadErrors.find(Boolean);
       if (failed) {
-        console.error('Supabase workspace read failed:', failed.message);
+        const message = failed.message || 'Lecture Supabase impossible.';
+        console.error('Supabase workspace read failed:', message);
+        if (active) setWorkspaceLoadError(`Chargement de votre espace impossible : ${message}`);
         return;
       }
+      if (active) setWorkspaceLoadError(null);
       if (!active) return;
 
       if (organizationSettingsResult.error || !organizationSettingsResult.data) {
@@ -2048,6 +2061,20 @@ export default function App() {
               >
                 Fermer
               </button>
+            </div>
+          </div>
+        )}
+        {workspaceLoadError && (
+          <div role="alert" className="mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
+            <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-200">
+              {workspaceLoadError}
+            </div>
+          </div>
+        )}
+        {roleKey === 'courier' && !activeStaffMember && !workspaceLoadError && (
+          <div role="alert" className="mx-auto mt-3 max-w-[1440px] px-4 sm:px-6">
+            <div className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              Profil Livreur introuvable dans les membres actifs de cette organisation. Vérifiez que votre compte est actif et que son identifiant Supabase correspond au membre déclaré.
             </div>
           </div>
         )}
