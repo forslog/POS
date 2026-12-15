@@ -17,13 +17,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon-32x32.png', 'apple-touch-icon.png', 'brand-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['apple-touch-icon.png', 'brand-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: pwaBase,
           name: 'Brico Yaïci — Point de Vente',
           short_name: 'Brico Yaïci',
           description: 'Point de vente, gestion commerciale et e-commerce.',
-          theme_color: '#2F684E',
+          theme_color: '#082F56',
           background_color: '#F9F7F2',
           display: 'standalone',
           start_url: pwaBase,
