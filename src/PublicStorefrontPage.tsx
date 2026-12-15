@@ -3,6 +3,7 @@ import { Banknote, BookOpen, Check, ChevronRight, Copy, Mail, MapPin, Minus, Pac
 import { supabase, supabaseConfigured } from './auth/supabase';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { BrandLogo } from './components/BrandLogo';
+import { resolveAssetUrl } from './domain/rules';
 
 interface PublicStore {
   id: string;
@@ -409,40 +410,47 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       <div className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8">
         {slug && storefront ? (
           <>
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#082F56] via-[#0A3A68] to-[#061F3A] px-5 py-7 text-white shadow-lg shadow-[#082F56]/15 sm:px-10 sm:py-10">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#FF8500]/20 blur-3xl" />
-              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-300/10 blur-3xl" />
-              <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">
-                <BrandLogo
-                  logoUrl={brand?.logo_url}
-                  variant="icon"
-                  alt={`Logo ${brand?.shop_name || storefront.organization.name}`}
-                  className="h-16 w-16 rounded-2xl bg-white object-contain p-2 shadow-md sm:h-20 sm:w-20"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#FFD29A]">Boutique officielle</p>
-                  <h1 className="font-display mt-1.5 text-3xl font-semibold leading-tight sm:text-4xl">{shopTitle}</h1>
-                  {(brand?.header_subtitle || brand?.tagline) ? (
-                    <p className="mt-1.5 max-w-2xl text-sm text-blue-100 sm:text-base">{brand.header_subtitle || brand.tagline}</p>
-                  ) : null}
+            <section className="grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-12">
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E2DDD0] bg-[#F3EFE5] p-5 sm:p-8 lg:col-span-6 lg:p-10">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <BrandLogo
+                      logoUrl={brand?.logo_url}
+                      variant="icon"
+                      alt={`Logo ${brand?.shop_name || storefront.organization.name}`}
+                      className="h-10 w-10 shrink-0 rounded-xl border border-[#D7D1C3] bg-white object-contain p-1"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold text-[#1D2420]">{brand?.shop_name || storefront.organization.name}</p>
+                      <p className="text-xs font-medium tracking-wide text-[#082F56]">
+                        {storefront.stores.find((store) => store.id === selectedStore)?.name || storefront.stores[0]?.name || storefront.organization.name}
+                        {brand?.wilaya || brand?.commune ? ` · ${[brand.wilaya, brand.commune].filter(Boolean).join(' · ')}` : ''}
+                        {' · Paiement à la livraison'}
+                      </p>
+                    </div>
+                  </div>
+                  <h1 className="font-display text-2xl font-semibold leading-tight text-[#1D2420] [text-wrap:balance] sm:text-4xl">
+                    {brand?.header_title || shopTitle}
+                  </h1>
+                  <p className="max-w-xl text-sm leading-relaxed text-[#4E5A53] sm:text-base">
+                    {brand?.header_subtitle || brand?.tagline || 'Découvrez notre catalogue et commandez en ligne avec paiement à la livraison ou retrait selon les services disponibles.'}
+                  </p>
+                </div>
+                <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4">
+                  <a href="#catalogue" className="inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[#082F56] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#061F3A]">
+                    Parcourir le catalogue
+                  </a>
+                  <span className="text-xs text-[#5B6760]">Livraison 24–48 h · Espèces à la réception (COD)</span>
                 </div>
               </div>
-              <ul className="relative mt-6 grid gap-2.5 text-sm sm:grid-cols-3">
-                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><Banknote className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Paiement à la livraison</li>
-                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><Truck className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Livraison à domicile</li>
-                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><ShieldCheck className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Suivi sécurisé de commande</li>
-              </ul>
-              {brand?.phone || brand?.email ? (
-                <p className="relative mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-blue-100">
-                  {brand.phone ? <a href={`tel:${brand.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 hover:text-white"><Phone className="h-4 w-4" aria-hidden="true" />{brand.phone}</a> : null}
-                  {brand.email ? <a href={`mailto:${brand.email}`} className="inline-flex items-center gap-1.5 hover:text-white"><Mail className="h-4 w-4" aria-hidden="true" />{brand.email}</a> : null}
-                </p>
-              ) : null}
-              {storefront.organization.demo_checkout_enabled ? (
-                <p className="relative mt-4 inline-flex rounded-full bg-amber-300/20 px-3 py-1 text-xs font-semibold text-amber-100">Mode test activé · commandes démo isolées</p>
-              ) : null}
+              <div className="min-h-[200px] overflow-hidden rounded-2xl border border-[#E2DDD0] sm:min-h-[260px] lg:col-span-6">
+                <img
+                  src={resolveAssetUrl('/src/assets/images/hero_workshop_watercolor_1797010463302.jpg') || ''}
+                  alt="Illustration de la boutique et de son atelier"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
             </section>
 
             {confirmation ? (
