@@ -90,7 +90,8 @@ jobs:
   build-android:
     name: Build Android native APK
     needs: validate
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 keeps the Android Emulator runner on a supported, stable KVM image.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -147,7 +148,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
           script: |
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb wait-for-device
+            adb shell install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell monkey -p dz.selsebil.pos 1
             adb shell pm path dz.selsebil.pos
