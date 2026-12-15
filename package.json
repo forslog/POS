@@ -15,7 +15,9 @@
     "android:sync": "cap sync android",
     "tauri:dev": "tauri dev",
     "tauri:build": "npm run tauri:icon && tauri build",
-    "tauri:icon": "tauri icon assets/iconbrico.png --output src-tauri/icons --fit contain"
+    "tauri:icon": "npm run generate:brand-assets && tauri icon public/pwa-512x512.png --output src-tauri/icons --fit contain",
+    "generate:brand-assets": "node scripts/generate-brand-assets.mjs",
+    "prebuild": "npm run generate:brand-assets"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
@@ -45,7 +47,7 @@
     "vite-plugin-pwa": "^2.0.0",
     "@capacitor/cli": "^8.0.0",
     "@tauri-apps/cli": "^2.9.0",
-    "@capacitor/assets": "^3.0.5",
-    "sharp": "^0.34.5"
+    "@capacitor/assets": "^4.0.0",
+    "sharp": "^0.35.5"
   }
 }
