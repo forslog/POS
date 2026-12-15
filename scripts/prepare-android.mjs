@@ -159,7 +159,7 @@ fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher_round.xml'), adaptiveXml);
 const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
 if (!fs.existsSync(manifestPath)) throw new Error('AndroidManifest.xml introuvable.');
 const manifest = fs.readFileSync(manifestPath, 'utf8');
-if (!/android:icon="@mipmap\\/ic_launcher"/.test(manifest)) {
+if (!manifest.includes('android:icon="@mipmap/ic_launcher"')) {
   throw new Error('AndroidManifest.xml ne référence pas @mipmap/ic_launcher.');
 }
 for (const density of densities.map(([name]) => name)) {
