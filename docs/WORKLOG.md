@@ -1675,3 +1675,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - **Statut : SPECIFIED / NATIVE_WINDOWS_IMPLEMENTATION_NOT_VERIFIED / FOUNDER_ISSUER_NOT_VERIFIED.** Chantier explicitement ouvert, à traiter séparément de l'authentification Google/Supabase.
 - Ordre de réalisation à conserver : (1) inventaire des capacités offline déjà présentes dans le binaire natif ; (2) portage/intégration du moteur de licence et du fournisseur de clé appareil TPM ; (3) écran natif QR demande + PIN + import QR signé ; (4) émission/scanner/gestion des licences dans Founder avec clé privée KMS côté serveur ; (5) persistance, anti-rejeu, quotas monoposte/multipostes et renouvellement/grâce ; (6) tests sans réseau, altération, clonage, recul horloge et recette sur Windows réel.
 - Aucun secret de signature ne doit être ajouté au dépôt ou au binaire. Le PIN seul n'est jamais une licence. Ne pas déclarer le chantier terminé avant les critères d'acceptation de `docs/LOCAL_LICENSE_ACTIVATION.md`.
+
+## Décision produit — POS local-first avec Google facultatif — 15/12/2026
+
+- Clarification utilisateur : le POS Caisse doit être utilisable localement hors ligne dès lors qu'une licence QR valide a été activée. La licence, et non Google/Supabase, est la condition d'accès à la caisse.
+- Au premier démarrage sans licence : écran d'activation QR/PIN, sans blocage sur Supabase et sans proposer Google comme substitut de licence.
+- Avec licence valide : ouverture directe de la caisse locale, même sans Internet.
+- Si Internet est détecté : afficher un onglet distinct pour lancer volontairement Google Sign-In / les services cloud. Cet onglet est secondaire et ne doit jamais bloquer ou fermer la caisse.
+- Google auth, état réseau et état de licence sont trois états indépendants. Annulation/échec OAuth, navigateur indisponible ou panne cloud ne doivent jamais bloquer le mode local.
+- Renouvellement cloud éventuel : récupérer un paquet de licence signé puis continuer localement selon la fenêtre offline. Aucun appel cloud par vente.
+- Spécification mise à jour dans `docs/LOCAL_LICENSE_ACTIVATION.md`, commit `8ffc57a`.
+- **Statut : REQUIREMENT_CONFIRMED_AND_SPECIFIED / IMPLEMENTATION_AUDIT_PENDING.** Ne pas présenter ce comportement comme livré avant audit et recette du binaire `apps/desktop-native`.
