@@ -26,7 +26,7 @@ export interface Translations {
 }
 
 const FR: Translations = {
-  brandName: 'Maison Selsebil',
+  brandName: 'POS',
   navStore: 'Boutique',
   navTrack: 'Suivi',
   navPos: 'Caisse POS',
@@ -52,7 +52,7 @@ const FR: Translations = {
 };
 
 const AR: Translations = {
-  brandName: 'دار سلسبيل',
+  brandName: 'POS',
   navStore: 'المتجر',
   navTrack: 'تتبع الطلب',
   navPos: 'نقطة البيع',
@@ -78,7 +78,7 @@ const AR: Translations = {
 };
 
 const EN: Translations = {
-  brandName: 'Maison Selsebil',
+  brandName: 'POS',
   navStore: 'Storefront',
   navTrack: 'Track Order',
   navPos: 'POS Register',
