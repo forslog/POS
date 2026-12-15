@@ -1758,3 +1758,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Tentative d'un minuteur d'essai isolé dans le coffre Windows annulée avant livraison : sans liaison préalable à un état de licence commerciale signé et persistant, ce minuteur aurait pu verrouiller des clients déjà licenciés après 15 jours. Le code de garde UI et le helper isolé ont été retirés. Aucun verrouillage démo incomplet n'est conservé.
 - Le véritable chantier natif doit d'abord intégrer un cycle complet licence/installation : identité d'installation, challenge/QR demande, vérification Ed25519 dans un module partagé, stockage sécurisé du paquet signé, état trial/active/expired, horloge monotone protégée et test de reprise après redémarrage. Le contrôle `demo_expired` doit ensuite entourer toutes les actions et tous les écrans, en laissant uniquement le parcours d'activation.
 - Statut : **FOUNDER_STOREFRONT_LINK_IMPLEMENTED / VITE_STOREFRONT_URL_REQUIRED / NATIVE_LICENSE_RUNTIME_NOT_YET_IMPLEMENTED**. Pas de test Windows natif réussi déclaré pour ce lot.
+
+
+## Administration générale des rôles organisationnels — 15/12/2026
+
+- Console `system_owner` : ajout d'une vue transversale des membres de toutes les organisations non archivées, avec édition du rôle (Owner, Admin, Manager, Caissier, Livreur), de l'état actif/suspendu et des magasins autorisés.
+- Deux RPC dédiées ajoutées : `pos_list_platform_organization_members()` et `pos_platform_update_organization_member(jsonb)`. Elles vérifient exclusivement `private.is_system_owner()` ; un Admin d'organisation ne reçoit pas ce droit transversal.
+- Garde-fous : validation du rôle et des magasins du même tenant, affectation obligatoire d'au moins un magasin à un membre opérationnel actif, protection du dernier Owner actif, interdiction de modifier son propre rôle/état, contrôle optimiste `updated_at` et journalisation `platform.organization_member.updated`.
+- Migration appliquée au projet Supabase `mevzxtxsctuxmogywwyw` et versionnée dans `supabase/migrations/20261215205048_platform_system_owner_member_role_management.sql`.
+- Vérifications SQL rollback-only : la RPC de liste retourne les 5 memberships au System Owner enregistré ; l'update d'un Manager a été exécuté dans une transaction annulée, sans modifier les données persistées. Le contrôle `private.is_system_owner()` retourne false pour une identité non enregistrée.
+- CI du commit UI interrompue avant les étapes TypeScript/tests/build lors de l'installation des dépendances ; aucun PASS CI ni déploiement Pages n'est déclaré à ce stade.
+- Statut : **FEATURE_AND_DATABASE_MIGRATION_IMPLEMENTED / SQL_ROLLBACK_TESTS_PASS / CI_PENDING**.
