@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import { Banknote, BookOpen, Check, ChevronRight, Copy, Mail, MapPin, Minus, PackageX, Phone, Plus, Search, ShieldCheck, ShoppingBag, Store, Trash2, Truck, UserRound, X } from 'lucide-react';
 import { supabase, supabaseConfigured } from './auth/supabase';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { BrandLogo } from './components/BrandLogo';
@@ -107,6 +107,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [error, setError] = useState('');
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [sort, setSort] = useState<'default' | 'price-asc' | 'price-desc' | 'name'>('default');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string; deliveryOtp: string } | null>(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
@@ -162,6 +165,15 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     if (slug) localStorage.setItem(cartKey, JSON.stringify(cart));
   }, [cart, cartKey, slug]);
 
+  useEffect(() => {
+    if (!cartOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setCartOpen(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKeyDown); };
+  }, [cartOpen]);
+
   const categories = useMemo(() => ['Tous', ...Array.from(new Set(
     (storefront?.products || []).map((product) => product.category || 'Sans catégorie'),
   )).sort((a, b) => a.localeCompare(b, 'fr'))], [storefront]);
@@ -177,8 +189,12 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         (availabilityFilter === 'available' && !unavailable) ||
         (availabilityFilter === 'unavailable' && unavailable);
       return matchesSearch && matchesCategory && matchesAvailability;
-    });
-  }, [storefront, search, selectedCategory, availabilityFilter, selectedStore]);
+    }).sort((left, right) =>
+      sort === 'price-asc' ? left.unit_price_minor - right.unit_price_minor
+      : sort === 'price-desc' ? right.unit_price_minor - left.unit_price_minor
+      : sort === 'name' ? left.name.localeCompare(right.name, 'fr')
+      : 0);
+  }, [storefront, search, selectedCategory, availabilityFilter, selectedStore, sort]);
 
   const cartItems = useMemo(() => cart.map((line) => ({
     ...line, product: storefront?.products.find((product) => product.id === line.productId),
@@ -312,6 +328,8 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         }
         setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token, deliveryOtp: result.delivery_otp });
         setCart([]);
+        setCartOpen(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         idempotencyKeyRef.current = crypto.randomUUID();
         trackingTokenRef.current = `trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
         idempotencySignatureRef.current = '';
@@ -324,253 +342,383 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   const totalCartUnits = cartItems.reduce((sum, line) => sum + line.quantity, 0);
+  const brand = storefront?.organization.shop_brand;
+  const shopTitle = brand?.header_title || brand?.shop_name || storefront?.organization.name || '';
+  const currency = storefront?.organization.currency || 'DZD';
+  const freeThreshold = deliveryZone?.free_threshold_minor ?? null;
+  const freeShippingProgress = freeThreshold && freeThreshold > 0 ? Math.min(100, Math.round((subtotalMinor / freeThreshold) * 100)) : 0;
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const product of storefront?.products || []) {
+      const key = product.category || 'Sans catégorie';
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  }, [storefront]);
+  const inputClass = 'min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-[#1D2420] placeholder:text-stone-400 transition-colors focus:border-[#082F56] focus:outline-none focus:ring-2 focus:ring-[#082F56]/20';
+
+  function openCart() {
+    setCartOpen(true);
+    requestAnimationFrame(() => document.getElementById('public-checkout-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  async function copyToken(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch { /* Clipboard may be unavailable; the token stays visible and selectable. */ }
+  }
 
   return (
-    <main className="min-h-screen bg-[#F8F9FC] text-slate-900 pb-20 lg:pb-0">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3.5 py-2.5 sm:px-6 sm:py-3.5">
-          <a href="#/" onClick={() => { window.location.hash = '#/'; }} className="inline-flex items-center gap-2 min-w-0 shrink-0">
-            <BrandLogo
-              alt="Brico Yaïci"
-              className="h-9 w-auto max-w-[150px] object-contain"
-            />
-            <span className="sr-only">Accueil boutiques</span>
+    <main className="min-h-screen bg-[#F9F7F2] pb-24 text-[#1D2420] lg:pb-0">
+      <a href="#catalogue" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg">Aller au catalogue</a>
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+          <a href="#/" className="inline-flex min-w-0 shrink-0 items-center gap-2" aria-label="Accueil boutiques">
+            <BrandLogo alt="Brico Yaïci" className="h-9 w-auto max-w-[150px] object-contain" />
           </a>
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setTutorialOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="h-4 w-4 text-[#082F56]" />
-              <span className="hidden min-[380px]:inline">Guide</span>
+          <nav aria-label="Navigation principale" className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <button type="button" onClick={() => setTutorialOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 sm:px-3">
+              <BookOpen className="h-[18px] w-[18px] text-[#082F56]" aria-hidden="true" />
+              <span className="hidden min-[420px]:inline">Guide</span>
             </button>
-            <button
-              type="button"
-              onClick={onOpenAccount}
-              title={email || 'Mon compte'}
-              className="min-h-[40px] max-w-[115px] sm:max-w-[200px] truncate rounded-xl border border-slate-200 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-[#082F56] shrink-0"
-            >
-              {email || 'Mon compte'}
+            <button type="button" onClick={onOpenAccount} title={email || 'Mon compte'}
+              className="inline-flex min-h-[44px] max-w-[130px] items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-[#082F56] transition-colors hover:bg-stone-100 sm:max-w-[220px] sm:px-3">
+              <UserRound className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              <span className="truncate">{email || 'Mon compte'}</span>
             </button>
-            <button
-              type="button"
-              onClick={onOpenStaff}
-              className="min-h-[40px] rounded-xl bg-[#FF8500] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[#061F3A] hover:bg-[#E97800] whitespace-nowrap shrink-0"
-            >
-              <span className="hidden sm:inline">Espace établissement</span>
-              <span className="sm:hidden">Équipe</span>
+            {slug && storefront ? (
+              <button type="button" onClick={openCart} aria-label={`Panier, ${totalCartUnits} article${totalCartUnits > 1 ? 's' : ''}`}
+                className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#082F56] text-white transition-colors hover:bg-[#061F3A]">
+                <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                {totalCartUnits > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF8500] px-1 text-[11px] font-bold tabular-nums text-[#061F3A] ring-2 ring-white">{totalCartUnits}</span>
+                ) : null}
+              </button>
+            ) : null}
+            <button type="button" onClick={onOpenStaff}
+              className="hidden min-h-[44px] items-center rounded-xl border border-stone-300 px-3.5 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100 md:inline-flex">
+              Espace établissement
             </button>
-          </div>
+          </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-7xl px-3.5 py-6 sm:px-6 sm:py-8">
+
+      <div className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8">
         {slug && storefront ? (
           <>
-            <div className="rounded-2xl bg-[#082F56] px-5 py-6 text-white sm:px-9 sm:py-8">
-              <div className="flex flex-wrap items-center gap-4">
+            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#082F56] via-[#0A3A68] to-[#061F3A] px-5 py-7 text-white shadow-lg shadow-[#082F56]/15 sm:px-10 sm:py-10">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#FF8500]/20 blur-3xl" />
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-300/10 blur-3xl" />
+              <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">
                 <BrandLogo
-                  logoUrl={storefront.organization.shop_brand?.logo_url}
+                  logoUrl={brand?.logo_url}
                   variant="icon"
-                  alt={`Logo ${storefront.organization.shop_brand?.shop_name || storefront.organization.name}`}
-                  className="h-16 w-16 rounded-xl bg-white object-contain p-1.5"
+                  alt={`Logo ${brand?.shop_name || storefront.organization.name}`}
+                  className="h-16 w-16 rounded-2xl bg-white object-contain p-2 shadow-md sm:h-20 sm:w-20"
                   loading="lazy"
                   decoding="async"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
-                  <h1 className="mt-2 text-2xl sm:text-3xl font-bold">
-                    {storefront.organization.shop_brand?.header_title || storefront.organization.shop_brand?.shop_name || storefront.organization.name}
-                  </h1>
-                  {(storefront.organization.shop_brand?.header_subtitle || storefront.organization.shop_brand?.tagline) ? (
-                    <p className="mt-1 text-sm text-blue-100">{storefront.organization.shop_brand.header_subtitle || storefront.organization.shop_brand.tagline}</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#FFD29A]">Boutique officielle</p>
+                  <h1 className="font-display mt-1.5 text-3xl font-semibold leading-tight sm:text-4xl">{shopTitle}</h1>
+                  {(brand?.header_subtitle || brand?.tagline) ? (
+                    <p className="mt-1.5 max-w-2xl text-sm text-blue-100 sm:text-base">{brand.header_subtitle || brand.tagline}</p>
                   ) : null}
                 </div>
               </div>
-              <p className="mt-3 text-sm text-blue-100">Catalogue public · Paiement à la livraison</p>
-              {storefront.organization.shop_brand?.phone || storefront.organization.shop_brand?.email ? (
-                <p className="mt-2 text-xs text-blue-100">
-                  {[storefront.organization.shop_brand.phone, storefront.organization.shop_brand.email].filter(Boolean).join(' · ')}
+              <ul className="relative mt-6 grid gap-2.5 text-sm sm:grid-cols-3">
+                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><Banknote className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Paiement à la livraison</li>
+                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><Truck className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Livraison à domicile</li>
+                <li className="flex items-center gap-2.5 rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm"><ShieldCheck className="h-[18px] w-[18px] shrink-0 text-[#FFD29A]" aria-hidden="true" />Suivi sécurisé de commande</li>
+              </ul>
+              {brand?.phone || brand?.email ? (
+                <p className="relative mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-blue-100">
+                  {brand.phone ? <a href={`tel:${brand.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 hover:text-white"><Phone className="h-4 w-4" aria-hidden="true" />{brand.phone}</a> : null}
+                  {brand.email ? <a href={`mailto:${brand.email}`} className="inline-flex items-center gap-1.5 hover:text-white"><Mail className="h-4 w-4" aria-hidden="true" />{brand.email}</a> : null}
                 </p>
               ) : null}
               {storefront.organization.demo_checkout_enabled ? (
-                <p className="mt-2 inline-flex rounded-full bg-amber-300/15 px-3 py-1 text-xs font-semibold text-amber-100">Mode test activé · commandes démo isolées</p>
+                <p className="relative mt-4 inline-flex rounded-full bg-amber-300/20 px-3 py-1 text-xs font-semibold text-amber-100">Mode test activé · commandes démo isolées</p>
               ) : null}
-            </div>
+            </section>
+
             {confirmation ? (
-              <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:p-6">
-                <h2 className="text-lg font-bold text-emerald-900">Commande enregistrée</h2>
-                <p className="mt-2 text-sm text-emerald-800">Référence : <strong>{confirmation.orderNumber}</strong></p>
-                <p className="mt-1 text-sm text-emerald-800">Total à régler à la livraison : <strong className="tabular-nums">{money(confirmation.totalMinor, confirmation.currency)}</strong></p>
-                <div className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
-                  <p className="text-xs font-semibold text-emerald-900">Jeton privé de suivi — conservez-le</p>
-                  <code className="mt-1 block break-all text-xs text-emerald-950">{confirmation.trackingToken}</code>
-                  <p className="mt-1 text-xs text-emerald-800">Ce jeton n’est affiché qu’à la confirmation. Le serveur ne conserve que son empreinte SHA-256.</p>
-                  <div className="mt-3 border-t border-emerald-100 pt-3">
-                    <p className="text-xs font-semibold text-emerald-900">Code OTP à communiquer au livreur à la remise</p>
-                    <code className="mt-1 block text-2xl font-bold tracking-[0.3em] text-emerald-950">{confirmation.deliveryOtp}</code>
-                    <p className="mt-1 text-xs text-emerald-800">Gardez ce code confidentiel jusqu’à la livraison. Il sera vérifié par le serveur.</p>
+              <section role="status" className="mt-6 overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+                <div className="flex items-center gap-3 bg-emerald-50 px-5 py-4 sm:px-6">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><Check className="h-5 w-5" aria-hidden="true" /></span>
+                  <div>
+                    <h2 className="font-display text-xl font-semibold text-emerald-950">Commande enregistrée</h2>
+                    <p className="text-sm text-emerald-800">Référence <strong className="tabular-nums">{confirmation.orderNumber}</strong></p>
                   </div>
                 </div>
-                <button type="button" onClick={onOpenAccount} className="mt-4 min-h-[44px] rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white">Suivre ma commande</button>
+                <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+                  <div className="rounded-xl border border-stone-200 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">À régler à la livraison</p>
+                    <p className="font-display mt-1 text-3xl font-semibold tabular-nums text-[#082F56]">{money(confirmation.totalMinor, confirmation.currency)}</p>
+                  </div>
+                  <div className="rounded-xl border border-[#FF8500]/40 bg-[#FFF6EA] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#B85D00]">Code OTP pour le livreur</p>
+                    <code className="mt-1 block text-3xl font-bold tracking-[0.3em] text-[#061F3A]">{confirmation.deliveryOtp}</code>
+                    <p className="mt-1 text-xs text-stone-600">Gardez ce code confidentiel jusqu’à la remise de la commande.</p>
+                  </div>
+                  <div className="rounded-xl border border-stone-200 p-4 sm:col-span-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs font-semibold text-stone-700">Jeton privé de suivi — conservez-le</p>
+                      <button type="button" onClick={() => void copyToken(confirmation.trackingToken)} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50">
+                        {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {copied ? 'Copié' : 'Copier'}
+                      </button>
+                    </div>
+                    <code className="mt-2 block select-all break-all rounded-lg bg-stone-50 p-2.5 text-xs text-stone-800">{confirmation.trackingToken}</code>
+                    <p className="mt-2 text-xs text-stone-500">Ce jeton n’est affiché qu’à la confirmation. Le serveur ne conserve que son empreinte SHA-256.</p>
+                  </div>
+                </div>
+                <div className="border-t border-stone-100 px-5 py-4 sm:px-6">
+                  <button type="button" onClick={onOpenAccount} className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#082F56] px-5 text-sm font-semibold text-white hover:bg-[#061F3A]">Suivre ma commande <ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+                </div>
               </section>
             ) : null}
+
             {storefront.products.some((product) => product.is_demo) && !storefront.organization.demo_checkout_enabled ? (
               <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
                 Catalogue de démonstration : les produits sont visibles, mais la validation des commandes de test est désactivée par l’établissement.
               </p>
             ) : null}
-            <div className="mt-6 grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-              <section className="min-w-0">
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <h2 className="text-lg font-semibold">Catalogue ({products.length})</h2>
-                    <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…"
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm sm:max-w-sm" />
+
+            <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
+              <section id="catalogue" className="min-w-0 scroll-mt-24" aria-labelledby="catalogue-title">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h2 id="catalogue-title" className="font-display text-2xl font-semibold">Catalogue</h2>
+                    <p className="text-sm text-stone-500" aria-live="polite">{products.length} produit{products.length > 1 ? 's' : ''}{storefront.stores.length === 1 && storefront.stores[0] ? ` · ${storefront.stores[0].name}` : ''}</p>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <select aria-label="Filtrer par catégorie" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                      {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-                    </select>
-                    <select aria-label="Filtrer par disponibilité" value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)}
-                      className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                      <option value="all">Toutes les disponibilités</option>
-                      <option value="available">Disponibles</option>
-                      <option value="unavailable">Indisponibles / rupture</option>
-                    </select>
+                  <div className="relative w-full sm:max-w-sm">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+                    <input type="search" aria-label="Rechercher un produit" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit, une référence…"
+                      className={`${inputClass} pl-10`} />
                   </div>
                 </div>
-                {storefront.stores.length > 1 ? (
-                  <select value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className="mt-4 min-h-[44px] w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                    {storefront.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+
+                <div role="group" aria-label="Filtrer par catégorie" className="no-scrollbar -mx-3.5 mt-4 flex gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+                  {categories.map((category) => {
+                    const active = selectedCategory === category;
+                    return (
+                      <button key={category} type="button" aria-pressed={active} onClick={() => setSelectedCategory(category)}
+                        className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${active ? 'border-[#082F56] bg-[#082F56] text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-[#082F56]/50'}`}>
+                        {category}
+                        {category !== 'Tous' ? <span className={`text-xs tabular-nums ${active ? 'text-blue-200' : 'text-stone-400'}`}>{categoryCounts[category]}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                  <select aria-label="Filtrer par disponibilité" value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)} className={inputClass}>
+                    <option value="all">Toutes les disponibilités</option>
+                    <option value="available">Disponibles</option>
+                    <option value="unavailable">Indisponibles / rupture</option>
                   </select>
-                ) : storefront.stores[0] ? <p className="mt-3 text-sm text-slate-500">{storefront.stores[0].name}</p> : null}
-                <div className="mt-5 grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
+                  <select aria-label="Trier les produits" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className={inputClass}>
+                    <option value="default">Tri par défaut</option>
+                    <option value="price-asc">Prix croissant</option>
+                    <option value="price-desc">Prix décroissant</option>
+                    <option value="name">Nom (A → Z)</option>
+                  </select>
+                  {storefront.stores.length > 1 ? (
+                    <label className="relative block">
+                      <span className="sr-only">Magasin de retrait et de stock</span>
+                      <Store className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
+                      <select value={selectedStore} onChange={(event) => setSelectedStore(event.target.value)} className={`${inputClass} pl-10`}>
+                        {storefront.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
                   {products.map((product) => {
                     const inCartQty = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
                     const outOfStock = isProductOrderBlocked(product);
                     const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
-                      <article key={product.id} className={`flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 transition-opacity ${outOfStock ? 'opacity-60 grayscale' : ''}`}>
-                        <div>
-                          <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-50 text-3xl font-semibold text-[#082F56]">
-                            {hasImage ? (
-                              <img
-                                src={product.metadata?.image_url}
-                                alt={product.name}
-                                loading="lazy"
-                                referrerPolicy="no-referrer"
-                                onError={() => setBrokenImages((prev) => ({ ...prev, [product.id]: true }))}
-                                className="h-full w-full object-cover"
-                              />
+                      <article key={product.id} className="group flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white transition-shadow hover:shadow-lg hover:shadow-stone-900/5">
+                        <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-[#EFECE4] to-[#E4DFD2]">
+                          {hasImage ? (
+                            <img src={product.metadata?.image_url} alt={product.name} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                              onError={() => setBrokenImages((prev) => ({ ...prev, [product.id]: true }))}
+                              className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 ${outOfStock ? 'opacity-50 grayscale' : ''}`} />
+                          ) : (
+                            <div aria-hidden="true" className="font-display flex h-full w-full items-center justify-center text-5xl font-semibold text-[#082F56]/30">{product.name.slice(0, 1).toUpperCase()}</div>
+                          )}
+                          {outOfStock ? (
+                            <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-stone-900/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm"><PackageX className="h-3 w-3" aria-hidden="true" />Rupture</span>
+                          ) : inCartQty > 0 ? (
+                            <span className="absolute left-2.5 top-2.5 inline-flex rounded-full bg-[#FF8500] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#061F3A]">{inCartQty} dans le panier</span>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-1 flex-col p-3 sm:p-4">
+                          {product.category ? <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#B85D00]">{product.category}</p> : null}
+                          <h3 className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug">{product.name}</h3>
+                          <p className="mt-0.5 truncate text-xs text-stone-400">Réf. {product.sku}</p>
+                          <p className="font-display mt-3 text-xl font-semibold tabular-nums text-[#082F56]">{money(product.unit_price_minor, currency)}</p>
+                          <div className="mt-3">
+                            {inCartQty > 0 && !outOfStock ? (
+                              <div className="flex min-h-[44px] items-center justify-between rounded-xl border border-[#082F56] bg-white">
+                                <button type="button" aria-label={`Diminuer ${product.name}`} onClick={() => updateQuantity(product, inCartQty - 1)} className="flex h-11 w-11 items-center justify-center rounded-l-xl text-[#082F56] hover:bg-stone-100"><Minus className="h-4 w-4" aria-hidden="true" /></button>
+                                <span className="text-sm font-bold tabular-nums" aria-live="polite">{inCartQty}</span>
+                                <button type="button" aria-label={`Ajouter un ${product.name}`} onClick={() => addToCart(product)} className="flex h-11 w-11 items-center justify-center rounded-r-xl text-[#082F56] hover:bg-stone-100"><Plus className="h-4 w-4" aria-hidden="true" /></button>
+                              </div>
                             ) : (
-                              product.name.slice(0, 1).toUpperCase()
+                              <button type="button" disabled={outOfStock} onClick={() => addToCart(product)}
+                                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF8500] px-3 text-sm font-bold text-[#061F3A] transition-colors hover:bg-[#E97800] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500">
+                                {outOfStock ? 'Indisponible' : <><ShoppingBag className="h-4 w-4" aria-hidden="true" />Ajouter</>}
+                              </button>
                             )}
                           </div>
-                          {outOfStock ? <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">Indisponible</span> : null}
-                          <p className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold">{product.name}</p>
-                          <p className="mt-1 truncate text-xs text-slate-500">
-                            {[product.category, product.sku].filter(Boolean).join(' · ')}
-                          </p>
-                          <dl className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                            <div className="flex items-center justify-between gap-2">
-                              <dt>Disponibilité</dt>
-                              <dd className={`font-semibold ${outOfStock ? 'text-red-700' : 'text-emerald-800'}`}>
-                                {outOfStock ? 'Indisponible' : 'En stock'}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
-                        <div>
-                          <p className="mt-3 text-base font-bold tabular-nums text-[#082F56]">{money(product.unit_price_minor, storefront.organization.currency)}</p>
-                          <button
-                            type="button"
-                            disabled={outOfStock}
-                            onClick={() => addToCart(product)}
-                            className="mt-3 min-h-[42px] w-full rounded-lg bg-[#082F56] px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
-                          >
-                            {outOfStock ? 'Rupture de stock' : inCartQty > 0 ? `Ajouter (${inCartQty})` : 'Ajouter au panier'}
-                          </button>
                         </div>
                       </article>
                     );
                   })}
-                </div>
-                {!products.length ? <p className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">{(storefront?.products || []).length === 0 ? 'Cette boutique est active. Son catalogue sera bientôt disponible.' : 'Aucun produit ne correspond aux filtres sélectionnés.'}</p> : null}
-              </section>
-              <aside id="public-checkout-panel" className="h-fit rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 lg:sticky lg:top-20">
-                <h2 className="text-lg font-bold">Votre panier ({cartItems.length})</h2>
-                {cartItems.length ? (
-                  <ul className="mt-4 space-y-3">
-                    {cartItems.map((line) => {
-                      const canIncrement = !isProductOrderBlocked(line.product);
-                      return (
-                        <li key={line.product.id} className="border-b border-slate-100 pb-3">
-                          <div className="flex justify-between gap-3 text-sm"><span className="min-w-0 font-medium">{line.product.name}</span><span className="shrink-0 tabular-nums">{money(line.product.unit_price_minor * line.quantity, storefront.organization.currency)}</span></div>
-                          <div className="mt-2 flex items-center gap-2">
-                            <button type="button" aria-label={`Diminuer ${line.product.name}`} onClick={() => updateQuantity(line.product, line.quantity - 1)} className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-slate-200 font-semibold">−</button>
-                            <span className="min-w-7 text-center text-sm tabular-nums">{line.quantity}</span>
-                            <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-slate-200 font-semibold disabled:opacity-40">+</button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : <p className="mt-4 text-sm text-slate-500">Votre panier est vide.</p>}
-                {cartItems.length ? (
-                  <form onSubmit={(event) => void placeOrder(event)} className="mt-5 space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Livraison à domicile · paiement COD</p>
-                    <input required value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Nom complet" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <input required value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Téléphone" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <select required value={wilaya} onChange={(event) => setWilaya(event.target.value)} className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
-                      <option value="">Wilaya</option>
-                      {Array.from(new Set(storefront.delivery_zones.map((zone) => zone.regions[0]).filter(Boolean))).sort().map((region) => <option key={region} value={region}>{region}</option>)}
-                    </select>
-                    <input required value={commune} onChange={(event) => setCommune(event.target.value)} placeholder="Commune" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <textarea required value={addressLine} onChange={(event) => setAddressLine(event.target.value)} placeholder="Adresse complète" rows={2} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <input value={landmark} onChange={(event) => setLandmark(event.target.value)} placeholder="Repère (facultatif)" className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
-                    <div className="space-y-2 border-t border-slate-100 pt-3 text-sm tabular-nums">
-                      <div className="flex justify-between"><span>Sous-total</span><span>{money(subtotalMinor, storefront.organization.currency)}</span></div>
-                      <div className="flex justify-between"><span>Livraison {deliveryZone ? `· ${deliveryZone.name}` : ''}</span><span>{deliveryZone ? money(shippingMinor, storefront.organization.currency) : 'Indisponible'}</span></div>
-                      {deliveryZone?.estimated_delay_label ? <p className="text-xs text-slate-500">Délai estimé : {deliveryZone.estimated_delay_label}</p> : null}
-                      {deliveryZone?.free_threshold_minor !== null && deliveryZone?.free_threshold_minor !== undefined && shippingMinor > 0 ? (
-                        <p className="text-xs text-slate-500">Livraison gratuite dès {money(deliveryZone.free_threshold_minor, storefront.organization.currency)}.</p>
-                      ) : null}
-                      {minimumOrderNotMet && deliveryZone ? (
-                        <p role="alert" className="text-xs font-medium text-red-700">Commande minimum pour cette zone : {money(deliveryZone.min_order_minor, storefront.organization.currency)}.</p>
-                      ) : null}
-                      <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{money(totalMinor, storefront.organization.currency)}</span></div>
+                  {loading ? Array.from({ length: 8 }, (_, index) => (
+                    <div key={`skeleton-${index}`} aria-hidden="true" className="animate-pulse overflow-hidden rounded-2xl border border-stone-200 bg-white">
+                      <div className="aspect-square bg-stone-200" /><div className="space-y-2 p-4"><div className="h-3 w-1/3 rounded bg-stone-200" /><div className="h-4 w-4/5 rounded bg-stone-200" /><div className="h-6 w-1/2 rounded bg-stone-200" /><div className="h-11 rounded-xl bg-stone-200" /></div>
                     </div>
-                    {!email ? <p className="text-xs text-amber-700">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-slate-500">Connecté : {email}</p>}
-                    <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet} className="min-h-[44px] w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
-                      {checkoutBusy ? 'Validation…' : email ? 'Confirmer la commande' : 'Se connecter pour commander'}
-                    </button>
-                  </form>
+                  )) : null}
+                </div>
+                {!products.length && !loading ? (
+                  <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center">
+                    <PackageX className="mx-auto h-9 w-9 text-stone-300" aria-hidden="true" />
+                    <p className="mt-3 text-sm text-stone-600">{(storefront?.products || []).length === 0 ? 'Cette boutique est active. Son catalogue sera bientôt disponible.' : 'Aucun produit ne correspond aux filtres sélectionnés.'}</p>
+                    {(storefront?.products || []).length > 0 ? (
+                      <button type="button" onClick={() => { setSearch(''); setSelectedCategory('Tous'); setAvailabilityFilter('all'); }} className="mt-3 text-sm font-semibold text-[#082F56] underline underline-offset-4">Réinitialiser les filtres</button>
+                    ) : null}
+                  </div>
                 ) : null}
+              </section>
+
+              {cartOpen ? <div aria-hidden="true" onClick={() => setCartOpen(false)} className="fixed inset-0 z-40 bg-stone-900/50 lg:hidden" /> : null}
+              <aside id="public-checkout-panel" aria-label="Panier et commande"
+                className={`${cartOpen ? 'fixed inset-x-0 bottom-0 top-10 z-50 flex flex-col overflow-y-auto rounded-t-3xl bg-white shadow-2xl' : 'hidden'} lg:sticky lg:top-24 lg:z-auto lg:flex lg:h-fit lg:max-h-[calc(100vh-7rem)] lg:flex-col lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-stone-200 lg:shadow-sm`}>
+                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white px-4 py-3.5 sm:px-5">
+                  <h2 className="font-display text-xl font-semibold">Votre panier <span className="text-base font-normal text-stone-400">({totalCartUnits})</span></h2>
+                  <button type="button" onClick={() => setCartOpen(false)} aria-label="Fermer le panier" className="flex h-11 w-11 items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 lg:hidden"><X className="h-5 w-5" aria-hidden="true" /></button>
+                </div>
+                <div className="p-4 sm:p-5">
+                  {cartItems.length ? (
+                    <ul className="divide-y divide-stone-100">
+                      {cartItems.map((line) => {
+                        const canIncrement = !isProductOrderBlocked(line.product);
+                        const thumb = line.product.metadata?.image_url && !brokenImages[line.product.id] ? line.product.metadata.image_url : '';
+                        return (
+                          <li key={line.product.id} className="flex gap-3 py-3 first:pt-0">
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#EFECE4]">
+                              {thumb ? <img src={thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <div aria-hidden="true" className="font-display flex h-full items-center justify-center text-xl font-semibold text-[#082F56]/40">{line.product.name.slice(0, 1).toUpperCase()}</div>}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="line-clamp-2 text-sm font-semibold leading-snug">{line.product.name}</p>
+                                <button type="button" aria-label={`Retirer ${line.product.name}`} onClick={() => updateQuantity(line.product, 0)} className="-mr-1.5 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                              </div>
+                              <div className="mt-1 flex items-center justify-between">
+                                <div className="inline-flex items-center rounded-lg border border-stone-300">
+                                  <button type="button" aria-label={`Diminuer ${line.product.name}`} onClick={() => updateQuantity(line.product, line.quantity - 1)} className="flex h-9 w-9 items-center justify-center hover:bg-stone-100"><Minus className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                                  <span className="min-w-8 text-center text-sm font-semibold tabular-nums">{line.quantity}</span>
+                                  <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="flex h-9 w-9 items-center justify-center hover:bg-stone-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                                </div>
+                                <span className="text-sm font-bold tabular-nums">{money(line.product.unit_price_minor * line.quantity, currency)}</span>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="py-8 text-center">
+                      <ShoppingBag className="mx-auto h-10 w-10 text-stone-300" aria-hidden="true" />
+                      <p className="mt-3 text-sm text-stone-500">Votre panier est vide.</p>
+                      <button type="button" onClick={() => setCartOpen(false)} className="mt-3 text-sm font-semibold text-[#082F56] underline underline-offset-4 lg:hidden">Continuer mes achats</button>
+                    </div>
+                  )}
+
+                  {cartItems.length ? (
+                    <form onSubmit={(event) => void placeOrder(event)} className="mt-5 space-y-3.5 border-t border-stone-100 pt-5">
+                      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-stone-500"><Truck className="h-4 w-4" aria-hidden="true" />Livraison à domicile · paiement à la livraison</p>
+                      <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Nom complet</span>
+                        <input required autoComplete="name" value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Prénom et nom" className={inputClass} /></label>
+                      <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Téléphone</span>
+                        <input required type="tel" inputMode="tel" autoComplete="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="05 55 12 34 56" className={inputClass} /></label>
+                      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                        <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Wilaya</span>
+                          <select required autoComplete="address-level1" value={wilaya} onChange={(event) => setWilaya(event.target.value)} className={inputClass}>
+                            <option value="">Choisir…</option>
+                            {Array.from(new Set(storefront.delivery_zones.map((zone) => zone.regions[0]).filter(Boolean))).sort().map((region) => <option key={region} value={region}>{region}</option>)}
+                          </select></label>
+                        <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Commune</span>
+                          <input required autoComplete="address-level2" value={commune} onChange={(event) => setCommune(event.target.value)} placeholder="Commune" className={inputClass} /></label>
+                      </div>
+                      <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Adresse complète</span>
+                        <textarea required autoComplete="street-address" value={addressLine} onChange={(event) => setAddressLine(event.target.value)} placeholder="N°, rue, quartier…" rows={2} className={inputClass} /></label>
+                      <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Repère <span className="font-normal text-stone-400">(facultatif)</span></span>
+                        <input value={landmark} onChange={(event) => setLandmark(event.target.value)} placeholder="Près de la pharmacie…" className={inputClass} /></label>
+
+                      <div className="space-y-2 rounded-2xl bg-[#F9F7F2] p-4 text-sm tabular-nums">
+                        <div className="flex justify-between"><span className="text-stone-600">Sous-total</span><span className="font-medium">{money(subtotalMinor, currency)}</span></div>
+                        <div className="flex justify-between"><span className="text-stone-600">Livraison{deliveryZone ? ` · ${deliveryZone.name}` : ''}</span><span className="font-medium">{deliveryZone ? (shippingMinor === 0 ? 'Gratuite' : money(shippingMinor, currency)) : 'Indisponible'}</span></div>
+                        {deliveryZone?.estimated_delay_label ? <p className="text-xs text-stone-500">Délai estimé : {deliveryZone.estimated_delay_label}</p> : null}
+                        {freeThreshold !== null && shippingMinor > 0 ? (
+                          <div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-stone-200" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={freeShippingProgress} aria-label="Progression vers la livraison gratuite"><div className="h-full rounded-full bg-[#FF8500] transition-all" style={{ width: `${freeShippingProgress}%` }} /></div>
+                            <p className="mt-1.5 text-xs text-stone-500">Plus que {money(Math.max(0, freeThreshold - subtotalMinor), currency)} pour la livraison gratuite.</p>
+                          </div>
+                        ) : null}
+                        {minimumOrderNotMet && deliveryZone ? (
+                          <p role="alert" className="text-xs font-medium text-red-700">Commande minimum pour cette zone : {money(deliveryZone.min_order_minor, currency)}.</p>
+                        ) : null}
+                        <div className="flex items-baseline justify-between border-t border-stone-200 pt-3"><span className="font-semibold">Total à payer</span><span className="font-display text-2xl font-semibold text-[#082F56]">{money(totalMinor, currency)}</span></div>
+                      </div>
+                      {!email ? <p className="text-xs text-amber-800">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-stone-500">Connecté : {email}</p>}
+                      <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet}
+                        className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF8500] px-4 py-3 text-base font-bold text-[#061F3A] shadow-sm transition-colors hover:bg-[#E97800] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500">
+                        {checkoutBusy ? 'Validation…' : email ? 'Confirmer la commande' : 'Se connecter pour commander'}
+                      </button>
+                      <p className="flex items-center justify-center gap-1.5 text-center text-xs text-stone-500"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Aucun paiement en ligne : vous réglez à la réception.</p>
+                    </form>
+                  ) : null}
+                </div>
               </aside>
             </div>
           </>
         ) : !slug ? (
           <>
-            <div className="rounded-2xl bg-[#082F56] px-5 py-8 text-white sm:px-10 sm:py-10">
-              <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Commerce en ligne</p>
-              <h1 className="mt-2 text-2xl font-bold sm:text-4xl">Découvrez nos boutiques</h1>
-              <p className="mt-3 max-w-2xl text-sm text-blue-100">Consultez les catalogues publics des établissements disponibles.</p>
-            </div>
-            <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {listings.map((listing) => (
-                <article key={listing.organization_id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
-                  <div>
-                    <h2 className="text-lg font-semibold">{listing.organization_name}</h2>
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">{listing.stores.length} magasin(s)</p>
-                    <ul className="mt-3 space-y-2">{listing.stores.map((store) => <li key={store.id} className="text-sm text-slate-600">{store.name}</li>)}</ul>
-                  </div>
-                  <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#082F56] px-4 py-2 text-sm font-semibold text-white">Voir la boutique</a>
-                </article>
-              ))}
+            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#082F56] via-[#0A3A68] to-[#061F3A] px-5 py-10 text-white sm:px-12 sm:py-14">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#FF8500]/20 blur-3xl" />
+              <p className="relative text-xs font-semibold uppercase tracking-[0.18em] text-[#FFD29A]">Commerce en ligne</p>
+              <h1 className="font-display relative mt-2 text-4xl font-semibold leading-tight sm:text-5xl">Découvrez nos boutiques</h1>
+              <p className="relative mt-3 max-w-2xl text-base text-blue-100">Parcourez les catalogues des établissements, commandez en ligne et payez à la livraison.</p>
             </section>
-            {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-slate-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
+            <section aria-label="Boutiques disponibles" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {listings.map((listing) => (
+                <a key={listing.organization_id} href={`#/shop/${encodeURIComponent(listing.slug)}`}
+                  className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 transition-all hover:-translate-y-0.5 hover:border-[#082F56]/40 hover:shadow-lg hover:shadow-stone-900/5">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <span aria-hidden="true" className="font-display flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#082F56] text-xl font-semibold text-[#FFD29A]">{listing.organization_name.slice(0, 1).toUpperCase()}</span>
+                      <div className="min-w-0">
+                        <h2 className="truncate text-lg font-semibold">{listing.organization_name}</h2>
+                        <p className="text-xs tabular-nums text-stone-500">{listing.stores.length} magasin{listing.stores.length > 1 ? 's' : ''}</p>
+                      </div>
+                    </div>
+                    <ul className="mt-4 flex flex-wrap gap-1.5">{listing.stores.slice(0, 4).map((store) => <li key={store.id} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600"><MapPin className="h-3 w-3" aria-hidden="true" />{store.name}</li>)}</ul>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#082F56]">Voir la boutique <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
+                </a>
+              ))}
+              {loading ? Array.from({ length: 3 }, (_, index) => <div key={`dir-skeleton-${index}`} aria-hidden="true" className="h-44 animate-pulse rounded-2xl border border-stone-200 bg-white" />) : null}
+            </section>
+            {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-stone-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
           </>
         ) : null}
         {!supabaseConfigured ? (
@@ -582,22 +730,29 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
             </p>
           </section>
         ) : null}
-        {loading ? <p className="py-12 text-center text-sm text-slate-500">Chargement du catalogue…</p> : null}
+        {loading && !slug ? <span className="sr-only" role="status">Chargement…</span> : null}
         {error ? <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p> : null}
       </div>
-      {slug && storefront && cartItems.length > 0 ? (
-        <div className="fixed bottom-3 inset-x-3.5 z-30 mx-auto max-w-md lg:hidden">
-          <button
-            type="button"
-            onClick={() => document.getElementById('public-checkout-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white shadow-xl"
-          >
-            <span className="tabular-nums">{totalCartUnits} article(s) · {money(totalMinor, storefront.organization.currency)}</span>
-            <span className="whitespace-nowrap shrink-0">Voir panier →</span>
+
+      {slug && storefront && cartItems.length > 0 && !cartOpen ? (
+        <div className="fixed inset-x-3.5 bottom-3 z-30 mx-auto max-w-md pb-[env(safe-area-inset-bottom)] lg:hidden">
+          <button type="button" onClick={openCart}
+            className="flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-[#082F56]/30">
+            <span className="inline-flex items-center gap-2.5"><span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-[#FF8500] px-1.5 text-xs font-bold tabular-nums text-[#061F3A]">{totalCartUnits}</span><span className="tabular-nums">{money(totalMinor, currency)}</span></span>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">Voir le panier <ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
           </button>
         </div>
       ) : null}
-      <footer className="mt-12 border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">Commandes enregistrées dans Supabase · Livraison à domicile · Paiement à la réception</footer>
+
+      <footer className="mt-14 border-t border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-stone-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="space-y-1">
+            <p className="font-semibold text-stone-700">{shopTitle || 'Brico Yaïci'}</p>
+            {brand?.address || brand?.commune || brand?.wilaya ? <p className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{[brand.address, brand.commune, brand.wilaya].filter(Boolean).join(', ')}</p> : null}
+          </div>
+          <p className="text-xs">Livraison à domicile · Paiement à la réception · Suivi sécurisé</p>
+        </div>
+      </footer>
       <OnboardingTutorialModal
         open={tutorialOpen}
         onClose={() => setTutorialOpen(false)}
