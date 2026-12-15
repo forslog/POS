@@ -329,9 +329,13 @@ export function sanitizeShopConfig(
     throw new DomainError('ERR_VALIDATION', 'Le nom de la boutique est obligatoire.');
   }
   const logoUrl = sanitizeShopLogoUrl(patch.logoUrl ?? current.logoUrl, current.logoUrl);
+  const headerTitle = (patch.headerTitle ?? current.headerTitle).trim().slice(0, 100);
+  const headerSubtitle = (patch.headerSubtitle ?? current.headerSubtitle).trim().slice(0, 180);
   return {
     shopName: shopName.slice(0, 80),
     tagline: (patch.tagline ?? current.tagline).trim().slice(0, 140),
+    headerTitle,
+    headerSubtitle,
     logoUrl,
     wilaya: (patch.wilaya ?? current.wilaya).trim().slice(0, 60) || current.wilaya,
     commune: (patch.commune ?? current.commune).trim().slice(0, 60) || current.commune,
