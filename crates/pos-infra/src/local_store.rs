@@ -146,10 +146,12 @@ pub fn save_pending_sales(items: &[PendingSale]) {
 const KEYRING_SERVICE: &str = "POS-NativeRust";
 const KEYRING_USER: &str = "supabase-refresh-token";
 
-pub fn save_refresh_token(token: &str) {
-    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
-        let _ = entry.set_password(token);
-    }
+pub fn save_refresh_token(token: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .map_err(|error| format!("Coffre d’identifiants Windows indisponible : {error}"))?;
+    entry
+        .set_password(token)
+        .map_err(|error| format!("Enregistrement du jeton dans le coffre Windows impossible : {error}"))
 }
 
 pub fn load_refresh_token() -> Option<String> {
