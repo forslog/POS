@@ -472,6 +472,8 @@ export interface PurchaseOrder {
 export interface ShopBrandConfig {
   shopName: string;
   tagline: string;
+  headerTitle: string;
+  headerSubtitle: string;
   logoUrl: string;
   wilaya: string;
   commune: string;
