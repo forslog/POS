@@ -1737,3 +1737,16 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Commits : `fef4327` (App) et `e03377a` (AccountPanel).
 - La matrice complète des espaces n'est pas encore livrée : le menu actuel expose encore le storefront à tous les rôles authentifiés, et le rôle « Admin général » n'est pas encore distingué explicitement de « Admin Organisation ». Le parcours Livreur doit aussi être vérifié dans la navigation principale et la bottom bar.
 - Les restrictions `demo_expired` sont spécifiées mais leur enforcement runtime n'est pas encore implémenté/audité.
+
+## Navigation des espaces par rôle — première implémentation frontend — 15/12/2026
+
+- `src/domain/rules.ts` : accès exclusif appliqué dans le modèle de navigation. Visiteur/client : storefront uniquement ; Caissier : POS uniquement ; Livreur : Livraison uniquement ; Admin organisation : backoffice + storefront ; Owner : backoffice + POS + storefront ; Manager conserve backoffice + POS + storefront selon le rôle déjà présent.
+- `src/App.tsx` : les onglets principaux et la navigation mobile sont désormais générés uniquement à partir de `canAccessSpace`; l'onglet e-commerce n'est plus exposé aux caissiers/livreurs. La barre d'action panier est aussi conditionnée à l'accès storefront. Le bouton « Espace établissement » reste dans « Mon compte » (commit antérieur).
+- `src/components/RoleBottomBar.tsx` : le visiteur/client ne voit plus les actions de suivi/commandes staff/client ; uniquement boutique et panier.
+- `src/domain/rules.test.ts` : matrice de tests renforcée pour vérifier l'isolement des espaces.
+- Commits de ce lot : `72eb20e`, `a291e3c`, `5c53b9f`, `c0a67a9`, `dc27256`, `cf32cfcc`.
+- Admin général : le code le représente actuellement par l'état d'accès spécial `system_owner` dans `AuthGate` (Console Founder), distinct du rôle `admin` qui est Admin d'organisation. Le lien/onglet vers le site e-commerce dans cette console n'est pas encore raccordé à une URL publique configurée ; ne pas le simuler avec une URL inventée.
+- Sécurité serveur : cette modification règle la navigation frontend ; elle ne remplace pas l'audit/contrôle RLS et RPC. Les accès serveur restent à vérifier pour chaque espace et rôle.
+- Mode `demo_expired` : aucun gate runtime n'a été trouvé dans le véritable exécutable Windows `apps/desktop-native`; le moteur de licence est dans `src-tauri`, qui n'est pas le binaire natif egui. La règle de verrouillage complet reste non implémentée dans l'exécutable distribué.
+- CI : aucun workflow run/status n'est retourné pour le SHA final de ce lot ; les tests n'ont donc pas été confirmés exécutés par GitHub Actions.
+- **Statut : FRONTEND_ROLE_NAV_IMPLEMENTED / TESTS_AND_SERVER_AUTHZ_PENDING / NATIVE_DEMO_EXPIRY_NOT_IMPLEMENTED.**
