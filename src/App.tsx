@@ -663,7 +663,7 @@ export default function App() {
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [organizationId, workspaceRefreshToken]);
+  }, [organizationId, roleKey, workspaceRefreshToken]);
 
   useEffect(() => {
     try {
