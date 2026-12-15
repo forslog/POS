@@ -33,13 +33,14 @@ const roleLabels: Record<string, string> = {
 };
 const roleLabel = (role: string) => roleLabels[role] || role;
 
-export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOut, onRefresh }: {
+export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOut, onRefresh, onEnterWorkspace }: {
   userEmail: string;
   userId: string;
   memberships: Membership[];
   onClose: () => void;
   onSignOut: () => void;
   onRefresh: () => void;
+  onEnterWorkspace: () => void;
 }) {
   const [organizations, setOrganizations] = useState<Record<string, string>>({});
   const [requests, setRequests] = useState<RequestRow[]>([]);
@@ -140,6 +141,12 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
             <p className="text-xs font-semibold uppercase tracking-widest text-[#2F684E]">Espace personnel</p>
             <h2 id="account-panel-title" className="mt-1 text-xl font-semibold">Mon compte professionnel</h2>
             <p className="mt-1 text-sm text-[#5F6C64] dark:text-[#B6C1B9] break-all">{userEmail}</p>
+            {memberships.length > 0 ? (
+              <button type="button" onClick={onEnterWorkspace}
+                className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-[#1D2420] px-4 py-2 text-sm font-semibold text-white dark:bg-[#082F56]">
+                Espace établissement
+              </button>
+            ) : null}
           </div>
           <button type="button" onClick={onClose} aria-label="Fermer" className="min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] px-3 py-1.5 text-sm shrink-0">Fermer</button>
         </div>
