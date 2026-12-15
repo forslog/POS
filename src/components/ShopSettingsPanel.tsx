@@ -289,6 +289,31 @@ export function ShopSettingsPanel({
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="shop-header-title" className="block text-xs font-medium mb-1">Titre de l’en-tête public</label>
+              <input
+                id="shop-header-title"
+                maxLength={100}
+                value={draft.headerTitle}
+                onChange={(e) => setDraft((prev) => ({ ...prev, headerTitle: e.target.value }))}
+                placeholder={draft.shopName || 'Nom affiché en grand'}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="shop-header-subtitle" className="block text-xs font-medium mb-1">Sous-titre de l’en-tête public</label>
+              <input
+                id="shop-header-subtitle"
+                maxLength={180}
+                value={draft.headerSubtitle}
+                onChange={(e) => setDraft((prev) => ({ ...prev, headerSubtitle: e.target.value }))}
+                placeholder={draft.tagline || 'Présentation de l’établissement'}
+                className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="shop-wilaya" className="block text-xs font-medium mb-1">
@@ -417,10 +442,10 @@ export function ShopSettingsPanel({
             />
             <div className="min-w-0">
               <div className="font-display text-sm font-semibold truncate">
-                {draft.shopName || 'Ma Boutique'}
+                {draft.headerTitle || draft.shopName || 'Nom de l’établissement'}
               </div>
               <div className="text-[11px] text-[#5F6C64] dark:text-[#94A199] truncate">
-                {draft.tagline || 'Description boutique'}
+                {draft.headerSubtitle || draft.tagline || 'Présentation de l’établissement'}
               </div>
             </div>
           </div>
