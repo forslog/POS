@@ -306,8 +306,11 @@ pub fn pkce_challenge(verifier: &str) -> String {
 /// Generates 256 bits of cryptographic randomness as lowercase hex.
 fn secure_random_hex_32() -> Result<String, ApiError> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes)
-        .map_err(|error| ApiError::Business(format!("Générateur aléatoire sécurisé indisponible : {error}")))?;
+    getrandom::getrandom(&mut bytes).map_err(|error| {
+        ApiError::Business(format!(
+            "Générateur aléatoire sécurisé indisponible : {error}"
+        ))
+    })?;
     let mut output = String::with_capacity(64);
     for byte in bytes {
         output.push_str(&format!("{byte:02x}"));
