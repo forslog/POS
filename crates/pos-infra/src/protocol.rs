@@ -399,6 +399,39 @@ pub fn parse_callback_request(request_line: &str) -> Option<(String, String)> {
     }
 }
 
+fn validated_callback_error(request_line: &str, expected_state: &str) -> Option<ApiError> {
+    let path = request_line.split_whitespace().nth(1)?;
+    let (callback_path, query) = path.split_once('?')?;
+    if callback_path != "/auth/callback" {
+        return None;
+    }
+
+    let mut returned_state: Option<String> = None;
+    let mut error: Option<String> = None;
+    let mut description: Option<String> = None;
+    for pair in query.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            match key {
+                "state" => returned_state = Some(percent_decode(value)),
+                "error" => error = Some(percent_decode(value)),
+                "error_description" => description = Some(percent_decode(value)),
+                _ => {}
+            }
+        }
+    }
+
+    if returned_state.as_deref() != Some(expected_state) {
+        return None;
+    }
+    let code = error.filter(|value| !value.is_empty())?;
+    let detail = description
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "Le fournisseur n’a pas fourni de détail.".to_string());
+    Some(ApiError::Business(format!(
+        "Échec de la connexion Google ({code}) : {detail}"
+    )))
+}
+
 fn validated_callback_code(request_line: &str, expected_state: &str) -> Option<String> {
     let (code, returned_state) = parse_callback_request(request_line)?;
     (returned_state == expected_state).then_some(code)
@@ -454,10 +487,21 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
             _ => String::new(),
         };
         let first_line = request_text.lines().next().unwrap_or("");
+        if let Some(error) = validated_callback_error(first_line, &state) {
+            let body = "La connexion Google a échoué. Vous pouvez fermer cette fenêtre et consulter le message dans POS.";
+            let response = format!(
+                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+            let _ = stream.flush().await;
+            break Err(error);
+        }
         let Some(candidate_code) = validated_callback_code(first_line, &state) else {
             let body = "Retour OAuth invalide. Retournez dans POS et réessayez.";
             let response = format!(
-                "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
                 body.len(),
                 body
             );
@@ -473,8 +517,8 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         );
         let _ = stream.write_all(response.as_bytes()).await;
         let _ = stream.flush().await;
-        break candidate_code;
-    };
+        break Ok(candidate_code);
+    }?;
     let mut client = Client::new(config);
     client.exchange_pkce(&code, &verifier_seed).await
 }
@@ -1340,6 +1384,24 @@ mod tests {
             parse_callback_request("GET /other?code=aBc-123&state=xy HTTP/1.1"),
             None
         );
+    }
+
+    #[test]
+    fn callback_oauth_errors_are_returned_only_for_the_expected_state() {
+        let error = validated_callback_error(
+            "GET /auth/callback?error=access_denied&error_description=User+cancelled&state=expected HTTP/1.1",
+            "expected",
+        );
+        assert!(matches!(error, Some(ApiError::Business(message))
+            if message.contains("access_denied") && message.contains("User cancelled")));
+        assert!(validated_callback_error(
+            "GET /auth/callback?error=access_denied&state=attacker HTTP/1.1",
+            "expected",
+        ).is_none());
+        assert!(validated_callback_error(
+            "GET /auth/callback?error=access_denied&state=expected HTTP/1.1",
+            "expected",
+        ).is_some());
     }
 
     #[test]
