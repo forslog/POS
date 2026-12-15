@@ -5128,6 +5128,10 @@ export type Database = {
           status: string
         }[]
       }
+      pos_list_platform_organization_members: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       pos_list_public_storefronts: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -5157,6 +5161,10 @@ export type Database = {
         Returns: Json
       }
       pos_populate_demo_data: { Args: { p_request: Json }; Returns: Json }
+      pos_platform_update_organization_member: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
       pos_preview_organization_merge: {
         Args: {
           p_source_organization_id: string
