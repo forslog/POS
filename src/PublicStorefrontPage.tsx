@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banknote, BookOpen, Check, ChevronRight, Copy, Mail, MapPin, Minus, PackageX, Phone, Plus, Search, ShieldCheck, ShoppingBag, Store, Trash2, Truck, UserRound, X } from 'lucide-react';
+import { Banknote, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Mail, MapPin, Minus, PackageX, Phone, Plus, Search, ShieldCheck, ShoppingBag, Store, Trash2, Truck, UserRound, X } from 'lucide-react';
 import { supabase, supabaseConfigured } from './auth/supabase';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { BrandLogo } from './components/BrandLogo';
 import { resolveAssetUrl } from './domain/rules';
+import coastalBackdrop from './assets/images/pos-coastal-watercolor.svg';
 
 interface PublicStore {
   id: string;
@@ -15,6 +16,7 @@ interface PublicListing {
   slug: string;
   currency: string;
   stores: PublicStore[];
+  preview_images?: string[];
 }
 interface PublicProduct {
   id: string;
@@ -82,6 +84,50 @@ function readCart(key: string): CartLine[] {
       Number.isFinite((line as CartLine).quantity) && (line as CartLine).quantity > 0,
     );
   } catch { return []; }
+}
+
+
+function PublicStoreCard({ listing }: { listing: PublicListing }) {
+  const images = (listing.preview_images || []).filter((url): url is string => typeof url === 'string' && /^https:\/\//i.test(url));
+  const [activeImage, setActiveImage] = useState(0);
+  const hasImages = images.length > 0;
+  const moveImage = (direction: -1 | 1) => {
+    if (images.length < 2) return;
+    setActiveImage((current) => (current + direction + images.length) % images.length);
+  };
+
+  return (
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10">
+      <div className="relative aspect-[5/3] overflow-hidden bg-[#E8E0D2]">
+        {hasImages ? (
+          <img src={images[activeImage]} alt={\`Aperçu des produits de \${listing.organization_name}\`} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+        ) : (
+          <div className="flex h-full items-end justify-between bg-cover bg-center p-5" style={{ backgroundImage: \`linear-gradient(0deg, rgba(8,47,86,.76), rgba(8,47,86,.04)), url(\${coastalBackdrop})\` }}>
+            <span className="font-display text-5xl font-semibold text-white drop-shadow">{listing.organization_name.slice(0, 1).toUpperCase()}</span>
+            <span className="rounded-full bg-[#FFF8EB]/90 px-3 py-1 text-xs font-semibold text-[#082F56]">Boutique publiée</span>
+          </div>
+        )}
+        {images.length > 1 ? (
+          <>
+            <button type="button" aria-label={\`Photo précédente de \${listing.organization_name}\`} onClick={() => moveImage(-1)} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
+            <button type="button" aria-label={\`Photo suivante de \${listing.organization_name}\`} onClick={() => moveImage(1)} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
+            <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
+              {images.map((_, index) => <button key={index} type="button" aria-label={\`Afficher la photo \${index + 1}\`} aria-current={activeImage === index ? 'true' : undefined} onClick={() => setActiveImage(index)} className={\`h-2 rounded-full shadow-sm transition-all \${activeImage === index ? 'w-5 bg-white' : 'w-2 bg-white/65'}\`} />)}
+            </div>
+          </>
+        ) : null}
+        <span className="absolute left-3 top-3 rounded-full bg-[#FFF8EB]/95 px-2.5 py-1 text-[11px] font-semibold text-[#24485A] shadow-sm">{listing.stores.length} magasin{listing.stores.length > 1 ? 's' : ''}</span>
+      </div>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <h2 className="truncate font-display text-xl font-semibold text-[#1D2D32]">{listing.organization_name}</h2>
+        <ul className="mt-3 flex flex-wrap gap-1.5">
+          {listing.stores.slice(0, 3).map((store) => <li key={store.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#E9E4D9] px-2.5 py-1 text-xs text-[#455A5E]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{store.name}</span></li>)}
+          {listing.stores.length > 3 ? <li className="rounded-full bg-[#E9E4D9] px-2.5 py-1 text-xs text-[#455A5E]">+{listing.stores.length - 3}</li> : null}
+        </ul>
+        <a href={\`#/shop/\${encodeURIComponent(listing.slug)}\`} className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#082F56] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#061F3A]">Découvrir la boutique <ChevronRight className="h-4 w-4" aria-hidden="true" /></a>
+      </div>
+    </article>
+  );
 }
 
 export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
@@ -372,7 +418,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   return (
-    <main className="min-h-screen bg-[#F9F7F2] pb-24 text-[#1D2420] lg:pb-0">
+    <main className="min-h-screen bg-[#F9F7F2] pb-24 text-[#1D2420] lg:pb-0" style={{ backgroundImage: `linear-gradient(rgba(249,247,242,.66), rgba(249,247,242,.78)), url(${coastalBackdrop})`, backgroundSize: "cover", backgroundPosition: "center top", backgroundAttachment: "fixed" }}>
       <a href="#catalogue" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg">Aller au catalogue</a>
       <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
@@ -701,30 +747,15 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           </>
         ) : !slug ? (
           <>
-            <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#082F56] via-[#0A3A68] to-[#061F3A] px-5 py-10 text-white sm:px-12 sm:py-14">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#FF8500]/20 blur-3xl" />
-              <p className="relative text-xs font-semibold uppercase tracking-[0.18em] text-[#FFD29A]">Commerce en ligne</p>
-              <h1 className="font-display relative mt-2 text-4xl font-semibold leading-tight sm:text-5xl">Découvrez nos boutiques</h1>
-              <p className="relative mt-3 max-w-2xl text-base text-blue-100">Parcourez les catalogues des établissements, commandez en ligne et payez à la livraison.</p>
+            <section className="relative overflow-hidden rounded-3xl border border-[#D9CBB8] bg-[#F7F0E4]/90 px-5 py-10 text-[#1D2D32] shadow-sm backdrop-blur-sm sm:px-12 sm:py-14">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full border-[22px] border-[#D8C6A9]/50 bg-[#FFF9EE]/70" />
+              <p className="relative text-xs font-semibold uppercase tracking-[0.18em] text-[#A75F3F]">Commerce en ligne · Réseau POS</p>
+              <h1 className="font-display relative mt-2 max-w-3xl text-4xl font-semibold leading-tight text-balance sm:text-5xl">Découvrez les boutiques près de chez vous</h1>
+              <p className="relative mt-3 max-w-2xl text-base leading-relaxed text-[#455A5E]">Parcourez les catalogues publiés, comparez les articles et commandez avec paiement à la livraison.</p>
             </section>
-            <section aria-label="Boutiques disponibles" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {listings.map((listing) => (
-                <a key={listing.organization_id} href={`#/shop/${encodeURIComponent(listing.slug)}`}
-                  className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-5 transition-all hover:-translate-y-0.5 hover:border-[#082F56]/40 hover:shadow-lg hover:shadow-stone-900/5">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span aria-hidden="true" className="font-display flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#082F56] text-xl font-semibold text-[#FFD29A]">{listing.organization_name.slice(0, 1).toUpperCase()}</span>
-                      <div className="min-w-0">
-                        <h2 className="truncate text-lg font-semibold">{listing.organization_name}</h2>
-                        <p className="text-xs tabular-nums text-stone-500">{listing.stores.length} magasin{listing.stores.length > 1 ? 's' : ''}</p>
-                      </div>
-                    </div>
-                    <ul className="mt-4 flex flex-wrap gap-1.5">{listing.stores.slice(0, 4).map((store) => <li key={store.id} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600"><MapPin className="h-3 w-3" aria-hidden="true" />{store.name}</li>)}</ul>
-                  </div>
-                  <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#082F56]">Voir la boutique <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" /></span>
-                </a>
-              ))}
-              {loading ? Array.from({ length: 3 }, (_, index) => <div key={`dir-skeleton-${index}`} aria-hidden="true" className="h-44 animate-pulse rounded-2xl border border-stone-200 bg-white" />) : null}
+            <section aria-label="Boutiques disponibles" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {listings.map((listing) => <PublicStoreCard key={listing.organization_id} listing={listing} />)}
+              {loading ? Array.from({ length: 3 }, (_, index) => <div key={\`dir-skeleton-\${index}\`} aria-hidden="true" className="h-72 animate-pulse rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/80" />) : null}
             </section>
             {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-stone-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
           </>
