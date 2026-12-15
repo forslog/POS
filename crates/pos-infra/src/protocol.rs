@@ -420,36 +420,64 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         .spawn()
         .map_err(|e| ApiError::Business(format!("Impossible d’ouvrir le navigateur : {e}")))?;
 
-    let accepted = tokio::time::timeout(std::time::Duration::from_secs(180), listener.accept())
-        .await
-        .map_err(|_| ApiError::Business("Délai dépassé : aucun retour de Google.".to_string()))?
-        .map_err(|e| ApiError::Network(e.to_string()))?;
-    let (mut stream, _) = accepted;
-    let mut buf = vec![0u8; 8192];
-    let read =
-        tokio::time::timeout(std::time::Duration::from_secs(10), stream.read(&mut buf)).await;
-    let request_text = match read {
-        Ok(Ok(n)) => String::from_utf8_lossy(&buf[..n]).into_owned(),
-        _ => String::new(),
-    };
-    let html = "<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;text-align:center;padding:48px\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
-    let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        html.len(),
-        html
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.flush().await;
+    // Ignore unsolicited loopback requests instead of allowing another local
+    // process to consume the one-shot listener and deny the real OAuth callback.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(180);
+    let code = loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(ApiError::Business(
+                "Délai dépassé : aucun retour de Google.".to_string(),
+            ));
+        }
+        let (mut stream, _) = tokio::time::timeout(remaining, listener.accept())
+            .await
+            .map_err(|_| ApiError::Business("Délai dépassé : aucun retour de Google.".to_string()))?
+            .map_err(|e| ApiError::Network(e.to_string()))?;
 
-    let first_line = request_text.lines().next().unwrap_or("");
-    let (code, returned_state) = parse_callback_request(first_line).ok_or_else(|| {
-        ApiError::Business("Retour de Google invalide (code manquant).".to_string())
-    })?;
-    if returned_state != state {
-        return Err(ApiError::Business(
-            "État OAuth invalide (réponse ignorée).".to_string(),
-        ));
-    }
+        let mut buf = vec![0u8; 8192];
+        let read_timeout = deadline
+            .saturating_duration_since(tokio::time::Instant::now())
+            .min(std::time::Duration::from_secs(10));
+        let read = tokio::time::timeout(read_timeout, stream.read(&mut buf)).await;
+        let request_text = match read {
+            Ok(Ok(n)) => String::from_utf8_lossy(&buf[..n]).into_owned(),
+            _ => String::new(),
+        };
+        let first_line = request_text.lines().next().unwrap_or("");
+        let Some((candidate_code, returned_state)) = parse_callback_request(first_line) else {
+            let body = "Retour OAuth invalide. Retournez dans POS et réessayez.";
+            let response = format!(
+                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+            let _ = stream.flush().await;
+            continue;
+        };
+        if returned_state != state {
+            let body = "État OAuth invalide. Retournez dans POS et réessayez.";
+            let response = format!(
+                "HTTP/1.1 403 Forbidden\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes()).await;
+            let _ = stream.flush().await;
+            continue;
+        }
+
+        let html = "<html><head><meta charset=\\"utf-8\\"></head><body style=\\"font-family:sans-serif;text-align:center;padding:48px\\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
+        let response = format!(
+            "HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+            html.len(),
+            html
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.flush().await;
+        break candidate_code;
+    };
     let mut client = Client::new(config);
     client.exchange_pkce(&code, &verifier_seed).await
 }
@@ -1313,5 +1341,13 @@ mod tests {
             parse_callback_request("GET /other?code=aBc-123&state=xy HTTP/1.1"),
             None
         );
+    }
+
+    #[test]
+    fn unsolicited_callback_state_does_not_validate_as_oauth_response() {
+        let parsed =
+            parse_callback_request("GET /auth/callback?code=attacker&state=wrong HTTP/1.1");
+        assert!(parsed.is_some());
+        assert_ne!(parsed.expect("parsed callback").1, "expected-state");
     }
 }
