@@ -128,26 +128,37 @@ export function hasPermission(member: OrganizationMember | null, permission: Per
 }
 
 export function canAccessSpace(role: ActorRole, space: AppSpace): boolean {
-  // The public e-commerce storefront is available to every signed-in role.
-  // This does not grant staff permissions: operational spaces remain role-scoped.
-  if (space === 'storefront') return true;
-
   switch (role) {
     case 'guest':
     case 'customer':
-      return space === 'client';
+      return space === 'storefront';
     case 'cashier':
       return space === 'pos';
     case 'courier':
       return space === 'courier';
     case 'manager':
-      return space === 'backoffice' || space === 'pos';
     case 'admin':
-      return space === 'backoffice';
     case 'owner':
-      return space === 'backoffice' || space === 'pos';
+      return space === 'backoffice' || space === 'storefront';
     default:
       return false;
+  }
+}
+
+export function getDefaultSpaceForRole(role: ActorRole): AppSpace {
+  switch (role) {
+    case 'cashier':
+      return 'pos';
+    case 'courier':
+      return 'courier';
+    case 'manager':
+    case 'admin':
+    case 'owner':
+      return 'backoffice';
+    case 'customer':
+    case 'guest':
+    default:
+      return 'storefront';
   }
 }
 
