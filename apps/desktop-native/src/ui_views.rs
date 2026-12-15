@@ -658,28 +658,6 @@ impl eframe::App for PosApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_messages(ctx);
 
-        match pos_infra::local_store::demo_trial_status() {
-            pos_infra::local_store::DemoTrialStatus::Expired
-            | pos_infra::local_store::DemoTrialStatus::ClockRollback
-            | pos_infra::local_store::DemoTrialStatus::SecureStorageUnavailable => {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(72.0);
-                        ui.heading("Période de démonstration terminée");
-                        ui.add_space(12.0);
-                        ui.label("L'accès à la caisse et aux données est verrouillé.");
-                        ui.label("Activez une licence POS pour continuer.");
-                        ui.add_space(18.0);
-                        ui.label("L'activation QR/PIN doit être finalisée pour rétablir l'accès.");
-                    });
-                });
-                return;
-            }
-            pos_infra::local_store::DemoTrialStatus::Active { days_remaining } => {
-                ctx.data_mut(|data| data.insert_temp(egui::Id::new("pos_demo_days_remaining"), days_remaining));
-            }
-        }
-
         if self.user_id.is_none() {
             self.show_login(ctx);
             return;
