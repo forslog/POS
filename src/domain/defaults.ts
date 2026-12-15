@@ -12,6 +12,8 @@ export const DEFAULT_ORGANIZATION_QUOTAS: OrganizationQuotas = {
 export const DEFAULT_SHOP_CONFIG: ShopBrandConfig = {
   shopName: '',
   tagline: '',
+  headerTitle: '',
+  headerSubtitle: '',
   logoUrl: '',
   wilaya: '',
   commune: '',
