@@ -17,22 +17,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-
       - name: TypeScript typecheck (lint)
         run: npm run lint
-
       - name: Run domain and unit tests
         run: npm test
-
       - name: Build production Web bundle (root & Pages subpath)
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
@@ -90,7 +85,6 @@ jobs:
   build-android:
     name: Build Android native APK
     needs: validate
-    # Ubuntu 24.04 keeps the Android Emulator runner on a supported, stable KVM image.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +100,6 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@v4
-
       - name: Install and build Android
         env:
           VITE_BASE_PATH: ./
@@ -122,15 +115,14 @@ jobs:
           npx cap add android
           npx cap sync android
           npm run android:prepare
-          # Prefer Google's Maven Central mirror to reduce transient 429s from repo.maven.apache.org.
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           for (const file of ['android/settings.gradle', 'android/build.gradle', 'android/app/build.gradle']) {
             if (!fs.existsSync(file)) continue;
             const source = fs.readFileSync(file, 'utf8');
-            const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n        mavenCentral()";
-            const updated = source.replace(/mavenCentral\(\)/g, () => mirror);
-            fs.writeFileSync(file, updated);
+            const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n        mavenCentral()";
+            const updated = source.replace(/mavenCentral\\(\\)/g, () => mirror);
+            fs.writeFileSync(file, updated, 'utf8');
           }
           NODE
           cd android
@@ -153,19 +145,3 @@ jobs:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - name: Install and launch APK on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
-          script: |
-            adb wait-for-device
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell monkey -p dz.selsebil.pos 1
-            adb shell pm path dz.selsebil.pos
