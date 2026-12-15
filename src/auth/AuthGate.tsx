@@ -1113,7 +1113,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {licenseMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{licenseMessage}</p> : null}
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
-        <div className="font-medium text-sm">Rôles des membres · toutes les organisations ({platformMembers.length})</div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-medium text-sm">Rôles des membres · toutes les organisations ({platformMembers.length})</div>
+          <button type="button" onClick={() => void refreshPlatformMembers().catch((cause) => setPlatformError(cause instanceof Error ? cause.message : 'Actualisation impossible.'))}
+            disabled={Boolean(platformMemberBusy)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50">
+            Actualiser les membres
+          </button>
+        </div>
         <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">Administration générale : modifiez le rôle, l’état et les magasins autorisés. Chaque modification est vérifiée par Supabase et inscrite dans le journal d’audit. Le dernier Owner actif d’une organisation est protégé.</p>
         {platformMembers.length === 0 && !platformLoading ? <p className="mt-3 text-xs">Aucun membre organisationnel trouvé.</p> : null}
         <ul className="mt-3 max-h-[36rem] space-y-3 overflow-auto">
