@@ -7,11 +7,14 @@ Une installation POS doit pouvoir être activée sans accès Internet. L'écran 
 
 Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est la seule condition d'accès à l'utilisation locale de la caisse.** Une connexion Google/Supabase n'est jamais exigée pour démarrer, ouvrir une session locale, vendre, gérer le stock ou consulter les données locales autorisées par la licence.
 
-### Parcours au premier démarrage
-1. Le logiciel démarre sans attendre Internet ni Supabase.
-2. Si aucune licence valide n'est installée, il affiche directement « Activation de votre POS » (QR de demande + PIN), utilisable hors ligne. Il ne présente pas Google comme une méthode de remplacement de la licence.
-3. Après activation QR/PIN et validation cryptographique locale, la caisse s'ouvre et reste utilisable hors ligne dans les limites de la licence.
-4. Si une licence valide est déjà présente, la caisse s'ouvre directement en mode local, même si aucun réseau n'est disponible.
+### Parcours au premier démarrage — essai de démonstration de 15 jours
+1. Au premier lancement effectif d'une nouvelle installation, le moteur local crée et persiste une date de début d'essai et une identité d'installation. Le logiciel ne dépend pas d'Internet pour démarrer ce compteur.
+2. En l'absence de licence commerciale, POS s'ouvre en **mode Démo pendant 15 jours calendaires**. Le mode Démo est utilisable localement et hors ligne ; l'interface affiche clairement le temps restant et propose en permanence « Activer par QR code ».
+3. L'essai est lié à l'installation/appareil et protégé contre la réinitialisation triviale (suppression des fichiers, réinstallation, recul de l'horloge ou copie du dossier). Le temps fiable maximal observé est conservé de façon protégée ; les limites de protection TPM/stockage sécurisé sont explicites. Une réinstallation ne doit pas accorder automatiquement un nouvel essai.
+4. À l'expiration des 15 jours, le logiciel passe en état `demo_expired` et verrouille les opérations métier de création (notamment ventes), mais conserve l'écran d'activation, la consultation nécessaire et l'export/récupération des données. Aucune donnée client n'est supprimée ni chiffrée.
+5. À tout moment pendant l'essai, et après son expiration, l'utilisateur peut activer le logiciel par le parcours QR + PIN émis par l'application Android du rôle Owner (voir ci-dessous).
+6. Après activation valide, le mode Démo est remplacé par la licence attribuée et la caisse fonctionne localement, même sans Internet, selon les droits et la fenêtre offline de cette licence.
+7. Si une licence valide est déjà présente, POS ouvre directement la caisse en mode local sans repasser en Démo et sans attendre réseau.
 
 ### Détection d'Internet et onglet Google
 - La détection réseau est asynchrone et ne bloque jamais le démarrage ni les fonctions locales.
@@ -28,13 +31,14 @@ Le démarrage et le contrôle de licence sont locaux et prioritaires. Aucun écr
 ## Parcours d'activation hors ligne
 1. Au premier démarrage, le poste crée un identifiant d'installation et une paire de clés d'appareil. La clé privée doit être non exportable et générée dans le TPM 2.0 (Windows) ou un stockage matériel sécurisé équivalent lorsqu'il est disponible. Le POS génère un défi aléatoire à usage unique (nonce), lié à l'identifiant, à l'empreinte de la clé publique d'appareil et à la version du protocole. Le QR de demande est donc propre à cette installation physique.
 2. L'écran « Activation de votre POS » affiche un QR code de demande, le numéro d'installation et dix cases de saisie du PIN.
-3. L'application mobile Founder, authentifiée comme Founder, scanne le QR code. Elle affiche les caractéristiques de la demande et permet d'attribuer une licence.
-4. Founder génère un PIN de 10 chiffres à usage unique et un paquet de licence signé numériquement, lié au défi, à l'identifiant d'installation et à l'empreinte de la clé publique matérielle. Le paquet de réponse est présenté sous forme de QR code.
-5. Sur le poste POS, l'opérateur saisit le PIN dans les dix cases puis importe le QR de réponse (scan par caméra du poste ou transfert local sécurisé). Le PIN confirme l'approbation humaine ; le paquet signé apporte la preuve cryptographique vérifiable hors ligne.
+3. L'application Android POS, avec une session du rôle **Owner** (propriétaire de l'organisation), expose une fonction « Générateur de licences / Activer un POS ». Cette fonction est réservée au rôle Owner et doit contrôler l'autorisation côté serveur, pas uniquement masquer un bouton.
+4. Le Owner scanne le QR de demande du poste POS. L'application affiche l'identifiant d'installation, l'empreinte de l'appareil, le client et les caractéristiques/quota demandés ; le Owner choisit ou attribue la licence autorisée.
+5. Le générateur admin de l'application Android produit un PIN de 10 chiffres à usage unique et un paquet de licence signé numériquement, lié au défi, à l'identifiant d'installation et à l'empreinte de la clé publique matérielle. Il affiche le PIN et le QR de réponse à présenter au poste POS. La clé privée de signature reste dans le service backend/KMS ; elle n'est jamais embarquée dans l'APK.
+6. Sur le poste POS, l'opérateur saisit le PIN dans les dix cases puis importe le QR de réponse (scan par caméra du poste ou transfert local sécurisé). Le PIN confirme l'approbation humaine ; le paquet signé apporte la preuve cryptographique vérifiable hors ligne.
 6. Le POS vérifie localement la signature, le nonce, l'identifiant d'installation, l'empreinte de la clé matérielle, les quotas, le type de licence et les dates. Il exige également une preuve de possession de la clé privée d'appareil via le TPM/stockage matériel. Il consomme le défi et le PIN, enregistre la licence et ouvre l'application si tout est valide.
 7. Le paquet de licence et son statut sont conservés localement. Aucun appel à Supabase n'est nécessaire pour cette vérification initiale.
 
-### Pourquoi deux éléments (PIN + paquet signé)
+### Générateur admin dans l'application Android Owner\n- Entrée de menu visible uniquement pour le rôle Owner : « Licences » / « Générer une activation POS ». Les rôles Admin, manager et vendeur n'y accèdent pas, sauf délégation future spécifiée explicitement.\n- Le générateur permet de scanner/importer une demande, sélectionner le client et la licence, vérifier les quotas disponibles, confirmer l'attribution, puis afficher le PIN et le QR signé.\n- Chaque émission est auditée (acteur Owner, organisation, installation cible, licence, date, nonce, résultat) et les PIN sont à usage unique, expirables et soumis à une limite d'essais. Une réémission invalide l'ancien défi/PIN.\n- L'émission nécessite une connexion de l'application Owner au service de contrôle ; l'activation du poste POS reste hors ligne après transfert du QR/PIN. Aucun secret de signature n'est stocké dans l'application Android.\n\n### Pourquoi deux éléments (PIN + paquet signé)
 Dix chiffres ne peuvent pas contenir une licence complète ni une signature numérique robuste. Un PIN seul ne doit donc jamais être traité comme une preuve de licence. La clé privée de signature reste exclusivement dans le service de contrôle Founder ; le logiciel POS embarque uniquement la clé publique de vérification. Le PIN est à usage unique, limité en tentatives et lié au défi de l'installation.
 
 ## Types de licence
