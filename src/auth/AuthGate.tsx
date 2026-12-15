@@ -764,6 +764,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setPlatformMemberDrafts(Object.fromEntries(members.map((member) => [member.id, {
       role: member.role, isActive: member.is_active, storeIds: member.store_ids || [],
     }])));
+    return members;
   }
 
   async function handleSavePlatformMember(memberId: string) {
@@ -778,19 +779,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setPlatformError('');
     setPlatformMemberMessage('');
     try {
-      const { error: updateError } = await supabase.rpc('pos_platform_update_organization_member', {
+      const requestedStoreIds = [...new Set(draft.storeIds)].sort();
+      const { data: updateData, error: updateError } = await supabase.rpc('pos_platform_update_organization_member', {
         p_request: {
           organization_id: member.organization_id,
           member_id: member.id,
           role: draft.role,
           is_active: draft.isActive,
-          store_ids: [...new Set(draft.storeIds)].sort(),
+          store_ids: requestedStoreIds,
           expected_updated_at: member.updated_at,
         },
       });
       if (updateError) throw new Error(updateError.message);
-      await refreshPlatformMembers();
-      setPlatformMemberMessage(`Droits enregistrés pour ${member.display_name || member.email} dans ${member.organization_name}.`);
+      if (!updateData || typeof updateData !== 'object' || Array.isArray(updateData)) {
+        throw new Error('Supabase a retourné une réponse invalide pour les droits du membre.');
+      }
+      const saved = updateData as Record<string, unknown>;
+      if (saved.member_id !== member.id || saved.role !== draft.role || saved.is_active !== draft.isActive) {
+        throw new Error('La réponse Supabase ne confirme pas le rôle et le statut demandés.');
+      }
+      const refreshedMembers = await refreshPlatformMembers();
+      const persisted = refreshedMembers.find((item) => item.id === member.id);
+      if (!persisted || persisted.role !== draft.role || persisted.is_active !== draft.isActive
+          || JSON.stringify([...persisted.store_ids].sort()) !== JSON.stringify(requestedStoreIds)) {
+        throw new Error('La relecture Supabase ne confirme pas les droits enregistrés. Aucun succès ne sera affiché.');
+      }
+      setPlatformMemberMessage(`Droits confirmés par relecture Supabase pour ${member.display_name || member.email} dans ${member.organization_name}.`);
     } catch (cause) {
       setPlatformError(cause instanceof Error ? cause.message : 'Modification du rôle impossible.');
     } finally {
