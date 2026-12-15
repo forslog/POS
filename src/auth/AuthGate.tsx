@@ -1371,6 +1371,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
     </>;
   }
 
+  const configuredStorefront = (import.meta.env.VITE_STOREFRONT_URL as string | undefined)?.trim();
+  let storefrontReturnUrl = 'https://forslog.github.io/POS/#/';
+  try {
+    if (configuredStorefront) {
+      const parsedStorefrontUrl = new URL(configuredStorefront);
+      if (parsedStorefrontUrl.protocol === 'https:') storefrontReturnUrl = parsedStorefrontUrl.toString();
+    }
+  } catch {
+    // Keep the public GitHub Pages storefront as a safe fallback.
+  }
+
   return <>
   <Panel>
     <div className="mb-6">
@@ -1393,6 +1404,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         onRefresh={() => void refreshSession(state.user, true)}
       />
     ) : null}
+    <a
+      href={storefrontReturnUrl}
+      className="mt-3 inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#FF8500] px-4 py-3 text-sm font-semibold text-[#061F3A] transition hover:bg-[#E97800] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#082F56]"
+      aria-label="Retourner au site e-commerce"
+    >
+      ← Retour au site e-commerce
+    </a>
     {state.status === 'no_membership' ? (
       <button onClick={() => void handleSignOut()} className="min-h-[44px] w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
