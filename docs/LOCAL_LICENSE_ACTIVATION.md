@@ -11,12 +11,26 @@ Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est l
 1. Au premier lancement effectif d'une nouvelle installation, le moteur local crée et persiste une date de début d'essai et une identité d'installation. Le logiciel ne dépend pas d'Internet pour démarrer ce compteur.
 2. En l'absence de licence commerciale, POS s'ouvre en **mode Démo pendant 15 jours calendaires**. Le mode Démo est utilisable localement et hors ligne ; l'interface affiche clairement le temps restant et propose en permanence « Activer par QR code ».
 3. L'essai est lié à l'installation/appareil et protégé contre la réinitialisation triviale (suppression des fichiers, réinstallation, recul de l'horloge ou copie du dossier). Le temps fiable maximal observé est conservé de façon protégée ; les limites de protection TPM/stockage sécurisé sont explicites. Une réinstallation ne doit pas accorder automatiquement un nouvel essai.
-4. À l'expiration des 15 jours, le logiciel passe en état `demo_expired` et verrouille les opérations métier de création (notamment ventes), mais conserve l'écran d'activation, la consultation nécessaire et l'export/récupération des données. Aucune donnée client n'est supprimée ni chiffrée.
+4. À l'expiration des 15 jours, le logiciel passe en état `demo_expired` et verrouille intégralement l'accès aux espaces métier, à la consultation des données, aux ventes, à l'export et à toute récupération des données depuis l'application. Seul l'écran d'activation (saisie PIN, lecture/import du QR de licence et aide strictement nécessaire à l'activation) reste accessible. Les données restent conservées localement sans suppression ni chiffrement automatique ; elles ne sont toutefois pas accessibles tant qu'une licence valide n'a pas été activée.
 5. À tout moment pendant l'essai, et après son expiration, l'utilisateur peut activer le logiciel par le parcours QR + PIN émis par l'application Android du rôle Owner (voir ci-dessous).
 6. Après activation valide, le mode Démo est remplacé par la licence attribuée et la caisse fonctionne localement, même sans Internet, selon les droits et la fenêtre offline de cette licence.
 7. Si une licence valide est déjà présente, POS ouvre directement la caisse en mode local sans repasser en Démo et sans attendre réseau.
 
-### Détection d'Internet et onglet Google
+### Navigation par rôle et entrée « Espace établissement »
+
+- Le bouton « Espace établissement » ne doit jamais apparaître dans l'en-tête global, la navigation persistante ou les pages métier. Il est présenté uniquement dans la page/panneau « Mon compte », après authentification.
+- Après authentification, le système résout le rôle et l'organisation actifs côté serveur, puis ouvre l'interface autorisée correspondant à ce rôle. Le changement de rôle ou d'organisation ne doit jamais être pilotable par une simple valeur frontend ; les droits sont revalidés par les policies/RPC/API.
+- **Owner** : accès à l'application de gestion avec contrôle total dans le périmètre Owner prévu (organisation(s), membres, licences et paramètres autorisés) ; le site e-commerce est disponible dans un onglet distinct.
+- **Admin général** : accès à l'application de gestion générale selon ses permissions de plateforme ; site e-commerce dans un onglet distinct. Ce rôle global doit être distingué du rôle Admin d'une organisation.
+- **Admin Organisation** : accès à la gestion de son organisation selon les permissions Admin organisation ; site e-commerce dans un onglet distinct.
+- **Caissier** : accès à l'application Caisse POS uniquement ; aucun accès aux outils de gestion non autorisés.
+- **Livreur** : accès à l'application Livraison, avec les fonctions de suivi et de réception/prise en charge qui lui sont attribuées ; aucun accès au backoffice ni à la caisse.
+- **Visiteur e-commerce** : accès au site e-commerce public uniquement ; aucune interface d'établissement ni outil staff. L'authentification client éventuelle ne lui confère pas de rôle staff.
+- Les onglets/espaces non autorisés sont absents de l'interface et également refusés côté serveur. L'URL directe, un état React modifié ou une requête manuelle ne doit pas contourner l'autorisation.
+- Le rôle technique actuel `admin` ne suffit pas à lui seul à représenter les deux niveaux « Admin général » et « Admin Organisation » : l'audit doit identifier les claims/rôles réels existants et ajouter une distinction explicite sans élargir les privilèges par défaut.
+- Pour Owner, Admin général et Admin Organisation : onglet de gestion autorisé + onglet « Site e-commerce ». Pour Caissier et Livreur : interface métier dédiée uniquement. Pour Visiteur : site e-commerce uniquement.
+
+## Détection d'Internet et onglet Google
 - La détection réseau est asynchrone et ne bloque jamais le démarrage ni les fonctions locales.
 - Lorsqu'une connexion Internet est disponible, l'interface fait apparaître un onglet ou une entrée distincte « Compte Google / Services en ligne » permettant à l'utilisateur de lancer volontairement Google Sign-In.
 - Cet onglet est masqué ou indiqué indisponible lorsqu'Internet n'est pas détecté ; sa disparition ne doit jamais fermer la caisse ni invalider la licence.
@@ -52,7 +66,7 @@ Chaque licence contient au minimum :
 - version du format, key_id, nonce consommé et signature.
 
 ### Abonnement
-La licence d'abonnement a une échéance contractuelle. Elle peut continuer à fonctionner hors ligne jusqu'à offline_valid_until, avec une période de grâce explicite. Une reconnexion est nécessaire pour renouveler le cache signé. À l'expiration, le logiciel ne supprime et ne chiffre jamais les données du client : il applique uniquement les restrictions prévues au contrat et conserve l'accès en lecture/export.
+La licence d'abonnement a une échéance contractuelle. Elle peut continuer à fonctionner hors ligne jusqu'à offline_valid_until, avec une période de grâce explicite. Une reconnexion est nécessaire pour renouveler le cache signé. À l'expiration, le logiciel ne supprime ni ne chiffre automatiquement les données du client ; en état `demo_expired`, aucune lecture, exportation ou récupération n'est accessible depuis POS. L'accès aux données est rétabli uniquement après activation d'une licence valide.
 
 ### À vie
 La licence à vie n'a pas d'échéance de droit d'utilisation (expires_at = null). Elle reste soumise au périmètre matériel et aux quotas achetés. La maintenance, les mises à jour majeures, le support et les services cloud peuvent rester des contrats séparés et limités dans le temps. « À vie » ne signifie pas mises à jour et cloud illimités.
