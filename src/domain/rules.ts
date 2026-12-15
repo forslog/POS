@@ -139,26 +139,9 @@ export function canAccessSpace(role: ActorRole, space: AppSpace): boolean {
     case 'manager':
     case 'admin':
     case 'owner':
-      return space === 'backoffice' || space === 'storefront';
+      return space === 'backoffice' || space === 'pos' || space === 'storefront';
     default:
       return false;
-  }
-}
-
-export function getDefaultSpaceForRole(role: ActorRole): AppSpace {
-  switch (role) {
-    case 'cashier':
-      return 'pos';
-    case 'courier':
-      return 'courier';
-    case 'manager':
-    case 'admin':
-    case 'owner':
-      return 'backoffice';
-    case 'customer':
-    case 'guest':
-    default:
-      return 'storefront';
   }
 }
 
