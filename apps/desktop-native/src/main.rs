@@ -1615,10 +1615,20 @@ impl PosApp {
 }
 
 fn main() -> eframe::Result<()> {
+    let icon = image::load_from_memory(include_bytes!("../assets/iconbrico.png"))
+        .expect("Brico Yaïci application icon must be a valid PNG")
+        .into_rgba8();
+    let (icon_width, icon_height) = icon.dimensions();
+    let icon_data = egui::IconData {
+        rgba: icon.into_raw(),
+        width: icon_width,
+        height: icon_height,
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1320.0, 840.0])
-            .with_title("POS — Caisse (Rust natif)"),
+            .with_title("POS — Caisse (Rust natif)")
+            .with_icon(Some(std::sync::Arc::new(icon_data))),
         ..Default::default()
     };
     eframe::run_native(
