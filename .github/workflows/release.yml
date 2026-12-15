@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build-web:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release: v')) }}
     name: Build Web & PWA
     runs-on: ubuntu-latest
     outputs:
@@ -88,7 +88,7 @@ jobs:
           path: release-artifacts/*
 
   deploy-web-pages:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release: v')) }}
     name: Deploy Web to GitHub Pages
     needs: build-web
     runs-on: ubuntu-latest
@@ -121,7 +121,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   build-windows-native:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release: v')) }}
     name: Build Windows Rust native exe (egui, no WebView)
     needs: build-web
     runs-on: windows-latest
@@ -190,7 +190,7 @@ jobs:
           if-no-files-found: error
 
   build-android-apk:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release: v')) }}
     name: Build Android native Google Sign-In APK
     needs: build-web
     runs-on: ubuntu-24.04
@@ -303,7 +303,7 @@ jobs:
           if-no-files-found: error
 
   publish-github-release:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release: v')) }}
     name: Publish versioned GitHub Release
     needs: [build-web, build-windows-native, build-android-apk]
     runs-on: ubuntu-latest
