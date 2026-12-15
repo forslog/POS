@@ -205,6 +205,8 @@ function mapShopBrandConfig(value: unknown, organizationName: string): ShopBrand
   return {
     shopName: readText('shopName', organizationName).trim() || organizationName,
     tagline: readText('tagline'),
+    headerTitle: readText('headerTitle'),
+    headerSubtitle: readText('headerSubtitle'),
     logoUrl: readText('logoUrl'),
     wilaya: readText('wilaya'),
     commune: readText('commune'),
