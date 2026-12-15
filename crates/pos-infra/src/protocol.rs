@@ -303,6 +303,18 @@ pub fn pkce_challenge(verifier: &str) -> String {
     base64url_nopad(&digest)
 }
 
+/// Generates 256 bits of cryptographic randomness as lowercase hex.
+fn secure_random_hex_32() -> Result<String, ApiError> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes)
+        .map_err(|error| ApiError::Business(format!("Générateur aléatoire sécurisé indisponible : {error}")))?;
+    let mut output = String::with_capacity(64);
+    for byte in bytes {
+        output.push_str(&format!("{byte:02x}"));
+    }
+    Ok(output)
+}
+
 fn percent_encode(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
@@ -362,7 +374,10 @@ pub fn build_authorize_url(base_url: &str, port: u16, challenge: &str, state: &s
 /// Parses `(code, state)` from the loopback callback request line.
 pub fn parse_callback_request(request_line: &str) -> Option<(String, String)> {
     let path = request_line.split_whitespace().nth(1)?;
-    let query = path.split_once('?').map(|(_, q)| q)?;
+    let (callback_path, query) = path.split_once('?')?;
+    if callback_path != "/auth/callback" {
+        return None;
+    }
     let mut code: Option<String> = None;
     let mut state: Option<String> = None;
     for pair in query.split('&') {
@@ -393,13 +408,11 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         .local_addr()
         .map_err(|e| ApiError::Business(format!("Port de retour OAuth indisponible : {e}")))?
         .port();
-    let verifier_seed = format!(
-        "{}{}",
-        crate::local_store::gen_uuid_like().replace('-', ""),
-        crate::local_store::gen_uuid_like().replace('-', "")
-    );
+    // OAuth verifier and state must come from the OS cryptographic RNG;
+    // time/PID-derived identifiers are not suitable for PKCE or CSRF defense.
+    let verifier_seed = secure_random_hex_32()?;
     let challenge = pkce_challenge(&verifier_seed);
-    let state = crate::local_store::gen_uuid_like();
+    let state = secure_random_hex_32()?;
     let url = build_authorize_url(&config.base_url, port, &challenge, &state);
 
     std::process::Command::new("cmd")
@@ -1276,6 +1289,17 @@ mod tests {
     }
 
     #[test]
+    fn oauth_verifier_and_state_use_independent_cryptographic_random_values() {
+        let verifier = secure_random_hex_32().expect("secure random verifier");
+        let state = secure_random_hex_32().expect("secure random state");
+        assert_eq!(verifier.len(), 64);
+        assert_eq!(state.len(), 64);
+        assert!(verifier.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert!(state.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(verifier, state);
+    }
+
+    #[test]
     fn callback_request_parsing() {
         let parsed =
             parse_callback_request("GET /auth/callback?code=aBc-123&state=xy%20z HTTP/1.1");
@@ -1283,6 +1307,10 @@ mod tests {
         assert_eq!(parse_callback_request("GET /favicon.ico HTTP/1.1"), None);
         assert_eq!(
             parse_callback_request("GET /auth/callback?state=s HTTP/1.1"),
+            None
+        );
+        assert_eq!(
+            parse_callback_request("GET /other?code=aBc-123&state=xy HTTP/1.1"),
             None
         );
     }

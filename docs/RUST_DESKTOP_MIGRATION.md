@@ -81,6 +81,10 @@ HTTP à timeouts (connexion 10 s, requête 30 s).
      système, retour loopback `http://127.0.0.1:<port>/auth/callback`, échange
      du code dans le worker) ; jeton de rafraîchissement dans le gestionnaire
      d’identifiants windows (`keyring`), rafraîchissement automatique sur 401.
+   - Durcissement : verifier PKCE et state générés par le RNG cryptographique
+     du système (256 bits chacun), callback limité à /auth/callback, HTTPS
+     obligatoire pour les endpoints distants et redirections HTTP désactivées.
+     HTTP reste toléré uniquement sur localhost/loopback pour les tests.
      Prérequis Supabase : autoriser le retour loopback dans Authentication →
      URL Configuration (motif `http://127.0.0.1:**`), sinon Google/Supabase
      renverra une erreur de redirection non autorisée.

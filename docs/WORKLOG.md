@@ -7,6 +7,15 @@
 > HEAD `main` revalidé avant la reprise Populate du 14/12/2026 : `353534f80a43b770cc6b798cca996e6324c23364`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
+## Reprise authentification du véritable exécutable Windows — 15/12/2026
+
+- Le binaire Windows distribué est apps/desktop-native (Rust/egui), pas src-tauri ; src-tauri est conservé pour tests backend et n’est pas inclus dans la release Windows. L’authentification réellement livrée est donc celle de crates/pos-infra et apps/desktop-native.
+- Audit : l’auth e-mail/mot de passe et Google OAuth PKCE sont présents ; le refresh token est conservé dans le gestionnaire d’identifiants Windows. Le verifier PKCE et state étaient dérivés d’un identifiant pseudo-aléatoire déterministe (PID/heure), et la validation de configuration acceptait HTTP vers des hôtes distants.
+- Correction préparée sur main : génération indépendante de 256 bits via le RNG cryptographique système pour verifier et state OAuth ; callback limité au chemin exact /auth/callback ; configuration distante HTTPS obligatoire (HTTP loopback uniquement pour développement/tests) ; redirections HTTP désactivées pour les appels Supabase.
+- Tests ajoutés pour génération/forme des valeurs OAuth, chemin callback, URL non sûres et clés serveur interdites. OAuth réel Windows et configuration Google/Supabase restent externes.
+- Critère de clôture : CI verte sur le SHA final, tests Rust natifs et recette OAuth réelle Windows. Ne pas confondre cette authentification cloud avec les sessions PostgreSQL locales src-tauri, qui restent un sous-système non publié.
+- Statut avant CI : OAUTH_PKCE_ENTROPY_HARDENED / HTTPS_CONFIG_HARDENED / WINDOWS_OAUTH_E2E_BLOCKED_EXTERNAL.
+
 ## 0. Règles de reprise obligatoires
 
 1. Re-fetch main, relever le SHA exact, les commits récents, les fichiers modifiés et les workflows avant toute intervention. Le HEAD inscrit ici est un repère historique.

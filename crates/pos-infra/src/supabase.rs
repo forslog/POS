@@ -18,9 +18,28 @@ pub struct SupabaseConfig {
 
 impl SupabaseConfig {
     pub fn is_valid(&self) -> bool {
-        !self.base_url.trim().is_empty()
-            && !self.publishable_key.trim().is_empty()
-            && !self.publishable_key.starts_with("sb_secret_")
+        let Ok(url) = reqwest::Url::parse(self.base_url.trim()) else {
+            return false;
+        };
+        let host = url.host_str().unwrap_or_default();
+        let secure_transport = url.scheme() == "https";
+        // Plain HTTP is permitted only for loopback development/test servers.
+        let loopback_http = url.scheme() == "http"
+            && (host == "localhost" || host == "127.0.0.1" || host == "[::1]");
+        let key = self.publishable_key.trim();
+        (secure_transport || loopback_http)
+            && !host.is_empty()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none()
+            && (url.path().is_empty() || url.path() == "/")
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && !key.is_empty()
+            && key.len() <= 4096
+            && !key.starts_with("sb_secret_")
+            && !key.to_ascii_lowercase().contains("service_role")
+            && !key.bytes().any(|byte| byte == b'\r' || byte == b'\n')
     }
 }
 
@@ -84,6 +103,7 @@ impl Client {
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(30))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
@@ -1200,6 +1220,25 @@ pub fn build_adjust_stock_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supabase_config_requires_https_except_loopback_development() {
+        let config = |base_url: &str, publishable_key: &str| SupabaseConfig {
+            base_url: base_url.to_string(),
+            publishable_key: publishable_key.to_string(),
+        };
+        assert!(config("https://project.supabase.co", "sb_publishable_test").is_valid());
+        assert!(config("https://auth.example.com/", "anon-test").is_valid());
+        assert!(config("http://127.0.0.1:54321", "anon-test").is_valid());
+        assert!(config("http://localhost:54321", "anon-test").is_valid());
+        assert!(!config("http://project.supabase.co", "anon-test").is_valid());
+        assert!(!config("https://user:pass@project.supabase.co", "anon-test").is_valid());
+        assert!(!config("https://project.supabase.co/custom-path", "anon-test").is_valid());
+        assert!(!config("https://project.supabase.co?redirect=other", "anon-test").is_valid());
+        assert!(!config("https://project.supabase.co", "sb_secret_test").is_valid());
+        assert!(!config("https://project.supabase.co", "service_role").is_valid());
+        assert!(!config("https://project.supabase.co", "bad\\nkey").is_valid());
+    }
 
     #[test]
     fn parse_products_maps_metadata_and_defaults() {
