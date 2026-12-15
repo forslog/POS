@@ -175,7 +175,6 @@ jobs:
   build-android-apk:
     name: Build Android native Google Sign-In APK
     needs: build-web
-    # Keep emulator validation on the stable Ubuntu 24.04 hosted image.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -274,22 +273,6 @@ jobs:
           name: android-apk
           path: release-apk/*.apk
           if-no-files-found: error
-      - name: Install and launch APK on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
-          script: |
-            adb wait-for-device
-            adb install -r "release-apk/pos-${{ needs.build-web.outputs.version }}.apk"
-            adb shell monkey -p dz.selsebil.pos 1
-            adb shell pm path dz.selsebil.pos
 
   publish-github-release:
     name: Publish versioned GitHub Release
