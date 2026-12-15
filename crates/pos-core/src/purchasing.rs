@@ -141,7 +141,7 @@ pub fn create_product_record(input: CreateProductInput) -> DomainResult<CreatePr
         description: {
             let d = input.description.trim();
             if d.is_empty() {
-                "Référence catalogue Maison Selsebil.".to_string()
+                "Référence catalogue du produit.".to_string()
             } else {
                 d.to_string()
             }
