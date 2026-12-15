@@ -2162,7 +2162,7 @@ export function BackofficeView({
           {tab === 'team' && (
             <div className="space-y-6">
               {['owner', 'admin'].includes(actor.role) ? (
-                <MembershipAdminPanel organizationId={actor.organizationId} />
+                <MembershipAdminPanel organizationId={actor.organizationId} onDataChanged={onDataChanged} />
               ) : null}
               <div className="rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
