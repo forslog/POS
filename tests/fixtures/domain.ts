@@ -20,8 +20,8 @@ import type {
 } from '../../src/domain/types';
 
 export const TEST_ORGANIZATION = {
-  id: 'org-selsebil',
-  name: 'Maison Selsebil Plomberie SARL',
+  id: 'org-fixture',
+  name: 'Organisation de test',
   currency: 'DZD' as const,
 };
 
@@ -37,7 +37,7 @@ export const TEST_QUOTAS: OrganizationQuotas = {
 export const TEST_STORES: Store[] = [
   {
     id: 'store-alger',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     name: 'Comptoir Alger Centre',
     wilaya: 'Alger',
     commune: 'Alger Centre',
@@ -48,7 +48,7 @@ export const TEST_STORES: Store[] = [
   },
   {
     id: 'store-blida',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     name: 'Atelier Blida',
     wilaya: 'Blida',
     commune: 'Ouled Yaïch',
@@ -79,10 +79,10 @@ export const TEST_SHOP_CONFIG: ShopBrandConfig = {
 export const TEST_MEMBERS: OrganizationMember[] = [
   {
     id: 'mem-owner',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     authUserId: 'uid-owner-1',
     displayName: 'Yacine Benali',
-    email: 'yacine@selsebil.dz',
+    email: 'yacine@example.test',
     role: 'owner',
     storeIds: ['store-alger', 'store-blida'],
     maxDiscountBps: 5000,
@@ -91,10 +91,10 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   },
   {
     id: 'mem-admin',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     authUserId: 'uid-admin-1',
     displayName: 'Nadia Mansouri',
-    email: 'nadia@selsebil.dz',
+    email: 'nadia@example.test',
     role: 'admin',
     storeIds: ['store-alger', 'store-blida'],
     maxDiscountBps: 2500,
@@ -103,10 +103,10 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   },
   {
     id: 'mem-manager',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     authUserId: 'uid-manager-1',
     displayName: 'Sofiane Boudiaf',
-    email: 'sofiane@selsebil.dz',
+    email: 'sofiane@example.test',
     role: 'manager',
     storeIds: ['store-alger'],
     maxDiscountBps: 1500,
@@ -115,10 +115,10 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   },
   {
     id: 'mem-cashier',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     authUserId: 'uid-cashier-1',
     displayName: 'Lina Haddad',
-    email: 'lina@selsebil.dz',
+    email: 'lina@example.test',
     role: 'cashier',
     storeIds: ['store-alger'],
     maxDiscountBps: 500,
@@ -127,10 +127,10 @@ export const TEST_MEMBERS: OrganizationMember[] = [
   },
   {
     id: 'mem-courier',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     authUserId: 'uid-courier-1',
     displayName: 'Karim Belkacem',
-    email: 'karim.livreur@selsebil.dz',
+    email: 'karim.livreur@example.test',
     role: 'courier',
     storeIds: ['store-alger'],
     maxDiscountBps: 0,
@@ -167,7 +167,7 @@ export const TEST_CUSTOMER: CustomerProfile = {
 export const TEST_PRODUCTS: Product[] = [
   {
     id: 'prod-faucet-brass',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'ROB-LAIT-001',
     barcode: '6130001000011',
     name: 'Mitigeur Lavabo Laiton Brossé',
@@ -188,7 +188,7 @@ export const TEST_PRODUCTS: Product[] = [
   },
   {
     id: 'prod-fittings-pack',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'RAC-CUIV-015',
     barcode: '6130001000028',
     name: 'Coffret Raccords Cuivre & Vannes 1/2"',
@@ -209,7 +209,7 @@ export const TEST_PRODUCTS: Product[] = [
   },
   {
     id: 'prod-water-heater',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'CHAUF-INS-012',
     barcode: '6130001000035',
     name: 'Chauffe-Eau Instantané Compact 12L',
@@ -230,7 +230,7 @@ export const TEST_PRODUCTS: Product[] = [
   },
   {
     id: 'prod-pex-tube',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'TUB-PEX-016',
     barcode: '6130001000042',
     name: 'Couronne Multicouche PEX-Al-PEX 16mm (25m)',
@@ -249,7 +249,7 @@ export const TEST_PRODUCTS: Product[] = [
   },
   {
     id: 'prod-siphon-inox',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'EVAC-INOX-040',
     barcode: '6130001000059',
     name: 'Siphon de Sol Inox Brossé 15×15 cm',
@@ -268,7 +268,7 @@ export const TEST_PRODUCTS: Product[] = [
   },
   {
     id: 'prod-ptfe-kit',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     sku: 'OUT-PTFE-010',
     barcode: '6130001000066',
     name: 'Lot Étanchéité PTFE Haute Densité & Filasse',
@@ -290,7 +290,7 @@ export const TEST_PRODUCTS: Product[] = [
 export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   {
     id: 'mov-seed-1',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-faucet-brass',
     delta: 18,
@@ -303,7 +303,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-2',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-fittings-pack',
     delta: 42,
@@ -316,7 +316,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-3',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-water-heater',
     delta: 6,
@@ -329,7 +329,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-4',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-pex-tube',
     delta: 24,
@@ -342,7 +342,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-5',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-siphon-inox',
     delta: 3, // Alerte stock bas (< 5)
@@ -355,7 +355,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-6',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-alger',
     productId: 'prod-ptfe-kit',
     delta: 35,
@@ -369,7 +369,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   // Blida stock
   {
     id: 'mov-seed-b1',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-blida',
     productId: 'prod-faucet-brass',
     delta: 9,
@@ -382,7 +382,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
   },
   {
     id: 'mov-seed-b2',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     warehouseId: 'wh-blida',
     productId: 'prod-fittings-pack',
     delta: 15,
@@ -398,7 +398,7 @@ export const TEST_STOCK_MOVEMENTS: StockMovement[] = [
 export const TEST_ZONES: DeliveryZone[] = [
   {
     id: 'zone-alger',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     wilaya: 'Alger',
     commune: 'Toutes communes',
@@ -410,7 +410,7 @@ export const TEST_ZONES: DeliveryZone[] = [
   },
   {
     id: 'zone-blida',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     wilaya: 'Blida',
     commune: 'Blida & Boufarik',
@@ -422,7 +422,7 @@ export const TEST_ZONES: DeliveryZone[] = [
   },
   {
     id: 'zone-tipaza',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     wilaya: 'Tipaza',
     commune: 'Tipaza & Koléa',
@@ -434,7 +434,7 @@ export const TEST_ZONES: DeliveryZone[] = [
   },
   {
     id: 'zone-blida-local',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-blida',
     wilaya: 'Blida',
     commune: 'Toutes communes',
@@ -449,7 +449,7 @@ export const TEST_ZONES: DeliveryZone[] = [
 export const TEST_SESSIONS: RegisterSession[] = [
   {
     id: 'sess-alger-open',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     registerId: 'reg-alger-1',
     openedByUid: 'uid-cashier-1',
@@ -464,7 +464,7 @@ export const TEST_SALES: Sale[] = [
   {
     id: 'sale-demo-1001',
     receiptNumber: 'TK-2026-1001',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     registerId: 'reg-alger-1',
     sessionId: 'sess-alger-open',
@@ -513,7 +513,7 @@ export const TEST_WEB_ORDERS: WebOrder[] = [
     id: 'ord-demo-401',
     orderNumber: 'CMD-2026-0401',
     trackingToken: 'trk_9f4b2a10e8c37d51a409',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     customerUid: 'uid-customer-1',
     customerName: 'Meriem Zerrouki',
@@ -597,7 +597,7 @@ export const TEST_WEB_ORDERS: WebOrder[] = [
     id: 'ord-demo-402',
     orderNumber: 'CMD-2026-0402',
     trackingToken: 'trk_7c1d88a4b2109e65f112',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     customerName: 'Nabil Ouali',
     customerPhone: '0662 19 45 77',
@@ -651,7 +651,7 @@ export const TEST_RETURNS: ReturnRecord[] = [];
 export const TEST_OUTBOX: OutboxEvent[] = [
   {
     eventId: 'evt-seed-1',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     deviceId: 'srv-alger-01',
     actorUid: 'uid-cashier-1',
@@ -669,7 +669,7 @@ export const TEST_OUTBOX: OutboxEvent[] = [
 export const TEST_AUDIT_LOGS: AuditLogEntry[] = [
   {
     id: 'aud-seed-1',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     actorUid: 'uid-cashier-1',
     actorRole: 'cashier',
     action: 'sale.finalized',
@@ -683,7 +683,7 @@ export const TEST_AUDIT_LOGS: AuditLogEntry[] = [
 export const TEST_SUPPLIERS: Supplier[] = [
   {
     id: 'sup-hydra-cuivre',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     name: 'Comptoir Cuivre & Laiton Mitidja',
     contactName: 'Rachid Kaced',
     phone: '025 32 14 88',
@@ -694,7 +694,7 @@ export const TEST_SUPPLIERS: Supplier[] = [
   },
   {
     id: 'sup-maghreb-sanitaire',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     name: 'Maghreb Sanitaire & Thermique',
     contactName: 'Samira Taleb',
     phone: '021 77 50 19',
@@ -709,7 +709,7 @@ export const TEST_PURCHASE_ORDERS: PurchaseOrder[] = [
   {
     id: 'po-demo-301',
     poNumber: 'BCF-2026-0301',
-    organizationId: 'org-selsebil',
+    organizationId: 'org-fixture',
     storeId: 'store-alger',
     warehouseId: 'wh-alger',
     supplierId: 'sup-hydra-cuivre',
