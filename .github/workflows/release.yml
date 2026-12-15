@@ -4,8 +4,6 @@ on:
   push:
     tags:
       - 'v*.*.*'
-    branches:
-      - 'release/v*'
   workflow_dispatch:
     inputs:
       version:
@@ -40,13 +38,10 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
           TAG_VERSION: ${{ github.ref_name }}
-          GITHUB_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             VERSION="$INPUT_VERSION"
-          elif [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
-            VERSION="${TAG_VERSION#release/}"
           else
             VERSION="$TAG_VERSION"
           fi
