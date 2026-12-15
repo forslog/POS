@@ -98,13 +98,6 @@ export function RoleBottomBar({
         onSelect: () => onSelectSpace('storefront'),
       },
       {
-        id: 'client',
-        label: roleKey === 'guest' ? 'Suivi jeton' : 'Commandes',
-        icon: Truck,
-        active: space === 'client',
-        onSelect: () => onSelectSpace('client'),
-      },
-      {
         id: 'cart',
         label: 'Panier',
         icon: ShoppingBag,
