@@ -93,13 +93,15 @@ Le workflow CI affiche désormais le SHA-1 du certificat de l'APK Debug produit,
 
 Le plugin historique `@codetrix-studio/capacitor-google-auth` est archivé et n'est pas utilisé.
 
-### Windows — Tauri 2 + Rust
+### Windows — application native Rust/egui
 
-Windows est empaqueté en application Tauri 2 native ; Electron est supprimé. L'interface React/Vite est embarquée dans WebView2 et le shell natif est compilé en Rust.
+Le binaire Windows distribué est apps/desktop-native (Rust/egui, sans WebView). Il utilise directement Supabase Auth pour l'authentification e-mail/mot de passe et Google OAuth. Le backend Tauri src-tauri est historique/de développement et n'est pas le binaire Windows publié.
 
-Le flux Google passe par le navigateur système via Supabase OAuth PKCE. Le retour est livré par le schéma d'application `pos://auth/callback`, intercepté par `tauri-plugin-deep-link`, puis échangé contre une session Supabase avec `exchangeCodeForSession()`.
+Le flux Google natif ouvre le navigateur système et utilise PKCE. L'application démarre un listener temporaire sur 127.0.0.1 et reçoit le code sur http://127.0.0.1:<port>/auth/callback. Le vérificateur PKCE et state sont générés par le RNG cryptographique du système (256 bits chacun). Le refresh token est stocké dans le gestionnaire d'identifiants Windows ; sa rotation est réécrite après un refresh automatique.
 
-Ajouter exactement `pos://auth/callback` dans Supabase → Authentication → URL Configuration → Redirect URLs. Le client OAuth Web Google doit toujours autoriser le callback Supabase `https://<project-ref>.supabase.co/auth/v1/callback`.
+Dans Supabase → Authentication → URL Configuration → Redirect URLs, autoriser le motif http://127.0.0.1:** pour ce retour loopback. Le client OAuth Web Google doit toujours autoriser uniquement le callback fournisseur Supabase https://<project-ref>.supabase.co/auth/v1/callback ; ne pas ajouter l'URL loopback dans les URI autorisées du client Google. Le Client ID et le Client Secret Google Web restent configurés côté fournisseur Supabase, jamais dans le bundle Windows.
+
+Les endpoints Supabase distants doivent utiliser HTTPS. HTTP n'est autorisé que pour un serveur de développement local sur localhost/loopback. Les clés sb_secret_ et les anciens JWT dont le claim role vaut service_role sont refusés.
 
 ### Web et PWA
 

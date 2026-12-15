@@ -1,7 +1,39 @@
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::time::Duration;
 use uuid::Uuid;
+
+fn is_privileged_supabase_key(key: &str) -> bool {
+    use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
+    use base64::Engine as _;
+
+    let normalized = key.trim().to_ascii_lowercase();
+    if normalized.starts_with("sb_secret_") || normalized.contains("service_role") {
+        return true;
+    }
+    let mut segments = key.split('.');
+    let _header = segments.next();
+    let Some(payload) = segments.next() else {
+        return false;
+    };
+    if segments.next().is_none() {
+        return false;
+    }
+    let decoded = URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| URL_SAFE.decode(payload));
+    let Ok(decoded) = decoded else {
+        return false;
+    };
+    let Ok(claims) = serde_json::from_slice::<Value>(&decoded) else {
+        return false;
+    };
+    claims
+        .get("role")
+        .and_then(Value::as_str)
+        .is_some_and(|role| role.eq_ignore_ascii_case("service_role"))
+}
 
 #[derive(Debug, Deserialize)]
 struct SupabaseUserResponse {
@@ -40,8 +72,7 @@ pub async fn verify_supabase_access_token(
     let key = publishable_key.trim();
     if key.is_empty()
         || key.len() > 4096
-        || key.starts_with("sb_secret_")
-        || key.to_ascii_lowercase().contains("service_role")
+        || is_privileged_supabase_key(key)
         || key.bytes().any(|byte| byte == b'\r' || byte == b'\n')
     {
         bail!("Clé publique Supabase invalide");
@@ -118,6 +149,17 @@ mod tests {
             bail!("URL invalide");
         }
         Ok(())
+    }
+
+    #[test]
+    fn rejects_legacy_service_role_jwt_as_publishable_key() {
+        assert!(is_privileged_supabase_key(
+            "header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
+        ));
+        assert!(!is_privileged_supabase_key(
+            "header.eyJyb2xlIjoiYW5vbiJ9.signature"
+        ));
+        assert!(is_privileged_supabase_key("sb_secret_test"));
     }
 
     #[test]

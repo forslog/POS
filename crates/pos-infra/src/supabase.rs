@@ -16,6 +16,38 @@ pub struct SupabaseConfig {
     pub publishable_key: String,
 }
 
+fn is_privileged_supabase_key(key: &str) -> bool {
+    use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
+    use base64::Engine as _;
+
+    let normalized = key.trim().to_ascii_lowercase();
+    if normalized.starts_with("sb_secret_") || normalized.contains("service_role") {
+        return true;
+    }
+
+    let mut segments = key.split('.');
+    let _header = segments.next();
+    let Some(payload) = segments.next() else {
+        return false;
+    };
+    if segments.next().is_none() {
+        return false;
+    }
+    let decoded = URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| URL_SAFE.decode(payload));
+    let Ok(decoded) = decoded else {
+        return false;
+    };
+    let Ok(claims) = serde_json::from_slice::<Value>(&decoded) else {
+        return false;
+    };
+    claims
+        .get("role")
+        .and_then(Value::as_str)
+        .is_some_and(|role| role.eq_ignore_ascii_case("service_role"))
+}
+
 impl SupabaseConfig {
     pub fn is_valid(&self) -> bool {
         let Ok(url) = reqwest::Url::parse(self.base_url.trim()) else {
@@ -37,8 +69,7 @@ impl SupabaseConfig {
             && url.fragment().is_none()
             && !key.is_empty()
             && key.len() <= 4096
-            && !key.starts_with("sb_secret_")
-            && !key.to_ascii_lowercase().contains("service_role")
+            && !is_privileged_supabase_key(key)
             && !key.bytes().any(|byte| byte == b'\r' || byte == b'\n')
     }
 }
@@ -301,6 +332,9 @@ impl Client {
         }
         self.access_token = Some(session.access_token.clone());
         self.refresh_token = Some(session.refresh_token.clone());
+        // Supabase rotates refresh tokens; persist the replacement even when
+        // this refresh was triggered transparently by an ordinary 401 retry.
+        crate::local_store::save_refresh_token(&session.refresh_token);
         Ok(session)
     }
 
@@ -1238,6 +1272,16 @@ mod tests {
         assert!(!config("https://project.supabase.co:8443", "anon-test").is_valid());
         assert!(!config("https://project.supabase.co", "sb_secret_test").is_valid());
         assert!(!config("https://project.supabase.co", "service_role").is_valid());
+        assert!(!config(
+            "https://project.supabase.co",
+            "header.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature"
+        )
+        .is_valid());
+        assert!(config(
+            "https://project.supabase.co",
+            "header.eyJyb2xlIjoiYW5vbiJ9.signature"
+        )
+        .is_valid());
         assert!(!config("https://project.supabase.co", "bad\nkey").is_valid());
     }
 

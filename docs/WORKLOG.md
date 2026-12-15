@@ -11,8 +11,8 @@
 
 - Le binaire Windows distribué est apps/desktop-native (Rust/egui), pas src-tauri ; src-tauri est conservé pour tests backend et n’est pas inclus dans la release Windows. L’authentification réellement livrée est donc celle de crates/pos-infra et apps/desktop-native.
 - Audit : l’auth e-mail/mot de passe et Google OAuth PKCE sont présents ; le refresh token est conservé dans le gestionnaire d’identifiants Windows. Le verifier PKCE et state étaient dérivés d’un identifiant pseudo-aléatoire déterministe (PID/heure), et la validation de configuration acceptait HTTP vers des hôtes distants.
-- Correction préparée sur main : génération indépendante de 256 bits via le RNG cryptographique système pour verifier et state OAuth ; callback limité au chemin exact /auth/callback ; configuration distante HTTPS obligatoire (HTTP loopback uniquement pour développement/tests) ; redirections HTTP désactivées pour les appels Supabase.
-- Tests ajoutés pour génération/forme des valeurs OAuth, chemin callback, URL non sûres et clés serveur interdites. OAuth réel Windows et configuration Google/Supabase restent externes.
+- Correctifs sur main : génération indépendante de 256 bits via le RNG cryptographique système pour verifier et state OAuth ; callback limité au chemin exact /auth/callback ; configuration distante HTTPS obligatoire (HTTP loopback uniquement pour développement/tests) ; redirections HTTP désactivées ; rejet des clés sb_secret_ et des anciens JWT dont le claim role vaut service_role ; refresh token renouvelé réécrit dans le gestionnaire d’identifiants.
+- Tests ajoutés pour génération/forme des valeurs OAuth, chemin callback, URL non sûres, clés serveur modernes et JWT service_role historiques. OAuth réel Windows et configuration Google/Supabase restent externes.
 - Critère de clôture : CI verte sur le SHA final, tests Rust natifs et recette OAuth réelle Windows. Ne pas confondre cette authentification cloud avec les sessions PostgreSQL locales src-tauri, qui restent un sous-système non publié.
 - Statut avant CI : OAUTH_PKCE_ENTROPY_HARDENED / HTTPS_CONFIG_HARDENED / WINDOWS_OAUTH_E2E_BLOCKED_EXTERNAL.
 
