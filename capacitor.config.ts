@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'dz.selsebil.pos',
+  appId: 'com.forslog.pos',
   appName: 'Brico Yaïci',
   webDir: 'dist',
   plugins: {
