@@ -1612,3 +1612,23 @@ La remise à zéro doit néanmoins être préparée et exécutée de façon cont
 - E-commerce public et gestion POS utilisent le wordmark officiel comme fallback ; les logos propres à une boutique restent prioritaires.
 - Favicon, Apple touch icon, manifest PWA et icônes source Tauri utilisent l'emblème officiel. Capacitor porte le nom Brico Yaïci.
 - Vérification du build web/Android/Windows encore requise ; dimensions exactes de l'icône Android et intégration de l'icône dans l'exécutable Windows Rust restent à valider.
+
+
+
+## 2026-12-15 — Reprise du chantier Sécurité / System Owner après abandon de Populate
+
+Périmètre : audit ciblé du registre Founder, de la vérification JWT, des autorisations plateforme et des surfaces SQL associées. Contrôles Supabase effectués en lecture seule ; aucune donnée, permission, migration ou session n'a été modifiée.
+
+- État live : 5 utilisateurs Auth ; 1 ligne dans `private.system_owners`. Le compte Founder attendu est maintenant présent dans le registre et son adresse est confirmée côté Auth. Les anciens constats « compte Founder absent / attribution bloquée » des snapshots précédents sont historiques et ne décrivent plus l'état courant.
+- Test positif ciblé : avec le JWT de l'utilisateur enregistré (sub correspondant à auth.uid()), `private.is_system_owner()` retourne TRUE et `public.pos_is_system_owner()` retourne TRUE.
+- Test négatif ciblé : un autre utilisateur Auth avec `user_metadata.system_owner=true` reçoit FALSE des deux fonctions. Le flag client modifiable ne permet donc pas de s'octroyer le rôle Founder.
+- Définition SQL vérifiée : `private.is_system_owner()` est SECURITY DEFINER, `search_path` vide, lie `auth.jwt()->>'sub'` à `auth.uid()`, exige un utilisateur confirmé et non supprimé, et consulte exclusivement `private.system_owners`. Les RPC Founder contrôlées sont exécutables par authenticated, pas par anon, avec `search_path` vide.
+- Frontend : `AuthGate` vérifie `pos_is_system_owner` avant de charger les memberships opérationnels ; le statut Founder ouvre la console plateforme indépendante d'un membership d'organisation. La console charge les organisations et les comptes acheteurs via la RPC Founder dédiée.
+- RLS : `private.system_owners` a RLS activé, sans accès SELECT direct anon/authenticated. `organizations`, `customer_accounts` et `customer_account_members` ont RLS activé. `private.web_order_delivery_secrets` reste sans RLS, mais l'introspection confirme absence de USAGE du schéma pour anon, absence de privilèges SELECT/INSERT pour anon et authenticated, et aucune policy. L'advisory automatique RLS est donc à traiter comme défense en profondeur à examiner, pas comme preuve d'accès direct via Data API. Ne pas activer RLS ni créer de policy avant revue des deux fonctions SECURITY DEFINER qui utilisent cette table (`pos_create_web_order`, `pos_record_cod_collection`).
+- Supabase `get_issues(type=security,severity=critical)` : aucun finding critique retourné ; couverture security marquée complete. Cela ne remplace pas les tests fonctionnels.
+- CI HEAD `cfa2c465eedc7e5bfffbbdd91ca83275da544255` : les jobs TypeScript/tests/build Web, Rust, Windows natif et Android debug sont verts selon le run contrôlé dans GitHub Actions.
+- Non validé : parcours Google OAuth réel dans navigateur/Windows/Android, revue de deux sessions navigateur réelles avec séparation inter-organisation, Storage et Realtime, et recette responsive de la console Founder. Le test SQL complet `supabase/tests/system_owner_security.sql` est un test manuel rollback-only et n'a pas été exécuté sur la base de production pendant cet audit.
+
+Statut : `SYSTEM_OWNER_REGISTRY_PRESENT` / `JWT_POSITIVE_AND_METADATA_SPOOF_NEGATIVE_CHECKS_PASS` / `FOUNDER_AUTH_GATE_AND_RPC_SCOPE_REVIEWED` / `REAL_DEVICE_AND_MULTI_SESSION_E2E_OPEN`.
+
+Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans un environnement de recette isolé, puis auditer Storage/Realtime et les RPC SECURITY DEFINER liées aux données privées avant de déclarer la sécurité clôturée.
