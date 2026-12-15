@@ -86,23 +86,77 @@ gradle = patchAndroidVersion(gradle, version, versionCode);
 fs.writeFileSync(gradlePath, gradle);
 console.log(`Android version set to ${version} (code ${versionCode})`);
 
-// Generate Android launcher/adaptive icons from the single canonical Brico Yaïci icon.
-// The repository source is 220x218; upscale it onto a square canvas for Android tooling.
-const generatedAssets = path.join(root, '.generated-capacitor-assets');
-fs.rmSync(generatedAssets, { recursive: true, force: true });
-fs.mkdirSync(generatedAssets, { recursive: true });
-try {
-  await sharp(path.join(root, 'assets', 'iconbrico.png'))
-    .resize(1024, 1024, { fit: 'contain', background: '#ffffff' })
+// Generate Android launcher resources directly. Do not delegate to capacitor-assets:
+ // Its CLI silently returned success while ignoring the custom asset path in CI.
+const iconSource = path.join(root, 'assets', 'iconbrico.png');
+if (!fs.existsSync(iconSource)) throw new Error(`Canonical Android icon not found: ${iconSource}`);
+
+const resRoot = path.join(root, 'android', 'app', 'src', 'main', 'res');
+const densities = [
+  ['mdpi', 48],
+  ['hdpi', 72],
+  ['xhdpi', 96],
+  ['xxhdpi', 144],
+  ['xxxhdpi', 192],
+];
+
+for (const [density, size] of densities) {
+  const dir = path.join(resRoot, `mipmap-${density}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const output = path.join(dir, 'ic_launcher.png');
+  await sharp(iconSource)
+    .resize(size, size, { fit: 'contain', background: '#ffffff' })
     .png()
-    .toFile(path.join(generatedAssets, 'logo.png'));
-  execFileSync('npx', [
-    'capacitor-assets', 'generate', '--android',
-    '--assetPath', generatedAssets,
-    '--androidProject', path.join(root, 'android'),
-    '--iconBackgroundColor', '#ffffff',
-  ], { cwd: root, stdio: 'inherit' });
-  console.log('Android launcher and adaptive icons generated from assets/iconbrico.png');
-} finally {
-  fs.rmSync(generatedAssets, { recursive: true, force: true });
+    .toFile(output);
+  await sharp(iconSource)
+    .resize(size, size, { fit: 'contain', background: '#ffffff' })
+    .png()
+    .toFile(path.join(dir, 'ic_launcher_round.png'));
+  if (!fs.existsSync(output) || fs.statSync(output).size < 100) {
+    throw new Error(`Android launcher icon generation failed: ${output}`);
+  }
 }
+
+// Android 8+ adaptive icon: transparent foreground artwork kept inside the safe zone.
+const drawableDir = path.join(resRoot, 'drawable-nodpi');
+const colorDir = path.join(resRoot, 'values');
+const adaptiveDir = path.join(resRoot, 'mipmap-anydpi-v26');
+for (const dir of [drawableDir, colorDir, adaptiveDir]) fs.mkdirSync(dir, { recursive: true });
+
+const foregroundSize = 432;
+const markSize = 288;
+const mark = await sharp(iconSource)
+  .resize(markSize, markSize, { fit: 'contain' })
+  .png()
+  .toBuffer();
+await sharp({
+  create: {
+    width: foregroundSize,
+    height: foregroundSize,
+    channels: 4,
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+  },
+})
+  .composite([{ input: mark, gravity: 'centre' }])
+  .png()
+  .toFile(path.join(drawableDir, 'ic_launcher_foreground.png'));
+
+fs.writeFileSync(
+  path.join(colorDir, 'ic_launcher_background.xml'),
+  '<?xml version="1.0" encoding="utf-8"?>\\n<resources><color name="ic_launcher_background">#FFFFFF</color></resources>\\n',
+);
+const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>\\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\\n    <background android:drawable="@color/ic_launcher_background"/>\\n    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\\n</adaptive-icon>\\n`;
+fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher.xml'), adaptiveXml);
+fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher_round.xml'), adaptiveXml);
+
+const manifestPath = path.join(root, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+if (!fs.existsSync(manifestPath)) throw new Error('AndroidManifest.xml introuvable.');
+const manifest = fs.readFileSync(manifestPath, 'utf8');
+if (!/android:icon="@mipmap\\/ic_launcher"/.test(manifest)) {
+  throw new Error('AndroidManifest.xml ne référence pas @mipmap/ic_launcher.');
+}
+for (const density of densities.map(([name]) => name)) {
+  const icon = path.join(resRoot, `mipmap-${density}`, 'ic_launcher.png');
+  if (!fs.existsSync(icon)) throw new Error(`Missing launcher icon resource: ${icon}`);
+}
+console.log('Verified Android legacy + adaptive launcher icons generated from assets/iconbrico.png');
