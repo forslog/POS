@@ -602,6 +602,8 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
   const updated = sanitizeShopConfig(
     {
       shopName: 'Quincaillerie El Bahia',
+      headerTitle: 'Bienvenue chez El Bahia',
+      headerSubtitle: 'Matériaux et équipements',
       logoUrl: 'https://cdn.example.invalid/logo.png',
       showLogoOnReceipt: true,
     },
@@ -610,6 +612,8 @@ test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo
     '2026-12-11T19:08:00Z',
   );
   assert.equal(updated.shopName, 'Quincaillerie El Bahia');
+  assert.equal(updated.headerTitle, 'Bienvenue chez El Bahia');
+  assert.equal(updated.headerSubtitle, 'Matériaux et équipements');
   assert.equal(updated.showLogoOnReceipt, true);
 });
 
