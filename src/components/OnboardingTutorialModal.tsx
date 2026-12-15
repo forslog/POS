@@ -75,7 +75,7 @@ const TUTORIAL_TRACKS: TutorialTrack[] = [
       {
         title: '04. Cas d’une nouvelle organisation vide',
         action: 'Lors du démarrage initial d’une enseigne sans magasin actif, un administrateur peut charger les données d’exemple ou créer son premier magasin.',
-        detail: 'Sans magasin actif ni produit public + zone de livraison active, la vitrine e-commerce reste fermée par sécurité.',
+        detail: 'Un magasin actif est nécessaire pour afficher la vitrine publique. La boutique peut rester publiée avec un catalogue vide ; les commandes ne seront possibles qu’avec des produits commandables et une zone de livraison valide.',
       },
     ],
     checklist: [
