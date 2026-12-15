@@ -7,6 +7,17 @@
 > HEAD `main` revalidé avant la reprise Populate du 14/12/2026 : `353534f80a43b770cc6b798cca996e6324c23364`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
+## Validation CI du chantier authentification native Windows — 15/12/2026
+
+- HEAD contrôlé : `26208af241a3178ec1f5c7d99933fc0ab68350a3` sur `main`.
+- Workflows du SHA exact : CI #1720 et Pages #1697 terminés avec `success`.
+- Jobs Windows confirmés `success` : format Rust, tests `pos-core`, tests `pos-infra` (client Supabase et serveur mock), tests `desktop-native`, tests du backend historique `src-tauri`, build de l'exécutable natif Windows et upload de l'artefact.
+- Jobs Web et Android également `success`. Cela valide la compilation et les tests automatisés, pas la recette Google OAuth réelle sur un poste Windows.
+- Revue complémentaire du code : le flux PKCE utilise 32 octets aléatoires distincts pour verifier et state, S256, écoute loopback IPv4 éphémère, chemin exact `/auth/callback`, comparaison du state et expiration du listener. Le client HTTP refuse les redirections.
+- Le refresh token est conservé via le keyring Windows et la rotation automatique tente de réécrire le token renouvelé. Limite observée : les fonctions de lecture/écriture keyring absorbent les erreurs ; aucune preuve de recette sur un profil Windows réel n'est disponible.
+- **Statut : BUILD_AND_AUTOMATED_TESTS_PASS / WINDOWS_OAUTH_E2E_BLOCKED_EXTERNAL.** Le chantier reste ouvert : il manque la validation sur Windows avec le vrai fournisseur Google/Supabase et les tests de durée de vie/révocation de session. Ne pas considérer le build CI comme une authentification réelle validée.
+- Prochaine action : recette Windows réelle (connexion email, Google OAuth, redémarrage/restauration, rotation, déconnexion, révocation/expiration), puis traiter les échecs observés. Aucun secret ni compte n'a été créé ou modifié.
+
 ## Reprise authentification du véritable exécutable Windows — 15/12/2026
 
 - Le binaire Windows distribué est apps/desktop-native (Rust/egui), pas src-tauri ; src-tauri est conservé pour tests backend et n’est pas inclus dans la release Windows. L’authentification réellement livrée est donc celle de crates/pos-infra et apps/desktop-native.
