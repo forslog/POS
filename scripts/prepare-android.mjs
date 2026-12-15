@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import sharp from 'sharp';
 
 import { calculateAndroidVersionCode, patchAndroidVersion } from './android-version.mjs';
 
@@ -83,3 +85,24 @@ let gradle = fs.readFileSync(gradlePath, 'utf8');
 gradle = patchAndroidVersion(gradle, version, versionCode);
 fs.writeFileSync(gradlePath, gradle);
 console.log(`Android version set to ${version} (code ${versionCode})`);
+
+// Generate Android launcher/adaptive icons from the single canonical Brico Yaïci icon.
+// The repository source is 220x218; upscale it onto a square canvas for Android tooling.
+const generatedAssets = path.join(root, '.generated-capacitor-assets');
+fs.rmSync(generatedAssets, { recursive: true, force: true });
+fs.mkdirSync(generatedAssets, { recursive: true });
+try {
+  await sharp(path.join(root, 'assets', 'iconbrico.png'))
+    .resize(1024, 1024, { fit: 'contain', background: '#ffffff' })
+    .png()
+    .toFile(path.join(generatedAssets, 'logo.png'));
+  execFileSync('npx', [
+    'capacitor-assets', 'generate', '--android',
+    '--assetPath', generatedAssets,
+    '--androidProject', path.join(root, 'android'),
+    '--iconBackgroundColor', '#ffffff',
+  ], { cwd: root, stdio: 'inherit' });
+  console.log('Android launcher and adaptive icons generated from assets/iconbrico.png');
+} finally {
+  fs.rmSync(generatedAssets, { recursive: true, force: true });
+}

@@ -17,7 +17,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['brand-icon.png', 'brand-logo.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['iconbrico.png'],
         manifest: {
           id: pwaBase,
           name: 'Brico Yaïci — Point de Vente',
@@ -30,22 +30,10 @@ export default defineConfig(() => {
           scope: pwaBase,
           icons: [
             {
-              src: `${pwaBase}pwa-192x192.png`,
-              sizes: '192x192',
+              src: `${pwaBase}iconbrico.png`,
+              sizes: '220x218',
               type: 'image/png',
               purpose: 'any',
-            },
-            {
-              src: `${pwaBase}pwa-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: `${pwaBase}pwa-maskable-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
             },
           ],
         },
