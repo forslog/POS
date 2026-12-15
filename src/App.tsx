@@ -1843,7 +1843,8 @@ export default function App() {
   const navSpaces: { id: AppSpace; label: string }[] = [
     ...(canAccessSpace(roleKey, 'backoffice') ? [{ id: 'backoffice' as const, label: t.navBackoffice }] : []),
     ...(canAccessSpace(roleKey, 'pos') ? [{ id: 'pos' as const, label: t.navPos }] : []),
-    { id: 'storefront', label: 'Site e-commerce' },
+    ...(canAccessSpace(roleKey, 'courier') ? [{ id: 'courier' as const, label: 'Livraison' }] : []),
+    ...(canAccessSpace(roleKey, 'storefront') ? [{ id: 'storefront' as const, label: 'Site e-commerce' }] : []),
   ];
 
   const showCartAction = false;
@@ -1912,10 +1913,11 @@ export default function App() {
               className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0">
               <span className="hidden sm:inline">Mon compte</span><span className="sm:hidden">Compte</span>
             </button>
-            {showCartAction ? (
+            {showCartAction && canAccessSpace(roleKey, 'storefront') ? (
               <button
                 type="button"
                 onClick={() => {
+                  if (!canAccessSpace(roleKey, 'storefront')) return;
                   setSpace('storefront');
                   setIsCartOpen(true);
                 }}
@@ -1926,7 +1928,7 @@ export default function App() {
                   {t.navCart} ({cartCount})
                 </span>
               </button>
-)
+            ) : null}
           </div>
         </div>
       </header>
