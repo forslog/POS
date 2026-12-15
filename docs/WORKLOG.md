@@ -16,6 +16,15 @@
 - Critère de clôture : CI verte sur le SHA final, tests Rust natifs et recette OAuth réelle Windows. Ne pas confondre cette authentification cloud avec les sessions PostgreSQL locales src-tauri, qui restent un sous-système non publié.
 - Statut avant CI : OAUTH_PKCE_ENTROPY_HARDENED / HTTPS_CONFIG_HARDENED / WINDOWS_OAUTH_E2E_BLOCKED_EXTERNAL.
 
+## Revalidation Populate et CI — 15/12/2026
+
+- HEAD code vérifié sur `main` : `418ddfe17ed289d38aa7e75521f6383a750a22b4`. Les workflows CI #1701 et Pages #1678 sont terminés avec `success` sur ce SHA.
+- Tests exécutés depuis les sources exactes de `main` contre Supabase `mevzxtxsctuxmogywwyw`, chacun dans sa transaction avec `ROLLBACK` : `supabase/tests/populate_demo_data.sql` et `supabase/tests/populate_demo_checkout.sql`. Les deux exécutions se sont terminées sans erreur SQL.
+- Les migrations Populate, lineage, ledger et checkout attendues sont présentes dans `supabase_migrations.schema_migrations`, y compris `20261213184935_populate_cleanup_count_reason_accuracy`. Les RPC de génération, listing, cleanup, activation checkout et création de commande démo existent.
+- État de la boutique de recette observé : une organisation active avec storefront public actif ; `demo_checkout_enabled=false`. Deux lots Populate préexistants : un lot actif (24 produits, 12 clients, 16 commandes, 3 fournisseurs) et un lot nettoyé. Aucun lot n'a été nettoyé ou créé pendant cette revalidation ; les tests rollback n'ont laissé aucune mutation persistante.
+- **Statut : TESTED / recette UI persistante BLOCKED_EXTERNAL.** Le scénario de bout en bout SQL est validé, mais il n'existe pas de cible de staging dédiée : ne pas activer le checkout de démonstration, créer un lot persistant ou nettoyer le lot actif sur la boutique publique actuelle. La recette navigateur Owner/Admin/client et la validation visuelle du catalogue restent externes.
+- Prochaine action : obtenir une organisation/boutique de staging non publiée, puis exécuter la recette UI Populate → catalogue → checkout COD → cleanup ; désactiver le checkout à la fin et vérifier l'absence de résidus métier.
+
 ## 0. Règles de reprise obligatoires
 
 1. Re-fetch main, relever le SHA exact, les commits récents, les fichiers modifiés et les workflows avant toute intervention. Le HEAD inscrit ici est un repère historique.
