@@ -271,6 +271,17 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK_SRC"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK_SRC")"
+          APK_RESOURCES="$(unzip -Z1 "$APK_SRC")"
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            if ! grep -Eq "^res/mipmap-${density}(-v4)?/ic_launcher.png$" <<< "$APK_RESOURCES"; then
+              echo "::error::Packaged APK is missing the ${density} launcher icon."
+              exit 1
+            fi
+          done
+          if ! grep -q '^application-icon-' <<< "$BADGING"; then
+            echo "::error::APK has no application launcher icon in its packaged manifest."
+            exit 1
+          fi
           VERSION_NAME="${APP_VERSION#v}"
           EXPECTED_VERSION_CODE="$(node --input-type=module -e 'import { calculateAndroidVersionCode } from "../scripts/android-version.mjs"; process.stdout.write(String(calculateAndroidVersionCode(process.env.APP_VERSION))); ')"
           EXPECTED_PACKAGE="package: name='com.forslog.pos' versionCode='${EXPECTED_VERSION_CODE}' versionName='${VERSION_NAME}'"
