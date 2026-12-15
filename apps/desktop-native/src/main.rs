@@ -982,6 +982,13 @@ impl PosApp {
             Msg::GoogleSession(result) => {
                 self.on_session_ready(result, true);
             }
+            Msg::RefreshTokenPersisted(result) => {
+                if let Err(error) = result {
+                    self.notice = Some(format!(
+                        "Connexion active, mais la session ne sera pas mémorisée sur cet appareil : {error}"
+                    ));
+                }
+            }
             Msg::Memberships(result) => match result {
                 Ok(mut memberships) => {
                     memberships.sort_by(|a, b| a.organization_id.cmp(&b.organization_id));
