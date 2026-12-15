@@ -59,12 +59,9 @@ Pour Windows/Tauri, ajouter `pos://auth/callback` à Supabase Authentication →
 
 ## Déclencher une release
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Le dépôt reste sur la seule branche `main`. Pour publier une version depuis cette branche, pousser un commit dont le message est exactement de la forme `release: v1.0.11`. Le workflow construit les livrables et crée le tag ainsi que la GitHub Release correspondante. Les tags versionnés (`vMAJOR.MINOR.PATCH`) et le lancement manuel du workflow restent également pris en charge.
 
-Ou lancer le workflow manuellement avec une version explicite. Toute alpha, beta, RC ou stable doit avoir une GitHub Release avec ses binaires et checksums.
+Toute alpha, beta, RC ou stable doit avoir une GitHub Release avec ses binaires et checksums. Le script `scripts/set-release-version.mjs` aligne les métadonnées de l'application sur la version publiée.
 
 ## Reproductibilité des dépendances
 
