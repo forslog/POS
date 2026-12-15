@@ -69,7 +69,7 @@ Le dépôt utilise `@capgo/capacitor-social-login` v8, maintenu pour Capacitor 8
 
 Configuration requise :
 1. Dans Google Cloud, créer un client OAuth Web et le renseigner dans `VITE_GOOGLE_WEB_CLIENT_ID`.
-2. Créer un client OAuth Android pour le package `dz.selsebil.pos`.
+2. Créer un client OAuth Android pour le package `<ANDROID_APPLICATION_ID>`.
 3. Enregistrer les SHA-1 des certificats debug et release réellement utilisés.
 4. Ajouter les IDs clients Web et Android dans les clients autorisés du fournisseur Google Supabase.
 
