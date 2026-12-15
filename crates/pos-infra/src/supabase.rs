@@ -105,7 +105,7 @@ impl Client {
             .timeout(std::time::Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .expect("valid Supabase HTTP client configuration");
         Self {
             http,
             config,
@@ -1238,7 +1238,7 @@ mod tests {
         assert!(!config("https://project.supabase.co:8443", "anon-test").is_valid());
         assert!(!config("https://project.supabase.co", "sb_secret_test").is_valid());
         assert!(!config("https://project.supabase.co", "service_role").is_valid());
-        assert!(!config("https://project.supabase.co", "bad\\nkey").is_valid());
+        assert!(!config("https://project.supabase.co", "bad\nkey").is_valid());
     }
 
     #[test]
