@@ -50,6 +50,10 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Stamp application metadata with release version
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: node scripts/set-release-version.mjs
       - name: Install, verify and build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
