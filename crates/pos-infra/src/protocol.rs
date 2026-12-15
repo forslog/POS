@@ -490,7 +490,7 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         if let Some(error) = validated_callback_error(first_line, &state) {
             let body = "La connexion Google a échoué. Vous pouvez fermer cette fenêtre et consulter le message dans POS.";
             let response = format!(
-                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
@@ -501,7 +501,7 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
         let Some(candidate_code) = validated_callback_code(first_line, &state) else {
             let body = "Retour OAuth invalide. Retournez dans POS et réessayez.";
             let response = format!(
-                "HTTP/1.1 400 Bad Request\\r\\nContent-Type: text/plain; charset=utf-8\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
