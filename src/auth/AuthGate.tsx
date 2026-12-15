@@ -923,36 +923,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
             { n: '04', icon: '🔗', title: 'Analyser une fusion', detail: 'Contrôler les dépendances avant toute décision.' },
           ].map((step) => <div key={step.n} className="founder-step rounded-xl border border-[#D8D3C7] bg-white p-3 dark:border-[#082F56] dark:bg-[#061F3A]"><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EAF1EC] text-lg dark:bg-emerald-950/40">{step.icon}</span><span className="text-xs font-bold tracking-widest text-[#B85D00]">{step.n}</span></div><div className="mt-2 text-sm font-semibold">{step.title}</div><p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{step.detail}</p></div>)}
         </nav>
-        {(() => {
-          const configuredStorefront = (import.meta.env.VITE_STOREFRONT_URL as string | undefined)?.trim();
-          let storefrontUrl: URL | null = null;
-          try {
-            if (configuredStorefront) {
-              const parsed = new URL(configuredStorefront);
-              if (parsed.protocol === 'https:') storefrontUrl = parsed;
-            }
-          } catch {
-            storefrontUrl = null;
-          }
-          return (
-            <section className="founder-enter flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D8D3C7] bg-white p-4 dark:border-[#082F56] dark:bg-[#061F3A]" aria-label="Site e-commerce public">
-              <div>
-                <p className="text-sm font-semibold">Site e-commerce</p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {storefrontUrl ? storefrontUrl.origin : 'URL non configurée. Définissez VITE_STOREFRONT_URL avec une adresse HTTPS publique.'}
-                </p>
-              </div>
-              {storefrontUrl ? (
-                <a href={storefrontUrl.toString()} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center rounded-lg bg-[#082F56] px-4 py-2 text-sm font-semibold text-white">
-                  Ouvrir le site e-commerce ↗
-                </a>
-              ) : (
-                <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Configuration requise</span>
-              )}
-            </section>
-          );
-        })()}
+        <section className="founder-enter flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D8D3C7] bg-white p-4 dark:border-[#082F56] dark:bg-[#061F3A]" aria-label="Site e-commerce public">
+          <div>
+            <p className="text-sm font-semibold">Site e-commerce</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Accès au storefront public POS partagé, sans boutique externe ni configuration d’URL séparée.
+            </p>
+          </div>
+          <a href="#/" className="inline-flex min-h-10 items-center rounded-lg bg-[#082F56] px-4 py-2 text-sm font-semibold text-white">
+            Ouvrir le site e-commerce
+          </a>
+        </section>
         <div className="space-y-5">
           <div className="flex items-center gap-3 px-1"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">1</span><div><h2 className="text-lg font-semibold">Créer un compte acheteur</h2><p className="text-xs text-slate-500 dark:text-slate-400">Pré-requis : le futur propriétaire doit déjà s’être connecté au moins une fois avec Google et avoir confirmé son adresse.</p></div></div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
