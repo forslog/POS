@@ -51,6 +51,8 @@ interface StorefrontPayload {
     shop_brand?: {
       shop_name?: string;
       tagline?: string;
+      header_title?: string;
+      header_subtitle?: string;
       logo_url?: string;
       wilaya?: string;
       commune?: string;
@@ -378,10 +380,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold uppercase tracking-widest text-blue-200">Boutique officielle</p>
                   <h1 className="mt-2 text-2xl sm:text-3xl font-bold">
-                    {storefront.organization.shop_brand?.shop_name || storefront.organization.name}
+                    {storefront.organization.shop_brand?.header_title || storefront.organization.shop_brand?.shop_name || storefront.organization.name}
                   </h1>
-                  {storefront.organization.shop_brand?.tagline ? (
-                    <p className="mt-1 text-sm text-blue-100">{storefront.organization.shop_brand.tagline}</p>
+                  {(storefront.organization.shop_brand?.header_subtitle || storefront.organization.shop_brand?.tagline) ? (
+                    <p className="mt-1 text-sm text-blue-100">{storefront.organization.shop_brand.header_subtitle || storefront.organization.shop_brand.tagline}</p>
                   ) : null}
                 </div>
               </div>
