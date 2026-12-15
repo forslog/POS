@@ -85,7 +85,7 @@ Pour vérifier le certificat local : cd android && ./gradlew signingReport.
 
 ## CI/CD et Releases
 
-- .github/workflows/ci.yml : TypeScript, tests domaine, build Web (racine et sous-chemin GitHub Pages), tests Rust Windows et build Android debug suivi d'une installation/lancement sur émulateur.
+- .github/workflows/ci.yml : TypeScript, tests domaine, build Web (racine et sous-chemin GitHub Pages), tests Rust Windows et build Android debug et vérification du certificat, sans émulateur.
 - .github/workflows/pages.yml : déploiement PWA sur GitHub Pages.
 - .github/workflows/release.yml : build Web/PWA, exécutable Windows natif Rust/egui, archive portable Windows (ZIP), APK Android signé et publication des binaires + SHA-256 dans GitHub Releases. Le workflow actuel ne produit pas d'installateur Tauri NSIS.
 - Application Windows native Rust (egui, sans WebView) : exe publié en release, voir [Migration Rust desktop](docs/RUST_DESKTOP_MIGRATION.md).
@@ -95,7 +95,7 @@ Variables GitHub Actions :
 - Repository variables : VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_GOOGLE_WEB_CLIENT_ID.
 - Repository secrets : ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
 - Le workflow de release exige les quatre secrets du keystore et échoue si l'un manque. Seule la CI produit un APK debug de validation ; il n'est jamais publié comme APK de production.
-- La CI Android et la release Android utilisent Ubuntu 24.04, JDK 21 et un émulateur API 35 (Google APIs). La CI utilise le cache Gradle, limite les workers Gradle et retente les résolutions Gradle en cas d'échec transitoire ; elle installe ensuite l'APK et lance l'application sur l'émulateur.
+- La CI Android et la release Android utilisent Ubuntu 24.04 et JDK 21, sans émulateur. La CI utilise le cache Gradle, limite les workers Gradle et retente les résolutions Gradle en cas d'échec transitoire ; elle compile l'APK debug et vérifie son certificat.
 - La CI Android utilise le miroir Google de Maven Central en complément du dépôt Maven Central pour réduire l'impact des réponses HTTP 429. Le workflow de release conserve actuellement une stratégie de quatre tentatives Gradle espacées de 30 secondes.
 
 ## Données et sécurité
