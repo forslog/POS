@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" fill="none">
+<defs>
+ <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#F6F0E5"/><stop offset="1" stop-color="#E8DDC9"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#7FA9B5"/><stop offset="1" stop-color="#234F63"/></linearGradient>
+ <pattern id="grain" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="4" cy="7" r="1" fill="#9B866D" opacity=".16"/><circle cx="25" cy="22" r=".8" fill="#9B866D" opacity=".12"/></pattern>
+</defs>
+<path fill="url(#paper)" d="M0 0h1600v1200H0z"/>
+<path fill="#F0E7D8" d="M0 0h1600v490H0z"/>
+<path fill="#E6D8C2" d="M0 0h1600v16H0z"/>
+<!-- sun -->
+<circle cx="1180" cy="250" r="150" fill="#FDF8EF" stroke="#D9C9AE" stroke-width="22"/>
+<circle cx="1180" cy="250" r="180" stroke="#E8D9C4" stroke-width="12" stroke-dasharray="80 16"/>
+<!-- coastal town blocks -->
+<g stroke="#D5C6B0" stroke-width="5">
+ <path fill="#C8D1C9" d="M0 185h125v330H0z"/><path fill="#D5B99B" d="M128 95h142v420H128z"/><path fill="#E7DCCB" d="M273 155h125v360H273z"/>
+ <path fill="#B8C6C7" d="M402 70h115v445H402z"/><path fill="#D8B69A" d="M520 205h150v310H520z"/><path fill="#E9E0D2" d="M675 130h120v385H675z"/>
+ <path fill="#C9D0C7" d="M800 265h105v250H800z"/><path fill="#D6B99A" d="M910 185h125v330H910z"/>
+ <path fill="#E9DFD0" d="M0 340h95v175H0z"/><path fill="#B8C6C7" d="M1040 300h100v215h-100z"/>
+</g>
+<!-- roofs, towers and windows -->
+<g fill="#9D7258"><path d="M45 185V105l24-35 24 35v80zM168 95V35l28-35 28 35v60zM438 70V8l22-28 22 28v62zM710 130V62l24-32 24 32v68zM950 185v-70l24-28 24 28v98z"/></g>
+<g fill="#3C5660" opacity=".8"><path d="M25 235h22v35H25zM76 235h22v35H76zM156 165h24v38h-24zM214 165h24v38h-24zM302 230h22v36h-22zM352 230h22v36h-22zM432 130h20v34h-20zM475 130h20v34h-20zM555 270h22v38h-22zM610 270h22v38h-22zM704 195h20v36h-20zM755 195h20v36h-20zM942 245h22v36h-22zM990 245h22v36h-22z"/></g>
+<g fill="#F5EBDD"><path d="M185 60h20v30h-20zM452 20h16v35h-16zM725 75h18v36h-18zM965 125h18v38h-18z"/></g>
+<!-- sea and tiled waves -->
+<path fill="url(#sea)" d="M0 500c220-30 360 28 570 0s360-20 530 0 340 0 500-10v710H0z"/>
+<g fill="#B8CDD0" opacity=".78"><path d="M0 555l150-18 125 28-130 24zM330 545l145-18 135 30-150 24zM670 550l145-20 125 28-150 24zM1040 548l145-18 140 30-155 22zM1370 545l130-20 100 24-115 24z"/><path d="M100 655l150-20 120 28-150 24zM490 650l155-18 120 28-160 24zM890 650l145-18 135 28-150 22zM1280 652l145-20 150 28-160 24z"/></g>
+<g stroke="#D9CBB6" stroke-width="7" opacity=".8"><path d="M0 720c180-35 280 34 450 0s290-20 440 0 270 28 420 0 210-18 290-4"/><path d="M0 940c190-30 280 36 450 0s300-22 450 0 280 30 430 0 200-18 270-5"/></g>
+<!-- sailboats -->
+<g stroke="#735B49" stroke-width="5" stroke-linejoin="round"><path fill="#B96F45" d="M580 670h160q-70 75-160 0z"/><path fill="#F8F1E5" d="M658 655V525l-65 130z"/><path fill="#D7A06E" d="M760 740h190q-80 82-190 0z"/><path fill="#F7F0E4" d="M850 725V560l-75 165z"/></g>
+<g fill="#202E35"><path d="M370 130q55-55 108 0-54-22-108 0zM390 150q35-38 74-4-40-10-74 4zM1320 105q58-50 110 8-60-28-110-8zM1340 130q36-35 78 0-44-10-78 0zM1080 420q45-40 90 0-45-18-90 0z"/></g>
+<path fill="url(#grain)" d="M0 0h1600v1200H0z"/>
+</svg>
