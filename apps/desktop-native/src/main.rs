@@ -1628,7 +1628,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1320.0, 840.0])
             .with_title("POS — Caisse (Rust natif)")
-            .with_icon(Some(std::sync::Arc::new(icon_data))),
+            .with_icon(std::sync::Arc::new(icon_data)),
         ..Default::default()
     };
     eframe::run_native(
