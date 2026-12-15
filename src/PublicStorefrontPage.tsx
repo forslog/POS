@@ -100,19 +100,19 @@ function PublicStoreCard({ listing }: { listing: PublicListing }) {
     <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10">
       <div className="relative aspect-[5/3] overflow-hidden bg-[#E8E0D2]">
         {hasImages ? (
-          <img src={images[activeImage]} alt={\`Aperçu des produits de \${listing.organization_name}\`} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <img src={images[activeImage]} alt={`Aperçu des produits de ${listing.organization_name}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
-          <div className="flex h-full items-end justify-between bg-cover bg-center p-5" style={{ backgroundImage: \`linear-gradient(0deg, rgba(8,47,86,.76), rgba(8,47,86,.04)), url(\${coastalBackdrop})\` }}>
+          <div className="flex h-full items-end justify-between bg-cover bg-center p-5" style={{ backgroundImage: `linear-gradient(0deg, rgba(8,47,86,.76), rgba(8,47,86,.04)), url(${coastalBackdrop})` }}>
             <span className="font-display text-5xl font-semibold text-white drop-shadow">{listing.organization_name.slice(0, 1).toUpperCase()}</span>
             <span className="rounded-full bg-[#FFF8EB]/90 px-3 py-1 text-xs font-semibold text-[#082F56]">Boutique publiée</span>
           </div>
         )}
         {images.length > 1 ? (
           <>
-            <button type="button" aria-label={\`Photo précédente de \${listing.organization_name}\`} onClick={() => moveImage(-1)} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
-            <button type="button" aria-label={\`Photo suivante de \${listing.organization_name}\`} onClick={() => moveImage(1)} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
+            <button type="button" aria-label={`Photo précédente de ${listing.organization_name}`} onClick={() => moveImage(-1)} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
+            <button type="button" aria-label={`Photo suivante de ${listing.organization_name}`} onClick={() => moveImage(1)} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#082F56] shadow-sm backdrop-blur hover:bg-white"><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
             <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
-              {images.map((_, index) => <button key={index} type="button" aria-label={\`Afficher la photo \${index + 1}\`} aria-current={activeImage === index ? 'true' : undefined} onClick={() => setActiveImage(index)} className={\`h-2 rounded-full shadow-sm transition-all \${activeImage === index ? 'w-5 bg-white' : 'w-2 bg-white/65'}\`} />)}
+              {images.map((_, index) => <button key={index} type="button" aria-label={`Afficher la photo ${index + 1}`} aria-current={activeImage === index ? 'true' : undefined} onClick={() => setActiveImage(index)} className={`h-2 rounded-full shadow-sm transition-all ${activeImage === index ? 'w-5 bg-white' : 'w-2 bg-white/65'}`} />)}
             </div>
           </>
         ) : null}
@@ -124,7 +124,7 @@ function PublicStoreCard({ listing }: { listing: PublicListing }) {
           {listing.stores.slice(0, 3).map((store) => <li key={store.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#E9E4D9] px-2.5 py-1 text-xs text-[#455A5E]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{store.name}</span></li>)}
           {listing.stores.length > 3 ? <li className="rounded-full bg-[#E9E4D9] px-2.5 py-1 text-xs text-[#455A5E]">+{listing.stores.length - 3}</li> : null}
         </ul>
-        <a href={\`#/shop/\${encodeURIComponent(listing.slug)}\`} className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#082F56] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#061F3A]">Découvrir la boutique <ChevronRight className="h-4 w-4" aria-hidden="true" /></a>
+        <a href={`#/shop/${encodeURIComponent(listing.slug)}`} className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#082F56] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#061F3A]">Découvrir la boutique <ChevronRight className="h-4 w-4" aria-hidden="true" /></a>
       </div>
     </article>
   );
@@ -755,7 +755,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
             </section>
             <section aria-label="Boutiques disponibles" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {listings.map((listing) => <PublicStoreCard key={listing.organization_id} listing={listing} />)}
-              {loading ? Array.from({ length: 3 }, (_, index) => <div key={\`dir-skeleton-\${index}\`} aria-hidden="true" className="h-72 animate-pulse rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/80" />) : null}
+              {loading ? Array.from({ length: 3 }, (_, index) => <div key={`dir-skeleton-${index}`} aria-hidden="true" className="h-72 animate-pulse rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/80" />) : null}
             </section>
             {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-stone-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
           </>
