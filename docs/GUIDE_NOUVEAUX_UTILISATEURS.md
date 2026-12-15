@@ -1,53 +1,64 @@
-# Guide de démarrage rapide — Nouveaux utilisateurs
+# Guide de démarrage — POS & E-Commerce
 
-Ce guide accompagne pas à pas chaque nouveau profil arrivant sur la plateforme **POS & E-Commerce**. Le même tutoriel interactif est accessible directement dans l’interface via les boutons **« Tutoriel »** / **« Guide démarrage »** (vitrine publique, écran de connexion et barre d’outils back-office/caisse).
-
----
-
-## 1. Parcours Client E-Commerce (`#/` et `#/shop/<slug>`)
-
-1. **Parcourir le catalogue publié** : ouvrez `#/` pour voir la liste des boutiques actives, puis cliquez sur **Voir la boutique** (`#/shop/<slug>`). Si l’enseigne dispose de plusieurs magasins, sélectionnez votre point de retrait/expédition.
-2. **Lire les indicateurs temps réel sur chaque article** :
-   - **Stock dispo** : quantité immédiatement disponible dans le dépôt du magasin choisi. Les produits suivis à `0` passent automatiquement en **Rupture de stock** et ne peuvent pas être commandés.
-   - **En cours** : unités déjà engagées dans des commandes web en préparation ou en tournée.
-   - **Acheté** : total historique déjà vendu au comptoir et livré en ligne.
-3. **Passer commande (paiement à la livraison / COD)** : ajoutez vos articles au panier, connectez-vous via **Mon compte** (`#/account`) par lien e-mail ou Google, puis renseignez nom, téléphone, wilaya, commune et adresse détaillée.
-4. **Conserver votre jeton de suivi privé** : après validation, copiez le jeton `trk_...` affiché une seule fois (seule son empreinte SHA-256 est conservée côté serveur).
-5. **Suivre ou annuler une commande** : depuis **Mon compte** (`#/account`), consultez l’avancement en direct et annulez si nécessaire tant que la commande est encore au statut initial (`placed`).
+Ce guide décrit les parcours disponibles dans l’application. Le tutoriel interactif correspondant est accessible depuis la vitrine publique, l’écran de connexion et les espaces caisse / back-office.
 
 ---
 
-## 2. Parcours Nouveau Membre du Personnel (`#/staff`)
+## 1. Client e-commerce
 
-1. **Se connecter via Google** : cliquez sur **Espace établissement** (`#/staff`) puis **Continuer avec Google**.
-2. **Demander à rejoindre une organisation** : si aucun rôle actif n’est encore lié à votre compte, sélectionnez votre organisation dans la liste et envoyez votre demande d’adhésion.
-3. **Attendre l’approbation** : un **Owner** ou **Admin** valide votre demande depuis **Back-office → Équipe & Demandes** en vous attribuant un rôle (`admin`, `manager`, `cashier` ou `courier`).
-4. **Ouvrir votre espace dédié** : cliquez sur **Rafraîchir** (ou reconnectez-vous) pour charger automatiquement l’interface de votre rôle.
-
----
-
-## 3. Parcours Caissier / Vendeur (`Caisse POS`)
-
-1. **Ouvrir la session de caisse** : saisissez votre fond de caisse initial (en DZD) et ouvrez la session avant le premier passage client.
-2. **Scanner ou rechercher** : laissez le focus dans la zone de scan pour utiliser un lecteur code-barres USB/Bluetooth (`Enter` ou `Tab`) ou la caméra ; un anti-rebond de `120 ms` évite les doubles ajouts accidentels.
-3. **Multi-paniers & remises** : suspendez un ticket en cours pour encaisser un autre client, puis reprenez le brouillon sans perte. Les remises respectent le plafond de votre rôle avec aperçu instantané de la TVA multi-taux.
-4. **Encaissement & Clôture (Rapport Z)** : encaissez en espèces, carte ou mixte (chaque vente finalisée est immuable), puis terminez ou abandonnez les brouillons ouverts avant de fermer la session avec votre comptage de caisse.
+1. **Découvrir les boutiques** : ouvrez la page d’accueil des boutiques (`#/`) puis choisissez **Voir la boutique**. Une boutique peut être publiée avec un catalogue vide ; dans ce cas, aucun article n’est affiché tant que des produits publics et actifs ne sont pas disponibles.
+2. **Choisir le magasin et parcourir le catalogue** : sur une boutique, sélectionnez le magasin proposé lorsqu’il y en a plusieurs. Recherchez un article, filtrez par catégorie ou disponibilité et triez le catalogue selon les options affichées.
+3. **Vérifier la disponibilité** : les fiches produits indiquent si l’article peut être commandé pour le magasin sélectionné. La vitrine publique ne communique pas les quantités exactes de stock ni les volumes de commandes internes. Un article indisponible ne peut pas être ajouté au panier.
+4. **Préparer le panier** : ajoutez les articles disponibles, ajustez les quantités et vérifiez le sous-total, les frais de livraison et le total. La livraison dépend de la wilaya/commune et des règles de la zone configurée ; un minimum de commande ou un seuil de livraison gratuite peut s’appliquer.
+5. **Se connecter et renseigner la livraison** : la validation nécessite une connexion au compte client via **Mon compte**. Renseignez le nom, le téléphone, la wilaya, la commune et l’adresse complète ; le repère est facultatif.
+6. **Confirmer le paiement à la livraison (COD)** : aucun paiement en ligne n’est déclenché dans ce parcours. Le serveur revalide la commande, les produits, le magasin, le stock et la zone de livraison avant de l’enregistrer.
+7. **Conserver les informations de confirmation** : après validation, conservez le numéro de commande, le jeton privé de suivi et le code OTP de livraison affichés à l’écran. Le jeton de suivi est présenté à la création ; gardez-le privé. Le code OTP sert à confirmer la remise au livreur.
+8. **Consulter le suivi** : utilisez l’espace client pour retrouver l’état de vos commandes et les actions disponibles sur chacune d’elles.
 
 ---
 
-## 4. Parcours Gérant / Administrateur (`Back-office`)
+## 2. Nouveau membre du personnel
 
-1. **Tableau de bord rentabilité & réassort** :
-   - Surveillez le **Bénéfice brut estimé (POS + Web)**, la **fréquence de commandes**, les **quantités achetées** et la marge `%` par produit.
-   - Dans **Recommandations d’augmentation**, repérez les produits très demandés à forte marge marqués `Urgent`, `Prioritaire` ou `Croissance` et cliquez sur **Réapprovisionner (+X)** pour ouvrir directement **Catalogue & Stock** pré-rempli.
-2. **Catalogue & Inventaire physique** : créez vos fiches produits, saisissez les réceptions marchandises et menez vos comptages dans **Inventaire physique** (le dépôt est protégé contre les mouvements concurrents pendant la durée du comptage).
-3. **TVA hiérarchique** : définissez le taux global de l’organisation puis des surcharges éventuelles par catégorie ou par produit dans **TVA & Fiscalité** (`NULL` = hériter, `0` = exonéré).
-4. **Commandes Web & Boutique publique** : acceptez/préparez les commandes COD, assignez les livreurs dans **Commandes Web**, et activez la vitrine publique dans **Boutique publique** dès qu’au moins un magasin actif, un produit public non démo et une zone de livraison sont prêts.
+1. Ouvrez **Espace établissement** (`#/staff`) et utilisez le mode de connexion proposé à l’écran.
+2. Si votre compte n’est rattaché à aucune organisation, sélectionnez l’organisation souhaitée et envoyez une demande d’accès.
+3. Attendez l’approbation d’un Owner ou Admin, qui attribue le rôle adapté.
+4. Une fois la demande approuvée, actualisez l’écran ou reconnectez-vous pour accéder à l’espace correspondant à votre rôle.
 
 ---
 
-## 5. Parcours Livreur (`Tournée COD`)
+## 3. Caissier / vendeur — Caisse POS
 
-1. **Tournée dédiée** : consultez uniquement les commandes web qui vous sont assignées dans votre file active.
-2. **Progression livraison** : mettez à jour l’état terrain (**Pris en charge → En transit → En cours de livraison**).
-3. **Remise finale & COD** : vérifiez le code **OTP** communiqué par le client lors du paiement espèces à la réception, ou signalez un échec / retour magasin avec motif tracé.
+1. Ouvrez une session de caisse avec le fond initial demandé par l’application.
+2. Recherchez les produits ou utilisez le lecteur code-barres / la caméra si ces moyens sont disponibles sur votre poste.
+3. Gérez le ticket en cours et les éventuels tickets suspendus selon les commandes affichées dans l’interface.
+4. Vérifiez les lignes et le total, choisissez le moyen de paiement proposé, puis validez la vente.
+5. En fin de service, contrôlez les montants et suivez le parcours de clôture de session proposé par l’application.
+
+---
+
+## 4. Gérant / administrateur — Back-office
+
+1. **Suivre l’activité** : consultez le tableau de bord et les rapports accessibles avec votre rôle.
+2. **Gérer le catalogue et le stock** : créez ou modifiez les fiches produits et utilisez les écrans de stock / réception disponibles.
+3. **Configurer l’établissement** : gérez les paramètres, la fiscalité et les membres de l’équipe selon les autorisations de votre rôle.
+4. **Traiter les commandes web** : consultez les commandes, mettez à jour leur préparation et assignez un livreur lorsque cette action est disponible.
+5. **Publier la boutique** : dans **Boutique publique**, vous pouvez publier ou désactiver la vitrine. Une boutique publiée peut afficher un catalogue vide ; les commandes nécessitent toutefois des produits commandables, un magasin et une zone de livraison valides.
+6. **Mode de démonstration** : le checkout de démonstration est un réglage distinct, désactivé par défaut. Son activation est réservée aux rôles autorisés et permet uniquement les commandes de démonstration prévues par l’application.
+
+---
+
+## 5. Livreur — Tournée COD
+
+1. Connectez-vous à l’espace Livreur et consultez les commandes qui vous sont assignées.
+2. Mettez à jour le statut de livraison au fil de la tournée, selon les transitions proposées.
+3. À la remise du colis, demandez le code OTP au client et saisissez-le dans l’application pour confirmer la livraison.
+4. En cas d’échec, utilisez l’action disponible pour déclarer le motif et suivre la procédure de retour.
+
+---
+
+## Conseils de sécurité
+
+- Ne partagez jamais votre compte, votre jeton privé de suivi ou les codes de confirmation.
+- Vérifiez l’établissement, le magasin, l’adresse et le montant avant de confirmer une opération.
+- Les actions et écrans visibles dépendent du rôle attribué à votre compte.
+- Si une option décrite ici n’apparaît pas, vérifiez vos droits et la configuration de l’établissement plutôt que de supposer qu’elle est activée.
