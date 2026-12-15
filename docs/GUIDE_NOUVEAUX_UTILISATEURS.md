@@ -6,7 +6,7 @@ Ce guide décrit les parcours disponibles dans l’application. Le tutoriel inte
 
 ## 1. Client e-commerce
 
-1. **Découvrir les boutiques** : ouvrez la page d’accueil des boutiques (`#/`) puis choisissez **Voir la boutique**. Une boutique peut être publiée avec un catalogue vide ; dans ce cas, aucun article n’est affiché tant que des produits publics et actifs ne sont pas disponibles.
+1. **Découvrir les boutiques** : ouvrez la page d’accueil des boutiques (`#/`) puis choisissez **Voir la boutique**. Une boutique peut être publiée avec un catalogue vide ; aucun article n’est alors affiché. Pour être accessible par la vitrine publique, elle doit toutefois disposer d’au moins un magasin actif.
 2. **Choisir le magasin et parcourir le catalogue** : sur une boutique, sélectionnez le magasin proposé lorsqu’il y en a plusieurs. Recherchez un article, filtrez par catégorie ou disponibilité et triez le catalogue selon les options affichées.
 3. **Vérifier la disponibilité** : les fiches produits indiquent si l’article peut être commandé pour le magasin sélectionné. La vitrine publique ne communique pas les quantités exactes de stock ni les volumes de commandes internes. Un article indisponible ne peut pas être ajouté au panier.
 4. **Préparer le panier** : ajoutez les articles disponibles, ajustez les quantités et vérifiez le sous-total, les frais de livraison et le total. La livraison dépend de la wilaya/commune et des règles de la zone configurée ; un minimum de commande ou un seuil de livraison gratuite peut s’appliquer.
