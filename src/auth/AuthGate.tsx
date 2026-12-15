@@ -62,6 +62,27 @@ interface CustomerAccountLicenseDraft {
   expiresAt: string;
 }
 
+interface PlatformMember {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  firebase_uid: string;
+  email: string;
+  display_name: string;
+  role: 'owner' | 'admin' | 'manager' | 'cashier' | 'courier';
+  status: string;
+  is_active: boolean;
+  updated_at: string;
+  store_ids: string[];
+  stores: Array<{ id: string; name: string }>;
+}
+
+interface PlatformMemberDraft {
+  role: PlatformMember['role'];
+  isActive: boolean;
+  storeIds: string[];
+}
+
 type AuthState =
   | { status: 'configuration_error' }
   | { status: 'loading' }
@@ -169,6 +190,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [platformLoading, setPlatformLoading] = useState(false);
   const [platformError, setPlatformError] = useState('');
   const [platformAccounts, setPlatformAccounts] = useState<PlatformCustomerAccount[]>([]);
+  const [platformMembers, setPlatformMembers] = useState<PlatformMember[]>([]);
+  const [platformMemberDrafts, setPlatformMemberDrafts] = useState<Record<string, PlatformMemberDraft>>({});
+  const [platformMemberBusy, setPlatformMemberBusy] = useState('');
+  const [platformMemberMessage, setPlatformMemberMessage] = useState('');
   const [licenseDrafts, setLicenseDrafts] = useState<Record<string, CustomerAccountLicenseDraft>>({});
   const [licenseBusy, setLicenseBusy] = useState('');
   const [licenseMessage, setLicenseMessage] = useState('');
@@ -367,7 +392,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
         .select('id, name, slug, status, created_at, deleted_at')
         .order('created_at', { ascending: false }),
       supabase.rpc('pos_list_customer_accounts_for_founder'),
-    ]).then(([organizationResult, accountResult]) => {
+      supabase.rpc('pos_list_platform_organization_members'),
+    ]).then(([organizationResult, accountResult, memberResult]) => {
       if (!active) return;
       if (organizationResult.error) setPlatformError(organizationResult.error.message);
       else setPlatformOrganizations(organizationResult.data || []);
@@ -381,6 +407,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
           accountStatus: account.account_status,
           startsAt: account.starts_at ? account.starts_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
           expiresAt: account.expires_at ? account.expires_at.slice(0, 10) : '',
+        }])));
+      }
+      if (memberResult.error) setPlatformError((current) => current || memberResult.error.message);
+      else {
+        const members = (memberResult.data || []) as unknown as PlatformMember[];
+        setPlatformMembers(members);
+        setPlatformMemberDrafts(Object.fromEntries(members.map((member) => [member.id, {
+          role: member.role,
+          isActive: member.is_active,
+          storeIds: member.store_ids || [],
         }])));
       }
       setPlatformLoading(false);
@@ -720,6 +756,48 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }])));
   }
 
+  async function refreshPlatformMembers() {
+    const { data, error: listError } = await supabase.rpc('pos_list_platform_organization_members');
+    if (listError) throw new Error(listError.message);
+    const members = (data || []) as unknown as PlatformMember[];
+    setPlatformMembers(members);
+    setPlatformMemberDrafts(Object.fromEntries(members.map((member) => [member.id, {
+      role: member.role, isActive: member.is_active, storeIds: member.store_ids || [],
+    }])));
+  }
+
+  async function handleSavePlatformMember(memberId: string) {
+    const member = platformMembers.find((item) => item.id === memberId);
+    const draft = platformMemberDrafts[memberId];
+    if (!member || !draft) return;
+    if (draft.isActive && ['manager','cashier','courier'].includes(draft.role) && draft.storeIds.length === 0) {
+      setPlatformError('Un membre actif Manager, Caissier ou Livreur doit être affecté à au moins un magasin.');
+      return;
+    }
+    setPlatformMemberBusy(memberId);
+    setPlatformError('');
+    setPlatformMemberMessage('');
+    try {
+      const { error: updateError } = await supabase.rpc('pos_platform_update_organization_member', {
+        p_request: {
+          organization_id: member.organization_id,
+          member_id: member.id,
+          role: draft.role,
+          is_active: draft.isActive,
+          store_ids: [...new Set(draft.storeIds)].sort(),
+          expected_updated_at: member.updated_at,
+        },
+      });
+      if (updateError) throw new Error(updateError.message);
+      await refreshPlatformMembers();
+      setPlatformMemberMessage(`Droits enregistrés pour ${member.display_name || member.email} dans ${member.organization_name}.`);
+    } catch (cause) {
+      setPlatformError(cause instanceof Error ? cause.message : 'Modification du rôle impossible.');
+    } finally {
+      setPlatformMemberBusy('');
+    }
+  }
+
   async function handleUpdateCustomerAccountLicense(accountId: string) {
     const draft = licenseDrafts[accountId];
     if (!draft) return;
@@ -1033,6 +1111,59 @@ export function AuthGate({ children }: { children: ReactNode }) {
           })}
         </ul>
         {licenseMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{licenseMessage}</p> : null}
+      </div>
+      <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
+        <div className="font-medium text-sm">Rôles des membres · toutes les organisations ({platformMembers.length})</div>
+        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">Administration générale : modifiez le rôle, l’état et les magasins autorisés. Chaque modification est vérifiée par Supabase et inscrite dans le journal d’audit. Le dernier Owner actif d’une organisation est protégé.</p>
+        {platformMembers.length === 0 && !platformLoading ? <p className="mt-3 text-xs">Aucun membre organisationnel trouvé.</p> : null}
+        <ul className="mt-3 max-h-[36rem] space-y-3 overflow-auto">
+          {platformMembers.map((member) => {
+            const draft = platformMemberDrafts[member.id];
+            if (!draft) return null;
+            return (
+              <li key={member.id} className="rounded-lg bg-black/5 p-3 dark:bg-white/5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">{member.display_name || member.email || member.firebase_uid}</div>
+                    <div className="break-all text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">{member.email} · {member.organization_name}</div>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase">{member.status}</span>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="text-[11px]">Rôle
+                    <select value={draft.role}
+                      onChange={(event) => setPlatformMemberDrafts((current) => ({ ...current, [member.id]: { ...draft, role: event.target.value as PlatformMember['role'] } }))}
+                      className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-2 text-xs">
+                      <option value="owner">Owner</option>
+                      <option value="admin">Admin</option>
+                      <option value="manager">Manager</option>
+                      <option value="cashier">Caissier</option>
+                      <option value="courier">Livreur</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2 self-end rounded-lg border px-3 py-2 text-xs">
+                    <input type="checkbox" checked={draft.isActive}
+                      onChange={(event) => setPlatformMemberDrafts((current) => ({ ...current, [member.id]: { ...draft, isActive: event.target.checked } }))} />
+                    Membre actif
+                  </label>
+                  <label className="text-[11px] sm:col-span-2">Magasins autorisés (Ctrl/Cmd pour plusieurs)
+                    <select multiple value={draft.storeIds}
+                      onChange={(event) => setPlatformMemberDrafts((current) => ({ ...current, [member.id]: { ...draft, storeIds: Array.from(event.target.selectedOptions, (option) => option.value) } }))}
+                      className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-xs">
+                      {member.stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <button type="button" onClick={() => void handleSavePlatformMember(member.id)}
+                  disabled={platformMemberBusy === member.id}
+                  className="mt-3 min-h-9 w-full rounded-lg bg-[#082F56] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                  {platformMemberBusy === member.id ? 'Enregistrement Supabase…' : 'Enregistrer les droits'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {platformMemberMessage ? <p role="status" className="mt-2 text-xs text-emerald-700">{platformMemberMessage}</p> : null}
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Organisations ({platformOrganizations.length})</div>
