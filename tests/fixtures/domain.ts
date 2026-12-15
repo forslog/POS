@@ -62,6 +62,8 @@ export const TEST_STORES: Store[] = [
 export const TEST_SHOP_CONFIG: ShopBrandConfig = {
   shopName: 'Boutique de test',
   tagline: '',
+  headerTitle: '',
+  headerSubtitle: '',
   logoUrl: '',
   wilaya: 'Oran',
   commune: 'Commune de test',
