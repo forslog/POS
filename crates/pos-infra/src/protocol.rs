@@ -395,6 +395,11 @@ pub fn parse_callback_request(request_line: &str) -> Option<(String, String)> {
     }
 }
 
+fn validated_callback_code(request_line: &str, expected_state: &str) -> Option<String> {
+    let (code, returned_state) = parse_callback_request(request_line)?;
+    (returned_state == expected_state).then_some(code)
+}
+
 /// Full Google PKCE flow: bind a loopback listener, open the system
 /// browser on the Supabase authorize URL, wait for the redirect,
 /// then exchange the code. Runs as its own task so the worker loop
@@ -445,7 +450,7 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
             _ => String::new(),
         };
         let first_line = request_text.lines().next().unwrap_or("");
-        let Some((candidate_code, returned_state)) = parse_callback_request(first_line) else {
+        let Some(candidate_code) = validated_callback_code(first_line, &state) else {
             let body = "Retour OAuth invalide. Retournez dans POS et réessayez.";
             let response = format!(
                 "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -456,18 +461,6 @@ async fn run_google_pkce(config: SupabaseConfig) -> Result<AuthSession, ApiError
             let _ = stream.flush().await;
             continue;
         };
-        if returned_state != state {
-            let body = "État OAuth invalide. Retournez dans POS et réessayez.";
-            let response = format!(
-                "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(response.as_bytes()).await;
-            let _ = stream.flush().await;
-            continue;
-        }
-
         let html = "<html><head><meta charset=\"utf-8\"></head><body style=\"font-family:sans-serif;text-align:center;padding:48px\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cette fenêtre et retourner dans POS.</p></body></html>";
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -1344,10 +1337,24 @@ mod tests {
     }
 
     #[test]
-    fn unsolicited_callback_state_does_not_validate_as_oauth_response() {
-        let parsed =
-            parse_callback_request("GET /auth/callback?code=attacker&state=wrong HTTP/1.1");
-        assert!(parsed.is_some());
-        assert_ne!(parsed.expect("parsed callback").1, "expected-state");
+    fn callback_requires_the_expected_state() {
+        assert_eq!(
+            validated_callback_code(
+                "GET /auth/callback?code=valid-code&state=expected-state HTTP/1.1",
+                "expected-state"
+            ),
+            Some("valid-code".to_string())
+        );
+        assert_eq!(
+            validated_callback_code(
+                "GET /auth/callback?code=attacker&state=wrong HTTP/1.1",
+                "expected-state"
+            ),
+            None
+        );
+        assert_eq!(
+            validated_callback_code("GET /favicon.ico HTTP/1.1", "expected-state"),
+            None
+        );
     }
 }
