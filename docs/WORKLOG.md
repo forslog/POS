@@ -1713,3 +1713,19 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Les espaces non autorisés doivent être masqués et surtout refusés côté API/RLS/RPC, même par URL directe ou état frontend falsifié.
 - Spécification fonctionnelle mise à jour dans `docs/LOCAL_LICENSE_ACTIVATION.md`; le comportement n'est pas encore certifié comme livré dans le frontend Web/Android ou le binaire natif.
 - **Statut : REQUIREMENTS_UPDATED / IMPLEMENTATION_AND_AUTHORIZATION_AUDIT_PENDING.**
+
+## Correction des règles d'accès — demo_expired et espaces par rôle — 15/12/2026
+
+- En état `demo_expired`, seul l'écran d'activation reste accessible. Aucune consultation, vente, exportation ou récupération des données via l'application n'est permise. Les données restent conservées localement sans suppression automatique ; l'accès revient après activation valide.
+- Le bouton « Espace établissement » doit être visible uniquement dans « Mon compte », après authentification ; suppression de son emplacement dans l'en-tête/navigation globale à réaliser.
+- Après authentification, l'interface est résolue selon le rôle et l'organisation avec autorisation serveur :
+  - Owner : gestion avec contrôle total du périmètre Owner + onglet site e-commerce.
+  - Admin général : gestion de plateforme selon ses droits + onglet e-commerce.
+  - Admin Organisation : gestion de son organisation selon ses droits + onglet e-commerce.
+  - Caissier : application Caisse POS uniquement.
+  - Livreur : application Livraison (suivi et réception/prise en charge) uniquement.
+  - Visiteur e-commerce : site e-commerce uniquement.
+- Admin général et Admin Organisation sont deux rôles distincts à modéliser/vérifier ; ne pas assimiler automatiquement le rôle actuel `admin` aux deux.
+- Les espaces non autorisés doivent être masqués et refusés côté API/RLS/RPC, même par URL directe ou état frontend falsifié.
+- Spécification fonctionnelle mise à jour ; implémentation non certifiée.
+- **Statut : REQUIREMENTS_UPDATED / IMPLEMENTATION_AND_AUTHORIZATION_AUDIT_PENDING.**
