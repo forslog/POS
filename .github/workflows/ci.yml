@@ -120,8 +120,8 @@ jobs:
           for (const file of ['android/settings.gradle', 'android/build.gradle', 'android/app/build.gradle']) {
             if (!fs.existsSync(file)) continue;
             const source = fs.readFileSync(file, 'utf8');
-            const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n        mavenCentral()";
-            const updated = source.replace(/mavenCentral\\(\\)/g, () => mirror);
+            const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n        mavenCentral()";
+            const updated = source.replace(/mavenCentral\(\)/g, () => mirror);
             fs.writeFileSync(file, updated, 'utf8');
           }
           NODE
