@@ -171,7 +171,7 @@ Règles commerciales :
 - facturer séparément l'installation et la migration ;
 - facturer les appareils/établissements/caisses additionnels ;
 - prévoir une période d'essai limitée, sans données de démonstration mélangées aux données réelles ;
-- offrir à Maison Selsebil une licence « client fondateur » avec périmètre, durée et tarif négociés, sans cession automatique du code source ;
+- offrir au premier client une licence « client fondateur » avec périmètre, durée et tarif négociés, sans cession automatique du code source ;
 - conserver la propriété du cœur générique et concéder un droit d'utilisation ; les données métier appartiennent au client ;
 - les développements spécifiques restent sous contrat distinct, avec propriété et droit de réutilisation explicités ;
 - ne promettre aucun SLA 24/7 sans capacité opérationnelle réelle.
@@ -219,7 +219,7 @@ Les demandes génériques utiles à plusieurs clients peuvent être réintégré
 9. Activer les modules sous licence.
 10. Former l'équipe et signer la recette.
 
-### 6.3 Migration d'un client déjà en production (ex. Maison Selsebil)
+### 6.3 Migration d'un client déjà en production
 
 1. Inventorier les bases réelles locale et cloud, leurs schémas, migrations appliquées, volumes, contraintes, triggers, policies, fonctions et objets Storage.
 2. Geler la version applicative pendant la fenêtre de migration ; établir le point de reprise et les responsabilités.
@@ -314,7 +314,7 @@ L'ordre est volontaire : d'abord fiabiliser l'existant, ensuite industrialiser l
 
 ### Phase 6 — Pilote multi-clients (P2)
 
-- déployer d'abord sur Maison Selsebil comme client pilote ;
+- déployer d'abord sur un client pilote ;
 - déployer un deuxième client avec base vide et configuration différente ;
 - tester mises à jour indépendantes, licences, sauvegardes, support et isolation ;
 - mesurer coûts réels par client et charge support ;
