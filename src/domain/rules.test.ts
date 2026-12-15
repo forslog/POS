@@ -394,8 +394,20 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
 
 test('Role space isolation dedicates each interface strictly to its target role', () => {
   assert.equal(canAccessSpace('customer', 'storefront'), true);
-  assert.equal(canAccessSpace('customer', 'client'), true);
+  assert.equal(canAccessSpace('customer', 'client'), false);
   assert.equal(canAccessSpace('customer', 'pos'), false);
+  assert.equal(canAccessSpace('guest', 'storefront'), true);
+  assert.equal(canAccessSpace('guest', 'backoffice'), false);
+  assert.equal(canAccessSpace('cashier', 'pos'), true);
+  assert.equal(canAccessSpace('cashier', 'storefront'), false);
+  assert.equal(canAccessSpace('courier', 'courier'), true);
+  assert.equal(canAccessSpace('courier', 'pos'), false);
+  assert.equal(canAccessSpace('admin', 'backoffice'), true);
+  assert.equal(canAccessSpace('admin', 'storefront'), true);
+  assert.equal(canAccessSpace('admin', 'pos'), false);
+  assert.equal(canAccessSpace('owner', 'backoffice'), true);
+  assert.equal(canAccessSpace('owner', 'pos'), true);
+  assert.equal(canAccessSpace('owner', 'storefront'), true);
   assert.equal(canAccessSpace('customer', 'backoffice'), false);
   assert.equal(canAccessSpace('customer', 'courier'), false);
 
