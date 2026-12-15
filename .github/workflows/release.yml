@@ -254,7 +254,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK_SRC")"
           VERSION_NAME="${APP_VERSION#v}"
           EXPECTED_VERSION_CODE="$(node --input-type=module -e 'import { calculateAndroidVersionCode } from "../scripts/android-version.mjs"; process.stdout.write(String(calculateAndroidVersionCode(process.env.APP_VERSION))); ')"
-          EXPECTED_PACKAGE="package: name='dz.selsebil.pos' versionCode='${EXPECTED_VERSION_CODE}' versionName='${VERSION_NAME}'"
+          EXPECTED_PACKAGE="package: name='com.forslog.pos' versionCode='${EXPECTED_VERSION_CODE}' versionName='${VERSION_NAME}'"
           if ! grep -Fq "$EXPECTED_PACKAGE" <<< "$BADGING"; then
             echo "::error::APK manifest mismatch. Expected: $EXPECTED_PACKAGE"
             echo "$BADGING" | grep '^package:' || true
