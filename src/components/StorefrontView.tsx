@@ -205,10 +205,10 @@ export function StorefrontView({
               </div>
             </div>
             <h1 className="font-display text-2xl sm:text-4xl font-semibold leading-tight text-[#1D2420] dark:text-[#EEF1EE] [text-wrap:balance]">
-              {t.heroTitle}
+              {brand.headerTitle || t.heroTitle}
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE] max-w-xl">
-              {brand.tagline || t.heroSubtitle}
+              {brand.headerSubtitle || brand.tagline || t.heroSubtitle}
             </p>
           </div>
           <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
