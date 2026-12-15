@@ -1654,3 +1654,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Realtime : 13 tables publiées ; les 13 ont RLS activé et au moins une policy ; aucune n'accorde SELECT à anon. C'est une vérification de configuration, pas un test de diffusion entre deux sessions réelles.
 - Les deux fonctions SECURITY DEFINER exécutables par anon sont `pos_get_public_storefront` et `pos_list_public_storefronts`. Elles sont les endpoints publics de lecture du storefront, utilisent un `search_path` vide et filtrent les organisations actives avec vitrine explicitement activée. Aucun autre SECURITY DEFINER accessible à anon n'a été observé.
 - Le warning advisory sur `private.web_order_delivery_secrets` (RLS désactivé) reste ouvert en défense en profondeur : aucun USAGE du schéma pour anon, aucun privilège SELECT/INSERT pour anon ou authenticated, aucune policy. Les fonctions SECURITY DEFINER qui manipulent cette table ont été inspectées ; ne pas modifier RLS avant tests dédiés des flux OTP/COD.
+
+## Diagnostic Google OAuth natif — callback d'erreur — 15/12/2026
+
+- Symptôme rapporté sur le véritable exécutable Rust/egui : le navigateur système s'ouvre pour Google puis se ferme/revient sans que POS quitte l'état « Connexion en cours… ».
+- Cause applicative confirmée dans `crates/pos-infra/src/protocol.rs` : le listener loopback ne reconnaissait que `code` + `state`. Les retours OAuth d'échec documentés (`error`, `error_description`, `state`) étaient traités comme des requêtes invalides et ignorés jusqu'au délai de 180 secondes. L'utilisateur ne recevait donc pas le motif d'échec.
+- Correctif livré sur `main` : prise en charge des paramètres d'erreur OAuth, vérification obligatoire du `state` avant d'accepter et d'afficher l'erreur, réponse HTTP d'échec au navigateur et propagation du motif lisible vers l'écran POS. Ajout d'un test unitaire couvrant erreur valide, description décodée et rejet d'un state incorrect.
+- Commits : `faf2ec7` (gestion du retour d'erreur) puis `712659e` (framing HTTP corrigé).
+- Ce correctif améliore le diagnostic et supprime l'attente silencieuse pour les erreurs qui atteignent le callback loopback ; il ne peut pas réparer une erreur Google/Supabase survenue avant la redirection vers loopback.
+- Point de configuration à vérifier si le message reçu est `invalid_client` : le Client Secret OAuth Web enregistré dans Supabase → Authentication → Sign In / Providers → Google doit correspondre à la valeur active du client Web Google Cloud. Ne jamais placer ce secret dans le binaire ou dans Git.
+- Validation : CI du SHA final à contrôler ; test OAuth réel sur le poste Windows de l'utilisateur toujours requis. Statut provisoire : `CALLBACK_ERROR_VISIBILITY_FIXED / WINDOWS_OAUTH_E2E_BLOCKED_EXTERNAL`.
