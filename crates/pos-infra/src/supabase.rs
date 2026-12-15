@@ -31,7 +31,7 @@ impl SupabaseConfig {
             && !host.is_empty()
             && url.username().is_empty()
             && url.password().is_none()
-            && url.port().is_none()
+            && (loopback_http || url.port().is_none())
             && (url.path().is_empty() || url.path() == "/")
             && url.query().is_none()
             && url.fragment().is_none()
@@ -1235,6 +1235,7 @@ mod tests {
         assert!(!config("https://user:pass@project.supabase.co", "anon-test").is_valid());
         assert!(!config("https://project.supabase.co/custom-path", "anon-test").is_valid());
         assert!(!config("https://project.supabase.co?redirect=other", "anon-test").is_valid());
+        assert!(!config("https://project.supabase.co:8443", "anon-test").is_valid());
         assert!(!config("https://project.supabase.co", "sb_secret_test").is_valid());
         assert!(!config("https://project.supabase.co", "service_role").is_valid());
         assert!(!config("https://project.supabase.co", "bad\\nkey").is_valid());
