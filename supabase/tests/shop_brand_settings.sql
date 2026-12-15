@@ -65,6 +65,8 @@ begin
   v_saved := public.pos_update_shop_brand_settings(f.organization_id,jsonb_build_object(
     'shopName','Test Brand',
     'tagline','Public tagline',
+    'headerTitle','Bienvenue chez Test Brand',
+    'headerSubtitle','Présentation publique',
     'logoUrl','https://example.invalid/logo.webp',
     'wilaya','Oran',
     'commune','Oran Centre',
@@ -80,6 +82,8 @@ begin
   ));
 
   if v_saved->>'shopName' <> 'Test Brand'
+     or v_saved->>'headerTitle' <> 'Bienvenue chez Test Brand'
+     or v_saved->>'headerSubtitle' <> 'Présentation publique'
      or v_saved->>'showLogoOnReceipt' <> 'true'
      or v_saved->>'updatedAt' = 'client-controlled-value' then
     raise exception 'shop_brand_rpc_returned_invalid_payload';
@@ -93,6 +97,8 @@ begin
   v_public_brand := v_payload->'organization'->'shop_brand';
   if v_public_brand->>'shop_name' <> 'Test Brand'
      or v_public_brand->>'tagline' <> 'Public tagline'
+     or v_public_brand->>'header_title' <> 'Bienvenue chez Test Brand'
+     or v_public_brand->>'header_subtitle' <> 'Présentation publique'
      or v_public_brand ? 'nif'
      or v_public_brand ? 'rc'
      or v_public_brand ? 'receiptHeaderNote'
