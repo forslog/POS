@@ -223,15 +223,15 @@ export function OnboardingTutorialModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#141916] text-[#1D2420] dark:text-[#EEF1EE] shadow-xl">
+      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#D7D1C3] dark:border-slate-700 bg-[#F9F7F2] dark:bg-slate-950 text-[#172033] dark:text-[#F8FAFC] shadow-2xl shadow-slate-900/20">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E2DDD0] dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#2F684E] dark:text-[#7EC49E]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#082F56] dark:text-[#93C5FD]">
               <BookOpen className="h-4 w-4 shrink-0" />
               <span>Tutoriel nouveaux utilisateurs · Guide pratique</span>
             </div>
-            <h2 id="onboarding-tutorial-title" className="mt-1 font-display text-xl font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+            <h2 id="onboarding-tutorial-title" className="mt-1 font-display text-xl font-semibold text-[#172033] dark:text-[#F8FAFC]">
               Démarrer sur la plateforme POS &amp; E-Commerce
             </h2>
           </div>
@@ -239,15 +239,15 @@ export function OnboardingTutorialModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer le tutoriel"
-            className="rounded-lg p-2 text-[#5F6C64] dark:text-[#94A199] hover:bg-[#EFECE4] dark:hover:bg-[#232B26] transition-colors shrink-0"
+            className="rounded-lg p-2 text-[#64748B] dark:text-[#94A3B8] hover:bg-[#E8EEF4] dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Role Selector Tabs (segmented controls, zero decorative pills) */}
-        <div className="border-b border-[#E2DDD0] dark:border-[#26302B] bg-[#F3EFE5] dark:bg-[#111513] px-6 py-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Parcours par profil utilisateur">
+        <div className="border-b border-[#E2DDD0] dark:border-slate-700 bg-[#F1F5F9] dark:bg-slate-950 px-6 py-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]" role="tablist" aria-label="Parcours par profil utilisateur">
             {TUTORIAL_TRACKS.map((item) => {
               const selected = item.id === track.id;
               return (
@@ -259,8 +259,8 @@ export function OnboardingTutorialModal({
                   onClick={() => setActiveTrackId(item.id)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     selected
-                      ? 'bg-[#2F684E] text-white'
-                      : 'bg-white dark:bg-[#1B221E] text-[#4E5A53] dark:text-[#C5CFC9] border border-[#D7D1C3] dark:border-[#2C3731] hover:bg-[#EFECE4] dark:hover:bg-[#232B26]'
+                      ? 'bg-[#082F56] text-white'
+                      : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-[#C5CFC9] border border-[#D7D1C3] dark:border-[#2C3731] hover:bg-[#E8EEF4] dark:hover:bg-slate-800'
                   }`}
                 >
                   {item.label}
@@ -271,37 +271,37 @@ export function OnboardingTutorialModal({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 space-y-6">
           <div className="space-y-1">
-            <p className="text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">
+            <p className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
               {track.audience}
             </p>
-            <p className="text-sm leading-relaxed text-[#2D3631] dark:text-[#DDE4DF]">
+            <p className="text-sm leading-relaxed text-[#334155] dark:text-[#E2E8F0]">
               {track.summary}
             </p>
           </div>
 
-          <ol className="divide-y divide-[#E2DDD0] dark:divide-[#26302B] rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] px-5">
+          <ol className="divide-y divide-[#E2DDD0] dark:divide-[#26302B] rounded-xl border border-[#E2DDD0] dark:border-slate-700 bg-white dark:bg-slate-900 px-5">
             {track.steps.map((step) => (
               <li key={step.title} className="py-4 space-y-1.5">
-                <h3 className="text-sm font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                <h3 className="text-sm font-semibold text-[#172033] dark:text-[#F8FAFC]">
                   {step.title}
                 </h3>
-                <p className="text-xs font-medium text-[#2F684E] dark:text-[#7EC49E]">
+                <p className="text-xs font-medium text-[#082F56] dark:text-[#93C5FD]">
                   {step.action}
                 </p>
-                <p className="text-xs leading-relaxed text-[#4E5A53] dark:text-[#A9B5AE]">
+                <p className="text-xs leading-relaxed text-[#475569] dark:text-[#CBD5E1]">
                   {step.detail}
                 </p>
               </li>
             ))}
           </ol>
 
-          <div className="space-y-1.5 border-t border-[#E2DDD0] dark:border-[#26302B] pt-4">
-            <h3 className="text-xs font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+          <div className="space-y-1.5 border-t border-[#E2DDD0] dark:border-slate-700 pt-4">
+            <h3 className="text-xs font-semibold text-[#172033] dark:text-[#F8FAFC]">
               Points clés à retenir
             </h3>
-            <ul className="space-y-1 text-xs text-[#4E5A53] dark:text-[#A9B5AE]">
+            <ul className="space-y-1 text-xs text-[#475569] dark:text-[#CBD5E1]">
               {track.checklist.map((item) => (
                 <li key={item}>— {item}</li>
               ))}
@@ -310,13 +310,13 @@ export function OnboardingTutorialModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] px-6 py-4">
+        <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 border-t border-[#E2DDD0] dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={!prevTrack}
               onClick={() => prevTrack && setActiveTrackId(prevTrack.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F3EFE5] dark:hover:bg-[#232B26] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{prevTrack ? prevTrack.label : 'Début'}</span>
@@ -325,7 +325,7 @@ export function OnboardingTutorialModal({
               type="button"
               disabled={!nextTrack}
               onClick={() => nextTrack && setActiveTrackId(nextTrack.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F3EFE5] dark:hover:bg-[#232B26] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <span>{nextTrack ? nextTrack.label : 'Fin du guide'}</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -340,7 +340,7 @@ export function OnboardingTutorialModal({
                   onPrimaryAction(track.id);
                   onClose();
                 }}
-                className="rounded-xl border border-[#2F684E] px-4 py-2 text-xs font-semibold text-[#2F684E] dark:text-[#7EC49E] hover:bg-[#2F684E]/10 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl border border-[#082F56] px-4 py-2 text-xs font-semibold text-[#082F56] dark:text-[#93C5FD] hover:bg-[#082F56]/10 transition-colors whitespace-nowrap shrink-0"
               >
                 Aller à cet espace
               </button>
@@ -348,7 +348,7 @@ export function OnboardingTutorialModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl bg-[#2F684E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#25543E] transition-colors whitespace-nowrap shrink-0"
+              className="rounded-xl bg-[#082F56] px-4 py-2 text-xs font-semibold text-white hover:bg-[#061F3A] transition-colors whitespace-nowrap shrink-0"
             >
               Compris
             </button>
