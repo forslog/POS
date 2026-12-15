@@ -260,7 +260,7 @@ export function OnboardingTutorialModal({
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     selected
                       ? 'bg-[#082F56] text-white'
-                      : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-[#C5CFC9] border border-[#D7D1C3] dark:border-[#2C3731] hover:bg-[#E8EEF4] dark:hover:bg-slate-800'
+                      : 'bg-white dark:bg-slate-800 text-[#475569] dark:text-[#E2E8F0] border border-[#D7D1C3] dark:border-[#334155] hover:bg-[#E8EEF4] dark:hover:bg-slate-800'
                   }`}
                 >
                   {item.label}
@@ -281,7 +281,7 @@ export function OnboardingTutorialModal({
             </p>
           </div>
 
-          <ol className="divide-y divide-[#E2DDD0] dark:divide-[#26302B] rounded-xl border border-[#E2DDD0] dark:border-slate-700 bg-white dark:bg-slate-900 px-5">
+          <ol className="divide-y divide-[#E2DDD0] dark:divide-[#334155] rounded-xl border border-[#E2DDD0] dark:border-slate-700 bg-white dark:bg-slate-900 px-5">
             {track.steps.map((step) => (
               <li key={step.title} className="py-4 space-y-1.5">
                 <h3 className="text-sm font-semibold text-[#172033] dark:text-[#F8FAFC]">
@@ -316,7 +316,7 @@ export function OnboardingTutorialModal({
               type="button"
               disabled={!prevTrack}
               onClick={() => prevTrack && setActiveTrackId(prevTrack.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#334155] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{prevTrack ? prevTrack.label : 'Début'}</span>
@@ -325,7 +325,7 @@ export function OnboardingTutorialModal({
               type="button"
               disabled={!nextTrack}
               onClick={() => nextTrack && setActiveTrackId(nextTrack.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#334155] px-3 py-2 text-xs font-medium disabled:opacity-40 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <span>{nextTrack ? nextTrack.label : 'Fin du guide'}</span>
               <ChevronRight className="h-3.5 w-3.5" />
