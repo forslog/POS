@@ -2,6 +2,7 @@ name: CD — Web, Android natif, Windows Rust & GitHub Release
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*.*.*'
   workflow_dispatch:
@@ -22,6 +23,7 @@ concurrency:
 
 jobs:
   build-web:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
     name: Build Web & PWA
     runs-on: ubuntu-latest
     outputs:
@@ -38,12 +40,21 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
           TAG_VERSION: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             VERSION="$INPUT_VERSION"
-          else
+          elif [[ "$REF_TYPE" == "tag" ]]; then
             VERSION="$TAG_VERSION"
+          else
+            if [[ "$HEAD_COMMIT_MESSAGE" =~ ^release:\ (v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+              VERSION="${BASH_REMATCH[1]}"
+            else
+              echo "::error::On main, use a commit message exactly like: release: v1.0.11"
+              exit 1
+            fi
           fi
           if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid release version: expected vMAJOR.MINOR.PATCH[-prerelease]."
@@ -77,6 +88,7 @@ jobs:
           path: release-artifacts/*
 
   deploy-web-pages:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
     name: Deploy Web to GitHub Pages
     needs: build-web
     runs-on: ubuntu-latest
@@ -109,6 +121,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   build-windows-native:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
     name: Build Windows Rust native exe (egui, no WebView)
     needs: build-web
     runs-on: windows-latest
@@ -177,6 +190,7 @@ jobs:
           if-no-files-found: error
 
   build-android-apk:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
     name: Build Android native Google Sign-In APK
     needs: build-web
     runs-on: ubuntu-24.04
@@ -289,6 +303,7 @@ jobs:
           if-no-files-found: error
 
   publish-github-release:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
     name: Publish versioned GitHub Release
     needs: [build-web, build-windows-native, build-android-apk]
     runs-on: ubuntu-latest
