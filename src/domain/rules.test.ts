@@ -417,7 +417,7 @@ test('Role space isolation dedicates each interface strictly to its target role'
   assert.equal(canAccessSpace('cashier', 'pos'), true);
   assert.equal(canAccessSpace('cashier', 'backoffice'), false);
   assert.equal(canAccessSpace('cashier', 'courier'), false);
-  assert.equal(canAccessSpace('cashier', 'storefront'), true);
+  assert.equal(canAccessSpace('cashier', 'storefront'), false);
 
   assert.equal(canAccessSpace('courier', 'courier'), true);
   assert.equal(canAccessSpace('courier', 'pos'), false);
@@ -990,10 +990,12 @@ test('parseValidSupabaseUrl rejects malformed or placeholder URLs and normalizes
 });
 
 
-test('all establishment roles can switch to the e-commerce storefront', () => {
-  for (const role of ['owner', 'admin', 'manager', 'cashier', 'courier', 'customer', 'guest'] as const) {
+test('storefront access follows the role space matrix', () => {
+  for (const role of ['owner', 'admin', 'manager', 'customer', 'guest'] as const) {
     assert.equal(canAccessSpace(role, 'storefront'), true, `${role} should access storefront`);
   }
+  assert.equal(canAccessSpace('cashier', 'storefront'), false, 'cashier must remain in POS');
+  assert.equal(canAccessSpace('courier', 'storefront'), false, 'courier must remain in delivery');
 });
 
 test('storefront access does not grant establishment operations to restricted roles', () => {
