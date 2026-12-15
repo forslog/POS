@@ -143,9 +143,16 @@ await sharp({
 
 fs.writeFileSync(
   path.join(colorDir, 'ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\\n<resources><color name="ic_launcher_background">#FFFFFF</color></resources>\\n',
+  `<?xml version="1.0" encoding="utf-8"?>
+<resources><color name="ic_launcher_background">#FFFFFF</color></resources>
+`,
 );
-const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>\\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\\n    <background android:drawable="@color/ic_launcher_background"/>\\n    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\\n</adaptive-icon>\\n`;
+const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+`;
 fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher.xml'), adaptiveXml);
 fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher_round.xml'), adaptiveXml);
 
