@@ -86,6 +86,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Stamp PWA metadata with release version
+        env:
+          APP_VERSION: ${{ needs.build-web.outputs.version }}
+        run: node scripts/set-release-version.mjs
       - uses: actions/configure-pages@v5
         id: pages
       - name: Build PWA
