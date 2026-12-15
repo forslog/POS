@@ -52,10 +52,14 @@ jobs:
         with:
           node-version: '22'
       - name: Check Rust formatting (pos-core & pos-infra & desktop-native)
+        shell: pwsh
         run: |
           cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'pos-core fmt failed' }
           cargo fmt --manifest-path crates/pos-infra/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'pos-infra fmt failed' }
           cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'desktop-native fmt failed' }
       - name: Run pos-core domain tests
         run: cargo test --manifest-path crates/pos-core/Cargo.toml
       - name: Run pos-infra tests (Supabase client mapping & mock server)
