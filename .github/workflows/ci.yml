@@ -104,6 +104,9 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install and build Android
         env:
           VITE_BASE_PATH: ./
@@ -119,10 +122,21 @@ jobs:
           npx cap add android
           npx cap sync android
           npm run android:prepare
+          # Prefer Google's Maven Central mirror to reduce transient 429s from repo.maven.apache.org.
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          for (const file of ['android/settings.gradle', 'android/build.gradle', 'android/app/build.gradle']) {
+            if (!fs.existsSync(file)) continue;
+            const source = fs.readFileSync(file, 'utf8');
+            const mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n        mavenCentral()";
+            const updated = source.replace(/mavenCentral\\(\\)/g, mirror);
+            fs.writeFileSync(file, updated);
+          }
+          NODE
           cd android
           chmod +x gradlew
           for attempt in 1 2 3 4; do
-            ./gradlew assembleDebug --no-daemon && break
+            ./gradlew assembleDebug --no-daemon --max-workers=2 && break
             status=$?
             if [ "$attempt" -eq 4 ]; then exit "$status"; fi
             echo "Gradle dependency resolution failed; retrying in 30 seconds (attempt $attempt/4)..."
