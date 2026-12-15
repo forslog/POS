@@ -1,4 +1,4 @@
-# Cahier des Charges Final — Maison Selsebil (POS Multi-Postes, E-Commerce, COD & Gestion Commerciale)
+# Cahier des Charges Final — POS Multi-Postes, E-Commerce, COD & Gestion Commerciale
 
 **Version :** 2.0 (Consolidée) — 11 décembre 2026  
 **Statut :** Cahier des charges cible ; implémentation partielle, non certifiée production  
@@ -9,7 +9,7 @@
 
 ## 1. Vision & Périmètre du Produit
 
-Maison Selsebil est une plateforme commerciale unifiée dédiée au commerce de quincaillerie et plomberie, partageant un domaine métier unique entre cinq espaces sécurisés :
+Le produit est une plateforme commerciale unifiée dédiée au commerce de quincaillerie et plomberie, partageant un domaine métier unique entre cinq espaces sécurisés :
 
 1. **Boutique publique (E-Commerce)** : catalogue, recherche instantanée, filtres par catégorie, fiches produits, panier persistant, retrait magasin (`click_and_collect`) et livraison à domicile avec **paiement en espèces à la livraison (COD)**.
 2. **Espace Client & Suivi de Commande** : suivi public protégé par jeton aléatoire non devinable (`tracking_token`), historique des commandes, adresses de livraison et demandes de retour.
