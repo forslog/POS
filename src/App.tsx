@@ -1991,7 +1991,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTutorialOpen(true)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1 text-xs font-medium text-[#1D2420] dark:text-[#EEF1EE] hover:bg-[#EFECE4] dark:hover:bg-[#232B26] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#082F56] dark:text-[#93C5FD] hover:bg-[#E8EEF4] dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
             >
               <BookOpen className="h-3.5 w-3.5 text-[#082F56] dark:text-[#FFD29A]" />
               <span>Tutoriel</span>
