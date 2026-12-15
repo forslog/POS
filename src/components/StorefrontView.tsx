@@ -227,7 +227,7 @@ export function StorefrontView({
         <div className="lg:col-span-6 overflow-hidden rounded-2xl border border-[#E2DDD0] dark:border-[#26302B] min-h-[200px] sm:min-h-[260px]">
           <img
             src={resolveAssetUrl('/src/assets/images/hero_workshop_watercolor_1797010463302.jpg')}
-            alt="Atelier artisanal de plomberie et quincaillerie Maison Selsebil"
+            alt="Atelier de plomberie et quincaillerie"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
           />
