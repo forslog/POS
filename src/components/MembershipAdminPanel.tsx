@@ -43,7 +43,7 @@ const roleLabels: Record<(typeof assignableRoles)[number], string> = {
   admin: 'Administrateur', manager: 'Gestionnaire', cashier: 'Caissier', courier: 'Livreur',
 };
 
-export function MembershipAdminPanel({ organizationId }: { organizationId: string }) {
+export function MembershipAdminPanel({ organizationId, onDataChanged }: { organizationId: string; onDataChanged?: () => Promise<void> }) {
   const [requests, setRequests] = useState<MembershipRequestRow[]>([]);
   const [notifications, setNotifications] = useState<AdminNotificationRow[]>([]);
   const [roleChangeRequests, setRoleChangeRequests] = useState<RoleChangeRequestRow[]>([]);
@@ -105,7 +105,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
     if (reviewError) setError(reviewError.message);
     else {
       setFeedback(decision === 'approve' ? 'Accès approuvé et rôle attribué.' : 'Demande refusée.');
-      await load();
+      await Promise.all([load(), onDataChanged?.()]);
     }
     setBusyId('');
   }
@@ -121,7 +121,7 @@ export function MembershipAdminPanel({ organizationId }: { organizationId: strin
     if (reviewError) setError(reviewError.message);
     else {
       setFeedback(decision === 'approve' ? 'Rôle modifié et notification envoyée.' : 'Demande de changement de rôle refusée.');
-      await load();
+      await Promise.all([load(), onDataChanged?.()]);
     }
     setBusyId('');
   }
