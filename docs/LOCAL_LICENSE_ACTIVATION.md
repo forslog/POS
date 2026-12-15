@@ -3,6 +3,28 @@
 ## Objectif
 Une installation POS doit pouvoir être activée sans accès Internet. L'écran d'accueil reste verrouillé tant qu'une licence valide n'a pas été installée, mais l'écran d'activation, l'identité de l'installation et les opérations locales de vérification restent disponibles hors ligne. Cette spécification complète le modèle multi-clients ; elle ne signifie pas que le parcours est déjà livré.
 
+## Principe produit prioritaire : local-first, licence obligatoire, Google facultatif
+
+Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est la seule condition d'accès à l'utilisation locale de la caisse.** Une connexion Google/Supabase n'est jamais exigée pour démarrer, ouvrir une session locale, vendre, gérer le stock ou consulter les données locales autorisées par la licence.
+
+### Parcours au premier démarrage
+1. Le logiciel démarre sans attendre Internet ni Supabase.
+2. Si aucune licence valide n'est installée, il affiche directement « Activation de votre POS » (QR de demande + PIN), utilisable hors ligne. Il ne présente pas Google comme une méthode de remplacement de la licence.
+3. Après activation QR/PIN et validation cryptographique locale, la caisse s'ouvre et reste utilisable hors ligne dans les limites de la licence.
+4. Si une licence valide est déjà présente, la caisse s'ouvre directement en mode local, même si aucun réseau n'est disponible.
+
+### Détection d'Internet et onglet Google
+- La détection réseau est asynchrone et ne bloque jamais le démarrage ni les fonctions locales.
+- Lorsqu'une connexion Internet est disponible, l'interface fait apparaître un onglet ou une entrée distincte « Compte Google / Services en ligne » permettant à l'utilisateur de lancer volontairement Google Sign-In.
+- Cet onglet est masqué ou indiqué indisponible lorsqu'Internet n'est pas détecté ; sa disparition ne doit jamais fermer la caisse ni invalider la licence.
+- Google Sign-In sert uniquement aux fonctions en ligne explicitement prévues (compte cloud, synchronisation/backup ou services distants selon droits). Il ne crée pas, ne renouvelle pas et ne remplace pas la licence locale.
+- L'utilisateur peut ignorer ou fermer le parcours Google et continuer à utiliser POS localement. L'annulation, l'échec OAuth, l'absence de navigateur ou une panne Supabase ne doivent pas laisser un spinner permanent ni bloquer la caisse.
+- La reconnexion permet de synchroniser les données et, si le contrat le prévoit, de récupérer un renouvellement de licence signé ; le moteur local continue d'appliquer le cache de licence et sa fenêtre offline.
+- Les états réseau (offline / online / synchronisation) sont distincts des états de licence (unlicensed / active / offline_grace / expired / suspended / revoked / invalid) et de l'état du compte Google (signed_out / signing_in / signed_in / error).
+
+### Règle d'architecture non négociable
+Le démarrage et le contrôle de licence sont locaux et prioritaires. Aucun écran, appel réseau, refresh de token, OAuth ou timeout Supabase ne doit être dans le chemin critique d'ouverture de la caisse. La détection d'Internet et l'auth Google sont des services secondaires, lancés après que l'interface locale est opérationnelle.
+
 ## Parcours d'activation hors ligne
 1. Au premier démarrage, le poste crée un identifiant d'installation et une paire de clés d'appareil. La clé privée doit être non exportable et générée dans le TPM 2.0 (Windows) ou un stockage matériel sécurisé équivalent lorsqu'il est disponible. Le POS génère un défi aléatoire à usage unique (nonce), lié à l'identifiant, à l'empreinte de la clé publique d'appareil et à la version du protocole. Le QR de demande est donc propre à cette installation physique.
 2. L'écran « Activation de votre POS » affiche un QR code de demande, le numéro d'installation et dix cases de saisie du PIN.
