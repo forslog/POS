@@ -28,21 +28,21 @@ const TUTORIAL_TRACKS: TutorialTrack[] = [
       {
         title: '01. Choisir une boutique et vérifier la disponibilité',
         action: 'Ouvrez la vitrine publique (#/ ou #/shop/nom-boutique) et sélectionnez votre magasin si l’enseigne en possède plusieurs.',
-        detail: 'Chaque fiche article affiche le Stock disponible en temps réel, les quantités déjà en commandes en cours et le total acheté. Si un produit suivi est en rupture (0), l’ajout au panier est automatiquement bloqué.',
+        detail: 'Les fiches indiquent si l’article est disponible pour le magasin sélectionné. La vitrine publique n’expose pas les quantités exactes de stock, les volumes de commandes en cours ni les ventes historiques. Un article indisponible ne peut pas être ajouté au panier.',
       },
       {
         title: '02. Remplir le panier et passer commande (COD)',
-        action: 'Ajoutez vos articles dans la limite du stock disponible, renseignez votre nom, téléphone, wilaya, commune et adresse de livraison.',
-        detail: 'Avant de confirmer, connectez-vous depuis « Mon compte » (#/account) par lien e-mail ou Google. Le serveur calcule les prix TTC et les frais de livraison par zone de manière atomique.',
+        action: 'Ajoutez les articles disponibles, vérifiez le sous-total, les frais et le total, puis renseignez votre nom, téléphone, wilaya, commune et adresse complète. Le repère est facultatif.',
+        detail: 'La validation exige une connexion au compte client depuis « Mon compte ». Le parcours actuel utilise la livraison à domicile et le paiement à la réception ; aucun paiement en ligne n’est déclenché.',
       },
       {
         title: '03. Conserver le jeton privé de suivi',
-        action: 'À l’écran de confirmation, copiez et conservez précieusement le jeton privé de suivi (trk_...).',
+        action: 'À l’écran de confirmation, conservez le numéro de commande, le jeton privé de suivi et le code OTP de livraison. Gardez le jeton privé confidentiel ; le code OTP sert à confirmer la remise au livreur.',
         detail: 'Pour votre confidentialité, ce jeton n’est affiché qu’une seule fois à la création : le serveur ne conserve que son empreinte SHA-256.',
       },
       {
         title: '04. Suivre ou annuler depuis Mon compte',
-        action: 'Rendez-vous dans « Mon compte » (#/account) pour consulter vos commandes et l’état de livraison.',
+        action: 'Rendez-vous dans « Mon compte » pour consulter vos commandes et les informations de suivi disponibles.',
         detail: 'Une commande encore au stade initial (« placed ») peut être annulée directement depuis votre historique client. Le règlement s’effectue en espèces à la réception auprès du livreur.',
       },
     ],
@@ -139,7 +139,7 @@ const TUTORIAL_TRACKS: TutorialTrack[] = [
       {
         title: '04. Traiter les commandes web et activer la vitrine',
         action: 'Acceptez, préparez et assignez un livreur aux commandes dans « Commandes Web », puis publiez la vitrine depuis « Boutique publique ».',
-        detail: 'La publication publique n’est autorisée que si l’organisation possède au moins 1 magasin actif, 1 produit public non démo et 1 zone de livraison active.',
+        detail: 'La boutique peut être publiée même si son catalogue est vide. Pour qu’une commande soit possible, il faut toutefois un magasin sélectionnable, des produits commandables et une zone de livraison valide.',
       },
     ],
     checklist: [
