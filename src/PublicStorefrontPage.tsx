@@ -546,13 +546,13 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                   ) : null}
                 </div>
 
-                <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
                   {products.map((product) => {
                     const inCartQty = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
                     const outOfStock = isProductOrderBlocked(product);
                     const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
-                      <article key={product.id} className="group flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white transition-shadow hover:shadow-lg hover:shadow-stone-900/5">
+                      <article key={product.id} className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md hover:shadow-stone-900/10">
                         <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-[#EFECE4] to-[#E4DFD2]">
                           {hasImage ? (
                             <img src={product.metadata?.image_url} alt={product.name} loading="lazy" decoding="async" referrerPolicy="no-referrer"
@@ -567,12 +567,12 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                             <span className="absolute left-2.5 top-2.5 inline-flex rounded-full bg-[#FF8500] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#061F3A]">{inCartQty} dans le panier</span>
                           ) : null}
                         </div>
-                        <div className="flex flex-1 flex-col p-3 sm:p-4">
+                        <div className="flex flex-1 flex-col p-2.5 sm:p-3">
                           {product.category ? <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#B85D00]">{product.category}</p> : null}
-                          <h3 className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug">{product.name}</h3>
+                          <h3 className="mt-1 line-clamp-2 min-h-[2.4rem] text-[13px] font-medium leading-snug sm:text-sm">{product.name}</h3>
                           <p className="mt-0.5 truncate text-xs text-stone-400">Réf. {product.sku}</p>
-                          <p className="font-display mt-3 text-xl font-semibold tabular-nums text-[#082F56]">{money(product.unit_price_minor, currency)}</p>
-                          <div className="mt-3">
+                          <p className="font-display mt-2 text-lg font-bold tabular-nums text-[#082F56] sm:text-xl">{money(product.unit_price_minor, currency)}</p>
+                          <div className="mt-2">
                             {inCartQty > 0 && !outOfStock ? (
                               <div className="flex min-h-[44px] items-center justify-between rounded-xl border border-[#082F56] bg-white">
                                 <button type="button" aria-label={`Diminuer ${product.name}`} onClick={() => updateQuantity(product, inCartQty - 1)} className="flex h-11 w-11 items-center justify-center rounded-l-xl text-[#082F56] hover:bg-stone-100"><Minus className="h-4 w-4" aria-hidden="true" /></button>
@@ -581,7 +581,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                               </div>
                             ) : (
                               <button type="button" disabled={outOfStock} onClick={() => addToCart(product)}
-                                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF8500] px-3 text-sm font-bold text-[#061F3A] transition-colors hover:bg-[#E97800] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500">
+                                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#FF8500] px-2 text-xs font-bold text-[#061F3A] transition-colors hover:bg-[#E97800] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500 sm:text-sm">
                                 {outOfStock ? 'Indisponible' : <><ShoppingBag className="h-4 w-4" aria-hidden="true" />Ajouter</>}
                               </button>
                             )}
