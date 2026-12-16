@@ -1928,3 +1928,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Job RNW : installation npm réussie, puis échec TypeScript car le preset `@react-native/typescript-config` référence les définitions Jest et le paquet `@types/jest` n'était pas installé. La génération Windows et le build Release ont donc été ignorés, sans compilation native validée.
 - Correctif poussé sur `main` : ajout de `@types/jest` en dépendance de développement du client RNW. La CI du nouveau commit doit confirmer le correctif avant d'avancer sur le build natif.
 - **Statut : WEB_CI_GREEN / RNW_TYPECHECK_CAUSE_PATCHED / WINDOWS_NATIVE_BUILD_PENDING.**
+
+
+## Audit du portage transactionnel cloud vers le serveur local — 16/12/2026
+
+- Lecture des migrations transactionnelles existantes : `pos_open_register_session`, `pos_close_register_session`, `pos_finalize_sale`, `pos_create_product`, `pos_update_product`, `pos_adjust_stock` sont déjà définies côté Supabase. Elles contiennent des validations d'organisation/magasin, rôles, verrouillage et clés d'idempotence.
+- Ces RPC reposent sur `auth.uid()`, les JWT Supabase et `organization_members.firebase_uid`. Elles ne peuvent pas être réutilisées telles quelles dans le PostgreSQL local, qui n'a ni contexte JWT Supabase ni session utilisateur appairée implémentée.
+- Le serveur local ne possède actuellement qu'une connexion PostgreSQL et une gate Démo. Le seul endpoint métier enregistré est `/api/v1/sync/status`; pas d'authentification, pairing, autorisation tenant, catalogue, caisse, vente ou stock local.
+- Ajout d'une note explicite dans `apps/store-server/README.md` : avant le portage, livrer le schéma local versionné et la résolution session utilisateur/appareil → organisation/magasin → rôles/scopes. Ensuite réécrire les opérations en transactions locales avec tests concurrence/idempotence/isolation.
+- Aucune migration cloud/Supabase ni donnée réelle n'a été modifiée. Aucun endpoint fictif ajouté.
+- **Statut : CLOUD_TRANSACTIONAL_RPCS_AUDITED / LOCAL_IDENTITY_AND_SCHEMA_BLOCKING / BUSINESS_API_IMPLEMENTATION_OPEN.**
