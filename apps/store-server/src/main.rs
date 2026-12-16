@@ -282,6 +282,12 @@ struct DeviceAction {
     device_id: String,
 }
 
+#[derive(Deserialize)]
+struct DeviceRename {
+    device_id: String,
+    display_name: String,
+}
+
 #[derive(Serialize)]
 struct PairingApproved {
     device_id: String,
@@ -336,6 +342,33 @@ async fn revoke_device(
         .revoke(&input.device_id)
         .await
         .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn rename_device(
+    State(state): State<AppState>,
+    Json(input): Json<DeviceRename>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state.devices.lock().await.rename(&input.device_id, input.display_name).await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn disable_device(
+    State(state): State<AppState>,
+    Json(input): Json<DeviceAction>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state.devices.lock().await.disable(&input.device_id).await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn reactivate_device(
+    State(state): State<AppState>,
+    Json(input): Json<DeviceAction>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state.devices.lock().await.reactivate(&input.device_id).await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -508,6 +541,9 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/devices", get(list_devices))
         .route("/api/v1/devices/approve", post(approve_device))
         .route("/api/v1/devices/revoke", post(revoke_device))
+        .route("/api/v1/devices/rename", post(rename_device))
+        .route("/api/v1/devices/disable", post(disable_device))
+        .route("/api/v1/devices/reactivate", post(reactivate_device))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.admin_token),
             local_admin_gate,
