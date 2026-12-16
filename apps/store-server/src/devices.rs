@@ -51,6 +51,19 @@ fn digest(token: &str) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Compare fixed-length credential digests without data-dependent early exit.
+fn digest_matches(expected: &str, candidate: &str) -> bool {
+    if expected.len() != candidate.len() {
+        return false;
+    }
+    expected
+        .as_bytes()
+        .iter()
+        .zip(candidate.as_bytes())
+        .fold(0_u8, |difference, (left, right)| difference | (left ^ right))
+        == 0
+}
+
 impl DeviceRegistry {
     pub async fn load(path: PathBuf) -> Result<Self> {
         let data = match tokio::fs::read(&path).await {
@@ -151,7 +164,7 @@ impl DeviceRegistry {
         let Some(expected) = record.credential_sha256.as_ref() else {
             return Ok(false);
         };
-        if expected != &digest(token) {
+        if !digest_matches(expected, &digest(token)) {
             return Ok(false);
         }
         record.last_seen_at = Some(now_unix()?);
@@ -214,5 +227,13 @@ mod tests {
     #[test]
     fn credential_digest_does_not_equal_raw_credential() {
         assert_ne!(digest("opaque-secret"), "opaque-secret");
+    }
+
+    #[test]
+    fn credential_digest_comparison_rejects_modified_and_wrong_length_values() {
+        let expected = digest("opaque-secret");
+        assert!(digest_matches(&expected, &digest("opaque-secret")));
+        assert!(!digest_matches(&expected, &digest("different-secret")));
+        assert!(!digest_matches(&expected, "short"));
     }
 }
