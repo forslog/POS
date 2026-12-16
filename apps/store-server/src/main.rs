@@ -728,7 +728,7 @@ mod tests {
     #[tokio::test]
     async fn device_admin_routes_require_admin_secret_but_pairing_request_is_separate() {
         use axum::body::Body;
-        use http::{Request, StatusCode};
+        use axum::http::{Request, StatusCode};
         use tower::ServiceExt;
 
         let app_without_secret = test_app(None, "no-secret").await;
