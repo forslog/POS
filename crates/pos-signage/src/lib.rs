@@ -227,7 +227,7 @@ mod tests {
                 DisplayAssignment { id:"screen-2".into(), label:"Promotions".into(), selector:DisplaySelector::AnySecondary, enabled:true, playlist_id:Some("promos".into()), fit:FitMode::Contain, audio_enabled:false, muted:true, priority:1 },
                 DisplayAssignment { id:"screen-3".into(), label:"Accueil".into(), selector:DisplaySelector::DevicePath("DISPLAY#3".into()), enabled:true, playlist_id:Some("general".into()), fit:FitMode::Cover, audio_enabled:false, muted:true, priority:0 },
             ],
-            campaigns: vec![Campaign { id:"weekend".into(), name:"Weekend".into(), priority:20, enabled:true, starts_at_unix:Some(100), ends_at_unix:Some(500), windows:vec![ScheduleWindow { weekday:6, start_second:36000, end_second:64800 }], playlist_id:"promos".into() }],
+            campaigns: vec![Campaign { id:"weekend".into(), name:"Weekend".into(), priority:20, enabled:true, starts_at_unix:Some(100), ends_at_unix:Some(500), windows:vec![ScheduleWindow { weekday:6, start_second:36000, end_second:64800 }], display_ids:vec![], playlist_id:"promos".into() }],
             playlists: vec![
                 Playlist { id:"general".into(), name:"Générale".into(), enabled:true, repeat:true, shuffle:false, fit:FitMode::Cover, transition:Transition::Fade, items:vec![PlaylistItem { media_id:"poster".into(), order:1, duration_seconds:Some(12) }] },
                 Playlist { id:"promos".into(), name:"Promotions".into(), enabled:true, repeat:true, shuffle:false, fit:FitMode::Contain, transition:Transition::Cut, items:vec![PlaylistItem { media_id:"video".into(), order:1, duration_seconds:None }] },
@@ -246,7 +246,7 @@ mod tests {
     }
     #[test] fn campaign_priority_and_date_boundaries_are_deterministic() {
         let mut c=config();
-        c.campaigns.push(Campaign { id:"lower".into(), name:"Lower".into(), priority:10, enabled:true, starts_at_unix:None, ends_at_unix:None, windows:vec![], playlist_id:"general".into() });
+        c.campaigns.push(Campaign { id:"lower".into(), name:"Lower".into(), priority:10, enabled:true, starts_at_unix:None, ends_at_unix:None, windows:vec![], display_ids:vec![], playlist_id:"general".into() });
         assert_eq!(c.select_for_display("screen-2",&moment(200,6,43200)).unwrap().campaign_id.as_deref(),Some("weekend"));
         assert_eq!(c.select_for_display("screen-2",&moment(500,6,43200)).unwrap().campaign_id.as_deref(),Some("lower"));
     }
@@ -259,6 +259,39 @@ mod tests {
         let mut c=config(); c.playlists[0].items[0].media_id="absent".into();
         assert!(matches!(c.validate(),Err(ConfigError::MissingMedia(_))));
     }
+
+    #[test]
+    fn campaign_targeting_overrides_only_selected_displays() {
+        let mut c = config();
+        c.campaigns.push(Campaign { id: "screen-one".into(), name: "Screen one".into(), priority: 100, enabled: true, starts_at_unix: None, ends_at_unix: None, windows: vec![], display_ids: vec!["screen-1".into()], playlist_id: "promos".into() });
+        assert_eq!(c.select_for_display("screen-1", &moment(200, 6, 43200)).unwrap().playlist_id, "promos");
+        assert_eq!(c.select_for_display("screen-2", &moment(200, 6, 43200)).unwrap().playlist_id, "promos");
+        assert_eq!(c.select_for_display("screen-3", &moment(200, 6, 43200)).unwrap().playlist_id, "general");
+    }
+
+    #[test]
+    fn overnight_campaign_window_crosses_week_boundary() {
+        let mut c = config();
+        c.campaigns[0].windows = vec![ScheduleWindow { weekday: 7, start_second: 22 * 3600, end_second: 2 * 3600 }];
+        assert!(c.select_for_display("screen-2", &moment(200, 7, 23 * 3600)).is_some());
+        assert!(c.select_for_display("screen-2", &moment(200, 1, 1 * 3600)).is_some());
+        assert!(c.select_for_display("screen-2", &moment(200, 1, 3 * 3600)).is_none());
+    }
+
+    #[test]
+    fn campaign_rejects_unknown_display_targets() {
+        let mut c = config();
+        c.campaigns[0].display_ids = vec!["unknown-screen".into()];
+        assert!(matches!(c.validate(), Err(ConfigError::UnknownDisplay(_))));
+    }
+
+    #[test]
+    fn rejects_duplicate_physical_display_selectors() {
+        let mut c = config();
+        c.displays[2].selector = DisplaySelector::Primary;
+        assert!(matches!(c.validate(), Err(ConfigError::DuplicateId("display_selector", _))));
+    }
+
     #[test] fn rejects_invalid_image_duration_and_schedule() {
         let mut c=config(); c.playlists[0].items[0].duration_seconds=Some(0); c.media[0].duration_seconds=None;
         assert!(matches!(c.validate(),Err(ConfigError::InvalidMedia(_))));
