@@ -2238,3 +2238,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Commits d'assainissement : `c65a3ef` (CI), suppressions successives sous `apps/desktop-native`, `15aee67` (release).
 - À faire dans le même chantier : audit des dépendances et scripts Tauri résiduels, audit des imports WebView, paquet RNW installable/MSIX, premier écran QR/PIN + essai local, fonctionnement sans Internet et suppression des chemins legacy non utilisés après vérification.
 - **Statut : EGUI_CLIENT_REMOVED_FROM_MAIN_AND_PIPELINES / RNW_NATIVE_OFFLINE_FIRST_TARGET_CONFIRMED / CLEANUP_IN_PROGRESS.**
+
+
+## Assainissement Tauri / RNW — 16/12/2026
+
+- La CI a révélé des imports Tauri résiduels dans `src/auth/AuthGate.tsx`. Ils ont été retirés ; les adaptateurs `src/auth/localRuntime.ts` et `src/auth/tauriOAuth.ts` sont supprimés. Le flux Google Capacitor Android et le flux web Supabase sont conservés.
+- Suppression de l'ancien backend `src-tauri` (manifestes Cargo, runtime embarqué, sessions et configuration Tauri). Les migrations SQL utiles ont été déplacées vers `apps/store-server/migrations`.
+- Aucun démarrage automatique des migrations n'a été ajouté : elles restent non appliquées tant que le provisionnement de rôle PostgreSQL, la sauvegarde et le plan de migration ne sont pas définis. Aucune mutation implicite d'une base existante.
+- Suppression de l'ancien client egui et de ses workflows déjà effectuée précédemment. Le serveur magasin indépendant, `pos-core` et `pos-infra` sont conservés.
+- La CI initiale du nettoyage a échoué sur les imports Tauri manquants ; les imports et modules orphelins ont ensuite été retirés. Une nouvelle CI est nécessaire sur le dernier HEAD pour valider l'ensemble.
+- **Statut : TAURI_BACKEND_AND_AUTH_REMOVED / SQL_MIGRATIONS_EXTRACTED / RNW_ONLY_WINDOWS_UI / CI_REVALIDATION_PENDING.**
+- Restes ouverts : intégrer les migrations au cycle de vie du serveur avec procédure de sauvegarde/restauration ; fournir un packaging RNW installable (MSIX) ; remplacer le shell RNW par l'accueil QR/PIN et les parcours métier ; assurer l'offline-first et la synchronisation.
