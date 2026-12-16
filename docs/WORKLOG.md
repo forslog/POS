@@ -2075,3 +2075,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 
 - Ajout de `GET /api/v1/devices/audit`, protégé par le même contrôle administrateur local, pour consulter les événements persistés du cycle de vie des postes.
 - Le journal reste un historique JSON local modifiable par l'administrateur système : il n'est pas inviolable et ne remplace pas un journal de sécurité externe.
+
+
+## Tests d'intégration HTTP de l'administration des postes — 16/12/2026
+
+- Ajout d'un utilitaire de test Tower pour exercer le vrai routeur Axum sans démarrer PostgreSQL : pool SQLx lazy, registre et runtime de démonstration isolés dans le répertoire temporaire.
+- Test de routes : secret admin non configuré = HTTP 503 ; header absent ou incorrect = HTTP 401 ; header correct = HTTP 200.
+- Test de séparation : la demande de pairing reste accessible sur loopback sans secret admin et retourne HTTP 202, sans pour autant approuver le poste ni émettre de credential.
+- Ajout de la dépendance de test Tower uniquement dans `[dev-dependencies]`.
+- README store-server mis à jour avec la route d'audit, les scénarios couverts et les limites.
+- Les commits de code déclenchent une nouvelle CI ; résultat en attente de vérification. Aucun test n'est déclaré vert avant le retour GitHub Actions.
+- Les prochaines lacunes restent : TLS, discovery LAN, stockage sécurisé du credential côté client, UI native d'approbation, limitation de débit, identité nominative de l'administrateur, audit inviolable, registre multi-processus et tests E2E de révocation. Le serveur reste loopback-only.
+- **Statut : ROUTER_TESTS_ADDED / CI_PENDING / LAN_PAIRING_NOT_READY.**
