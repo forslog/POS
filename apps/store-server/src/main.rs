@@ -362,4 +362,21 @@ mod tests {
         assert_eq!(runtime.elapsed_seconds(), 1234);
         assert_eq!(runtime.status().remaining_seconds, Some(demo_policy::DEMO_DURATION_SECONDS - 1234));
     }
+
+    #[tokio::test]
+    async fn failed_checkpoint_does_not_discard_unpersisted_runtime() {
+        let state_path = std::env::temp_dir()
+            .join(format!("pos-demo-checkpoint-{}", std::process::id()));
+        tokio::fs::create_dir_all(&state_path).await.expect("create blocking directory");
+        let mut runtime = DemoRuntime {
+            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 42 },
+            session_started: Some(Instant::now()),
+            state_path: state_path.clone(),
+        };
+        let result = runtime.checkpoint().await;
+        assert!(result.is_err());
+        assert_eq!(runtime.persisted.accumulated_runtime_seconds, 42);
+        assert!(runtime.session_started.is_some());
+        tokio::fs::remove_dir_all(state_path).await.expect("remove test directory");
+    }
 }
