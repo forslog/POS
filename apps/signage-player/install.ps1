@@ -6,11 +6,17 @@ if (-not (Test-Path $exe -PathType Leaf)) {
     throw "SignagePlayer.exe is missing from $source. Extract the complete release ZIP first."
 }
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Forslog\POS\SignagePlayer'
+$taskName = 'Forslog POS Signage Player'
+& schtasks.exe /End /TN $taskName 2>$null | Out-Null
+$running = Get-Process -Name 'SignagePlayer' -ErrorAction SilentlyContinue
+if ($running) {
+    $running | Stop-Process -Force
+    Start-Sleep -Seconds 1
+}
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Name -ne 'install.ps1' } | Copy-Item -Destination $installDir -Force
 $installedExe = Join-Path $installDir 'SignagePlayer.exe'
 if (-not (Test-Path $installedExe -PathType Leaf)) { throw "Installation failed: $installedExe was not copied." }
-$taskName = 'Forslog POS Signage Player'
 $action = '"' + $installedExe + '"'
 & schtasks.exe /Create /TN $taskName /SC ONLOGON /TR $action /F
 if ($LASTEXITCODE -ne 0) { throw "Could not register the per-user logon task (exit code $LASTEXITCODE)." }
