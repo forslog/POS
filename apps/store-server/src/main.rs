@@ -29,7 +29,7 @@ struct AppState {
     demo: Arc<Mutex<DemoRuntime>>,
     devices: Arc<Mutex<devices::DeviceRegistry>>,
     installation: Arc<installation::InstallationIdentity>,
-    admin_token: Arc<Option<String>>, 
+    admin_token: Arc<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -895,6 +895,50 @@ mod tests {
             installation,
             admin_token: Arc::new(admin_token),
         })
+    }
+
+    #[tokio::test]
+    async fn installation_status_exposes_stable_first_run_identity_without_server_election() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let first_response = test_app(None, "installation-status")
+            .await
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/installation/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first_response.status(), StatusCode::OK);
+        let first_body = to_bytes(first_response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let first: installation::InstallationSnapshot =
+            serde_json::from_slice(&first_body).unwrap();
+        assert_eq!(first.role, installation::InstallationRole::FirstRun);
+        assert!(first.cluster_id.is_none());
+        assert_eq!(first.epoch, 0);
+
+        let second_response = test_app(None, "installation-status")
+            .await
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/installation/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let second_body = to_bytes(second_response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let second: installation::InstallationSnapshot =
+            serde_json::from_slice(&second_body).unwrap();
+        assert_eq!(second.installation_id, first.installation_id);
     }
 
     #[tokio::test]
