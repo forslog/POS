@@ -7,6 +7,7 @@ use std::{
 };
 
 mod demo_policy;
+mod devices;
 mod license;
 
 use axum::{
@@ -25,6 +26,7 @@ use tokio::sync::Mutex;
 struct AppState {
     pool: PgPool,
     demo: Arc<Mutex<DemoRuntime>>,
+    devices: Arc<Mutex<devices::DeviceRegistry>>,
 }
 
 #[derive(Serialize)]
@@ -53,6 +55,7 @@ struct Config {
     bind: SocketAddr,
     database_url: String,
     demo_state_path: PathBuf,
+    device_registry_path: PathBuf,
 }
 
 impl Config {
@@ -68,10 +71,14 @@ impl Config {
         let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("pos-demo-state.json"));
+        let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("pos-devices.json"));
         Ok(Self {
             bind,
             database_url: validate_database_url(&database_url)?,
             demo_state_path,
+            device_registry_path,
         })
     }
 }
@@ -257,6 +264,79 @@ async fn sync_status(
     Ok(Json(result))
 }
 
+
+#[derive(Deserialize)]
+struct PairingRequest {
+    device_id: String,
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+struct DeviceAction {
+    device_id: String,
+}
+
+#[derive(Serialize)]
+struct PairingApproved {
+    device_id: String,
+    credential: String,
+    message: &'static str,
+}
+
+async fn request_device_pairing(
+    State(state): State<AppState>,
+    Json(input): Json<PairingRequest>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state.devices.lock().await
+        .request_pairing(input.device_id, input.display_name).await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn list_devices(State(state): State<AppState>) -> Json<Vec<devices::DeviceRecord>> {
+    Json(state.devices.lock().await.list())
+}
+
+async fn approve_device(
+    State(state): State<AppState>,
+    Json(input): Json<DeviceAction>,
+) -> Result<Json<PairingApproved>, (StatusCode, String)> {
+    let credential = state.devices.lock().await.approve(&input.device_id).await
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(Json(PairingApproved {
+        device_id: input.device_id,
+        credential,
+        message: "Conservez ce justificatif sur le poste client ; il ne sera affiché qu'une fois.",
+    }))
+}
+
+async fn revoke_device(
+    State(state): State<AppState>,
+    Json(input): Json<DeviceAction>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state.devices.lock().await.revoke(&input.device_id).await
+        .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn device_gate(
+    State(devices): State<Arc<Mutex<devices::DeviceRegistry>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let device_id = request.headers().get("x-pos-device-id").and_then(|v| v.to_str().ok());
+    let token = request.headers().get("authorization").and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    let (Some(device_id), Some(token)) = (device_id, token) else {
+        return (StatusCode::UNAUTHORIZED, "Poste POS non autorisé").into_response();
+    };
+    match devices.lock().await.authorize(device_id, token).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => (StatusCode::UNAUTHORIZED, "Poste POS non autorisé ou révoqué").into_response(),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "Registre des postes indisponible").into_response(),
+    }
+}
+
 async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> {
     Json(state.demo.lock().await.status())
 }
@@ -341,16 +421,20 @@ fn app(state: AppState) -> Router {
     // Keep all business routes in this gated router as the API grows.
     let business_routes = Router::new()
         .route("/api/v1/sync/status", get(sync_status))
-        .route_layer(middleware::from_fn_with_state(
-            Arc::clone(&state.demo),
-            demo_business_gate,
-        ));
+        .route_layer(middleware::from_fn_with_state(Arc::clone(&state.devices), device_gate))
+        .route_layer(middleware::from_fn_with_state(Arc::clone(&state.demo), demo_business_gate));
 
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(readiness))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
+        // These endpoints are safe only while the listener remains loopback-only.
+        // Do not expose LAN pairing/approval until a protected admin surface and TLS exist.
+        .route("/api/v1/devices/request", post(request_device_pairing))
+        .route("/api/v1/devices", get(list_devices))
+        .route("/api/v1/devices/approve", post(approve_device))
+        .route("/api/v1/devices/revoke", post(revoke_device))
         .merge(business_routes)
         .with_state(state)
 }
@@ -364,6 +448,7 @@ async fn main() -> anyhow::Result<()> {
         .connect(&config.database_url)
         .await?;
     let demo = Arc::new(Mutex::new(DemoRuntime::load(config.demo_state_path).await?));
+    let devices = Arc::new(Mutex::new(devices::DeviceRegistry::load(config.device_registry_path).await?));
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -381,6 +466,7 @@ async fn main() -> anyhow::Result<()> {
         app(AppState {
             pool,
             demo: Arc::clone(&demo),
+            devices: Arc::clone(&devices),
         }),
     )
     .with_graceful_shutdown(shutdown_signal())
