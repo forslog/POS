@@ -31,3 +31,10 @@ The JSON state file is ordinary local storage, not hardware-backed or rollback-r
 ## Planned responsibilities
 
 This process will be the sole LAN gateway and Supabase synchronization worker for product/catalog updates, stock quantities, notifications, delivery tracking and license refresh/validation. LAN clients must call this API; they must not connect directly to PostgreSQL or Supabase for store operations.
+
+
+## Portage transactionnel — prérequis de sécurité identifiés
+
+Les migrations cloud `20261212135848_pos_transactional_register_and_sales.sql`, `20261212140410_pos_transactional_product_catalog.sql` et `20261212140544_pos_transactional_stock_adjustment.sql` définissent déjà des opérations atomiques (ouverture/fermeture de caisse, finalisation vente, catalogue et mouvements de stock), avec contrôle organisation/magasin, rôles, verrouillage et idempotence. Elles sont toutefois des RPC Supabase : elles appellent `auth.uid()`, `organization_members.firebase_uid` et le contexte JWT Supabase. Elles ne sont pas directement exécutables par le PostgreSQL local du serveur.
+
+Avant de les porter, le serveur local doit posséder son propre modèle d'identité/session de poste + utilisateur, son mapping organisation/magasin, ses rôles/scopes et une couche de migrations locale versionnée. Les opérations métier doivent être réécrites en transactions SQL locales à partir des mêmes invariants métier, et non exposées comme proxy des RPC cloud. Les tests doivent couvrir isolation multi-tenant, refus sans session, rôle/scopes, concurrence caisse/stock, idempotence et reprise après crash. Aucun changement Supabase ni schéma local n'est appliqué par cette étape d'audit.
