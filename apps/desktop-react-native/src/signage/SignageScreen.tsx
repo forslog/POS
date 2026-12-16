@@ -167,6 +167,7 @@ export function SignageScreen({ visible }: { visible: boolean }) {
   }
 
   function addDeviceDisplay() {
+    if (!config) return;
     const path = devicePath.trim();
     if (!path) {
       setMessage('Saisissez le chemin matériel Windows stable de cet écran.');
