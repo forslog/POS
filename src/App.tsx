@@ -8,6 +8,7 @@ import type { CourierFilterTab } from './components/CourierView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BrandLogo } from './components/BrandLogo';
 import { AccountPanel } from './components/AccountPanel';
+import { ContactDialog } from './components/ContactDialog';
 import { OnboardingTutorialModal, type TutorialTrackId } from './components/OnboardingTutorialModal';
 import { adjustStockTransaction, closeRegisterSession, createProductTransaction, finalizeSaleTransaction, openRegisterSession, updateProductTransaction } from './lib/posTransactions';
 
@@ -264,6 +265,7 @@ export default function App() {
   const [shopConfig, setShopConfig] = useState<ShopBrandConfig>(DEFAULT_SHOP_CONFIG);
   const [shopOrganizationName, setShopOrganizationName] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
@@ -1966,6 +1968,11 @@ export default function App() {
 
           {/* Zone 3: 1 primary CTA matching dedicated role */}
           <div className="shrink-0 min-w-0 flex items-center gap-1.5 sm:gap-2">
+            <button type="button" onClick={() => setContactOpen(true)}
+              aria-label="Contacter FORSLOG" title="Contacter FORSLOG"
+              className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0">
+              <span>Contact</span>
+            </button>
             <button type="button" onClick={() => setAccountOpen(true)}
               className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-2 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#1B221E] px-2.5 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0">
               <span className="hidden sm:inline">Mon compte</span><span className="sm:hidden">Compte</span>
@@ -1989,6 +1996,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {contactOpen ? <ContactDialog onClose={() => setContactOpen(false)} /> : null}
 
       {/* Mobile-only clean non-sticky space switcher strip */}
       {navSpaces.length > 1 && (
