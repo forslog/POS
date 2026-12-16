@@ -7,6 +7,18 @@
 > HEAD `main` revalidé avant la reprise Populate du 14/12/2026 : `353534f80a43b770cc6b798cca996e6324c23364`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
+## Décision structurante — serveur magasin Rust et interface React Native — 16/12/2026
+
+- HEAD de départ revalidé sur `main` : `6b9cd7200ebb2df59a682e95c500967aa0b2dc95`. Travail documentaire réalisé exclusivement sur `main`.
+- Décision utilisateur enregistrée dans [ADR-002](ADR-002-STORE-SERVER-REACT-NATIVE.md) : service Rust magasin indépendant + PostgreSQL local, API LAN sécurisée, appairage explicite des postes, toutes les écritures caisse/vente/stock/clôture via ce service, outbox et synchronisation cloud opérées uniquement par le serveur.
+- Décision UI : une seule interface métier React Native partagée ; Windows via React Native for Windows, rendu natif sans WebView ; Android migre depuis Capacitor vers React Native. egui reste en place durant la migration puis sera retiré après parité et validation. Le Web/PWA reste un canal distinct sans deuxième caisse métier.
+- Audit code sur le HEAD de départ : `src-tauri/src/local_runtime.rs` provisionne PostgreSQL 18 et Axum, mais reste embarqué au shell Tauri, écoute seulement sur loopback et expose `GET /health`. `local_session.rs` fournit une première session utilisateur sans identité de terminal appairé ni autorisations métier complètes. `server_role.rs` évalue des annonces LAN mais ne réalise pas d'élection/fencing.
+- Audit UI : `apps/desktop-native` est encore egui/eframe et ses clients Rust utilisent Supabase pour les parcours caisse/stock ; Android reste Capacitor. Aucun projet React Native Windows ni serveur magasin indépendant n'est livré à ce stade.
+- Modifications effectuées : ajout de l'ADR-002, alignement du README et marquage de `docs/RUST_DESKTOP_MIGRATION.md` comme historique/supersédé. Aucun code métier, schéma SQL, compte, donnée magasin ou secret n'a été modifié.
+- **Statut : DECISION_RECORDED / IMPLEMENTATION_NOT_STARTED.** Ne pas déclarer les quatre chantiers livrés sur la seule base de cette décision documentaire.
+- Ordre obligatoire : (1) contrat sécurité/API et pairing, (2) extraire le runtime PostgreSQL/Axum dans un service Windows indépendant et ajouter TLS LAN, (3) implémenter les routes transactionnelles métier, (4) centraliser outbox/worker et écran des échecs, (5) créer le client React Native Windows/Android, (6) valider périphériques, migrations, backup/restore et tests multipostes, (7) basculer releases puis retirer egui/Tauri/Capacitor selon la parité.
+- Critères de clôture : aucun accès SQL depuis les clients ; aucune écriture métier ou synchronisation Supabase depuis les clients ; pairing/révocation testés ; toutes les opérations magasin restent locales sans Internet ; tests concurrence/idempotence/crash/reprise/backup-restore ; binaire Windows RN natif sans WebView ; CI verte et recette terrain.
+
 ## Validation CI du chantier authentification native Windows — 15/12/2026
 
 - HEAD contrôlé : `26208af241a3178ec1f5c7d99933fc0ab68350a3` sur `main`.
