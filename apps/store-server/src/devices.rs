@@ -137,7 +137,7 @@ impl DeviceRegistry {
         self.data.devices.insert(
             device_id.clone(),
             DeviceRecord {
-                device_id,
+                device_id: device_id.clone(),
                 display_name,
                 status: DeviceStatus::Pending,
                 requested_at: now,
