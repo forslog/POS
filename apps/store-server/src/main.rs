@@ -289,6 +289,31 @@ struct DeviceRename {
 }
 
 #[derive(Serialize)]
+struct DeviceSummary {
+    device_id: String,
+    display_name: String,
+    status: devices::DeviceStatus,
+    requested_at: u64,
+    approved_at: Option<u64>,
+    last_seen_at: Option<u64>,
+    credential_generation: u64,
+}
+
+impl From<devices::DeviceRecord> for DeviceSummary {
+    fn from(record: devices::DeviceRecord) -> Self {
+        Self {
+            device_id: record.device_id,
+            display_name: record.display_name,
+            status: record.status,
+            requested_at: record.requested_at,
+            approved_at: record.approved_at,
+            last_seen_at: record.last_seen_at,
+            credential_generation: record.credential_generation,
+        }
+    }
+}
+
+#[derive(Serialize)]
 struct PairingApproved {
     device_id: String,
     credential: String,
@@ -309,8 +334,17 @@ async fn request_device_pairing(
     Ok(StatusCode::ACCEPTED)
 }
 
-async fn list_devices(State(state): State<AppState>) -> Json<Vec<devices::DeviceRecord>> {
-    Json(state.devices.lock().await.list())
+async fn list_devices(State(state): State<AppState>) -> Json<Vec<DeviceSummary>> {
+    Json(
+        state
+            .devices
+            .lock()
+            .await
+            .list()
+            .into_iter()
+            .map(DeviceSummary::from)
+            .collect(),
+    )
 }
 
 async fn list_device_audit(State(state): State<AppState>) -> Json<Vec<devices::DeviceAuditEvent>> {
@@ -741,8 +775,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn device_admin_routes_require_admin_secret_but_pairing_request_is_separate() {
-        use axum::body::Body;
+    async fn device_admin_routes_require_admin_secret_and_complete_lifecycle_without_exposing_digest() {
+        use axum::body::{to_bytes, Body};
         use axum::http::{Request, StatusCode};
         use tower::ServiceExt;
 
@@ -758,12 +792,9 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-        let app_with_secret = test_app(
-            Some("0123456789abcdef0123456789abcdef".to_string()),
-            "protected",
-        )
-        .await;
-        let response = app_with_secret
+        let admin_token = "0123456789abcdef0123456789abcdef";
+        let app = test_app(Some(admin_token.to_string()), "protected").await;
+        let response = app
             .clone()
             .oneshot(
                 Request::builder()
@@ -775,7 +806,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
-        let response = app_with_secret
+        let response = app
             .clone()
             .oneshot(
                 Request::builder()
@@ -788,7 +819,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
-        let response = app_with_secret
+        let response = app
             .clone()
             .oneshot(
                 Request::builder()
@@ -804,17 +835,91 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::ACCEPTED);
 
-        let response = app_with_secret
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/devices/approve")
+                    .header("x-pos-admin-token", admin_token)
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"device_id":"terminal-test"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let approved_body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let approved: serde_json::Value = serde_json::from_slice(&approved_body).unwrap();
+        assert_eq!(approved["device_id"], "terminal-test");
+        let credential = approved["credential"].as_str().unwrap();
+        assert_eq!(credential.len(), 43);
+
+        let response = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/api/v1/devices")
-                    .header("x-pos-admin-token", "0123456789abcdef0123456789abcdef")
+                    .header("x-pos-admin-token", admin_token)
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        let list_body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&list_body).unwrap();
+        assert_eq!(listed[0]["status"], "authorized");
+        assert!(listed[0].get("credential_sha256").is_none());
+        assert!(listed[0].get("credential").is_none());
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices/audit")
+                    .header("x-pos-admin-token", admin_token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let audit_body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let audit: serde_json::Value = serde_json::from_slice(&audit_body).unwrap();
+        assert!(audit.as_array().unwrap().iter().any(|event| {
+            event["action"] == "device_approved" && event["device_id"] == "terminal-test"
+        }));
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/devices/revoke")
+                    .header("x-pos-admin-token", admin_token)
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"device_id":"terminal-test"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices")
+                    .header("x-pos-admin-token", admin_token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let list_body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&list_body).unwrap();
+        assert_eq!(listed[0]["status"], "revoked");
+        assert!(credential.len() >= 40);
     }
 
     #[tokio::test]
