@@ -66,6 +66,17 @@ export type SignageConfig = {
     mime_type: string; duration_seconds: number | null; enabled: boolean;
   }[];
 };
+export type SignageMonitor = {
+  device_path: string;
+  gdi_name: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  primary: boolean;
+  observed_at_unix_seconds: number;
+};
 export type SignageSnapshot = { revision: number; config: SignageConfig };
 
 export class StoreApiError extends Error {
@@ -121,6 +132,10 @@ export class StoreApi {
 
   signageConfig(token: string): Promise<SignageSnapshot> {
     return this.request('/api/v1/signage/config', { headers: { 'x-pos-admin-token': token } });
+  }
+
+  signageMonitors(token: string): Promise<SignageMonitor[]> {
+    return this.request('/api/v1/signage/monitors', { headers: { 'x-pos-admin-token': token } });
   }
 
   saveSignageConfig(token: string, revision: number, config: SignageConfig): Promise<SignageSnapshot> {
