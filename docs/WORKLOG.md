@@ -1898,3 +1898,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - L'exécutable egui actuel reste inchangé et demeure la version Windows distribuable jusqu'à la parité complète.
 - Référence de versions : React Native Windows 0.85.4 / React Native 0.85.3. Pré-requis documentés par Microsoft : Visual Studio 2026, .NET 10, Windows App SDK 1.8.
 - **Statut : RNW_FOUNDATION_COMMITTED / WINDOWS_NATIVE_PROJECT_GENERATION_AND_BUSINESS_MIGRATION_OPEN.**
+
+
+## Portage RNW — client Windows connecté aux premières API Rust — 16/12/2026
+
+- Audit du code réel : serveur magasin limité à `/health`, `/ready`, `/api/v1/demo/status`, `/api/v1/demo/start` et `/api/v1/sync/status`. La dernière route est protégée par la gate Démo ; aucune API de vente, paiement, stock, clôture, pairing ou authentification n'existe encore dans ce service.
+- Ajout de `app.json` et `react-native.config.js` pour permettre la génération du projet RNW Windows.
+- Ajout d'un client API TypeScript typé pour les routes réellement présentes. L'interface interroge maintenant santé, readiness PostgreSQL et statut Démo, et peut démarrer la Démo si PostgreSQL est prêt. Les erreurs HTTP sont affichées ; aucune vente n'est simulée.
+- Ajout d'une CI Windows dédiée : installation des dépendances RNW, vérification TypeScript, génération du projet natif et build Release.
+- Mise à jour de ce README, du README racine et de l'ADR/registre pour distinguer précisément le shell migré des parcours métier encore ouverts.
+- Aucun TPM, aucune modification Supabase et aucun changement de l'exécutable egui publié.
+- **À valider par CI :** génération du projet natif et build Release RNW ; aucun résultat vert ne peut être revendiqué avant la fin du workflow.
+- **Statut : RNW_SHELL_CONNECTED_TO_EXISTING_STORE_APIS / BUSINESS_PORTING_PENDING / WINDOWS_BUILD_PENDING.**
