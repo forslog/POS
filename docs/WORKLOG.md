@@ -2261,3 +2261,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - La migration locale n'est pas auto-appliquée au démarrage ; elle doit être appliquée avec la procédure PostgreSQL avant utilisation. L'API échoue fermée si le schéma manque.
 - Non livré : console RNW, inventaire natif DisplayConfig, fenêtres Win32, décodage WIC/Media Foundation, player isolé, cache offline et sync Supabase. Le serveur reste loopback-only.
 - Statut : SIGNAGE_LOCAL_CONFIG_API_IMPLEMENTED / MIGRATION_PENDING / CI_PENDING / NATIVE_PLAYER_NOT_STARTED.
+
+
+## RNW — premier lancement natif — 16/12/2026
+
+- La page d'entrée par défaut est désormais Accueil (au lieu de Caisse).
+- Ajout de l'accueil première installation, des raccourcis Contact / À propos et d'une présentation honnête du parcours QR/PIN : activation non disponible tant que le service sécurisé d'émission/vérification n'est pas implémenté ; aucun QR/PIN fictif.
+- L'essai de 15 jours peut être lancé depuis l'accueil lorsque le serveur local et PostgreSQL sont prêts ; le client interroge le service au montage et rafraîchit l'état local.
+- Suppression de la formulation trompeuse selon laquelle l'ancien binaire egui resterait en production.
+- Les coordonnées Contact restent à configurer par l'éditeur ; aucune coordonnée inventée.
+- **Statut : RNW_FIRST_RUN_SHELL_DELIVERED / COMMERCIAL_QR_PIN_BACKEND_NOT_IMPLEMENTED / CI_PENDING.**
