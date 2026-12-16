@@ -310,7 +310,8 @@ async fn demo_business_gate(
                 message:
                     "La période de démonstration est terminée. Activez une licence pour continuer.",
             }),
-        ).into_response(),
+        )
+            .into_response(),
     }
 }
 
