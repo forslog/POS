@@ -692,13 +692,24 @@ pub fn spawn_backend(tx: tokio::sync::mpsc::UnboundedSender<Msg>) -> CmdSender {
                                             queued: false,
                                             rpc_body: body,
                                         }),
-                                        Err(ApiError::Network(_)) => Ok(CheckoutOutcome {
-                                            preview_sale: preview.sale.clone(),
-                                            preview_movements: preview.movements.clone(),
-                                            sale: preview.sale.clone(),
-                                            queued: true,
-                                            rpc_body: body,
-                                        }),
+                                        Err(ApiError::Network(_)) => {
+                                            // Revalidate with the offline stock rule before queuing.
+                                            let mut offline = input.clone();
+                                            offline.is_online = false;
+                                            match finalize_pos_sale(offline) {
+                                                Ok(local) => Ok(CheckoutOutcome {
+                                                    preview_sale: local.sale.clone(),
+                                                    preview_movements: local.movements,
+                                                    sale: local.sale,
+                                                    queued: true,
+                                                    rpc_body: body,
+                                                }),
+                                                Err(err) => Err(ApiError::Business(format!(
+                                                    "{} — {}",
+                                                    err.code, err.message
+                                                ))),
+                                            }
+                                        },
                                         Err(err) => Err(err),
                                     }
                                 }
