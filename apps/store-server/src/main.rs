@@ -8,8 +8,8 @@ use std::{
 
 mod demo_policy;
 mod devices;
-mod license;
 mod installation;
+mod license;
 
 use axum::{
     extract::{Request, State},
@@ -718,9 +718,8 @@ async fn main() -> anyhow::Result<()> {
     let devices = Arc::new(Mutex::new(
         devices::DeviceRegistry::load(config.device_registry_path).await?,
     ));
-    let installation = Arc::new(
-        installation::InstallationIdentity::load(config.installation_state_path).await?,
-    );
+    let installation =
+        Arc::new(installation::InstallationIdentity::load(config.installation_state_path).await?);
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
