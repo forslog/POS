@@ -1,14 +1,22 @@
 
 
+## Compte à rebours Démo dans l'en-tête Windows RN — 16/12/2026
+
+- `apps/desktop-react-native/App.tsx` : affichage d'un badge Démo dans la barre supérieure lorsque l'essai est actif ; compte à rebours local mis à jour chaque seconde, passage à l'état expiré à zéro et affichage jours/heures/minutes.
+- Le serveur demeure la source d'autorité : le client recharge `GET /api/v1/demo/status` lors de l'actualisation de connexion ; le compte à rebours local ne crée aucune licence et ne contourne pas la gate serveur.
+- Aucun écran QR/PIN, import/export ou API métier supplémentaire n'a été simulé.
+- Commit : `457c465a4b9ca110951c83c33e603c56be45788d`. CI et Pages du SHA exact en attente au moment de l'inscription.
+- **Statut : WINDOWS_HEADER_COUNTDOWN_IMPLEMENTED / CI_PENDING.**
+
 ## Mode Démo local — correction du compteur calendaire — 16/12/2026
 
 - Audit du code réel : le serveur avait déjà `GET /api/v1/demo/status` et `POST /api/v1/demo/start`, mais son compteur utilisait `Instant` + runtime cumulé ; les périodes d'arrêt n'étaient pas décomptées. La gate ne couvrait que `/api/v1/sync/status`.
 - Correction sur `main` : le compteur est maintenant fondé sur l'heure de début persistée et le temps calendaire ; le checkpoint conserve un plancher du dernier temps observé et un ancrage monotone pendant l'exécution pour limiter l'effet d'un recul simple de l'horloge. Les anciens fichiers sont migrés une seule fois en préservant le runtime déjà consommé ; leur ancien downtime est irrécupérable.
 - Tests ajoutés : arrêt du serveur n'interrompt plus le décompte calendaire ; un dernier temps observé supérieur à l'heure courante empêche de rallonger l'essai par recul d'horloge.
 - La politique de droits distingue désormais `DataRecovery` de `Business` : l'import/export de récupération doit rester autorisé après expiration. **Aucun endpoint d'import/export n'existe encore**, donc cette règle de politique n'est pas encore un parcours utilisateur livré.
-- Toujours non raccordés : écran initial complet avec activation QR/PIN, import/export réel, affichage du temps restant dans l'en-tête, verrouillage exhaustif de toutes les futures routes métier et licence commerciale signée. Le JSON local reste modifiable par un utilisateur ayant accès au disque ; aucune garantie anti-clonage/anti-rollback forte n'est revendiquée.
+- Toujours non raccordés : écran initial complet avec activation QR/PIN, import/export réel, verrouillage exhaustif des futures routes métier et licence commerciale signée. Le compte à rebours est maintenant affiché dans l'en-tête Windows RN et décrémente chaque seconde ; l'état serveur reste la source de vérité au rafraîchissement. Le JSON local reste modifiable par un utilisateur ayant accès au disque ; aucune garantie anti-clonage/anti-rollback forte n'est revendiquée.
 - Aucun changement de données Supabase, aucune mutation de données métier, aucune action Populate et aucun changement de protection payante.
-- **Statut : CALENDAR_TRIAL_IMPLEMENTED / POLICY_RECOVERY_DEFINED / RECOVERY_AND_ACTIVATION_UI_PENDING / CI_PENDING.**
+- **Statut : CALENDAR_TRIAL_IMPLEMENTED / WINDOWS_HEADER_COUNTDOWN_CONNECTED / POLICY_RECOVERY_DEFINED / RECOVERY_ENDPOINTS_AND_ACTIVATION_UI_PENDING / CI_PENDING_FOR_LATEST_UI_COMMIT.**
 
 ## Mode Démo première ouverture et récupération des données — 16/12/2026
 
