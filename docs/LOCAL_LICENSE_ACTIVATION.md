@@ -158,3 +158,12 @@ unlicensed, demo_active, demo_expired, activation_pending, active, offline_grace
 - Pour une licence multipostes, le serveur hôte reste lié à son matériel ; les terminaux LAN supplémentaires ne sont admis que par enrôlement individuel auprès de ce serveur et dans la limite du quota signé. Ils ne peuvent pas réutiliser la licence du serveur comme une licence autonome.
 - Critère négatif obligatoire : installer/copier la même licence sur un second PC sans réseau doit échouer avant l'ouverture des fonctions métier ; le test doit aussi échouer après copie complète du disque ou restauration d'une image.
 - Cette clarification confirme la règle de monoposte déjà décrite ci-dessus ; elle ne constitue pas une preuve que le contrôle matériel est déjà implémenté dans le binaire Windows distribué.
+
+## Exigence confirmée — Démo multiposte LAN limitée et blocage total à expiration — 16/12/2026
+
+- Pendant les 15 jours de Démo, le serveur local peut accepter des postes POS sur le réseau LAN, dans une limite stricte de **3 postes**. Le serveur Rust doit faire respecter le quota côté API ; le frontend ne constitue pas une barrière.
+- À l'expiration de l'essai, l'installation passe à `demo_expired` et **tout le logiciel est verrouillé** : caisse, gestion, opérations métier, accès des clients LAN et import/export depuis l'application. Aucun poste client ne peut continuer à utiliser le serveur en contournant l'état du poste hôte.
+- Seul l'écran/parcours d'activation d'une licence reste accessible. Une licence valide rétablit l'accès selon ses propres droits et quotas.
+- Les données locales restent conservées intactes ; le verrouillage n'entraîne ni suppression ni chiffrement automatique. Leur accès applicatif reprend après activation valide.
+- Le quota de 3 postes est confirmé ; le comptage exact (serveur hôte inclus ou trois terminaux clients en plus du serveur) reste à préciser avant de figer le contrôle de capacité.
+- Critères de test : autoriser au plus trois postes selon la règle de comptage validée ; refuser le poste suivant ; à l'expiration, refuser toutes les requêtes métier et LAN, y compris depuis des sessions déjà ouvertes ; conserver uniquement l'activation ; vérifier qu'aucune donnée n'est supprimée.
