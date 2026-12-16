@@ -6,7 +6,7 @@ Client Windows rendu par React Native for Windows (Fabric) et contrôles natifs.
 
 ## Versions
 
-- React Native : 0.85.3
+- React Native : 0.85.3 (peer dependency React 19.2.3)
 - React Native Windows : 0.85.4
 - TypeScript strict, Babel et Metro.
 - Dépendances RN et presets épinglés sur la même ligne 0.85.
