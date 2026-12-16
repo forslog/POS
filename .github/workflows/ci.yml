@@ -153,3 +153,26 @@ jobs:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+
+  build-windows-react-native:
+    name: Build React Native for Windows (native)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop-react-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/desktop-react-native/package-lock.json
+      - name: Install React Native dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Generate native Windows project
+        run: npm run windows:init
+      - name: Build native Windows Release
+        run: npx react-native run-windows --release --no-packager
