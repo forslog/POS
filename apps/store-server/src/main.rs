@@ -1024,6 +1024,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_demo_start_persistence_does_not_leave_trial_started_in_memory() {
+        let root = std::env::temp_dir().join(format!("pos-demo-start-failure-{}", Uuid::new_v4()));
+        let state_path = root.join("demo.json");
+        tokio::fs::create_dir_all(state_path.with_extension("json.tmp"))
+            .await
+            .expect("create blocking temp path");
+        let demo = Arc::new(Mutex::new(DemoRuntime {
+            persisted: PersistedDemo::default(),
+            session_started: None,
+            session_epoch_anchor: None,
+            state_path,
+        }));
+        let devices = Arc::new(Mutex::new(
+            devices::DeviceRegistry::load(root.join("devices.json"))
+                .await
+                .expect("device registry"),
+        ));
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://pos:pos@127.0.0.1/pos")
+            .expect("lazy test pool");
+        let state = AppState {
+            pool,
+            demo: Arc::clone(&demo),
+            devices,
+            admin_token: Arc::new(None),
+        };
+
+        let result = start_demo(State(state)).await;
+        assert!(result.is_err());
+        let guard = demo.lock().await;
+        assert!(!guard.persisted.started);
+        assert_eq!(guard.status().status, "not_started");
+        drop(guard);
+        tokio::fs::remove_dir_all(root).await.expect("cleanup test files");
+    }
+
+    #[tokio::test]
     async fn failed_checkpoint_does_not_discard_unpersisted_runtime() {
         let state_path =
             std::env::temp_dir().join(format!("pos-demo-checkpoint-{}", std::process::id()));
