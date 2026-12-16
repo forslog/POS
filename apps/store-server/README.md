@@ -76,3 +76,9 @@ See docs/LAN_SERVER_ELECTION.md for first-install discovery, explicit client pai
 ## Algeria fiscal profile (planned, not implemented)
 
 See docs/fiscal/ALGERIA_DZA_2026.md for the Algeria 2026 profile requirements, DZD defaults, tax-regime selection, VAT applicability, IFU treatment, article 51 bis safeguards and immutable fiscal snapshots. This is not a claim of fiscal certification or delivered country compliance.
+
+## Approved POS devices (first implementation)
+
+The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PATH` (default `pos-devices.json`). A terminal can request pairing with `POST /api/v1/devices/request`; it remains pending and receives no business access. A local operator can inspect `GET /api/v1/devices`, approve with `POST /api/v1/devices/approve`, and revoke with `POST /api/v1/devices/revoke`. Approval returns a random opaque bearer credential once; only its SHA-256 digest is persisted. Business API requests must include `x-pos-device-id` and `Authorization: Bearer <credential>`. Revocation invalidates the credential immediately.
+
+**Security boundary:** these pairing/admin endpoints are currently only safe because the server rejects non-loopback binds. They are not yet a LAN-ready administrator UI or authenticated TLS protocol. Do not change the bind restriction or expose these endpoints on a LAN until TLS, a protected administrator approval surface, rate limiting, audit events, and end-to-end tests are delivered. This first slice is device authorization only; it does not replace local user login or role authorization.
