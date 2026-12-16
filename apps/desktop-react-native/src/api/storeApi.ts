@@ -1,5 +1,12 @@
 export type HealthResponse = { status: 'ok'; service: string };
 export type ReadinessResponse = { status: 'ready' | 'not_ready'; database: 'connected' | 'unavailable' };
+export type InstallationStatus = {
+  installation_id: string;
+  cluster_id: string | null;
+  role: 'first_run' | 'discovery' | 'standalone_server' | 'client_pending' | 'client' | 'server_conflict' | 'transfer_backup' | 'transfer_pending' | 'fenced' | 'recovery_required';
+  epoch: number;
+  created_at_unix_seconds: number;
+};
 export type DemoStatus = {
   status: 'not_started' | 'active' | 'expired';
   remaining_seconds: number | null;
@@ -50,6 +57,10 @@ export class StoreApi {
 
   readiness(): Promise<ReadinessResponse> {
     return this.request('/ready');
+  }
+
+  installationStatus(): Promise<InstallationStatus> {
+    return this.request('/api/v1/installation/status');
   }
 
   demoStatus(): Promise<DemoStatus> {
