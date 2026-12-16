@@ -1,0 +1,36 @@
+name: Store server — Rust validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/store-server/**"
+      - ".github/workflows/store-server.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/store-server/**"
+      - ".github/workflows/store-server.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Format, tests and build (store-server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --manifest-path apps/store-server/Cargo.toml -- --check
+      - name: Run store-server tests
+        run: cargo test --manifest-path apps/store-server/Cargo.toml
+      - name: Build store-server
+        run: cargo build --manifest-path apps/store-server/Cargo.toml --release
