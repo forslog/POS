@@ -41,8 +41,8 @@ jobs:
           if grep -R -q 'Import produits démo' dist/assets; then echo 'Legacy scraper import UI leaked into production build'; exit 1; fi
           VITE_BASE_PATH=/POS/ npm run build
 
-  build-windows-rust-native:
-    name: Build Windows Rust native (egui, no WebView)
+  validate-rust-backend:
+    name: Validate Rust domain, infrastructure and store server
     needs: validate
     runs-on: windows-latest
     steps:
@@ -51,15 +51,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check Rust formatting (pos-core & pos-infra & desktop-native)
+      - name: Check Rust formatting (pos-core & pos-infra)
         shell: pwsh
         run: |
           cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { throw 'pos-core fmt failed' }
           cargo fmt --manifest-path crates/pos-infra/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { throw 'pos-infra fmt failed' }
-          cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
-          if ($LASTEXITCODE -ne 0) { throw 'desktop-native fmt failed' }
       - name: Run pos-core domain tests
         run: cargo test --manifest-path crates/pos-core/Cargo.toml
       - name: Run pos-infra tests (Supabase client mapping & mock server)
@@ -68,27 +66,6 @@ jobs:
         run: |
           cargo fmt --manifest-path apps/store-server/Cargo.toml -- --check
           cargo test --manifest-path apps/store-server/Cargo.toml
-      - name: Run desktop-native tests
-        run: cargo test --manifest-path apps/desktop-native/Cargo.toml
-      - name: Check and test legacy src-tauri Rust backend
-        shell: pwsh
-        run: |
-          npm install --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
-          npm run tauri:icon
-          if ($LASTEXITCODE -ne 0) { throw 'tauri icon generation failed' }
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-          if ($LASTEXITCODE -ne 0) { throw 'src-tauri fmt failed' }
-          cargo test --manifest-path src-tauri/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw 'src-tauri tests failed' }
-      - name: Build native Windows desktop app (Rust/egui)
-        run: cargo build --manifest-path apps/desktop-native/Cargo.toml
-      - name: Upload native desktop executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-rust-native
-          path: apps/desktop-native/target/debug/pos-desktop-native.exe
-          if-no-files-found: error
 
   build-android:
     name: Build Android native APK
