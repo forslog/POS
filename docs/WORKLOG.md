@@ -2329,3 +2329,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Preuves : build WPF self-contained réussi sur le commit `9201862` (workflow `49892725260`). La CI complète avait réussi les jobs Web, Android et Rust sur `603d4b8`, mais le packaging MSIX avait échoué sur la résolution de MSBuild ; le correctif `8971202` est intégré. Le dernier run CI du commit `bb91924` était encore en attente ; la validation complète du SHA courant reste requise.
 - Limites non résolues : la migration signage reste à appliquer dans la base PostgreSQL locale ; l'inventaire/affectation des chemins physiques n'est pas encore exposé dans la console RNW ; le player n'est pas intégré au cycle de vie ni à l'installateur POS ; la synchronisation Supabase des médias/configs, le préflight codec et la recette multi-écrans restent ouverts. Aucun test sur matériel physique, signature Authenticode ou installateur POS complet n'est revendiqué.
 - **Statut : NATIVE_PLAYER_BUILD_VERIFIED / PER_USER_COMPANION_INSTALLER_ADDED / WINDOWS_MSIX_PIPELINE_FIX_PENDING_VALIDATION / NOT_PRODUCTION_READY.**
+
+
+## Digital Signage — reprise hors ligne du dernier état connu — 16/12/2026
+
+- Le player persiste désormais atomiquement les réponses valides de `screens` et `now?screen=...` sous `%LOCALAPPDATA%\Forslog\POS\signage\state`, indexées par SHA-256 du chemin API.
+- En cas d'indisponibilité du store-server, timeout ou réponse HTTP invalide, il recharge le dernier snapshot JSON valide. Le cache média SHA-256 existant permet de continuer la lecture des assets déjà téléchargés ; un média absent reste en attente de téléchargement.
+- Le timeout des appels de configuration est limité à cinq secondes afin qu'une indisponibilité locale ne bloque pas le cycle de réconciliation plusieurs minutes. Le téléchargement média conserve son timeout long.
+- Le fallback offline est journalisé. Le snapshot est remplacé par écriture temporaire puis renommage atomique ; une erreur de cache n'empêche pas d'utiliser une réponse serveur valide.
+- Documentation mise à jour dans `apps/signage-player/README.md` et `docs/SIGNAGE_SPEC.md`.
+- Validation : compilation du player sur le commit précédent `9201862` réussie ; la compilation du nouveau fallback offline est déclenchée par le workflow `signage-player` run `49893261428` et reste à confirmer.
+- **Limites :** pas de quota/LRU, pinning média, sync Supabase, préchargement ou préflight codec. Si le snapshot est absent et le store-server indisponible au premier lancement, le player ne peut pas inventer une configuration d'écran.
+- **Statut : LAST_KNOWN_STATE_OFFLINE_RECOVERY_IMPLEMENTED / BUILD_PENDING / NOT_PRODUCTION_READY.**
