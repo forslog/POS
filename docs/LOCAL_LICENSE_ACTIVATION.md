@@ -1,17 +1,17 @@
 # Activation locale et licences POS — spécification
 
 ## Objectif
-Une installation POS doit pouvoir être activée sans accès Internet. L'écran d'accueil reste verrouillé tant qu'une licence valide n'a pas été installée, mais l'écran d'activation, l'identité de l'installation et les opérations locales de vérification restent disponibles hors ligne. Cette spécification complète le modèle multi-clients ; elle ne signifie pas que le parcours est déjà livré.
+Une installation POS doit pouvoir démarrer et être testée sans accès Internet ni licence commerciale. À la première ouverture, l'écran propose deux parcours visibles : activation par QR code + PIN, ou « Commencer à tester » en mode Démo. Le mode Démo autorise l'utilisation locale de test ainsi que l'import et l'export des données. Cette spécification complète le modèle multi-clients ; elle ne signifie pas que le parcours est déjà livré.
 
 ## Principe produit prioritaire : local-first, licence obligatoire, Google facultatif
 
-Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est la seule condition d'accès à l'utilisation locale de la caisse.** Une connexion Google/Supabase n'est jamais exigée pour démarrer, ouvrir une session locale, vendre, gérer le stock ou consulter les données locales autorisées par la licence.
+Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est nécessaire pour l'exploitation sous licence ; elle n'est pas nécessaire pour commencer un essai en mode Démo.** En Démo, les fonctions locales de test et l'import/export de données sont accessibles sans connexion cloud. Une connexion Google/Supabase n'est jamais exigée pour démarrer ou utiliser les fonctions locales.
 
 ### Parcours au premier démarrage — essai de démonstration de 15 jours
-1. Au premier lancement effectif d'une nouvelle installation, le moteur local crée et persiste une date de début d'essai et une identité d'installation. Le logiciel ne dépend pas d'Internet pour démarrer ce compteur.
-2. En l'absence de licence commerciale, POS s'ouvre en **mode Démo pendant 15 jours calendaires**. Le mode Démo est utilisable localement et hors ligne ; l'interface affiche clairement le temps restant et propose en permanence « Activer par QR code ».
+1. Au premier lancement effectif d'une nouvelle installation, le moteur local crée et persiste une date de début d'essai et une identité d'installation. L'écran initial présente « Activer par QR code + PIN » et « Commencer à tester ». Le logiciel ne dépend pas d'Internet pour démarrer ce compteur.
+2. En l'absence de licence commerciale, le bouton « Commencer à tester » ouvre le **mode Démo pendant 15 jours calendaires**. Le mode Démo est utilisable localement et hors ligne ; l'interface affiche clairement le temps restant et propose en permanence « Activer par QR code ». Le mode Démo autorise les opérations locales nécessaires à l'essai et l'import/export des données.
 3. L'essai est lié à l'installation/appareil et protégé contre la réinitialisation triviale (suppression des fichiers, réinstallation, recul de l'horloge ou copie du dossier). Le temps fiable maximal observé est conservé de façon protégée ; les limites de protection TPM/stockage sécurisé sont explicites. Une réinstallation ne doit pas accorder automatiquement un nouvel essai.
-4. À l'expiration des 15 jours, le logiciel passe en état `demo_expired` et verrouille intégralement l'accès aux espaces métier, à la consultation des données, aux ventes, à l'export et à toute récupération des données depuis l'application. Seul l'écran d'activation (saisie PIN, lecture/import du QR de licence et aide strictement nécessaire à l'activation) reste accessible. Les données restent conservées localement sans suppression ni chiffrement automatique ; elles ne sont toutefois pas accessibles tant qu'une licence valide n'a pas été activée.
+4. À l'expiration des 15 jours, le logiciel passe en état `demo_expired` et bloque les opérations métier de démonstration. L'écran permet toujours l'activation et conserve un **espace de récupération des données** autorisant l'export des données locales ainsi que l'import d'une sauvegarde/données à restaurer. L'import/export de récupération ne doit jamais être bloqué par l'expiration de la Démo. Les données restent conservées localement sans suppression ni chiffrement automatique. La reprise des opérations métier normales nécessite une licence valide.
 5. À tout moment pendant l'essai, et après son expiration, l'utilisateur peut activer le logiciel par le parcours QR + PIN émis par l'application Android du rôle Owner (voir ci-dessous).
 6. Après activation valide, le mode Démo est remplacé par la licence attribuée et la caisse fonctionne localement, même sans Internet, selon les droits et la fenêtre offline de cette licence.
 7. Si une licence valide est déjà présente, POS ouvre directement la caisse en mode local sans repasser en Démo et sans attendre réseau.
@@ -66,7 +66,7 @@ Chaque licence contient au minimum :
 - version du format, key_id, nonce consommé et signature.
 
 ### Abonnement
-La licence d'abonnement a une échéance contractuelle. Elle peut continuer à fonctionner hors ligne jusqu'à offline_valid_until, avec une période de grâce explicite. Une reconnexion est nécessaire pour renouveler le cache signé. À l'expiration, le logiciel ne supprime ni ne chiffre automatiquement les données du client ; en état `demo_expired`, aucune lecture, exportation ou récupération n'est accessible depuis POS. L'accès aux données est rétabli uniquement après activation d'une licence valide.
+La licence d'abonnement a une échéance contractuelle. Elle peut continuer à fonctionner hors ligne jusqu'à offline_valid_until, avec une période de grâce explicite. Une reconnexion est nécessaire pour renouveler le cache signé. À l'expiration, le logiciel ne supprime ni ne chiffre automatiquement les données du client. En état `demo_expired`, les opérations métier sont bloquées mais l'import/export de récupération reste accessible afin que le client puisse récupérer ou restaurer ses données. L'exploitation normale reprend après activation d'une licence valide.
 
 ### À vie
 La licence à vie n'a pas d'échéance de droit d'utilisation (expires_at = null). Elle reste soumise au périmètre matériel et aux quotas achetés. La maintenance, les mises à jour majeures, le support et les services cloud peuvent rester des contrats séparés et limités dans le temps. « À vie » ne signifie pas mises à jour et cloud illimités.
@@ -113,10 +113,19 @@ Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/An
 - Émission en ligne nécessaire côté Founder, mais activation du POS possible hors ligne par échange QR/PIN.
 
 ## États de licence
-unlicensed, activation_pending, active, offline_grace, expired, suspended, revoked, invalid. Les états ne doivent jamais être déduits d'un simple booléen frontend. Le moteur Rust est l'autorité locale pour l'application de la licence.
+unlicensed, demo_active, demo_expired, activation_pending, active, offline_grace, expired, suspended, revoked, invalid. Les états ne doivent jamais être déduits d'un simple booléen frontend. Le moteur Rust est l'autorité locale pour l'application de la licence.
+
+### Matrice d'accès Démo
+- `unlicensed` : l'écran de première ouverture propose l'activation QR/PIN et « Commencer à tester ».
+- `demo_active` : fonctions locales de test autorisées ; import et export des données autorisés ; l'interface indique clairement le statut Démo et le temps restant.
+- `demo_expired` : opérations métier de test bloquées ; activation et import/export de récupération toujours autorisés ; aucune donnée n'est supprimée.
+- `active` / `offline_grace` : fonctions selon les droits et quotas du paquet de licence.
+- `suspended` / `revoked` / `invalid` : exploitation bloquée ; export de récupération des données locales maintenu, sous contrôle local, afin d'éviter toute prise d'otage des données.
 
 ## Critères d'acceptation
-- Première installation sans Internet : écran QR + dix cases visible, sans écran blanc ni blocage sur Supabase.
+- Première installation sans Internet : écran proposant QR/PIN et bouton « Commencer à tester », sans écran blanc ni blocage sur Supabase.
+- Le bouton Démo ouvre les fonctions locales de test sans licence ; import/export des données fonctionnent pendant l'essai.
+- Après expiration de la Démo, les opérations métier sont bloquées mais l'import/export de récupération reste accessible.
 - Activation réussie par QR/PIN sans réseau sur le poste POS.
 - Mauvais PIN, PIN expiré, PIN rejoué, nonce rejoué et paquet altéré refusés.
 - Paquet signé pour une autre installation ou empreinte de clé matérielle refusé.
