@@ -1856,3 +1856,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Mise à jour de `apps/store-server/src/demo_policy.rs` : la fonction pure reçoit désormais `Option<u64>` représentant les secondes cumulées d'exécution. Elle retourne le temps restant ou l'état expiré. Tests ajoutés pour la limite exacte et la suspension/reprise.
 - Limite restante : la politique n'est pas encore branchée à un compteur monotone persistant et protégé contre rollback, ni au middleware serveur. La gestion des arrêts brutaux doit être traitée par checkpoints fréquents ; la fenêtre depuis le dernier checkpoint peut sinon ne pas être comptabilisée.
 - **Statut : ACTIVE_RUNTIME_POLICY_UPDATED / SECURE_PERSISTENCE_AND_SERVER_ENFORCEMENT_OPEN.**
+
+
+## Compteur de Démo local — première tranche runtime — 16/12/2026
+
+- Ajout d'un état local JSON configurable par `POS_DEMO_STATE_PATH` (défaut `pos-demo-state.json`) : démarrage explicite, secondes d'exécution cumulées et reprise au redémarrage.
+- Le serveur mesure uniquement le temps où son processus fonctionne via `std::time::Instant`. Le PC éteint ne consomme donc pas le quota.
+- Checkpoint toutes les 10 secondes, écriture temporaire + synchronisation du fichier, et checkpoint final à l'arrêt gracieux. Le démarrage du trial est sauvegardé avant que l'API confirme son succès.
+- API ajoutée : `GET /api/v1/demo/status` et `POST /api/v1/demo/start`. Le statut expose `not_started`, `active` avec `remaining_seconds`, ou `expired`.
+- Tests unitaires ajoutés pour la reprise sans progression lorsque le service est arrêté.
+- Limites non résolues : fichier JSON ordinaire modifiable/copiable, donc pas de protection TPM/anti-rollback ; perte possible d'au plus environ 10 secondes lors d'un arrêt brutal ; aucune middleware ne bloque encore les routes métier/sessions LAN ; pas encore de branchement du compteur dans le header Web ou dans l'interface Windows native ; le serveur reste loopback-only.
+- **Statut : RUNTIME_COUNTER_AND_STATUS_API_ADDED / HARDWARE_PROTECTION_BUSINESS_ENFORCEMENT_UI_BINDING_AND_CI_VALIDATION_OPEN.**
