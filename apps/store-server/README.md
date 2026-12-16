@@ -147,3 +147,16 @@ Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HT
 ### Import des médias
 
 Définir `POS_SIGNAGE_MEDIA_DIR`, y déposer des fichiers JPEG, PNG, WebP ou MP4 (200 Mo maximum chacun), puis appeler `POST /api/v1/signage/media/import` (ou le bouton « Importer le dossier » de la console). Le codec des vidéos n'est pas vérifié.
+
+
+## Lecteur d'affichage natif Windows
+
+Le lecteur autonome `apps/signage-player` utilise WPF et le moteur média Windows via `MediaElement`, sans WebView. Il ouvre une fenêtre sans bordure par écran configuré, met les médias en cache après vérification SHA-256 et conserve la dernière diffusion lorsque le serveur local devient temporairement indisponible.
+
+Lancement PowerShell :
+
+```powershell
+dotnet run --project apps/signage-player -c Release
+```
+
+Le serveur doit écouter sur loopback et la migration signage doit être appliquée. Les sélecteurs `primary` et `any_secondary` sont résolus sur les écrans Windows actifs. Le sélecteur `device_path` est actuellement rapproché du nom GDI `\\.\DISPLAYn`, qui peut changer après reconnexion d'un écran. Le son des vidéos reste désactivé dans cette première version ; la compatibilité MP4 dépend des codecs Windows installés.

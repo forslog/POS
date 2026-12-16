@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Screen = System.Windows.Forms.Screen;
+
+namespace Pos.Signage;
+
+static class Server
+{
+    static readonly HttpClient Http = new() { BaseAddress = new Uri("http://127.0.0.1:8765/api/v1/signage/player/"), Timeout = TimeSpan.FromMinutes(5) };
+    static readonly string Cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Forslog", "POS", "signage", "cache");
+    public static async Task<JsonElement> Json(string path) { using var doc = JsonDocument.Parse(await Http.GetStringAsync(path)); return doc.RootElement.Clone(); }
+    public static async Task<string> Media(string sha, bool video)
+    {
+        if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) throw new InvalidDataException("SHA-256 invalide");
+        Directory.CreateDirectory(Cache);
+        var target = Path.Combine(Cache, sha + (video ? ".mp4" : ".img"));
+        if (File.Exists(target)) {
+            var old = await File.ReadAllBytesAsync(target);
+            if (Convert.ToHexString(SHA256.HashData(old)).Equals(sha, StringComparison.OrdinalIgnoreCase)) return target;
+            File.Delete(target);
+        }
+        var bytes = await Http.GetByteArrayAsync("media/" + sha);
+        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Média corrompu");
+        var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        await File.WriteAllBytesAsync(temp, bytes);
+        File.Move(temp, target, true);
+        return target;
+    }
+    public static BitmapImage Picture(string path)
+    {
+        var image = new BitmapImage();
+        image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.UriSource = new Uri(path); image.EndInit(); image.Freeze();
+        return image;
+    }
+}
+
+sealed class PlayerWindow : Window
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    readonly Grid media = new(), banners = new();
+    readonly List<(TextBlock Block, string Template)> texts = new();
+    readonly DispatcherTimer wait = new();
+    JsonElement now;
+    string state = "", itemSignature = "";
+    int index = -1, generation;
+    public System.Drawing.Rectangle ScreenBounds { get; }
+
+    public PlayerWindow(System.Drawing.Rectangle bounds)
+    {
+        ScreenBounds = bounds; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        ShowActivated = false; ShowInTaskbar = false; Background = Brushes.Black; Cursor = Cursors.None;
+        var root = new Grid(); root.Children.Add(media); root.Children.Add(banners); Content = root;
+        SourceInitialized += (_, _) => SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0014);
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Application.Current.Shutdown(); };
+        wait.Tick += (_, _) => Next();
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        clock.Tick += (_, _) => UpdateClock(); clock.Start();
+        SizeChanged += (_, _) => DrawBanners();
+        Closed += (_, _) => { generation++; wait.Stop(); clock.Stop(); media.Children.Clear(); banners.Children.Clear(); };
+    }
+
+    public void Apply(JsonElement data)
+    {
+        var next = data.GetRawText(); if (next == state) return;
+        state = next; now = data; DrawBanners();
+        var signature = data.ValueKind == JsonValueKind.Object ? data.GetProperty("items").GetRawText() : "";
+        if (signature == itemSignature) return;
+        itemSignature = signature; index = -1; Next();
+    }
+
+    void Retry(double seconds) { wait.Interval = TimeSpan.FromSeconds(seconds); wait.Start(); }
+
+    async void Next()
+    {
+        wait.Stop(); var mine = ++generation;
+        if (now.ValueKind != JsonValueKind.Object || now.GetProperty("items").GetArrayLength() == 0) { media.Children.Clear(); return; }
+        var list = now.GetProperty("items"); var count = list.GetArrayLength();
+        if (!now.GetProperty("repeat").GetBoolean() && index >= count - 1) return;
+        index = now.GetProperty("shuffle").GetBoolean() && count > 1 ? (index + 1 + Random.Shared.Next(count - 1)) % count : (index + 1) % count;
+        var item = list[index]; var video = item.GetProperty("kind").GetString() == "video";
+        var fit = now.GetProperty("fit").GetString() switch { "cover" => Stretch.UniformToFill, "stretch" => Stretch.Fill, _ => Stretch.Uniform };
+        try {
+            var path = await Server.Media(item.GetProperty("sha").GetString()!, video);
+            if (mine != generation || !IsVisible) return;
+            media.Children.Clear();
+            if (video) {
+                var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Stop, IsMuted = true, Stretch = fit, Source = new Uri(path) };
+                element.MediaEnded += (_, _) => { if (mine == generation) Next(); };
+                element.MediaFailed += (_, _) => { if (mine == generation) Retry(3); };
+                media.Children.Add(element); element.Play();
+            } else {
+                media.Children.Add(new Image { Source = Server.Picture(path), Stretch = fit });
+                Retry(Math.Clamp(item.GetProperty("seconds").GetInt32(), 1, 86400));
+            }
+        } catch (Exception error) { Console.Error.WriteLine(error); if (mine == generation) Retry(3); }
+    }
+
+    async void DrawBanners()
+    {
+        var mine = generation; banners.Children.Clear(); texts.Clear();
+        if (now.ValueKind != JsonValueKind.Object) return;
+        foreach (var banner in now.GetProperty("banners").EnumerateArray()) {
+            string Value(string key) => banner.GetProperty(key).GetString() ?? "";
+            var parts = Value("position").Split('_'); var side = parts.Length > 1 ? parts[1] : "";
+            var size = Math.Max(ActualHeight, 100) * (Value("size") switch { "small" => 0.03, "large" => 0.08, _ => 0.05 });
+            var bg = (Color)ColorConverter.ConvertFromString(Value("background")); bg.A = (byte)(banner.GetProperty("opacity").GetInt32() * 255 / 100);
+            var box = new Border { Background = new SolidColorBrush(bg), Padding = new Thickness(size / 2), ClipToBounds = true,
+                VerticalAlignment = parts[0] == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom,
+                HorizontalAlignment = side == "left" ? HorizontalAlignment.Left : side == "right" ? HorizontalAlignment.Right : HorizontalAlignment.Stretch };
+            banners.Children.Add(box);
+            if (banner.GetProperty("logo_sha").ValueKind == JsonValueKind.String) {
+                var logo = new Image { Height = size * 2.5, Stretch = Stretch.Uniform }; box.Child = logo;
+                try { var path = await Server.Media(Value("logo_sha"), false); if (mine == generation) logo.Source = Server.Picture(path); } catch (Exception ex) { Console.Error.WriteLine(ex); }
+                continue;
+            }
+            var block = new TextBlock { FontSize = size, FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Value("color"))),
+                TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            texts.Add((block, Value("text")));
+            if (banner.GetProperty("scroll").GetBoolean() && SystemParameters.ClientAreaAnimation) {
+                var canvas = new Canvas { Width = Math.Max(ActualWidth, 100), Height = size * 1.4 };
+                var movement = new TranslateTransform(); block.TextTrimming = TextTrimming.None; block.RenderTransform = movement;
+                canvas.Children.Add(block); box.Child = canvas;
+                movement.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(canvas.Width, -canvas.Width, TimeSpan.FromSeconds(20)) { RepeatBehavior = RepeatBehavior.Forever });
+            } else box.Child = block;
+        }
+        UpdateClock();
+    }
+
+    void UpdateClock() { foreach (var (block, template) in texts) block.Text = template.Replace("{heure}", DateTime.Now.ToString("HH:mm")).Replace("{date}", DateTime.Now.ToString("dd/MM/yyyy")); }
+}
+
+static class Program
+{
+    static readonly Dictionary<string, PlayerWindow> Windows = new();
+    static Screen? Find(JsonElement selector)
+    {
+        if (selector.ValueKind == JsonValueKind.Object) {
+            // GDI display names can be renumbered after monitor reconnection.
+            var name = selector.GetProperty("device_path").GetString();
+            return Screen.AllScreens.FirstOrDefault(s => s.DeviceName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+        var value = selector.GetString();
+        return value == "primary" ? Screen.PrimaryScreen : value == "any_secondary" ? Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null;
+    }
+    static async Task Reconcile()
+    {
+        var wanted = new HashSet<string>();
+        foreach (var display in (await Server.Json("screens")).EnumerateArray()) {
+            var id = display.GetProperty("id").GetString()!; var screen = Find(display.GetProperty("selector"));
+            if (screen is null) continue; wanted.Add(id);
+            if (Windows.TryGetValue(id, out var window) && window.ScreenBounds != screen.Bounds) { window.Close(); Windows.Remove(id); }
+            if (!Windows.TryGetValue(id, out window)) { window = Windows[id] = new PlayerWindow(screen.Bounds); window.Show(); }
+            window.Apply(await Server.Json("now?screen=" + Uri.EscapeDataString(id)));
+        }
+        foreach (var id in Windows.Keys.Except(wanted).ToList()) { Windows[id].Close(); Windows.Remove(id); }
+    }
+    [STAThread]
+    static void Main()
+    {
+        System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+        using var mutex = new Mutex(true, "ForslogPosSignage", out var first); if (!first) return;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Startup += async (_, _) => { while (true) { try { await Reconcile(); } catch (Exception error) { Console.Error.WriteLine(error); } await Task.Delay(TimeSpan.FromSeconds(5)); } };
+        app.Run();
+    }
+}

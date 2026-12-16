@@ -1,0 +1,19 @@
+name: signage-player
+on:
+  push:
+    paths: ['apps/signage-player/**', '.github/workflows/signage-player.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet publish apps/signage-player -c Release -r win-x64 --self-contained -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pos-signage-player-win-x64
+          path: out
+          if-no-files-found: error
