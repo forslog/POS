@@ -56,8 +56,11 @@ Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTT
 - [x] Configuration app, Metro, Babel, TypeScript et RNW CLI.
 - [x] Client API typé pour les routes existantes.
 - [x] Santé, readiness et consultation/démarrage Démo.
+- [x] Compte à rebours Démo dans l'en-tête, actualisé chaque seconde.
 - [ ] Projet natif `windows/` généré et compilé sur Windows CI.
 - [ ] Pairing, authentification et permissions.
+- [ ] Écran initial QR/PIN et activation commerciale.
+- [ ] Import/export de récupération des données (y compris après expiration).
 - [ ] Ouverture/reprise/clôture de caisse.
 - [ ] Scan, panier, ventes, paiements et tickets.
 - [ ] Catalogue, stock et inventaires.
