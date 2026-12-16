@@ -79,7 +79,16 @@ sealed class PlayerWindow : Window
     {
         var next = data.GetRawText(); if (next == state) return;
         state = next; now = data; DrawBanners();
-        var signature = data.ValueKind == JsonValueKind.Object ? data.GetProperty("items").GetRawText() : "";
+        var signature = data.ValueKind == JsonValueKind.Object
+            ? string.Join("|",
+                data.GetProperty("items").GetRawText(),
+                data.GetProperty("repeat").GetRawText(),
+                data.GetProperty("shuffle").GetRawText(),
+                data.GetProperty("fit").GetRawText(),
+                data.GetProperty("transition").GetRawText(),
+                data.GetProperty("audio_enabled").GetRawText(),
+                data.GetProperty("muted").GetRawText())
+            : "";
         if (signature == itemSignature) return;
         itemSignature = signature; index = -1; Next();
     }
@@ -162,17 +171,24 @@ static class Program
     static readonly Dictionary<string, PlayerWindow> Windows = new();
     static Screen? Find(
         JsonElement selector,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths,
+        ISet<string> claimedDeviceNames)
     {
+        bool Available(Screen screen) => !claimedDeviceNames.Contains(screen.DeviceName);
         if (selector.ValueKind == JsonValueKind.Object) {
             var stablePath = selector.GetProperty("device_path").GetString();
             if (string.IsNullOrWhiteSpace(stablePath)) return null;
             return Screen.AllScreens.FirstOrDefault(screen =>
+                Available(screen) &&
                 monitorPaths.TryGetValue(screen.DeviceName, out var paths) &&
                 paths.Contains(stablePath, StringComparer.OrdinalIgnoreCase));
         }
         var value = selector.GetString();
-        return value == "primary" ? Screen.PrimaryScreen : value == "any_secondary" ? Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null;
+        if (value == "primary")
+            return Screen.AllScreens.FirstOrDefault(screen => screen.Primary && Available(screen));
+        if (value == "any_secondary")
+            return Screen.AllScreens.FirstOrDefault(screen => !screen.Primary && Available(screen));
+        return null;
     }
     static async Task Reconcile()
     {
@@ -183,9 +199,16 @@ static class Program
             monitorPaths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         }
         var wanted = new HashSet<string>();
+        var claimedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var display in (await Server.Json("screens")).EnumerateArray()) {
-            var id = display.GetProperty("id").GetString()!; var screen = Find(display.GetProperty("selector"), monitorPaths);
-            if (screen is null) continue; wanted.Add(id);
+            var id = display.GetProperty("id").GetString()!;
+            var screen = Find(display.GetProperty("selector"), monitorPaths, claimedDeviceNames);
+            if (screen is null) {
+                Console.Error.WriteLine($"Signage display '{id}' is unavailable or conflicts with another assignment; assignment remains stored.");
+                continue;
+            }
+            claimedDeviceNames.Add(screen.DeviceName);
+            wanted.Add(id);
             if (Windows.TryGetValue(id, out var window) && window.ScreenBounds != screen.Bounds) { window.Close(); Windows.Remove(id); }
             if (!Windows.TryGetValue(id, out window)) { window = Windows[id] = new PlayerWindow(screen.Bounds); window.Show(); }
             window.Apply(await Server.Json("now?screen=" + Uri.EscapeDataString(id)));
