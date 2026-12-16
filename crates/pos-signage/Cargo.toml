@@ -1,0 +1,14 @@
+[package]
+name = "pos-signage"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-independent domain contracts and scheduling for POS digital signage"
+license = "UNLICENSED"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]

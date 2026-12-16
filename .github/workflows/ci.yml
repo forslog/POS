@@ -66,6 +66,8 @@ jobs:
         run: |
           cargo fmt --manifest-path apps/store-server/Cargo.toml -- --check
           cargo test --manifest-path apps/store-server/Cargo.toml
+          cargo fmt --manifest-path crates/pos-signage/Cargo.toml -- --check
+          cargo test --manifest-path crates/pos-signage/Cargo.toml
 
   build-android:
     name: Build Android native APK
