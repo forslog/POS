@@ -5,13 +5,12 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   Pressable,
   View,
 } from 'react-native';
+import { DemoStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
 
 type Space = 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports';
-
 const spaces: { id: Space; label: string; description: string }[] = [
   { id: 'caisse', label: 'Caisse', description: 'Ventes, paiements et sessions de caisse' },
   { id: 'catalogue', label: 'Catalogue', description: 'Articles, prix et codes-barres' },
@@ -20,26 +19,51 @@ const spaces: { id: Space; label: string; description: string }[] = [
   { id: 'rapports', label: 'Rapports', description: 'Clôtures, marges et activité' },
 ];
 
-const API_BASE_URL = 'http://127.0.0.1:8765';
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return 'Non démarrée';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours} h ${minutes.toString().padStart(2, '0')} min restantes`;
+}
 
 export default function App() {
   const [active, setActive] = useState<Space>('caisse');
   const [serverState, setServerState] = useState<'unknown' | 'online' | 'offline'>('unknown');
+  const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
+  const [demo, setDemo] = useState<DemoStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('Connectez le serveur magasin pour commencer.');
+  const [notice, setNotice] = useState('Vérifiez le serveur magasin pour commencer.');
 
   const current = useMemo(() => spaces.find((space) => space.id === active)!, [active]);
 
-  async function checkStoreServer() {
+  async function refreshServer() {
     setBusy(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/health`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await storeApi.health();
       setServerState('online');
-      setNotice('Serveur magasin accessible. Les parcours métier seront activés au fur et à mesure du raccordement des API.');
-    } catch {
-      setServerState('offline');
-      setNotice('Serveur magasin indisponible. Aucune vente ne sera simulée ni confirmée.');
+      const ready = await storeApi.readiness();
+      setReadiness(ready);
+      const status = await storeApi.demoStatus();
+      setDemo(status);
+      setNotice(ready.status === 'ready'
+        ? 'Serveur et base PostgreSQL prêts.'
+        : 'Serveur démarré, mais PostgreSQL n’est pas prêt.');
+    } catch (error) {
+      setServerState(error instanceof StoreApiError && error.status ? 'online' : 'offline');
+      setNotice(error instanceof Error ? error.message : 'Erreur de connexion au serveur.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function beginDemo() {
+    setBusy(true);
+    try {
+      const status = await storeApi.startDemo();
+      setDemo(status);
+      setNotice('Mode Démo démarré et enregistré par le serveur local.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Impossible de démarrer le mode Démo.');
     } finally {
       setBusy(false);
     }
@@ -51,11 +75,11 @@ export default function App() {
       <View style={styles.topbar}>
         <View>
           <Text style={styles.brand}>FORSLOG POS</Text>
-          <Text style={styles.subtitle}>Application Windows native · React Native</Text>
+          <Text style={styles.subtitle}>Windows natif · React Native for Windows</Text>
         </View>
         <View style={styles.serverBadge}>
           <View style={[styles.dot, serverState === 'online' ? styles.dotOnline : serverState === 'offline' ? styles.dotOffline : null]} />
-          <Text style={styles.serverText}>{serverState === 'online' ? 'Serveur connecté' : serverState === 'offline' ? 'Hors ligne' : 'Non vérifié'}</Text>
+          <Text style={styles.serverText}>{serverState === 'online' ? 'Serveur accessible' : serverState === 'offline' ? 'Hors ligne' : 'Non vérifié'}</Text>
         </View>
       </View>
 
@@ -79,18 +103,32 @@ export default function App() {
           <Text style={styles.description}>{current.description}</Text>
 
           <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Connexion au serveur magasin</Text>
-            <Text style={styles.panelCopy}>Le client Windows communique uniquement avec le serveur Rust local. Il ne contacte pas directement Supabase pour les opérations de caisse.</Text>
-            <Pressable onPress={checkStoreServer} disabled={busy} style={[styles.primaryButton, busy && styles.disabledButton]}>
-              <Text style={styles.primaryButtonText}>{busy ? 'Vérification…' : 'Vérifier le serveur'}</Text>
+            <Text style={styles.panelTitle}>État du serveur magasin</Text>
+            <Text style={styles.panelCopy}>Le client interroge l’API Rust locale. Les données métier ne sont pas envoyées directement à Supabase par cette application.</Text>
+            <Pressable onPress={refreshServer} disabled={busy} style={[styles.primaryButton, busy && styles.disabledButton]}>
+              <Text style={styles.primaryButtonText}>{busy ? 'Vérification…' : 'Actualiser la connexion'}</Text>
             </Pressable>
+            {readiness && <Text style={styles.notice}>PostgreSQL : {readiness.database === 'connected' ? 'connecté' : 'indisponible'}</Text>}
             <Text style={styles.notice}>{notice}</Text>
           </View>
 
           <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Migration en cours</Text>
-            <Text style={styles.panelCopy}>Cette base React Native native remplace progressivement l'interface egui. Les ventes, stocks, paiements, retours, périphériques et rapports ne sont pas encore tous raccordés à l'API Rust.</Text>
-            <Text style={styles.warning}>Aucune opération commerciale fictive : les commandes restent désactivées tant que leur API transactionnelle n'est pas disponible.</Text>
+            <Text style={styles.panelTitle}>Activation et mode Démo</Text>
+            <Text style={styles.panelCopy}>État fourni par le serveur local. Le démarrage de la Démo nécessite le serveur et sa base de données opérationnels.</Text>
+            <Text style={styles.demoState}>État : {demo?.status ?? 'non vérifié'}</Text>
+            <Text style={styles.notice}>{formatDuration(demo?.remaining_seconds ?? null)}</Text>
+            {demo?.status === 'not_started' && (
+              <Pressable onPress={beginDemo} disabled={busy || readiness?.status !== 'ready'} style={[styles.primaryButton, (busy || readiness?.status !== 'ready') && styles.disabledButton]}>
+                <Text style={styles.primaryButtonText}>Commencer à tester</Text>
+              </Pressable>
+            )}
+            {demo?.status === 'expired' && <Text style={styles.warning}>La période Démo est terminée. L’activation commerciale n’est pas encore raccordée à ce client.</Text>}
+          </View>
+
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Écrans métier à migrer</Text>
+            <Text style={styles.panelCopy}>La navigation est posée, mais ces rubriques ne sont pas encore des écrans métier fonctionnels. Elles seront raccordées aux API transactionnelles Rust au fur et à mesure du portage depuis egui.</Text>
+            <Text style={styles.warning}>Aucune vente, paiement, modification de stock ou clôture fictive n’est proposée. Le binaire egui existant reste la version de production jusqu’à la validation complète de cette migration.</Text>
           </View>
         </ScrollView>
       </View>
@@ -125,9 +163,10 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: '#fff', borderRadius: 14, padding: 22, marginBottom: 16, borderWidth: 1, borderColor: '#e7ebf1' },
   panelTitle: { color: '#1b293d', fontSize: 17, fontWeight: '700', marginBottom: 8 },
   panelCopy: { color: '#637187', fontSize: 13, lineHeight: 20, marginBottom: 16 },
-  primaryButton: { alignSelf: 'flex-start', backgroundColor: '#3158c9', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11 },
+  primaryButton: { alignSelf: 'flex-start', backgroundColor: '#3158c9', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11, marginTop: 8 },
   disabledButton: { opacity: 0.6 },
   primaryButtonText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  notice: { color: '#59677a', fontSize: 12, lineHeight: 18, marginTop: 12 },
-  warning: { color: '#925d12', backgroundColor: '#fff7e6', padding: 12, borderRadius: 8, fontSize: 12, lineHeight: 18 },
+  notice: { color: '#59677a', fontSize: 12, lineHeight: 18, marginTop: 10 },
+  demoState: { color: '#1b293d', fontSize: 14, fontWeight: '700' },
+  warning: { color: '#925d12', backgroundColor: '#fff7e6', padding: 12, borderRadius: 8, fontSize: 12, lineHeight: 18, marginTop: 10 },
 });
