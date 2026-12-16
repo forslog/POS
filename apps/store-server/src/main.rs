@@ -24,12 +24,26 @@ use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::sync::Mutex;
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct SignageMonitorInfo {
+    pub device_path: String,
+    pub gdi_name: String,
+    pub label: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub primary: bool,
+    pub observed_at_unix_seconds: u64,
+}
+
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
     demo: Arc<Mutex<DemoRuntime>>,
     devices: Arc<Mutex<devices::DeviceRegistry>>,
     installation: Arc<installation::InstallationIdentity>,
+    signage_monitors: Arc<Mutex<Vec<SignageMonitorInfo>>>,
     admin_token: Arc<Option<String>>,
 }
 
@@ -890,6 +904,7 @@ fn app(state: AppState) -> Router {
             get(get_signage_config).put(update_signage_config),
         )
         .route("/api/v1/signage/audit", get(list_signage_audit))
+        .route("/api/v1/signage/monitors", get(signage_media::monitors))
         .route("/api/v1/signage/media/import", post(signage_media::import))
         .route("/api/v1/signage/media/{sha}", get(signage_media::file))
         .route_layer(middleware::from_fn_with_state(
@@ -921,6 +936,10 @@ fn app(state: AppState) -> Router {
             get(signage_media::screens),
         )
         .route("/api/v1/signage/player/now", get(signage_media::now))
+        .route(
+            "/api/v1/signage/player/monitors",
+            post(signage_media::update_monitors),
+        )
         .route(
             "/api/v1/signage/player/media/{sha}",
             get(signage_media::file),
@@ -966,6 +985,7 @@ async fn main() -> anyhow::Result<()> {
             demo: Arc::clone(&demo),
             devices: Arc::clone(&devices),
             installation: Arc::clone(&installation),
+            signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(config.admin_token.clone()),
         }),
     )
@@ -1119,6 +1139,7 @@ mod tests {
             demo,
             devices,
             installation,
+            signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(admin_token),
         })
     }
@@ -1351,6 +1372,7 @@ mod tests {
             demo: Arc::clone(&demo),
             devices,
             installation,
+            signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(None),
         };
 
