@@ -151,7 +151,10 @@ pub(crate) async fn import(State(state): State<AppState>) -> Result<Json<usize>,
     Ok(Json(added))
 }
 
-pub(crate) async fn file(State(state): State<AppState>, Path(sha): Path<String>) -> Result<impl IntoResponse, Failure> {
+pub(crate) async fn file(
+    State(state): State<AppState>,
+    Path(sha): Path<String>,
+) -> Result<impl IntoResponse, Failure> {
     let missing = || (StatusCode::NOT_FOUND, "Média introuvable".to_string());
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(missing());
@@ -163,42 +166,113 @@ pub(crate) async fn file(State(state): State<AppState>, Path(sha): Path<String>)
     .fetch_one(&state.pool)
     .await
     .map_err(internal)?;
-    if !registered { return Err(missing()); }
-    let bytes = tokio::fs::read(media_dir()?.join("cache").join(&sha)).await.map_err(|_| missing())?;
+    if !registered {
+        return Err(missing());
+    }
+    let bytes = tokio::fs::read(media_dir()?.join("cache").join(&sha))
+        .await
+        .map_err(|_| missing())?;
     let mime = sniff(&bytes).map_or("application/octet-stream", |(_, mime)| mime);
-    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=31536000, immutable"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], bytes))
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    ))
 }
 
-pub(crate) async fn screens(State(state): State<AppState>) -> Result<Json<serde_json::Value>, Failure> {
-    let value = sqlx::query_scalar::<_, serde_json::Value>("SELECT config FROM pos_signage_config WHERE singleton = TRUE").fetch_one(&state.pool).await.map_err(internal)?;
+/// Active display assignments for the native loopback player.
+pub(crate) async fn screens(
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, Failure> {
+    let value = sqlx::query_scalar::<_, serde_json::Value>(
+        "SELECT config FROM pos_signage_config WHERE singleton = TRUE",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(internal)?;
     let config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
-    let displays: Vec<_> = config.displays.iter().filter(|d| config.enabled && d.enabled).collect();
+    let displays: Vec<_> = config
+        .displays
+        .iter()
+        .filter(|d| config.enabled && d.enabled)
+        .collect();
     Ok(Json(serde_json::json!(displays)))
 }
 
 #[derive(serde::Deserialize)]
-pub(crate) struct ScreenQuery { screen: String }
+pub(crate) struct ScreenQuery {
+    screen: String,
+}
 
-pub(crate) async fn now(State(state): State<AppState>, Query(query): Query<ScreenQuery>) -> Result<Json<serde_json::Value>, Failure> {
-    let value = sqlx::query_scalar::<_, serde_json::Value>("SELECT config FROM pos_signage_config WHERE singleton = TRUE").fetch_one(&state.pool).await.map_err(internal)?;
+/// Resolves the active campaign/playlist for a display using the store timezone.
+pub(crate) async fn now(
+    State(state): State<AppState>,
+    Query(query): Query<ScreenQuery>,
+) -> Result<Json<serde_json::Value>, Failure> {
+    let value = sqlx::query_scalar::<_, serde_json::Value>(
+        "SELECT config FROM pos_signage_config WHERE singleton = TRUE",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(internal)?;
     let config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
-    let (unix_seconds, weekday, second_of_day) = sqlx::query_as::<_, (i64, i32, i32)>("SELECT floor(extract(epoch FROM now()))::bigint, extract(isodow FROM now() AT TIME ZONE $1)::int, floor(extract(epoch FROM (now() AT TIME ZONE $1)::time))::int").bind(&config.timezone).fetch_one(&state.pool).await.map_err(internal)?;
-    let moment = ScheduleMoment { unix_seconds, weekday: weekday as u8, second_of_day: second_of_day as u32 };
-    let Some(selection) = config.select_for_display(&query.screen, &moment) else { return Ok(Json(serde_json::Value::Null)); };
-    let Some(playlist) = config.playlists.iter().find(|p| p.id == selection.playlist_id) else { return Ok(Json(serde_json::Value::Null)); };
+    let (unix_seconds, weekday, second_of_day) = sqlx::query_as::<_, (i64, i32, i32)>(
+        "SELECT floor(extract(epoch FROM now()))::bigint, extract(isodow FROM now() AT TIME ZONE $1)::int, floor(extract(epoch FROM (now() AT TIME ZONE $1)::time))::int",
+    )
+    .bind(&config.timezone)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(internal)?;
+    let moment = ScheduleMoment {
+        unix_seconds,
+        weekday: weekday as u8,
+        second_of_day: second_of_day as u32,
+    };
+    let Some(selection) = config.select_for_display(&query.screen, &moment) else {
+        return Ok(Json(serde_json::Value::Null));
+    };
+    let Some(playlist) = config
+        .playlists
+        .iter()
+        .find(|p| p.id == selection.playlist_id)
+    else {
+        return Ok(Json(serde_json::Value::Null));
+    };
     let asset = |id: &str| config.media.iter().find(|m| m.id == id && m.enabled);
     let mut ordered: Vec<_> = playlist.items.iter().collect();
     ordered.sort_by_key(|item| item.order);
-    let items: Vec<_> = ordered.into_iter().filter_map(|item| {
-        let media = asset(&item.media_id)?;
-        Some(serde_json::json!({"sha":media.content_sha256,"kind":&media.kind,"seconds":item.duration_seconds.or(media.duration_seconds).unwrap_or(10)}))
-    }).collect();
+    let items: Vec<_> = ordered
+        .into_iter()
+        .filter_map(|item| {
+            let media = asset(&item.media_id)?;
+            Some(serde_json::json!({
+                "sha": media.content_sha256,
+                "kind": &media.kind,
+                "seconds": item.duration_seconds.or(media.duration_seconds).unwrap_or(10),
+            }))
+        })
+        .collect();
     let mut banners = Vec::new();
     for banner in playlist.banners.iter().filter(|b| b.enabled) {
         let mut value = serde_json::to_value(banner).map_err(internal)?;
-        let logo_sha = banner.logo_media_id.as_deref().and_then(asset).map(|m| &m.content_sha256);
+        let logo_sha = banner
+            .logo_media_id
+            .as_deref()
+            .and_then(asset)
+            .map(|m| &m.content_sha256);
         value["logo_sha"] = serde_json::json!(logo_sha);
         banners.push(value);
     }
-    Ok(Json(serde_json::json!({"items":items,"banners":banners,"repeat":playlist.repeat,"shuffle":playlist.shuffle,"fit":&playlist.fit})))
+    Ok(Json(
+        serde_json::json!({
+            "items": items,
+            "banners": banners,
+            "repeat": playlist.repeat,
+            "shuffle": playlist.shuffle,
+            "fit": &playlist.fit,
+        }),
+    ))
 }

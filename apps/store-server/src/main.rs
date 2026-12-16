@@ -13,7 +13,7 @@ mod license;
 mod signage_media;
 
 use axum::{
-    extract::{Query, Request, State},
+    extract::{Request, State},
     http::StatusCode,
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -918,7 +918,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/demo/start", post(start_demo))
         .route("/api/v1/signage/player/screens", get(signage_media::screens))
         .route("/api/v1/signage/player/now", get(signage_media::now))
-        .route("/api/v1/signage/player/media/{sha}", get(signage_media::file))
+        .route(
+            "/api/v1/signage/player/media/{sha}",
+            get(signage_media::file),
+        )
         // Pairing requests are public on loopback; approval and device management are not.
         .route("/api/v1/devices/request", post(request_device_pairing))
         .merge(device_admin_routes)
