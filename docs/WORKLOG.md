@@ -2087,3 +2087,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Les commits de code déclenchent une nouvelle CI ; résultat en attente de vérification. Aucun test n'est déclaré vert avant le retour GitHub Actions.
 - Les prochaines lacunes restent : TLS, discovery LAN, stockage sécurisé du credential côté client, UI native d'approbation, limitation de débit, identité nominative de l'administrateur, audit inviolable, registre multi-processus et tests E2E de révocation. Le serveur reste loopback-only.
 - **Statut : ROUTER_TESTS_ADDED / CI_PENDING / LAN_PAIRING_NOT_READY.**
+
+
+## Correctif de configuration RNW — autolinking Windows — 16/12/2026
+
+- La documentation officielle React Native Windows 0.84/0.85 indique que `project.windows.project` est obligatoire et doit déclarer `projectFile`, chemin relatif à `sourceDir` (exemple documenté : `MyApp\\MyApp.vcxproj`). Source : https://microsoft.github.io/react-native-windows/docs/config/
+- Le workflow CI exécute `npm run windows:init` avant le build : le dossier Windows est donc généré pendant le workflow et n'est pas nécessairement présent dans Git.
+- Le nom d'application déclaré dans `app.json` est `ForslogPOSWindows`. La configuration déclare désormais `ForslogPOSWindows.sln` et `ForslogPOSWindows/ForslogPOSWindows.vcxproj`, au lieu de laisser le CLI déduire un projet incomplet.
+- **Statut : CONFIGURATION CORRIGÉE SELON LE SCHÉMA OFFICIEL / BUILD WINDOWS EN ATTENTE DE CI.** Le chemin doit encore être confirmé par le build généré sous Windows ; si le template RNW 0.85 produit un autre chemin, corriger selon la sortie réelle, sans déclarer le build réussi par anticipation.
