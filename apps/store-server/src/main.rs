@@ -355,7 +355,12 @@ async fn rename_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceRename>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    state.devices.lock().await.rename(&input.device_id, input.display_name).await
+    state
+        .devices
+        .lock()
+        .await
+        .rename(&input.device_id, input.display_name)
+        .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -364,7 +369,12 @@ async fn disable_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceAction>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    state.devices.lock().await.disable(&input.device_id).await
+    state
+        .devices
+        .lock()
+        .await
+        .disable(&input.device_id)
+        .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -373,7 +383,12 @@ async fn reactivate_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceAction>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    state.devices.lock().await.reactivate(&input.device_id).await
+    state
+        .devices
+        .lock()
+        .await
+        .reactivate(&input.device_id)
+        .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -710,7 +725,9 @@ mod tests {
             .connect_lazy("postgres://pos:pos@127.0.0.1/pos")
             .expect("lazy test pool");
         let demo = Arc::new(Mutex::new(
-            DemoRuntime::load(root.join("demo.json")).await.expect("demo state"),
+            DemoRuntime::load(root.join("demo.json"))
+                .await
+                .expect("demo state"),
         ));
         let devices = Arc::new(Mutex::new(
             devices::DeviceRegistry::load(root.join("devices.json"))
@@ -733,7 +750,12 @@ mod tests {
 
         let app_without_secret = test_app(None, "no-secret").await;
         let response = app_without_secret
-            .oneshot(Request::builder().uri("/api/v1/devices").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -770,7 +792,9 @@ mod tests {
                     .method("POST")
                     .uri("/api/v1/devices/request")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"device_id":"terminal-test","display_name":"Caisse test"}"#))
+                    .body(Body::from(
+                        r#"{"device_id":"terminal-test","display_name":"Caisse test"}"#,
+                    ))
                     .unwrap(),
             )
             .await
