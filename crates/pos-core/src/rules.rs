@@ -1,8 +1,8 @@
 ﻿//! POS domain rules.
 //!
 //! Pure-Rust port of the caisse subset of `src/domain/rules.ts`. Every
-//! function keeps the TypeScript semantics â€” error codes, validation
-//! order, rounding â€” so sales finalized here are interchangeable with
+//! function keeps the TypeScript semantics — error codes, validation
+//! order, rounding — so sales finalized here are interchangeable with
 //! sales finalized by the existing web/PWA code. The remaining TS
 //! functions (web orders, deliveries, COD, returns, zones, members)
 //! are ported incrementally; see `docs/RUST_DESKTOP_MIGRATION.md`.
@@ -531,7 +531,7 @@ pub fn validate_discount(
     if discount_minor < 0 {
         return Err(DomainError::new(
             "ERR_NEGATIVE_DISCOUNT",
-            "La remise ne peut pas Ãªtre nÃ©gative.",
+            "La remise ne peut pas être négative.",
         ));
     }
     if discount_minor == 0 {
@@ -540,13 +540,13 @@ pub fn validate_discount(
     if !has_permission(Some(member), Permission::DiscountApply) {
         return Err(DomainError::new(
             "ERR_DISCOUNT_FORBIDDEN",
-            "Votre rÃ´le ne permet pas dâ€™appliquer une remise.",
+            "Votre rôle ne permet pas d’appliquer une remise.",
         ));
     }
     if discount_minor > subtotal_minor {
         return Err(DomainError::new(
             "ERR_DISCOUNT_EXCEEDS_SUBTOTAL",
-            "La remise dÃ©passe le sous-total.",
+            "La remise dépasse le sous-total.",
         ));
     }
     let max_allowed_minor = (subtotal_minor * member.max_discount_bps) / 10_000;
@@ -560,7 +560,7 @@ pub fn validate_discount(
         return Err(DomainError::new(
             "ERR_DISCOUNT_CAP_EXCEEDED",
             format!(
-                "Remise maximale autorisÃ©e pour ce rÃ´le : {pct_label}% ({}).",
+                "Remise maximale autorisée pour ce rôle : {pct_label}% ({}).",
                 format_money_dzd(max_allowed_minor)
             ),
         ));
@@ -625,7 +625,7 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
     if !input.actor.store_ids.contains(&input.store_id) {
         return Err(DomainError::new(
             "ERR_STORE_SCOPE",
-            "AccÃ¨s non autorisÃ© Ã  ce magasin.",
+            "Accès non autorisé à ce magasin.",
         ));
     }
     let session = match &input.session {
@@ -633,7 +633,7 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
         _ => {
             return Err(DomainError::new(
                 "ERR_NO_OPEN_SESSION",
-                "Ouvrez une session de caisse avant dâ€™encaisser.",
+                "Ouvrez une session de caisse avant d’encaisser.",
             ))
         }
     };
@@ -642,18 +642,24 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
     }
 
     let mut subtotal_minor: i64 = 0;
-    let mut tax_minor: i64 = 0;
     let mut lines: Vec<SaleLine> = Vec::with_capacity(input.items.len());
     for (idx, item) in input.items.iter().enumerate() {
-        if item.quantity <= 0.0 {
-            return Err(DomainError::new("ERR_INVALID_QTY", "QuantitÃ© invalide."));
+        if !item.quantity.is_finite() || item.quantity <= 0.0 {
+            return Err(DomainError::new("ERR_INVALID_QTY", "Quantité invalide."));
         }
         let available = compute_stock_balance(
             &input.stock_movements,
             &input.warehouse_id,
             &item.product.id,
         );
-        if available < item.quantity && (input.is_online || !item.product.allow_offline_sale) {
+        // Total demanded for this product, including earlier lines.
+        let requested: f64 = input.items[..=idx]
+            .iter()
+            .filter(|other| other.product.id == item.product.id)
+            .map(|other| other.quantity)
+            .sum();
+        let requested = (requested * 1000.0).round() / 1000.0;
+        if available < requested && (input.is_online || !item.product.allow_offline_sale) {
             return Err(DomainError::new(
                 "ERR_INSUFFICIENT_STOCK",
                 format!(
@@ -666,9 +672,6 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
         let line_total_minor =
             (item.product.unit_price_minor as f64 * item.quantity).round() as i64;
         subtotal_minor += line_total_minor;
-        tax_minor += ((line_total_minor as f64 * item.product.tax_bps as f64)
-            / ((10_000 + item.product.tax_bps) as f64))
-            .round() as i64;
         lines.push(SaleLine {
             id: format!("{}-line-{}", input.sale_id, idx + 1),
             product_id: item.product.id.clone(),
@@ -682,6 +685,18 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
 
     validate_discount(&input.actor, subtotal_minor, input.discount_minor)?;
     let total_minor = subtotal_minor - input.discount_minor;
+    // VAT is computed on the discounted lines, as the server does.
+    let vat_lines: Vec<VatLineInput> = input
+        .items
+        .iter()
+        .map(|item| VatLineInput {
+            id: item.product.id.clone(),
+            unit_price_minor: item.product.unit_price_minor,
+            quantity: item.quantity,
+            tax_bps: item.product.tax_bps,
+        })
+        .collect();
+    let tax_minor = compute_inclusive_vat_breakdown(&vat_lines, input.discount_minor).tax_minor;
 
     let lines_json: Vec<String> = lines
         .iter()
@@ -713,7 +728,7 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
         if existing.payload_hash != payload_hash {
             return Err(DomainError::new(
                 "ERR_IDEMPOTENCY_CONFLICT",
-                "Conflit dâ€™idempotence : mÃªme clÃ© utilisÃ©e avec un contenu diffÃ©rent.",
+                "Conflit d’idempotence : même clé utilisée avec un contenu différent.",
             ));
         }
         return Ok(FinalizePosSaleResult {
@@ -753,7 +768,7 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
     if input.payment_method == PaymentMethod::Cash && input.amount_tendered_minor < total_minor {
         return Err(DomainError::new(
             "ERR_INSUFFICIENT_TENDER",
-            "Le montant reÃ§u est infÃ©rieur au total Ã  encaisser.",
+            "Le montant reçu est inférieur au total à encaisser.",
         ));
     }
 
@@ -835,7 +850,7 @@ pub fn finalize_pos_sale(input: FinalizePosSaleInput) -> DomainResult<FinalizePo
         entity_type: "sale".to_string(),
         entity_id: sale.id.clone(),
         summary: format!(
-            "Vente POS {} finalisÃ©e ({})",
+            "Vente POS {} finalisée ({})",
             sale.receipt_number,
             format_money_dzd(sale.total_minor)
         ),
@@ -869,7 +884,7 @@ pub fn attempt_mutate_finalized_sale(sale: &Sale, actor: &OrganizationMember) ->
     Err(DomainError::new(
         "ERR_SALE_IMMUTABLE",
         format!(
-            "Modification interdite (rÃ´le {}) : la vente {} est finalisÃ©e et immuable. CrÃ©ez un retour ou un avoir sÃ©parÃ©.",
+            "Modification interdite (rôle {}) : la vente {} est finalisée et immuable. Créez un retour ou un avoir séparé.",
             actor.role.as_str(),
             sale.receipt_number
         ),
@@ -880,7 +895,7 @@ pub fn attempt_delete_finalized_sale(sale: &Sale, actor: &OrganizationMember) ->
     Err(DomainError::new(
         "ERR_SALE_IMMUTABLE",
         format!(
-            "Suppression interdite (rÃ´le {}) : la vente {} est immuable.",
+            "Suppression interdite (rôle {}) : la vente {} est immuable.",
             actor.role.as_str(),
             sale.receipt_number
         ),
