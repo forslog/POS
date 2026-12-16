@@ -203,6 +203,43 @@ jobs:
 
       - name: Build native Windows Release
         run: npx react-native run-windows --release --no-packager
+      - name: Build unsigned Windows MSIX package
+        shell: pwsh
+        run: |
+          $packageProjects = Get-ChildItem windows -Recurse -File -Filter '*.wapproj'
+          if (-not $packageProjects) {
+            throw 'The generated RNW project has no Windows Application Packaging Project (.wapproj).'
+          }
+          $manifest = Get-ChildItem windows -Recurse -File -Filter 'Package.appxmanifest'
+          if (-not $manifest) {
+            throw 'The generated RNW packaging project has no Package.appxmanifest.'
+          }
+          $msbuild = (Get-Command msbuild -ErrorAction Stop).Source
+          $outputDir = Join-Path $env:GITHUB_WORKSPACE 'windows-msix-output'
+          New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+          foreach ($project in $packageProjects) {
+            Write-Host "Packaging $($project.FullName) with $msbuild"
+            & $msbuild $project.FullName /m /restore /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false "/p:AppxPackageDir=$outputDir\\"
+            if ($LASTEXITCODE -ne 0) {
+              throw "MSIX packaging failed for $($project.FullName) with exit code $LASTEXITCODE"
+            }
+          }
+          $packages = Get-ChildItem $outputDir -Recurse -File -Filter '*.msix'
+          if (-not $packages) {
+            throw 'MSBuild completed without producing an unsigned .msix package.'
+          }
+          $packages | ForEach-Object {
+            Write-Host "Unsigned MSIX: $($_.FullName) ($($_.Length) bytes)"
+            if ($_.Length -le 0) { throw "Empty MSIX package: $($_.FullName)" }
+          }
+
+      - name: Upload unsigned Windows MSIX package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-msix-unsigned
+          path: windows-msix-output/**/*.msix
+          if-no-files-found: error
+
       - name: Verify native Windows executable
         shell: pwsh
         run: |
