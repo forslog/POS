@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 905 1681" role="img" aria-labelledby="title desc">
+<title id="title">Logo FORSLOG</title><desc id="desc">Emblème en forme de S avec dégradé gris, bleu et violet.</desc>
+<defs>
+<linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#777"/><stop offset=".48" stop-color="#aaa"/><stop offset="1" stop-color="#555"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00a9e8"/><stop offset=".52" stop-color="#343487"/><stop offset="1" stop-color="#00a7df"/></linearGradient>
+</defs>
+<path d="M 229,108 L 180,148 L 126,211 L 91,272 L 68,335 L 54,406 L 55,471 L 72,534 L 103,590 L 157,646 L 238,699 L 316,736 L 547,815 L 656,860 L 732,902 L 815,972 L 819,965 L 801,911 L 780,872 L 735,812 L 669,752 L 495,628 L 413,562 L 381,530 L 357,499 L 344,473 L 338,449 L 339,422 L 347,391 L 361,366 L 378,347 L 400,331 L 426,320 L 474,316 L 495,320 L 523,332 L 557,361 L 577,396 L 583,417 L 583,444 L 588,451 L 865,450 L 869,445 L 867,398 L 852,323 L 829,264 L 794,205 L 735,139 L 676,95 L 609,62 L 532,41 L 452,35 L 378,44 L 299,69 Z" fill="url(#silver)" stroke="#333" stroke-width="4" stroke-linejoin="round"/>
+<path d="M 91,705 L 101,743 L 123,790 L 155,838 L 188,876 L 236,918 L 431,1056 L 506,1118 L 555,1175 L 567,1199 L 573,1223 L 573,1247 L 567,1276 L 547,1314 L 522,1339 L 503,1351 L 457,1364 L 412,1362 L 382,1350 L 362,1336 L 342,1315 L 326,1287 L 318,1260 L 316,1230 L 43,1230 L 45,1282 L 59,1350 L 81,1407 L 115,1466 L 175,1534 L 227,1574 L 307,1614 L 383,1634 L 417,1638 L 477,1638 L 541,1628 L 607,1606 L 684,1562 L 750,1502 L 790,1448 L 818,1394 L 840,1327 L 848,1263 L 845,1200 L 827,1139 L 802,1094 L 779,1065 L 741,1030 L 654,973 L 579,939 L 379,871 L 238,813 L 171,775 Z" fill="url(#blue)" stroke="#29265e" stroke-width="4" stroke-linejoin="round"/>
+</svg>
