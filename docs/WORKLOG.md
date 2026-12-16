@@ -2039,3 +2039,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Test de régression ajouté : justificatif valide, justificatif altéré et longueur incorrecte.
 - Limite conservée explicitement : cela ne constitue pas l'interface d'approbation administrateur et n'autorise pas l'ouverture LAN. Le listener reste loopback-only jusqu'à la protection de l'admin, TLS, stockage client et tests E2E de révocation.
 - **Statut : CREDENTIAL_COMPARISON_HARDENED / LAN_PAIRING_NOT_READY.**
+
+
+## Correctifs CI et durcissement de l'administration locale des postes — 16/12/2026
+
+- Analyse des runs CI du commit f384234 : les tests store-server révélaient un test de rejet de newline mal écrit (il testait les deux caractères backslash+n), le formatage pos-core avait une ligne vide superflue, et le build RNW construisait windows/windows/ForslogPosWindows.sln.
+- Corrections poussées : test avec véritable échappement newline, formatage du test de règles, et solutionFile relative au sourceDir Windows.
+- Le registre des postes ne réécrit plus son JSON à chaque requête métier ; last_seen_at est mis à jour en mémoire.
+- Les routes de gestion des postes (liste, approbation, révocation) exigent désormais POS_LOCAL_ADMIN_TOKEN (minimum 32 caractères) via x-pos-admin-token ; secret absent = HTTP 503, secret absent/incorrect = HTTP 401. La demande de pairing reste séparée et ne donne aucun accès métier.
+- Comparaison du secret administrateur sans sortie anticipée et test unitaire des valeurs valides/altérées/tronquées.
+- README store-server documente la configuration et les limites. Le serveur reste strictement loopback-only ; aucune exposition LAN n'est autorisée.
+- **Statut : CI_REPAIR_PUSHED / LOCAL_ADMIN_GATE_IMPLEMENTED / STORE_SERVER_CI_PENDING.** La compilation/test CI doit confirmer les modifications avant d'annoncer un résultat vert. L'UI d'administration native, TLS, rate limiting, audit persistant, découverte LAN, client credential storage, réactivation/renommage/désactivation et fencing restent ouverts.
