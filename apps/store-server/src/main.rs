@@ -10,8 +10,10 @@ mod license;
 mod demo_policy;
 
 use axum::{
-    extract::State,
+    extract::{Request, State},
     http::StatusCode,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -207,6 +209,33 @@ async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> 
     Json(state.demo.lock().await.status())
 }
 
+#[derive(Serialize)]
+struct ApiErrorResponse {
+    code: &'static str,
+    message: &'static str,
+}
+
+/// Gate business-facing API routes once the local demo has expired.
+/// Health, readiness, demo status/start and license activation remain outside
+/// this router. A separately verified commercial license is not yet loaded
+/// by this server scaffold, so an unstarted demo does not override licensed mode.
+async fn demo_business_gate(
+    State(demo): State<Arc<Mutex<DemoRuntime>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if demo.lock().await.status().expired {
+        return (
+            StatusCode::LOCKED,
+            Json(ApiErrorResponse {
+                code: "DEMO_EXPIRED",
+                message: "La période de démonstration est terminée. Activez une licence pour continuer.",
+            }),
+        ).into_response();
+    }
+    next.run(request).await
+}
+
 async fn start_demo(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<DemoStatusResponse>), (StatusCode, String)> {
@@ -224,12 +253,20 @@ async fn start_demo(
 }
 
 fn app(state: AppState) -> Router {
+    // Keep all business routes in this gated router as the API grows.
+    let business_routes = Router::new()
+        .route("/api/v1/sync/status", get(sync_status))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.demo),
+            demo_business_gate,
+        ));
+
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(readiness))
-        .route("/api/v1/sync/status", get(sync_status))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
+        .merge(business_routes)
         .with_state(state)
 }
 
