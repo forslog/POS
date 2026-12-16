@@ -9,6 +9,7 @@ use std::{
 mod demo_policy;
 mod devices;
 mod license;
+mod installation;
 
 use axum::{
     extract::{Request, State},
@@ -27,7 +28,8 @@ struct AppState {
     pool: PgPool,
     demo: Arc<Mutex<DemoRuntime>>,
     devices: Arc<Mutex<devices::DeviceRegistry>>,
-    admin_token: Arc<Option<String>>,
+    installation: Arc<installation::InstallationIdentity>,
+    admin_token: Arc<Option<String>>, 
 }
 
 #[derive(Serialize)]
@@ -57,6 +59,7 @@ struct Config {
     database_url: String,
     demo_state_path: PathBuf,
     device_registry_path: PathBuf,
+    installation_state_path: PathBuf,
     admin_token: Option<String>,
 }
 
@@ -76,6 +79,9 @@ impl Config {
         let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("pos-devices.json"));
+        let installation_state_path = env::var_os("POS_INSTALLATION_STATE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("pos-installation.json"));
         let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
         if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
             anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
@@ -85,6 +91,7 @@ impl Config {
             database_url: validate_database_url(&database_url)?,
             demo_state_path,
             device_registry_path,
+            installation_state_path,
             admin_token,
         })
     }
@@ -285,6 +292,12 @@ async fn health() -> Json<HealthResponse> {
         status: "ok",
         service: "pos-store-server",
     })
+}
+
+async fn installation_status(
+    State(state): State<AppState>,
+) -> Json<installation::InstallationSnapshot> {
+    Json(state.installation.snapshot())
 }
 
 async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
@@ -683,6 +696,7 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(readiness))
+        .route("/api/v1/installation/status", get(installation_status))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
         // Pairing requests are public on loopback; approval and device management are not.
@@ -704,6 +718,9 @@ async fn main() -> anyhow::Result<()> {
     let devices = Arc::new(Mutex::new(
         devices::DeviceRegistry::load(config.device_registry_path).await?,
     ));
+    let installation = Arc::new(
+        installation::InstallationIdentity::load(config.installation_state_path).await?,
+    );
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -722,6 +739,7 @@ async fn main() -> anyhow::Result<()> {
             pool,
             demo: Arc::clone(&demo),
             devices: Arc::clone(&devices),
+            installation: Arc::clone(&installation),
             admin_token: Arc::new(config.admin_token.clone()),
         }),
     )
@@ -865,10 +883,16 @@ mod tests {
                 .await
                 .expect("device registry"),
         ));
+        let installation = Arc::new(
+            installation::InstallationIdentity::load(root.join("installation.json"))
+                .await
+                .expect("installation identity"),
+        ));
         app(AppState {
             pool,
             demo,
             devices,
+            installation,
             admin_token: Arc::new(admin_token),
         })
     }
