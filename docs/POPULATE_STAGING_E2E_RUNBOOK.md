@@ -1,8 +1,31 @@
 # Populate — staging browser acceptance runbook
 
-Status: **blocked until an isolated staging tenant is provisioned**  
+Status: **provisioning and browser harness ready — execution still gated on a staging project**  
 Last reviewed: 2026-12-16  
 Target branch: `main`
+
+## Ready-to-use artifacts (this chantier)
+
+- `supabase/staging/provision_staging_tenant.sql` — idempotent provisioning of the isolated
+  staging tenant (organization `RECETTE E2E STAGING`, roles/permissions, owner membership,
+  store `RECETTE-STORE-01`, warehouse `RECETTE-WH-01`, register, delivery zone; storefront
+  public + demo checkout flags enabled). Run against a **staging** Supabase project only:
+
+  ```bash
+  psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 \
+    -c "set app.staging_owner_uuid = '<UUID_AUTH_OWNER_RECETTE>'" \
+    -f supabase/staging/provision_staging_tenant.sql
+  psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f supabase/staging/verify_staging_tenant.sql
+  ```
+
+- `tests/e2e/` — Playwright browser harness implementing the acceptance sequence below
+  (owner sign-in, Populate generation/idempotence/cleanup, storefront demo COD checkout,
+  customer order visibility). See `tests/e2e/README.md`. The harness refuses to run without
+  `E2E_STAGING_MODE=1` and uses a staging-only service-role key from the environment.
+
+What remains external: creating the staging Supabase project, its two Auth accounts
+(Owner + customer), and the staging hosting URL. Once they exist, run the harness and attach
+its traces/screenshots as acceptance evidence.
 
 ## Why this runbook is gated
 
