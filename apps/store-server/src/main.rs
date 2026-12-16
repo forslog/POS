@@ -264,7 +264,6 @@ async fn sync_status(
     Ok(Json(result))
 }
 
-
 #[derive(Deserialize)]
 struct PairingRequest {
     device_id: String,
@@ -287,8 +286,12 @@ async fn request_device_pairing(
     State(state): State<AppState>,
     Json(input): Json<PairingRequest>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    state.devices.lock().await
-        .request_pairing(input.device_id, input.display_name).await
+    state
+        .devices
+        .lock()
+        .await
+        .request_pairing(input.device_id, input.display_name)
+        .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -301,7 +304,12 @@ async fn approve_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceAction>,
 ) -> Result<Json<PairingApproved>, (StatusCode, String)> {
-    let credential = state.devices.lock().await.approve(&input.device_id).await
+    let credential = state
+        .devices
+        .lock()
+        .await
+        .approve(&input.device_id)
+        .await
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     Ok(Json(PairingApproved {
         device_id: input.device_id,
@@ -314,7 +322,12 @@ async fn revoke_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceAction>,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    state.devices.lock().await.revoke(&input.device_id).await
+    state
+        .devices
+        .lock()
+        .await
+        .revoke(&input.device_id)
+        .await
         .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -324,16 +337,30 @@ async fn device_gate(
     request: Request,
     next: Next,
 ) -> Response {
-    let device_id = request.headers().get("x-pos-device-id").and_then(|v| v.to_str().ok());
-    let token = request.headers().get("authorization").and_then(|v| v.to_str().ok())
+    let device_id = request
+        .headers()
+        .get("x-pos-device-id")
+        .and_then(|v| v.to_str().ok());
+    let token = request
+        .headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
     let (Some(device_id), Some(token)) = (device_id, token) else {
         return (StatusCode::UNAUTHORIZED, "Poste POS non autorisé").into_response();
     };
     match devices.lock().await.authorize(device_id, token).await {
         Ok(true) => next.run(request).await,
-        Ok(false) => (StatusCode::UNAUTHORIZED, "Poste POS non autorisé ou révoqué").into_response(),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "Registre des postes indisponible").into_response(),
+        Ok(false) => (
+            StatusCode::UNAUTHORIZED,
+            "Poste POS non autorisé ou révoqué",
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Registre des postes indisponible",
+        )
+            .into_response(),
     }
 }
 
@@ -421,8 +448,14 @@ fn app(state: AppState) -> Router {
     // Keep all business routes in this gated router as the API grows.
     let business_routes = Router::new()
         .route("/api/v1/sync/status", get(sync_status))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state.devices), device_gate))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state.demo), demo_business_gate));
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.devices),
+            device_gate,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.demo),
+            demo_business_gate,
+        ));
 
     Router::new()
         .route("/health", get(health))
@@ -448,7 +481,9 @@ async fn main() -> anyhow::Result<()> {
         .connect(&config.database_url)
         .await?;
     let demo = Arc::new(Mutex::new(DemoRuntime::load(config.demo_state_path).await?));
-    let devices = Arc::new(Mutex::new(devices::DeviceRegistry::load(config.device_registry_path).await?));
+    let devices = Arc::new(Mutex::new(
+        devices::DeviceRegistry::load(config.device_registry_path).await?,
+    ));
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
