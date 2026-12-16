@@ -365,7 +365,7 @@ pub(crate) async fn now(
         "transition": &playlist.transition,
     })))
 }
- 
+
 #[cfg(test)]
 mod cache_integrity_tests {
     use super::*;
@@ -375,7 +375,10 @@ mod cache_integrity_tests {
         let bytes = b"\x89PNG\r\n\x1a\nvalid-test-payload";
         let digest = format!("{:x}", Sha256::digest(bytes));
         assert!(cached_media_is_valid(&digest, bytes));
-        assert!(!cached_media_is_valid(&digest, b"\x89PNG\r\n\x1a\nmodified"));
+        assert!(!cached_media_is_valid(
+            &digest,
+            b"\x89PNG\r\n\x1a\nmodified"
+        ));
         assert!(!cached_media_is_valid(&digest, b"not a media file"));
         assert!(!cached_media_is_valid(&"0".repeat(64), bytes));
     }
