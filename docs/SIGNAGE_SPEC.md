@@ -125,15 +125,30 @@ Le superviseur redémarre un player isolé avec backoff ; il ne redémarre jamai
 9. Tests permissions et isolation organisation/magasin.
 10. Build Windows, paquet installable, tests et recette interactive documentés.
 
-## 11. Phasage honnête
+## 11. État d'implémentation et critères de clôture
 
-- M0 contrat et spécification : en cours.
-- M1 moteur de règles/playlist portable : en cours.
-- M2 persistance PostgreSQL et API Rust : API config/audit ajoutée ; migration locale et recette API encore requises.
-- M3 découverte native multi-moniteurs et fenêtres : à faire.
-- M4 décodage natif image/vidéo et supervision : à faire.
-- M5 console RNW : à faire.
-- M6 cache offline, synchronisation, permissions et audit : à faire.
-- M7 packaging, tests multi-écrans et recette terrain : à faire.
+- **M0 — Contrat et domaine :** modèles, validation, sélection déterministe des campagnes et tests Rust présents.
+- **M1 — Moteur de règles :** sélection campagne/playlist côté Rust et tests unitaires présents ; l'intégration complète de toutes les règles temporelles reste à éprouver sur des fuseaux et changements d'heure réels.
+- **M2 — Persistance et API locale :** configuration JSONB PostgreSQL, révision optimiste, audit, routes de lecture/écriture et import média présents. La migration `20261216190000_digital_signage_config.sql` doit encore être appliquée et vérifiée dans l'installation cible ; le serveur ne l'applique pas automatiquement.
+- **M3 — Découverte native :** DisplayConfig résout les noms GDI vers les chemins périphériques stables ; le player empêche qu'une même sortie physique soit affectée à plusieurs écrans et réconcilie les écrans périodiquement. Il manque encore une interface de découverte/affectation physique dans RNW, l'état observable des écrans absents et une vraie recette hot-plug.
+- **M4 — Player natif :** processus WPF .NET 8 séparé, fenêtres sans bordure par écran, images, MP4 via MediaElement, transitions fade, cache local SHA-256, bannières et journal borné. Le préflight Media Foundation, les codecs garantis, le préchargement, le fallback de décodage et l'isolation des décodeurs restent à faire.
+- **M5 — Console RNW :** édition des playlists, ordre, durée, répétition, shuffle, affectations génériques primary/secondary, médiathèque locale et éditeur de bannières présents. La découverte des moniteurs, l'affectation par chemin physique, campagnes/calendrier et supervision ne sont pas encore disponibles dans la console.
+- **M6 — Offline et synchronisation :** cache local content-addressed et vérification SHA-256 présents ; la synchronisation Supabase Storage/PostgreSQL, le pinning, les quotas LRU, le préchargement transactionnel et les politiques de reprise restent à implémenter.
+- **M7 — Packaging et recette :** ZIP WPF autonome, scripts d'installation/désinstallation par utilisateur, tâche planifiée au logon, raccourci d'arrêt global Ctrl+Shift+F12 et journal local ajoutés. Ce paquet n'est pas intégré à l'installateur POS ; aucun binaire n'est signé Authenticode ; la migration et la recette matérielle ne sont pas réalisées.
 
-La spécification et le crate domaine ne constituent pas un lecteur signage opérationnel. La clôture exige le processus natif, les API, la console et les preuves Windows.
+### Bloqueurs avant statut production
+
+1. Migration PostgreSQL appliquée et vérifiée sur un environnement d'installation propre, sans modifier les données existantes.
+2. Inventaire Windows exposé à la console RNW : chemin stable, nom convivial, résolution, orientation, DPI, état connecté/déconnecté.
+3. Affectations par écran avec prévention des doublons, protection de l'écran caisse et simulation avant publication.
+4. Gestion hot-plug événementielle ou polling robuste avec anti-flap et états runtime observables.
+5. Préflight de codec/format/durée, Media Foundation, préchargement, fallback, récupération après crash.
+6. Synchronisation Supabase des configurations et objets, cache offline épinglé, quota et nettoyage sûr.
+7. Intégration du player au cycle de vie et au packaging POS, avec installation, mise à jour, démarrage et arrêt coordonnés.
+8. Signature Authenticode et chaîne de confiance de l'installateur.
+9. Tests automatisés supplémentaires, installation sur poste propre et recette avec 1, 2, 3 et au moins 4 écrans physiques ou virtuels contrôlés.
+10. Vérification des permissions locales et des rôles Owner/Admin sur toutes les opérations de configuration et de publication.
+
+**Statut actuel :** `NATIVE_PLAYER_AND_LOCAL_PLAYLISTS_IMPLEMENTED / WINDOWS_BUILD_PENDING / NOT_PRODUCTION_READY`.
+
+La compilation d'un ZIP autonome ne prouve ni le bon fonctionnement des codecs sur les postes clients, ni la fiabilité du hot-plug, ni l'intégration avec l'installateur POS. Aucun test matériel n'est revendiqué tant qu'il n'a pas été exécuté et documenté.
