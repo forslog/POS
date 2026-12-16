@@ -35,7 +35,7 @@ Build Release :
 npm run windows:release
 ```
 
-Le script `windows:init` génère le dossier `windows/` et la solution native Visual Studio à partir de `app.json` et `react-native.config.js`. Le dossier généré doit être conservé/commité une fois sa génération validée sur Windows. La simple présence du shell TypeScript ne constitue pas encore un exécutable Windows installable.
+Le script `windows:init` génère le dossier `windows/` et la solution native Visual Studio à partir de `app.json` et `react-native.config.js`. Le projet généré doit être compilé et vérifié en CI Windows. La cible livrable est le binaire RNW natif et son paquet de déploiement ; la simple présence du shell TypeScript ne constitue pas un exécutable installable.
 
 ## API Rust actuellement consommée
 
@@ -57,7 +57,7 @@ Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTT
 - [x] Client API typé pour les routes existantes.
 - [x] Santé, readiness et consultation/démarrage Démo.
 - [x] Compte à rebours Démo dans l'en-tête, actualisé chaque seconde.
-- [ ] Projet natif `windows/` généré et compilé sur Windows CI.
+- [x] Projet natif `windows/` généré et compilé en Release sur Windows CI.
 - [ ] Pairing, authentification et permissions.
 - [ ] Écran initial QR/PIN et activation commerciale.
 - [ ] Import/export de récupération des données (y compris après expiration).
@@ -73,4 +73,4 @@ Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTT
 
 ## Limite importante
 
-Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute sur loopback. Il n'expose pas encore d'API transactionnelle de caisse/stock. Les rubriques de navigation sont donc des espaces de migration, pas des écrans métier terminés. L'exécutable egui reste la version de production jusqu'à la parité et la recette.
+Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute sur loopback. Il n'expose pas encore d'API transactionnelle de caisse/stock. Les rubriques de navigation sont donc des espaces de migration, pas des écrans métier terminés. L'ancien client egui est abandonné et supprimé des pipelines. React Native Windows est la seule cible graphique Windows ; aucune interface WebView n'est admise.
