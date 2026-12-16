@@ -32,12 +32,12 @@ pub enum DemoDenial {
     DeviceLimitReached,
 }
 
-pub fn state(started_at: Option<i64>, now: i64) -> DemoState {
+/// `trusted_now` must come from a verified time attestation issued by the licensing\n/// authority, never from SystemTime/local OS clock or a client request.\npub fn state(started_at: Option<i64>, trusted_now: i64) -> DemoState {
     let Some(started_at) = started_at else {
         return DemoState::NotStarted;
     };
     let expires_at = started_at.saturating_add(DEMO_DURATION_SECONDS);
-    if now < expires_at {
+    if trusted_now < expires_at {
         DemoState::Active { expires_at }
     } else {
         DemoState::Expired { expires_at }
