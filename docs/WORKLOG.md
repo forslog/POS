@@ -1830,3 +1830,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Le contrôle doit être appliqué par le serveur Rust à toutes les requêtes, y compris les sessions LAN déjà ouvertes, et non seulement par l'interface.
 - Le sens exact du quota (serveur hôte inclus ou non) reste à confirmer.
 - **Statut : EXIGENCE_DOCUMENTÉE / IMPLÉMENTATION_RUNTIME_ET_TESTS_NON_LIVRÉS.**
+
+## Implémentation initiale de la politique Démo — 16/12/2026
+
+- Convention retenue pour avancer sans ambiguïté : **3 appareils au total, serveur inclus**, donc hôte + deux clients LAN maximum pendant les 15 jours.
+- Ajout de `apps/store-server/src/demo_policy.rs` avec calcul de période de 15 jours, refus des opérations métier avant démarrage/après expiration, exception limitée à l'activation et à la santé technique, et plafond de trois appareils.
+- Tests unitaires ajoutés pour l'instant exact d'expiration, le blocage métier et le quatrième appareil.
+- Limite importante : la politique est actuellement une fonction Rust pure testable, pas encore reliée au stockage persistant, au registre d'appareils ni à un middleware qui bloque toutes les routes. Le serveur reste loopback-only tant que TLS LAN et pairing ne sont pas livrés. Le verrouillage complet n'est donc pas déclaré opérationnel.
+- **Statut : POLICY_CODE_ADDED / RUNTIME_PERSISTENCE_PAIRING_AND_ENFORCEMENT_OPEN.**
