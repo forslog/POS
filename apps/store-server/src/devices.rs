@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 pub enum DeviceStatus {
     Pending,
     Authorized,
+    Disabled,
     Revoked,
 }
 
@@ -35,6 +36,16 @@ pub struct DeviceRecord {
 pub struct DeviceRegistryFile {
     pub schema_version: u32,
     pub devices: BTreeMap<String, DeviceRecord>,
+    #[serde(default)]
+    pub audit_events: Vec<DeviceAuditEvent>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DeviceAuditEvent {
+    pub occurred_at: u64,
+    pub actor: String,
+    pub action: String,
+    pub device_id: String,
 }
 
 pub struct DeviceRegistry {
@@ -73,6 +84,7 @@ impl DeviceRegistry {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => DeviceRegistryFile {
                 schema_version: 1,
                 devices: BTreeMap::new(),
+                audit_events: Vec::new(),
             },
             Err(e) => return Err(e.into()),
         };
@@ -112,6 +124,9 @@ impl DeviceRegistry {
             if existing.status == DeviceStatus::Authorized {
                 return Ok(());
             }
+            if existing.status == DeviceStatus::Disabled {
+                anyhow::bail!("Ce poste est désactivé ; une réactivation administrateur est nécessaire");
+            }
             if existing.status == DeviceStatus::Revoked {
                 anyhow::bail!(
                     "Ce poste a été révoqué ; une réactivation administrateur est nécessaire"
@@ -132,6 +147,7 @@ impl DeviceRegistry {
                 credential_generation: 0,
             },
         );
+        self.audit("pairing_requested", &device_id);
         self.persist().await
     }
 
@@ -142,8 +158,8 @@ impl DeviceRegistry {
             .devices
             .get_mut(device_id)
             .context("Poste inconnu")?;
-        if record.status == DeviceStatus::Revoked {
-            anyhow::bail!("Réactivez explicitement le poste avant approbation");
+        if record.status != DeviceStatus::Pending {
+            anyhow::bail!("Seul un poste en attente peut être approuvé ; utilisez une réactivation explicite si nécessaire");
         }
         let mut raw = [0_u8; 32];
         OsRng.fill_bytes(&mut raw);
@@ -152,6 +168,7 @@ impl DeviceRegistry {
         record.approved_at = Some(now_unix()?);
         record.credential_generation = record.credential_generation.saturating_add(1);
         record.credential_sha256 = Some(digest(&token));
+        self.audit("device_approved", device_id);
         self.persist().await?;
         Ok(token)
     }
@@ -183,7 +200,54 @@ impl DeviceRegistry {
         record.status = DeviceStatus::Revoked;
         record.credential_sha256 = None;
         record.credential_generation = record.credential_generation.saturating_add(1);
+        self.audit("device_revoked", device_id);
         self.persist().await
+    }
+
+    pub async fn rename(&mut self, device_id: &str, display_name: String) -> Result<()> {
+        let name = display_name.trim();
+        if name.is_empty() || name.len() > 80 {
+            anyhow::bail!("Le nom du poste doit contenir entre 1 et 80 caractères");
+        }
+        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        record.display_name = name.to_string();
+        self.audit("device_renamed", device_id);
+        self.persist().await
+    }
+
+    pub async fn disable(&mut self, device_id: &str) -> Result<()> {
+        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        if record.status == DeviceStatus::Revoked {
+            anyhow::bail!("Un poste révoqué doit être réactivé explicitement");
+        }
+        record.status = DeviceStatus::Disabled;
+        record.credential_sha256 = None;
+        record.credential_generation = record.credential_generation.saturating_add(1);
+        self.audit("device_disabled", device_id);
+        self.persist().await
+    }
+
+    pub async fn reactivate(&mut self, device_id: &str) -> Result<()> {
+        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        if record.status != DeviceStatus::Disabled && record.status != DeviceStatus::Revoked {
+            anyhow::bail!("Seul un poste désactivé ou révoqué peut être réactivé");
+        }
+        record.status = DeviceStatus::Pending;
+        record.credential_sha256 = None;
+        record.approved_at = None;
+        record.requested_at = now_unix()?;
+        record.credential_generation = record.credential_generation.saturating_add(1);
+        self.audit("device_reactivated_pending", device_id);
+        self.persist().await
+    }
+
+    fn audit(&mut self, action: &str, device_id: &str) {
+        self.data.audit_events.push(DeviceAuditEvent {
+            occurred_at: now_unix().unwrap_or_default(),
+            actor: "local_admin_token".to_string(),
+            action: action.to_string(),
+            device_id: device_id.to_string(),
+        });
     }
 
     pub fn list(&self) -> Vec<DeviceRecord> {
@@ -214,6 +278,31 @@ mod tests {
         assert!(!registry.authorize("terminal-1", &token).await.unwrap());
         let saved = tokio::fs::read(&path).await.unwrap();
         assert!(!String::from_utf8(saved).unwrap().contains(&token));
+        tokio::fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn lifecycle_requires_explicit_reapproval_and_invalidates_credentials() {
+        let path = std::env::temp_dir().join(format!("pos-devices-life-{}-{}.json", std::process::id(), now_unix().unwrap()));
+        let mut registry = DeviceRegistry::load(path.clone()).await.unwrap();
+        registry.request_pairing("terminal-life".into(), "Caisse".into()).await.unwrap();
+        let first = registry.approve("terminal-life").await.unwrap();
+        registry.rename("terminal-life", "Caisse principale".into()).await.unwrap();
+        registry.disable("terminal-life").await.unwrap();
+        assert!(!registry.authorize("terminal-life", &first).await.unwrap());
+        assert!(registry.approve("terminal-life").await.is_err());
+        registry.reactivate("terminal-life").await.unwrap();
+        assert!(registry.authorize("terminal-life", &first).await.unwrap() == false);
+        let second = registry.approve("terminal-life").await.unwrap();
+        assert_ne!(first, second);
+        assert!(registry.authorize("terminal-life", &second).await.unwrap());
+        registry.revoke("terminal-life").await.unwrap();
+        assert!(registry.reactivate("terminal-life").await.is_ok());
+        let records = registry.list();
+        assert_eq!(records[0].display_name, "Caisse principale");
+        assert!(registry.data.audit_events.len() >= 7);
+        let saved = tokio::fs::read_to_string(&path).await.unwrap();
+        assert!(saved.contains("device_reactivated_pending"));
         tokio::fs::remove_file(path).await.unwrap();
     }
 
