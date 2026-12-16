@@ -67,7 +67,7 @@ Interdictions :
 - Une seule base de composants, navigation, formulaires et parcours caisse. Les adaptations de plateforme restent dans les adaptateurs natifs.
 - Le domaine métier reste dans `crates/pos-core` / contrats typés ; les clients RN utilisent un client API typé et ne réimplémentent pas les règles d'autorisation.
 - Web/PWA reste un canal distinct si nécessaire, mais ne doit pas devenir une deuxième caisse concurrente : réutiliser les contrats et, après étude, les composants compatibles React Native Web.
-- Retirer `apps/desktop-native` (egui) seulement après parité des parcours, validation des périphériques (scanner, imprimante, tiroir-caisse), tests d'accessibilité et release Windows native validée.
+- `apps/desktop-native` (egui) est retiré du dépôt et des pipelines. Aucun retour à cette interface ne doit être fait ; les validations de parité, périphériques et accessibilité s'effectuent sur React Native Windows.
 
 ## 6. Découpage d'implémentation
 
