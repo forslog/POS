@@ -49,10 +49,7 @@ pub fn state(elapsed_runtime_seconds: Option<u64>) -> DemoState {
 
 /// Expired demo is a total business lockout. Only health/readiness and
 /// activation are outside the business gate; no data export exception exists.
-pub fn authorize_request(
-    demo_state: DemoState,
-    request: RequestClass,
-) -> Result<(), DemoDenial> {
+pub fn authorize_request(demo_state: DemoState, request: RequestClass) -> Result<(), DemoDenial> {
     match request {
         RequestClass::Health | RequestClass::LicenseActivation => Ok(()),
         RequestClass::Business => match demo_state {
@@ -80,7 +77,9 @@ mod tests {
     fn demo_is_active_until_exactly_fifteen_days_of_runtime() {
         assert_eq!(
             state(Some(DEMO_DURATION_SECONDS - 1)),
-            DemoState::Active { remaining_seconds: 1 }
+            DemoState::Active {
+                remaining_seconds: 1
+            }
         );
         assert_eq!(state(Some(DEMO_DURATION_SECONDS)), DemoState::Expired);
         assert_eq!(state(Some(DEMO_DURATION_SECONDS + 1)), DemoState::Expired);
