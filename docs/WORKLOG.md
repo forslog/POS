@@ -2146,3 +2146,16 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Conclusion : l'alerte Supabase est un signal de revue d'exposition, pas la preuve qu'une fonction est exploitable sans contrôle métier. Aucun REVOKE global ni changement de mode SECURITY n'a été appliqué : cela risquerait de casser des RPC métier légitimes. La revue exhaustive des 73 fonctions reste un chantier sécurité distinct et doit vérifier chaque garde d'accès et chaque appel frontend avant modification.
 - `auth_leaked_password_protection` reste volontairement non traité, conformément à la contrainte de plan Supabase communiquée par l'exploitant.
 - **Statut : POPULATE_RPC_ACL_REVIEWED / NO_UNSAFE_GRANT_CHANGES / STAGING_BROWSER_E2E_BLOCKED.**
+
+
+
+## Audit sécurité PostgreSQL — inventaire des fonctions privilégiées — 16/12/2026
+
+- Contrôle en lecture seule du projet Supabase actif : 78 fonctions `SECURITY DEFINER` dans `public` et 24 dans `private`. Toutes les fonctions recensées ont un `search_path` explicite ; aucune ACL n'a été modifiée.
+- Dans `public`, 73 fonctions sont exécutables par `authenticated` et 2 par `anon`. Les deux seules fonctions anon sont `pos_get_public_storefront(text)` et `pos_list_public_storefronts()`, endpoints de lecture publique du storefront ; elles restent à contrôler comme API publique, sans retirer leur contrat d'accès par défaut.
+- Première classification des 73 fonctions authenticated : 63 utilisent directement le contexte Auth (`auth.uid()` / `auth.jwt()`), 8 s'appuient sur les helpers d'autorisation du schéma privé, et les 2 fonctions restantes sont les lectures publiques storefront.
+- Les helpers centraux examinés (`private.is_system_owner`, `has_customer_account_role`, `has_customer_account_organization_role`, `has_org_role`, `has_store_access`, `has_warehouse_access`) utilisent l'identité Auth et les tables d'appartenance/registre ; ils ne prennent pas les rôles depuis `user_metadata`. Les références à `user_metadata` repérées dans les fonctions publiques servent à préremplir un nom d'affichage, pas à accorder un rôle.
+- Les fonctions `SECURITY DEFINER` du schéma `private` n'accordent pas EXECUTE à `anon`. Les grants `authenticated` de helpers privés doivent rester évalués dans le contexte de leur appel et ne sont pas, seuls, une preuve de faille.
+- Le Security Advisor signale toujours 2 endpoints storefront anon et 73 fonctions authenticated : ce sont des alertes d'exposition à examiner individuellement, pas une justification de REVOKE global. Aucun changement SQL durable n'a été exécuté.
+- **Limite / prochaine étape :** cet inventaire statique n'est pas encore l'audit sémantique complet des 73 corps de fonctions, de leurs tables touchées, de leurs contrôles tenant/store, ni des scénarios positifs/négatifs multi-utilisateurs. Le chantier Sécurité PostgreSQL reste ouvert jusqu'à cette revue et aux tests de non-régression. `auth_leaked_password_protection` reste volontairement hors périmètre.
+- **Statut : SECURITY_DEFINER_INVENTORY_READ_ONLY / NO_GRANT_CHANGES / SEMANTIC_REVIEW_AND_MULTI_SESSION_TESTS_OPEN.**
