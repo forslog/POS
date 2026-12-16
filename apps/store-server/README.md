@@ -1,6 +1,6 @@
 # POS Store Server
 
-Independent Rust process for a store installation, separate from Tauri and the desktop UI.
+Independent Rust process for a store installation, separate from all graphical clients.
 
 ## Current milestone
 
@@ -24,7 +24,7 @@ Set POS_STORE_DATABASE_URL to the local PostgreSQL connection string and run:
 
     cargo run --manifest-path apps/store-server/Cargo.toml
 
-Optional POS_STORE_BIND defaults to 127.0.0.1:8765. `POS_STORE_DATA_DIR` can pin the persistent data directory explicitly for a Windows service installation. Do not expose this process to the LAN yet. Set POS_LOCAL_ADMIN_TOKEN to a randomly generated secret of at least 32 characters to unlock local device-list/approve/revoke endpoints; without it, those administrative endpoints fail closed with HTTP 503. Send the value only in the x-pos-admin-token header from a trusted local administration surface. The pairing-request endpoint remains separate and does not grant access. The existing local schema migration currently lives in src-tauri/migrations; migration ownership will move to this service as part of the extraction, without applying schema changes to a live store automatically.
+Optional POS_STORE_BIND defaults to 127.0.0.1:8765. `POS_STORE_DATA_DIR` can pin the persistent data directory explicitly for a Windows service installation. Do not expose this process to the LAN yet. Set POS_LOCAL_ADMIN_TOKEN to a randomly generated secret of at least 32 characters to unlock local device-list/approve/revoke endpoints; without it, those administrative endpoints fail closed with HTTP 503. Send the value only in the x-pos-admin-token header from a trusted local administration surface. The pairing-request endpoint remains separate and does not grant access. The extracted SQL migrations are stored under `apps/store-server/migrations`. They are not yet automatically applied at startup; migration execution and upgrade/backup policy must be implemented and tested before enabling them on a live store.
 
 ## Important demo-runtime limitations
 
