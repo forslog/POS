@@ -1,4 +1,4 @@
-//! Pure policy for the local 15-day active-runtime demo entitlement.
+//! Pure policy for the local 15-day calendar-day demo entitlement.
 //!
 //! The caller supplies accumulated runtime seconds from the protected local
 //! trial store. Time while the host is powered off is not consumed. This module
@@ -20,6 +20,7 @@ pub enum RequestClass {
     Health,
     /// The only user-facing operation retained after trial expiration.
     LicenseActivation,
+    /// Import/export used to recover customer data; always allowed.
     /// All POS operations, including LAN sessions, sales, stock and import/export.
     Business,
 }
@@ -31,11 +32,10 @@ pub enum DemoDenial {
     DeviceLimitReached,
 }
 
-/// elapsed_runtime_seconds is accumulated time while the local POS host
-/// service is running. None means the trial has not been started.
-/// Wall-clock time and time spent powered off are deliberately irrelevant.
-pub fn state(elapsed_runtime_seconds: Option<u64>) -> DemoState {
-    let Some(elapsed) = elapsed_runtime_seconds else {
+/// elapsed_calendar_seconds is elapsed calendar time since the trial started.
+/// None means the trial has not been started.
+pub fn state(elapsed_calendar_seconds: Option<u64>) -> DemoState {
+    let Some(elapsed) = elapsed_calendar_seconds else {
         return DemoState::NotStarted;
     };
     if elapsed >= DEMO_DURATION_SECONDS {
@@ -47,11 +47,11 @@ pub fn state(elapsed_runtime_seconds: Option<u64>) -> DemoState {
     }
 }
 
-/// Expired demo is a total business lockout. Only health/readiness and
-/// activation are outside the business gate; no data export exception exists.
+/// Expired demo blocks business operations but preserves activation and
+/// data recovery. Recovery endpoints must be routed outside the business gate.
 pub fn authorize_request(demo_state: DemoState, request: RequestClass) -> Result<(), DemoDenial> {
     match request {
-        RequestClass::Health | RequestClass::LicenseActivation => Ok(()),
+        RequestClass::Health | RequestClass::LicenseActivation | RequestClass::DataRecovery => Ok(()),
         RequestClass::Business => match demo_state {
             DemoState::NotStarted => Err(DemoDenial::TrialNotStarted),
             DemoState::Active { .. } => Ok(()),
@@ -86,18 +86,16 @@ mod tests {
     }
 
     #[test]
-    fn powered_off_time_is_not_part_of_the_elapsed_runtime_input() {
-        let saved_runtime = 3 * 24 * 60 * 60;
-        let before_shutdown = state(Some(saved_runtime));
-        // Restarting after any powered-off interval resumes from the same
-        // persisted runtime value; no wall-clock timestamp is consulted.
-        let after_restart = state(Some(saved_runtime));
-        assert_eq!(before_shutdown, after_restart);
+    fn calendar_days_count_while_the_host_is_powered_off() {
+        let elapsed_before_shutdown = 3 * 24 * 60 * 60;
+        let elapsed_after_three_more_calendar_days_offline = 6 * 24 * 60 * 60;
         assert_eq!(
-            after_restart,
-            DemoState::Active {
-                remaining_seconds: 12 * 24 * 60 * 60
-            }
+            state(Some(elapsed_before_shutdown)),
+            DemoState::Active { remaining_seconds: 12 * 24 * 60 * 60 }
+        );
+        assert_eq!(
+            state(Some(elapsed_after_three_more_calendar_days_offline)),
+            DemoState::Active { remaining_seconds: 9 * 24 * 60 * 60 }
         );
     }
 
@@ -110,7 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn expiration_blocks_every_business_path_but_keeps_activation() {
+    fn expiration_blocks_business_but_keeps_activation_and_data_recovery() {
         assert_eq!(
             authorize_request(DemoState::Expired, RequestClass::Business),
             Err(DemoDenial::TrialExpired)
@@ -121,6 +119,10 @@ mod tests {
         );
         assert_eq!(
             authorize_request(DemoState::Expired, RequestClass::Health),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_request(DemoState::Expired, RequestClass::DataRecovery),
             Ok(())
         );
     }
