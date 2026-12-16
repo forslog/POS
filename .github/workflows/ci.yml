@@ -182,15 +182,63 @@ jobs:
             Sort-Object { [version]$_.Name } -Descending |
             Select-Object -First 1
           if (-not $sdk) { throw "No complete Windows 10 SDK found under $includeRoot" }
-          Write-Host "Using installed Windows SDK $($sdk.Name)"
-          $files = Get-ChildItem windows -Recurse -File | Where-Object { $_.Extension -in '.vcxproj', '.wapproj', '.props' }
+          $sdkVersion = $sdk.Name
+          Write-Host "Using installed Windows SDK $sdkVersion"
+
+          $files = Get-ChildItem windows -Recurse -File |
+            Where-Object { $_.Extension -in '.vcxproj', '.wapproj', '.props', '.targets' }
+          $replacementCount = 0
           foreach ($file in $files) {
             $source = Get-Content $file.FullName -Raw
-            $updated = $source.Replace('<WindowsTargetPlatformVersion>10.0.22621.0</WindowsTargetPlatformVersion>', "<WindowsTargetPlatformVersion>$($sdk.Name)</WindowsTargetPlatformVersion>")
-            if ($updated -ne $source) {
-              Set-Content -Path $file.FullName -Value $updated -NoNewline
-              Write-Host "Retargeted $($file.FullName)"
+            $pattern = '<WindowsTargetPlatformVersion(?:\s+[^>]*)?>.*?</WindowsTargetPlatformVersion>'
+            $matches = [regex]::Matches($source, $pattern, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+            if ($matches.Count -gt 0) {
+              $updated = [regex]::Replace(
+                $source,
+                $pattern,
+                [System.Text.RegularExpressions.MatchEvaluator]{
+                  param($match)
+                  $openTag = [regex]::Match($match.Value, '^<WindowsTargetPlatformVersion(?:\s+[^>]*)?>').Value
+                  return $openTag + $sdkVersion + '</WindowsTargetPlatformVersion>'
+                },
+                [System.Text.RegularExpressions.RegexOptions]::Singleline
+              )
+              if ($updated -ne $source) {
+                Set-Content -Path $file.FullName -Value $updated -NoNewline
+                $replacementCount += $matches.Count
+                Write-Host "Retargeted $($file.FullName) ($($matches.Count) setting(s))"
+              }
             }
           }
+          if ($replacementCount -eq 0) {
+            throw 'No WindowsTargetPlatformVersion settings were found in the generated Windows project; refusing an unverified build.'
+          }
+          $remainingOldSdk = Get-ChildItem windows -Recurse -File |
+            Where-Object { $_.Extension -in '.vcxproj', '.wapproj', '.props', '.targets' } |
+            Select-String -SimpleMatch '10.0.22621.0'
+          if ($remainingOldSdk) {
+            $remainingOldSdk | ForEach-Object { Write-Error $_.ToString() }
+            throw 'The generated Windows project still references Windows SDK 10.0.22621.0.'
+          }
+          Write-Host "Retargeted $replacementCount Windows SDK setting(s) to $sdkVersion"
+
       - name: Build native Windows Release
         run: npx react-native run-windows --release --no-packager
+      - name: Verify native Windows executable
+        shell: pwsh
+        run: |
+          $executables = Get-ChildItem windows -Recurse -File -Filter '*.exe' |
+            Where-Object { $_.FullName -match '\\(x64|ARM64)\\Release\\' }
+          if (-not $executables) {
+            throw 'The React Native Windows Release build completed without a discoverable Release executable.'
+          }
+          $executables | ForEach-Object {
+            Write-Host "Native executable: $($_.FullName) ($($_.Length) bytes)"
+            if ($_.Length -le 0) { throw "Empty executable: $($_.FullName)" }
+          }
+      - name: Upload React Native Windows Release executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-react-native-release
+          path: apps/desktop-react-native/windows/**/*.exe
+          if-no-files-found: error
