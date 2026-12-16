@@ -1812,3 +1812,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Aucun changement de schéma ou de donnée Supabase/PostgreSQL n'a été appliqué. Le worker cloud, les flux descendants (articles, quantités, notifications, livraisons, licences), le pairing et TLS ne sont pas encore implémentés.
 - Commits de ce jalon : `93a9b54f176aca0637a08c126a1b8d97e3760be6`, `fa186f578cdfb9109db9386898aa71da6f2edebe`, `41090aed45bd2abbb0feea67334268dc5d96ac0a`, `70e076d35595fbaa8e6292f60d2521c71f7a18e8`.
 - **Statut : SERVICE_SCAFFOLD_COMMITTED / CI_PENDING / LAN_AND_SYNC_NOT_IMPLEMENTED.**
+
+## Clarification utilisateur — licence non transférable entre PC — 16/12/2026
+
+- Exigence confirmée : une licence générée pour un poste ne doit fonctionner que sur ce poste physique. La copie vers un autre PC doit être refusée, même sans Internet et sans réseau LAN.
+- La vérification est locale et cryptographique : liaison du paquet signé à l'identité d'installation et à la clé privée non exportable du TPM/élément sécurisé. Le mode hors ligne ne contourne pas cette liaison.
+- Un transfert vers un autre PC passe par une réémission/transfert explicite Founder ; une révocation distante d'un poste totalement hors ligne ne peut prendre effet qu'à sa reconnexion ou à l'expiration de sa fenêtre offline.
+- Pour le multipostes, seul le serveur hôte reçoit la licence serveur ; chaque terminal LAN est enrôlé individuellement et consomme un quota, sans pouvoir réutiliser la licence serveur comme licence autonome.
+- Documentation mise à jour dans `docs/LOCAL_LICENSE_ACTIVATION.md`.
+- **Statut : EXIGENCE_CONFIRMÉE_ET_DOCUMENTÉE / CONTRÔLE_MATÉRIEL_NON_IMPLÉMENTÉ_ET_NON_VALIDÉ_DANS_LE_BINAIRE_WINDOWS.**
