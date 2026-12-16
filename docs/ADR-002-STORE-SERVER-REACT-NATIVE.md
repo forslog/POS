@@ -160,3 +160,28 @@ Le serveur local ne doit pas être un simple proxy HTTP transparent. Il valide, 
 ## 11. Décision de licence — pas de TPM
 
 Décision produit confirmée : **ne pas exiger TPM ni de clé matérielle TPM** pour installer, activer ou exécuter le POS. La migration React Native Windows ne doit introduire aucune dépendance TPM. La licence reste un contrôle applicatif distinct ; ses mécanismes de signature, d'activation, de révocation et de transfert doivent être conçus sans présumer de la présence d'un TPM. Ne pas prétendre à une résistance au clonage matériel équivalente à une racine de confiance matérielle.
+## 10. Première installation, découverte LAN et choix du serveur
+
+### Démarrage d'une installation neuve
+
+- Au premier démarrage, l'application vérifie la présence d'une autorité POS compatible sur le LAN avant d'initialiser son rôle.
+- Si aucune autorité n'est découverte après la fenêtre de découverte configurée, le poste propose le mode autonome et devient le serveur principal local après initialisation réussie de sa base. Cette décision est persistée dans l'identité de cluster ; elle ne dépend pas de la présence d'Internet.
+- Si une autorité compatible est découverte, l'écran présente clairement le serveur (nom du poste, adresse LAN, identité de cluster/établissement et état de santé) et demande confirmation à l'utilisateur habilité pour rejoindre ce serveur comme client. Le client ne provisionne pas une deuxième base métier active et ne reçoit aucun identifiant PostgreSQL.
+- Une découverte mDNS/UDP ou une réponse réseau n'est jamais suffisante pour rejoindre : le serveur doit prouver son identité, puis l'administrateur effectue l'appairage par QR/code à usage unique. Sans confirmation et appairage valides, l'installation reste en attente et aucune écriture métier n'est autorisée.
+
+### Deux installations initialisées séparément qui se rencontrent
+
+- Si deux installations autonomes (clusters distincts) sont découvertes sur le même LAN, afficher sur les deux interfaces une alerte prioritaire et persistante : « Deux serveurs POS indépendants ont été détectés. Choisissez le serveur principal de ce réseau. »
+- Afficher les deux candidats avec nom du poste, adresse, identifiant de cluster, établissement, dernière activité et état de santé. Ne pas choisir automatiquement le serveur ayant la plus grande version, l'adresse la plus basse, le démarrage le plus ancien ou le plus récent.
+- Un administrateur autorisé choisit explicitement le cluster à conserver comme serveur principal. L'autre poste affiche la même décision et demande une confirmation explicite de son passage en client. La sélection doit être confirmée des deux côtés ou autorisée par un code de transfert signé à usage unique généré par le serveur retenu.
+- Avant le rattachement, le poste qui devient client effectue une sauvegarde locale vérifiée et présente un résumé de ses données. Les bases des deux installations ne sont jamais fusionnées automatiquement. Les données du cluster retenu restent intactes ; les données du cluster abandonné sont conservées dans une sauvegarde exportable et ne sont pas supprimées. Toute migration/import ultérieur est un chantier distinct, avec prévisualisation, résolution de conflits et journal d'audit.
+- Le changement de rôle est atomique et protégé par fencing/epoch : le cluster abandonné passe en état client_pending puis client, ses anciennes autorisations d'écriture sont révoquées et son API locale refuse toute écriture métier. Le serveur retenu n'accepte le nouveau client qu'après validation du transfert et nouvel appairage. En cas de panne ou d'échec à n'importe quelle étape, les deux postes restent en mode sûr sans double autorité.
+- Si les candidats appartiennent à des établissements/organisations différents ou si leurs identités ne peuvent pas être vérifiées, ne pas proposer de fusion/rattachement automatique. Afficher un avertissement et demander une procédure d'association d'organisation distincte.
+
+### États et tests d'acceptation
+
+États minimaux de l'installation : first_run, discovery, standalone_server, join_confirmation, client_pairing, client, server_conflict, transfer_backup, transfer_pending, fenced, recovery_required.
+
+Tests obligatoires : première installation sans réseau ; premier poste serveur puis deuxième poste client ; refus de rejoindre ; deux clusters créés hors LAN puis réunis ; confirmations manquantes ou contradictoires ; sauvegarde impossible ; perte réseau pendant transfert ; redémarrage au milieu du transfert ; ancien serveur tentant une écriture après fencing ; découverte d'un autre établissement ; rejeu d'une ancienne annonce/epoch ; serveur indisponible après appairage. Dans aucun scénario deux autorités ne doivent accepter des écritures simultanément pour le même périmètre magasin.
+
+**Limite d'état actuelle :** le module src-tauri/src/server_role.rs sait classifier des annonces de serveurs et signaler plusieurs clusters/autorités, mais il ne fait ni découverte LAN effective, ni dialogue de confirmation, ni transfert de rôle, ni sauvegarde, ni fencing exécutoire. src-tauri/src/local_runtime.rs reste lié au shell Tauri et écoute actuellement uniquement sur loopback. Cette section est donc une exigence d'architecture et de recette, pas une fonctionnalité déjà livrée.
