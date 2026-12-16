@@ -180,8 +180,7 @@ impl SignageConfig {
             }
         }
 
-        let playlists: HashSet<&str> =
-            self.playlists.iter().map(|x| x.id.as_str()).collect();
+        let playlists: HashSet<&str> = self.playlists.iter().map(|x| x.id.as_str()).collect();
         let media: HashMap<&str, &MediaAsset> =
             self.media.iter().map(|x| (x.id.as_str(), x)).collect();
 
@@ -305,9 +304,7 @@ impl SignageConfig {
                     .iter()
                     .any(|p| p.id == c.playlist_id && p.enabled)
             })
-            .filter(|c| {
-                c.display_ids.is_empty() || c.display_ids.iter().any(|id| id == display_id)
-            })
+            .filter(|c| c.display_ids.is_empty() || c.display_ids.iter().any(|id| id == display_id))
             .max_by(|a, b| a.priority.cmp(&b.priority).then_with(|| b.id.cmp(&a.id)));
 
         if let Some(campaign) = campaign {
@@ -370,8 +367,7 @@ fn campaign_is_active(campaign: &Campaign, moment: &ScheduleMoment) -> bool {
                 } else {
                     moment.weekday - 1
                 };
-                (window.weekday == moment.weekday
-                    && moment.second_of_day >= window.start_second)
+                (window.weekday == moment.weekday && moment.second_of_day >= window.start_second)
                     || (window.weekday == previous_weekday
                         && moment.second_of_day < window.end_second)
             }
@@ -421,6 +417,17 @@ mod tests {
                     audio_enabled: false,
                     muted: true,
                     priority: 0,
+                },
+                DisplayAssignment {
+                    id: "screen-4".into(),
+                    label: "Caisse".into(),
+                    selector: DisplaySelector::DevicePath("DISPLAY#4".into()),
+                    enabled: true,
+                    playlist_id: Some("promos".into()),
+                    fit: FitMode::Contain,
+                    audio_enabled: false,
+                    muted: true,
+                    priority: 2,
                 },
             ],
             campaigns: vec![Campaign {
@@ -500,10 +507,17 @@ mod tests {
     }
 
     #[test]
-    fn validates_three_or_more_independent_display_assignments() {
+    fn validates_four_or_more_independent_display_assignments() {
         let config = config();
         assert!(config.validate().is_ok());
-        assert_eq!(config.displays.len(), 3);
+        assert_eq!(config.displays.len(), 4);
+        assert_eq!(
+            config
+                .select_for_display("screen-4", &moment(200, 6, 43200))
+                .unwrap()
+                .playlist_id,
+            "promos"
+        );
         assert_eq!(
             config
                 .select_for_display("screen-2", &moment(200, 6, 43200))
@@ -556,10 +570,10 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_displays_and_missing_media() {
-        let mut config = config();
-        config.displays.push(config.displays[0].clone());
+        let mut duplicate_config = config();
+        duplicate_config.displays.push(duplicate_config.displays[0].clone());
         assert!(matches!(
-            config.validate(),
+            duplicate_config.validate(),
             Err(ConfigError::DuplicateId("display", _))
         ));
 
@@ -654,11 +668,11 @@ mod tests {
 
     #[test]
     fn rejects_invalid_image_duration_and_schedule() {
-        let mut config = config();
-        config.playlists[0].items[0].duration_seconds = Some(0);
-        config.media[0].duration_seconds = None;
+        let mut image_config = config();
+        image_config.playlists[0].items[0].duration_seconds = Some(0);
+        image_config.media[0].duration_seconds = None;
         assert!(matches!(
-            config.validate(),
+            image_config.validate(),
             Err(ConfigError::InvalidMedia(_))
         ));
 
