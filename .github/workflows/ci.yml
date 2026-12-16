@@ -233,12 +233,11 @@ jobs:
           Write-Host "Using solution: $solution"
           $outputDir = Join-Path $env:GITHUB_WORKSPACE 'windows-msix-output'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
-          foreach ($project in $packageProjects) {
-            Write-Host "Packaging $($project.FullName) with $msbuild"
-            & $msbuild $project.FullName /m /restore /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false "/p:AppxPackageDir=$outputDir\\" "/p:SolutionPath=$solution"
-            if ($LASTEXITCODE -ne 0) {
-              throw "MSIX packaging failed for $($project.FullName) with exit code $LASTEXITCODE"
-            }
+          # Build the solution, not the .wapproj in isolation: RNW's native
+          # project imports RequireSolution.targets and needs MSBuild's solution context.
+          & $msbuild $solution /m /restore /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false "/p:AppxPackageDir=$outputDir\\\\"
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSIX solution packaging failed with exit code $LASTEXITCODE"
           }
           $packages = Get-ChildItem $outputDir -Recurse -File -Filter '*.msix'
           if (-not $packages) {
