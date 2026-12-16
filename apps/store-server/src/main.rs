@@ -499,21 +499,23 @@ fn app(state: AppState) -> Router {
             demo_business_gate,
         ));
 
-    Router::new()
-        .route("/health", get(health))
-        .route("/ready", get(readiness))
-        .route("/api/v1/demo/status", get(demo_status))
-        .route("/api/v1/demo/start", post(start_demo))
-        // These endpoints are safe only while the listener remains loopback-only.
-        // Do not expose LAN pairing/approval until a protected admin surface and TLS exist.
-        .route("/api/v1/devices/request", post(request_device_pairing))
+    let device_admin_routes = Router::new()
         .route("/api/v1/devices", get(list_devices))
         .route("/api/v1/devices/approve", post(approve_device))
         .route("/api/v1/devices/revoke", post(revoke_device))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.admin_token),
             local_admin_gate,
-        ))
+        ));
+
+    Router::new()
+        .route("/health", get(health))
+        .route("/ready", get(readiness))
+        .route("/api/v1/demo/status", get(demo_status))
+        .route("/api/v1/demo/start", post(start_demo))
+        // Pairing requests are public on loopback; approval and device management are not.
+        .route("/api/v1/devices/request", post(request_device_pairing))
+        .merge(device_admin_routes)
         .merge(business_routes)
         .with_state(state)
 }
