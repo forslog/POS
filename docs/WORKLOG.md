@@ -1938,3 +1938,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Ajout d'une note explicite dans `apps/store-server/README.md` : avant le portage, livrer le schéma local versionné et la résolution session utilisateur/appareil → organisation/magasin → rôles/scopes. Ensuite réécrire les opérations en transactions locales avec tests concurrence/idempotence/isolation.
 - Aucune migration cloud/Supabase ni donnée réelle n'a été modifiée. Aucun endpoint fictif ajouté.
 - **Statut : CLOUD_TRANSACTIONAL_RPCS_AUDITED / LOCAL_IDENTITY_AND_SCHEMA_BLOCKING / BUSINESS_API_IMPLEMENTATION_OPEN.**
+
+
+## Décision produit — comptes utilisateurs locaux hors ligne et liaison cloud différée — 16/12/2026
+
+- Exigence confirmée : le magasin peut créer des comptes utilisateurs alors que le POS est hors ligne ; ces comptes sont utilisables localement sans Supabase Auth ni Internet.
+- Lorsque le cloud est actif, un compte local peut être lié à une identité cloud existante, au moyen d'une preuve d'authentification cloud ou d'un code de liaison à usage unique. Le nom/e-mail/téléphone seuls ne constituent jamais une preuve suffisante.
+- La liaison est distincte de l'authentification locale : elle ne remplace pas le mot de passe local, ne supprime pas l'historique et doit être atomique, idempotente et auditée. Les comptes non liés restent opérationnels localement.
+- Les rôles et périmètres organisation/magasin sont validés par le serveur Rust ; conflit ou identité non prouvée = refus par défaut. Mot de passe local Argon2id, sessions opaques stockées hashées, révocation et file de synchronisation locale à livrer.
+- Audit technique : le schéma pos_local_sessions existe dans src-tauri/migrations/20261214100000_local_sessions.sql, mais aucune table utilisateur locale ni FK n'est présente ; apps/store-server n'a pas encore d'API de création/connexion/liaison. La migration locale reste encore sous src-tauri/migrations et son transfert au service Rust est à traiter.
+- CI RNW : typecheck et génération du projet natif réussissent ; build Release échoue car le CLI ne trouve pas le fichier solution (react-native.config.js ne déclare que sourceDir). Correctif de configuration à appliquer puis revalider.
+- **Statut : EXIGENCE ET ARCHITECTURE VALIDÉES / IMPLÉMENTATION LOCALE ET LIAISON CLOUD OUVERTES.**
