@@ -109,3 +109,5 @@ The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PA
 - Approval now accepts Pending devices only, preventing an accidental repeat approval from silently rotating an active credential.
 - Registry records append device lifecycle audit events (timestamp, local-admin actor marker, action, device ID) in the same persisted JSON document.
 - This is a local-loopback interim control plane. The actor marker is not a real named administrator identity, the audit log is not tamper-evident, and the JSON registry is not safe for multiple server processes. TLS, a native admin UI, client-side secure credential storage, rate limiting, durable tamper-resistant audit, and E2E tests remain mandatory before LAN exposure.
+
+- Protected audit read endpoint: `GET /api/v1/devices/audit` returns the persisted lifecycle events to the local administrator.
