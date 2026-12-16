@@ -9,7 +9,7 @@ Independent Rust process for a store installation, separate from Tauri and the d
 - Liveness endpoint GET /health and database readiness endpoint GET /ready.
 - Local outbox counters at GET /api/v1/sync/status.
 - Graceful shutdown with a final demo-runtime checkpoint.
-- Local demo trial runtime persisted to `POS_DEMO_STATE_PATH` (defaults to `pos-demo-state.json`), checkpointed every 10 seconds and on graceful shutdown. The 15-day period is calendar time and continues while the host is powered off.
+- Local demo trial runtime persisted to `POS_DEMO_STATE_PATH`, checkpointed every 10 seconds and on graceful shutdown. By default, server state is stored in a stable platform data directory: `%PROGRAMDATA%/Forslog/POS` on Windows, `$XDG_STATE_HOME/forslog-pos` when configured, or `$HOME/.local/state/forslog-pos` on Unix. `POS_STORE_DATA_DIR` overrides the directory; individual `POS_DEMO_STATE_PATH`, `POS_DEVICE_REGISTRY_PATH` and `POS_INSTALLATION_STATE_PATH` overrides remain available. State is no longer tied to the process working directory. The 15-day period is calendar time and continues while the host is powered off.
 - The persisted start timestamp and last-observed time floor are used with a monotonic clock anchor while the process runs. This prevents a simple wall-clock rollback during one process lifetime and avoids moving behind the last persisted timestamp after restart; it is not tamper-proof secure storage.
 - Legacy state files are migrated once while preserving the elapsed runtime already recorded. Downtime before that migration cannot be reconstructed because the old format did not record timestamps.
 - `GET /api/v1/demo/status` returns `not_started`, `active` with `remaining_seconds`, or `expired`.
@@ -24,7 +24,7 @@ Set POS_STORE_DATABASE_URL to the local PostgreSQL connection string and run:
 
     cargo run --manifest-path apps/store-server/Cargo.toml
 
-Optional POS_STORE_BIND defaults to 127.0.0.1:8765. Do not expose this process to the LAN yet. Set POS_LOCAL_ADMIN_TOKEN to a randomly generated secret of at least 32 characters to unlock local device-list/approve/revoke endpoints; without it, those administrative endpoints fail closed with HTTP 503. Send the value only in the x-pos-admin-token header from a trusted local administration surface. The pairing-request endpoint remains separate and does not grant access. The existing local schema migration currently lives in src-tauri/migrations; migration ownership will move to this service as part of the extraction, without applying schema changes to a live store automatically.
+Optional POS_STORE_BIND defaults to 127.0.0.1:8765. `POS_STORE_DATA_DIR` can pin the persistent data directory explicitly for a Windows service installation. Do not expose this process to the LAN yet. Set POS_LOCAL_ADMIN_TOKEN to a randomly generated secret of at least 32 characters to unlock local device-list/approve/revoke endpoints; without it, those administrative endpoints fail closed with HTTP 503. Send the value only in the x-pos-admin-token header from a trusted local administration surface. The pairing-request endpoint remains separate and does not grant access. The existing local schema migration currently lives in src-tauri/migrations; migration ownership will move to this service as part of the extraction, without applying schema changes to a live store automatically.
 
 ## Important demo-runtime limitations
 
