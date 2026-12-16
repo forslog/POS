@@ -618,3 +618,36 @@ fn sale_serializes_to_ts_json_shape() {
     assert_eq!(json["currency"], "DZD");
     assert!(json.get("customerId").is_none());
 }
+
+
+#[test]
+fn vat_is_computed_after_discount() {
+    let item = faucet();
+    let mut input = sale_input(
+        owner(),
+        vec![FinalizePosSaleItem {
+            product: item,
+            quantity: 1.0,
+        }],
+        1_250_000,
+    );
+    input.stock_movements = vec![seed_movement("prod-faucet-brass", 10.0)];
+    input.discount_minor = 250_000;
+    let res = finalize_pos_sale(input).expect("sale");
+    // 1 000 000 TTC at 19 %
+    assert_eq!(res.sale.tax_minor, 159_664);
+}
+
+#[test]
+fn stock_check_adds_up_lines_of_the_same_product() {
+    let line = FinalizePosSaleItem {
+        product: faucet(),
+        quantity: 3.0,
+    };
+    let mut input = sale_input(cashier(), vec![line.clone(), line], 1_250_000 * 6);
+    input.stock_movements = vec![seed_movement("prod-faucet-brass", 5.0)];
+    assert_eq!(
+        finalize_pos_sale(input).unwrap_err().code,
+        "ERR_INSUFFICIENT_STOCK"
+    );
+}
