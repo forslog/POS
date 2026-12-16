@@ -1960,3 +1960,10 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Audit du code : le serveur Rust indépendant ne fournit actuellement aucune API de compte ; la migration historique pos_local_sessions est située sous src-tauri/migrations et ne possède ni table utilisateur ni FK utilisateur. Aucune fonctionnalité de ce cycle de vie n'est donc déclarée livrée.
 - Prochaine réalisation : modèle local versionné users + memberships/roles/scopes + cloud identity links + sessions + audit/outbox ; routes Rust et tests d'isolation tenant, permissions, révocation, suppression logique, liaison idempotente et reprise hors ligne ; puis écran RNW.
 - **Statut : SPÉCIFICATION VALIDÉE / IMPLÉMENTATION NON DÉMARRÉE.**
+
+## Complément utilisateur — création des comptes par l'administrateur avec rôles — 16/12/2026
+
+- Les comptes utilisateurs locaux peuvent être créés par un administrateur ; l'administrateur choisit un rôle POS et les magasins/périmètres autorisés. Le compte doit être utilisable immédiatement hors ligne.
+- La gestion est contrôlée côté serveur : seul un administrateur habilité peut créer/modifier les comptes dans son tenant ; l'élévation Owner est réservée à un Owner autorisé ; aucune auto-attribution de privilèges.
+- Changement de rôle, permissions, périmètre, désactivation/réactivation, révocation des sessions et réinitialisation locale sont audités. Un mot de passe initial administrateur peut imposer un changement à la première connexion.
+- **Statut : règle produit ajoutée à la spécification ; implémentation API, schéma, matrice de rôles et interface admin toujours ouvertes.**
