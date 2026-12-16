@@ -160,21 +160,31 @@ sealed class PlayerWindow : Window
 static class Program
 {
     static readonly Dictionary<string, PlayerWindow> Windows = new();
-    static Screen? Find(JsonElement selector)
+    static Screen? Find(
+        JsonElement selector,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths)
     {
         if (selector.ValueKind == JsonValueKind.Object) {
-            // GDI display names can be renumbered after monitor reconnection.
-            var name = selector.GetProperty("device_path").GetString();
-            return Screen.AllScreens.FirstOrDefault(s => s.DeviceName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var stablePath = selector.GetProperty("device_path").GetString();
+            if (string.IsNullOrWhiteSpace(stablePath)) return null;
+            return Screen.AllScreens.FirstOrDefault(screen =>
+                monitorPaths.TryGetValue(screen.DeviceName, out var paths) &&
+                paths.Contains(stablePath, StringComparer.OrdinalIgnoreCase));
         }
         var value = selector.GetString();
         return value == "primary" ? Screen.PrimaryScreen : value == "any_secondary" ? Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null;
     }
     static async Task Reconcile()
     {
+        IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths;
+        try { monitorPaths = DisplayConfig.GetMonitorPathsByGdiName(); }
+        catch (Exception error) {
+            Console.Error.WriteLine("DisplayConfig enumeration failed; physical display assignments are held: " + error);
+            monitorPaths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        }
         var wanted = new HashSet<string>();
         foreach (var display in (await Server.Json("screens")).EnumerateArray()) {
-            var id = display.GetProperty("id").GetString()!; var screen = Find(display.GetProperty("selector"));
+            var id = display.GetProperty("id").GetString()!; var screen = Find(display.GetProperty("selector"), monitorPaths);
             if (screen is null) continue; wanted.Add(id);
             if (Windows.TryGetValue(id, out var window) && window.ScreenBounds != screen.Bounds) { window.Close(); Windows.Remove(id); }
             if (!Windows.TryGetValue(id, out window)) { window = Windows[id] = new PlayerWindow(screen.Bounds); window.Show(); }
