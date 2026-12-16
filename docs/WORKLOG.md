@@ -1910,3 +1910,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Aucun TPM, aucune modification Supabase et aucun changement de l'exécutable egui publié.
 - **À valider par CI :** génération du projet natif et build Release RNW ; aucun résultat vert ne peut être revendiqué avant la fin du workflow.
 - **Statut : RNW_SHELL_CONNECTED_TO_EXISTING_STORE_APIS / BUSINESS_PORTING_PENDING / WINDOWS_BUILD_PENDING.**
+
+
+## Correction CI migration RNW — 16/12/2026
+
+- Analyse des deux jobs CI du commit `2b864cda` : le typecheck racine incluait par erreur `App.tsx` RNW sans dépendance `react-native` au niveau racine ; le job Windows échouait car `@react-native-community/cli-platform-windows` n'existe pas dans le registre npm.
+- Correction du `tsconfig.json` racine pour isoler le projet RNW, qui conserve son propre typecheck dans son dossier.
+- Remplacement de la dépendance CLI Windows inexistante par le paquet officiel `@react-native-windows/cli` version 0.85.1, qui fournit les commandes RNW. La version RNW runtime reste 0.85.4.
+- Correction du README racine : inventaire des routes du serveur aligné sur le code réel (health, readiness, Démo et sync status), au lieu de l'ancien résumé limité à health.
+- La CI doit être relancée pour confirmer installation, typecheck, génération Windows et build Release. Aucun succès de compilation n'est revendiqué avant ce nouveau résultat.
+- **Statut : CI_FAILURES_ROOT_CAUSED_AND_PATCHED / RNW_WINDOWS_BUILD_REVALIDATION_PENDING.**
