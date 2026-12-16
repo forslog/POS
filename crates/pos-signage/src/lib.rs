@@ -1,6 +1,8 @@
 //! Portable domain model and deterministic scheduling for POS digital signage.
 //! Native display enumeration and media decoding belong to the Windows player.
 
+pub mod cache;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
