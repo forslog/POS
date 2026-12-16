@@ -7,9 +7,9 @@ Application universelle de point de vente, gestion commerciale et e-commerce mul
 ## Stack
 
 - React 19 + TypeScript + Vite 8.
-- Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation.
-- Windows publié actuellement : Rust stable + egui (binaire natif sans WebView, avec ZIP portable). `src-tauri` conserve le backend Tauri 2/WebView2 et ses tests ; aucun installateur NSIS Tauri n'est produit par le workflow de release actuel.
-- Android : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager.
+- Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation. La synchronisation des données du magasin sera exclusivement pilotée par le serveur Rust local.
+- Windows publié actuellement (transition) : Rust/egui natif, sans WebView. Cible acceptée : React Native for Windows avec contrôles natifs, sans WebView ; egui ne sera retiré qu'après parité et validation de la release.
+- Android actuel : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager. Cible acceptée : React Native natif partageant l'interface métier Windows.
 - Web : PWA et GitHub Pages.
 - SQLite est exclu. PostgreSQL local est la base durable et l'autorité des opérations en magasin. Supabase n'est pas requis pour finaliser une vente locale déjà autorisée.
 
