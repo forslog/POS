@@ -48,7 +48,7 @@ Base locale par défaut : `http://127.0.0.1:8765`.
 | GET | `/api/v1/demo/status` | État de la Démo |
 | POST | `/api/v1/demo/start` | Démarrage persistant de la Démo |
 
-Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mutation fictive n'est effectuée.
+Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mutation fictive n'est effectuée. Le module `apps/store-server/src/license.rs` vérifie des paquets signés, mais il n'est pas encore raccordé aux routes serveur : il ne constitue pas une activation utilisable.
 
 ## État fonctionnel
 
@@ -76,3 +76,10 @@ Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTT
 ## Limite importante
 
 Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute sur loopback. Il n'expose pas encore d'API transactionnelle de caisse/stock. Les rubriques de navigation sont donc des espaces de migration, pas des écrans métier terminés. L'ancien client egui est abandonné et supprimé des pipelines. React Native Windows est la seule cible graphique Windows ; aucune interface WebView n'est admise.
+
+
+## Validation de livraison Windows
+
+La CI valide la compilation Release et publie l'exécutable RNW comme artefact GitHub Actions. Elle ne produit pas encore de paquet MSIX installable et ne constitue pas une release Windows distribuable. Le MSIX doit être généré puis testé sur une machine Windows (installation, mise à jour, désinstallation) avant d'être annoncé comme livré.
+
+Le vérificateur Ed25519 présent dans le serveur n'est pas encore appelé par la gate métier. L'activation commerciale QR/PIN reste indisponible tant que le challenge à usage unique, l'émission distante, la persistance sûre, la révocation/grâce hors ligne et les routes client ne sont pas raccordés.
