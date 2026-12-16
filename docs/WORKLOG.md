@@ -1967,3 +1967,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - La gestion est contrôlée côté serveur : seul un administrateur habilité peut créer/modifier les comptes dans son tenant ; l'élévation Owner est réservée à un Owner autorisé ; aucune auto-attribution de privilèges.
 - Changement de rôle, permissions, périmètre, désactivation/réactivation, révocation des sessions et réinitialisation locale sont audités. Un mot de passe initial administrateur peut imposer un changement à la première connexion.
 - **Statut : règle produit ajoutée à la spécification ; implémentation API, schéma, matrice de rôles et interface admin toujours ouvertes.**
+
+
+## Nouveau chantier — caisse complète, établissement et fiscalité configurable — 16/12/2026
+
+- Demande : caisse avec fonctions POS complètes, paramétrage TVA/devise, identité et en-tête détaillés, informations fiscales dès la création de l'établissement, puis édition ultérieure.
+- Audit du dépôt : TVA hiérarchique organisation/catégorie/article déjà présente dans la web app et les migrations ; panneau de configuration TVA déjà présent. Paramètres de marque existants (nom boutique, slogan, logo, wilaya/commune, adresse, téléphone, e-mail, NIF, RC, notes en-tête/pied, logo sur ticket) via RPC sécurisé et audité.
+- Limites constatées : pas de parcours unique de création couvrant fiscalité/devise ; le client Windows natif ne présente pas d'écran complet d'édition établissement/fiscalité ; pas de preuve d'un moteur multi-taxes et multi-devises complet, de snapshots et de séquences légales universelles ni d'adaptateur fiscal homologué par pays.
+- Création de `docs/POS_CAISSE_FISCALITE_SPEC.md` : exigences d'onboarding, édition, moteur fiscal/devise, fonctions caisse, documents, sécurité, gaps et étapes de réalisation.
+- **Statut : spécification enregistrée ; implémentation de l'assistant, des modèles complets, de l'édition native et des adaptateurs pays encore ouverte.** Ne pas revendiquer une conformité fiscale universelle.
