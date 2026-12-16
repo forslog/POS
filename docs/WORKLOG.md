@@ -1,3 +1,14 @@
+
+
+## Mode Démo première ouverture et récupération des données — 16/12/2026
+
+- Décision utilisateur : au premier lancement sans licence, présenter activation QR/PIN et un bouton « Commencer à tester ».
+- Le bouton ouvre un mode Démo local de 15 jours (durée déjà définie dans la spécification de licence), sans dépendance réseau.
+- Pendant la Démo : permettre les fonctions locales de test ainsi que l'import et l'export des données.
+- Après expiration : bloquer les opérations métier de Démo, mais maintenir l'activation et l'import/export de récupération. Aucune donnée ne doit être supprimée ni prise en otage par l'état de licence.
+- Les onglets Livraisons et Site e-commerce restent visibles mais grisés tant que leurs intégrations cloud ne sont pas activées.
+- Mise à jour de `docs/LOCAL_LICENSE_ACTIVATION.md` et ADR-002 §10. Aucun écran, endpoint ou comportement d'exécution n'est encore raccordé à ce stade.
+- **Statut : PRODUCT_REQUIREMENT_RECORDED / IMPLEMENTATION_PENDING.**
 # POS — Registre central consolidé des travaux
 
 > **Source unique de vérité pour l'état des chantiers : ce fichier.**
