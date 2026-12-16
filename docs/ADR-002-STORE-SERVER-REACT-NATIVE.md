@@ -10,7 +10,7 @@
 
 Le magasin possède un **serveur Rust indépendant** qui constitue l'unique autorité transactionnelle de l'installation. Il expose une API versionnée sur le réseau local, utilise PostgreSQL local comme stockage durable et gère l'appairage, les sessions, les autorisations et toute la synchronisation cloud.
 
-La caisse utilise une **interface React Native partagée**, rendue avec des contrôles natifs sur Windows via React Native for Windows et sur mobile via React Native. Le binaire Windows ne doit embarquer ni WebView/WebView2, ni Tauri, ni egui. L'ancienne interface egui est conservée pendant la migration puis retirée après parité fonctionnelle et validation de la release.
+La caisse utilise une **interface React Native partagée**, rendue avec des contrôles natifs sur Windows via React Native for Windows et sur mobile via React Native. Le binaire Windows ne doit embarquer ni WebView/WebView2, ni Tauri, ni egui. Les anciens clients graphiques egui et Tauri sont abandonnés et supprimés ; seule RNW est la cible Windows.
 
 ## 1. Serveur magasin
 
@@ -77,7 +77,7 @@ Interdictions :
 4. **M3 — synchronisation** : outbox/inbox transactionnelle, worker serveur unique, ACK durable, conflits et console des échecs.
 5. **M4 — client React Native** : pairing, authentification, catalogue, caisse, stock, clôture, états réseau et erreurs.
 6. **M5 — parité et bascule Windows/Android** : périphériques, packaging, mise à jour, migration des données et tests terrain.
-7. **M6 — retrait** : désactiver les chemins métier cloud directs, retirer egui/Tauri/Capacitor uniquement lorsque les critères de sortie sont satisfaits.
+7. **M6 — retrait** : désactiver les chemins métier cloud directs et retirer les anciens clients/bridges uniquement après migration des flux métier et validation des critères de sortie.
 
 ## 7. Critères de clôture
 
@@ -90,18 +90,16 @@ Interdictions :
 - Chaque événement outbox est rejouable sans duplication ; les échecs sont visibles et récupérables.
 - La restauration d'une sauvegarde est testée sur une installation vierge.
 - Le binaire Windows est natif React Native for Windows et ne dépend d'aucun runtime WebView.
-- Les parcours et périphériques sont validés avant suppression de egui.
+- Les parcours et périphériques sont validés sur RNW ; les anciens clients egui/Tauri sont déjà retirés du dépôt.
 
 ## État initial vérifié sur main au 16-12-2026
 
-- `src-tauri/src/local_runtime.rs` embarque PostgreSQL 18 et Axum, mais le runtime reste lié au shell Tauri, écoute sur `127.0.0.1:8765` et expose uniquement `GET /health`.
-- `src-tauri/src/local_session.rs` contient une première session locale opaque, mais elle ne représente pas encore une identité d'appareil appairé ni une autorisation complète tenant/magasin/rôle.
-- `src-tauri/src/server_role.rs` contient une évaluation de candidats LAN ; la découverte ne constitue pas une élection/fencing et ne doit pas autoriser les écritures.
-- `apps/desktop-native` est encore l'application Windows publiée et repose sur egui/eframe.
-- Le frontend racine est React/Vite ; Android est encore Capacitor. Aucun client React Native Windows n'est encore présent.
-- Les commandes caisse/stock de l'exécutable egui utilisent encore les clients Supabase dans `crates/pos-infra`. L'outbox du serveur magasin n'est donc pas encore l'unique synchroniseur.
+- Les anciens projets `src-tauri` et `apps/desktop-native` ont été retirés ; les migrations locales ont été déplacées vers `apps/store-server/migrations`.
+- Le frontend racine React/Vite reste le canal Web/PWA ; Android est encore Capacitor. Windows cible désormais exclusivement `apps/desktop-react-native` (React Native for Windows), sans WebView.
+- Le client RNW est encore un shell de migration ; les parcours métier et la parité complète ne sont pas livrés.
+- Les commandes métier du frontend Web historique utilisent encore Supabase ; la bascule vers le serveur local doit être faite dans RNW et les chemins legacy doivent être désactivés après validation.
 
-**Statut : ADR_ACCEPTED / RNW_SHELL_SCAFFOLDED / BUSINESS_PARITY_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
+**Statut : ADR_ACCEPTED / LEGACY_TAURI_AND_EGUI_REMOVED / RNW_SHELL_SCAFFOLDED / BUSINESS_PARITY_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
 
 
 ## 8. Sécurité minimale — préférence produit
