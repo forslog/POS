@@ -92,14 +92,14 @@ Interdictions :
 - Le binaire Windows est natif React Native for Windows et ne dépend d'aucun runtime WebView.
 - Les parcours et périphériques sont validés sur RNW ; les anciens clients egui/Tauri sont déjà retirés du dépôt.
 
-## État initial vérifié sur main au 16-12-2026
+## État actuel vérifié sur main au 16-12-2026
 
 - Les anciens projets `src-tauri` et `apps/desktop-native` ont été retirés ; les migrations locales ont été déplacées vers `apps/store-server/migrations`.
 - Le frontend racine React/Vite reste le canal Web/PWA ; Android est encore Capacitor. Windows cible désormais exclusivement `apps/desktop-react-native` (React Native for Windows), sans WebView.
 - Le client RNW est encore un shell de migration ; les parcours métier et la parité complète ne sont pas livrés.
 - Les commandes métier du frontend Web historique utilisent encore Supabase ; la bascule vers le serveur local doit être faite dans RNW et les chemins legacy doivent être désactivés après validation.
 
-**Statut : ADR_ACCEPTED / LEGACY_TAURI_AND_EGUI_REMOVED / RNW_SHELL_SCAFFOLDED / BUSINESS_PARITY_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
+**Statut : ADR_ACCEPTED / LEGACY_TAURI_AND_EGUI_REMOVED / RNW_SHELL_SCAFFOLDED / BUSINESS_PARITY_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations historiques ont été extraites vers `apps/store-server/migrations` ; leur application contrôlée, la sauvegarde/restauration et la bascule métier restent à implémenter et tester.
 
 
 ## 8. Sécurité minimale — préférence produit
