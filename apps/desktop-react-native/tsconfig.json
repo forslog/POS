@@ -1,5 +1,9 @@
 {
   "extends": "@react-native/typescript-config",
-  "compilerOptions": { "strict": true, "noEmit": true },
-  "include": ["App.tsx", "index.js"]
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["App.tsx", "index.js", "src/**/*.ts", "src/**/*.tsx"]
 }
