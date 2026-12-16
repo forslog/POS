@@ -148,6 +148,13 @@ static class Server
             throw;
         }
     }
+    public static async Task PublishMonitors(string json)
+    {
+        using var body = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await Http.PostAsync("monitors", body);
+        response.EnsureSuccessStatusCode();
+    }
+
     public static BitmapImage Picture(string path)
     {
         var image = new BitmapImage();
@@ -334,6 +341,7 @@ static class Program
 {
     static readonly Dictionary<string, PlayerWindow> Windows = new();
     static GlobalHotkey? EmergencyHotkey;
+    static string LastMonitorInventory = "";
     static Screen? Find(
         JsonElement selector,
         IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths,
@@ -358,10 +366,41 @@ static class Program
     static async Task Reconcile()
     {
         IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths;
+        var displayConfigAvailable = true;
         try { monitorPaths = DisplayConfig.GetMonitorPathsByGdiName(); }
         catch (Exception error) {
+            displayConfigAvailable = false;
             PlayerLog.Write("DisplayConfig enumeration failed; physical display assignments are held: " + error);
             monitorPaths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        }
+        if (displayConfigAvailable) {
+            var inventory = new List<object>();
+            foreach (var monitor in Screen.AllScreens) {
+                if (!monitorPaths.TryGetValue(monitor.DeviceName, out var paths) || paths.Count == 0)
+                    continue;
+                inventory.Add(new {
+                    device_path = paths[0],
+                    gdi_name = monitor.DeviceName,
+                    label = $"{monitor.DeviceName} — {monitor.Bounds.Width}×{monitor.Bounds.Height}",
+                    x = monitor.Bounds.X,
+                    y = monitor.Bounds.Y,
+                    width = monitor.Bounds.Width,
+                    height = monitor.Bounds.Height,
+                    primary = monitor.Primary,
+                    observed_at_unix_seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                });
+            }
+            var inventoryJson = System.Text.Json.JsonSerializer.Serialize(inventory);
+            if (inventoryJson != LastMonitorInventory) {
+                try {
+                    await Server.PublishMonitors(inventoryJson);
+                    LastMonitorInventory = inventoryJson;
+                    PlayerLog.Write($"Published native monitor inventory ({inventory.Count} screen(s)).");
+                }
+                catch (Exception error) {
+                    PlayerLog.Write("Could not publish native monitor inventory: " + error);
+                }
+            }
         }
         var wanted = new HashSet<string>();
         var claimedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
