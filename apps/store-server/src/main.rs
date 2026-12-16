@@ -776,13 +776,14 @@ mod tests {
     }
 
     #[test]
-    fn runtime_does_not_advance_when_server_is_stopped() {
+    fn calendar_time_keeps_running_while_server_is_stopped() {
         let now = unix_now_seconds();
+        let started_at = now - (4 * 24 * 60 * 60);
         let persisted = PersistedDemo {
             started: true,
-            accumulated_runtime_seconds: 1234,
-            started_at_unix_seconds: Some(now - 1234),
-            last_observed_unix_seconds: Some(now),
+            accumulated_runtime_seconds: 0,
+            started_at_unix_seconds: Some(started_at),
+            last_observed_unix_seconds: Some(now - (24 * 60 * 60)),
         };
         let runtime = DemoRuntime {
             persisted,
@@ -790,11 +791,31 @@ mod tests {
             session_epoch_anchor: None,
             state_path: PathBuf::from("unused.json"),
         };
-        assert_eq!(runtime.elapsed_seconds(), 1234);
+        assert_eq!(runtime.elapsed_seconds(), 4 * 24 * 60 * 60);
         assert_eq!(
             runtime.status().remaining_seconds,
-            Some(demo_policy::DEMO_DURATION_SECONDS - 1234)
+            Some(11 * 24 * 60 * 60)
         );
+    }
+
+    #[test]
+    fn persisted_time_floor_prevents_clock_rollback_from_extending_trial() {
+        let now = unix_now_seconds();
+        let started_at = now - (10 * 24 * 60 * 60);
+        let persisted = PersistedDemo {
+            started: true,
+            accumulated_runtime_seconds: 0,
+            started_at_unix_seconds: Some(started_at),
+            // Simulate a previously observed clock later than the current clock.
+            last_observed_unix_seconds: Some(now + 3600),
+        };
+        let runtime = DemoRuntime {
+            persisted,
+            session_started: None,
+            session_epoch_anchor: None,
+            state_path: PathBuf::from("unused.json"),
+        };
+        assert_eq!(runtime.elapsed_seconds(), 10 * 24 * 60 * 60 + 3600);
     }
 
     #[test]
