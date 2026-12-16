@@ -8,13 +8,25 @@ pub const CONTRACT_VERSION: u16 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MediaKind { Image, Video }
+pub enum MediaKind {
+    Image,
+    Video,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum FitMode { Contain, Cover, Stretch }
+pub enum FitMode {
+    Contain,
+    Cover,
+    Stretch,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Transition { Cut, Fade }
+pub enum Transition {
+    Cut,
+    Fade,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaAsset {
@@ -27,12 +39,14 @@ pub struct MediaAsset {
     pub duration_seconds: Option<u32>,
     pub enabled: bool,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaylistItem {
     pub media_id: String,
     pub order: u32,
     pub duration_seconds: Option<u32>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Playlist {
     pub id: String,
@@ -44,6 +58,7 @@ pub struct Playlist {
     pub transition: Transition,
     pub items: Vec<PlaylistItem>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleWindow {
     /// ISO weekday: Monday=1 … Sunday=7.
@@ -51,6 +66,7 @@ pub struct ScheduleWindow {
     pub start_second: u32,
     pub end_second: u32,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Campaign {
     pub id: String,
@@ -64,6 +80,7 @@ pub struct Campaign {
     pub display_ids: Vec<String>,
     pub playlist_id: String,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DisplaySelector {
@@ -72,6 +89,7 @@ pub enum DisplaySelector {
     Primary,
     AnySecondary,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisplayAssignment {
     pub id: String,
@@ -84,6 +102,7 @@ pub struct DisplayAssignment {
     pub muted: bool,
     pub priority: i32,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignageConfig {
     pub contract_version: u16,
@@ -95,6 +114,7 @@ pub struct SignageConfig {
     pub playlists: Vec<Playlist>,
     pub media: Vec<MediaAsset>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
     UnsupportedContractVersion,
@@ -109,9 +129,13 @@ pub enum ConfigError {
     EmptyPlaylist(String),
     InvalidTimezone,
 }
+
 impl std::fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
+
 impl std::error::Error for ConfigError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +145,7 @@ pub struct ScheduleMoment {
     pub weekday: u8,
     pub second_of_day: u32,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaybackSelection {
     pub playlist_id: String,
@@ -129,14 +154,24 @@ pub struct PlaybackSelection {
 
 impl SignageConfig {
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if self.contract_version != CONTRACT_VERSION { return Err(ConfigError::UnsupportedContractVersion); }
-        if self.timezone.trim().is_empty() { return Err(ConfigError::InvalidTimezone); }
+        if self.contract_version != CONTRACT_VERSION {
+            return Err(ConfigError::UnsupportedContractVersion);
+        }
+        if self.timezone.trim().is_empty() {
+            return Err(ConfigError::InvalidTimezone);
+        }
+
         unique_ids(self.displays.iter().map(|x| x.id.as_str()), "display")?;
         unique_ids(self.campaigns.iter().map(|x| x.id.as_str()), "campaign")?;
+        unique_ids(self.playlists.iter().map(|x| x.id.as_str()), "playlist")?;
+        unique_ids(self.media.iter().map(|x| x.id.as_str()), "media")?;
+
         let mut selectors = HashSet::new();
         for display in &self.displays {
             let key = match &display.selector {
-                DisplaySelector::DevicePath(path) => format!("device:{}", path.to_ascii_lowercase()),
+                DisplaySelector::DevicePath(path) => {
+                    format!("device:{}", path.to_ascii_lowercase())
+                }
                 DisplaySelector::Primary => "primary".to_string(),
                 DisplaySelector::AnySecondary => "any_secondary".to_string(),
             };
@@ -144,44 +179,80 @@ impl SignageConfig {
                 return Err(ConfigError::DuplicateId("display_selector", key));
             }
         }
-        unique_ids(self.playlists.iter().map(|x| x.id.as_str()), "playlist")?;
-        unique_ids(self.media.iter().map(|x| x.id.as_str()), "media")?;
 
-        let playlists: HashSet<&str> = self.playlists.iter().map(|x| x.id.as_str()).collect();
-        let media: HashMap<&str, &MediaAsset> = self.media.iter().map(|x| (x.id.as_str(), x)).collect();
+        let playlists: HashSet<&str> =
+            self.playlists.iter().map(|x| x.id.as_str()).collect();
+        let media: HashMap<&str, &MediaAsset> =
+            self.media.iter().map(|x| (x.id.as_str(), x)).collect();
+
         if let Some(id) = &self.default_playlist_id {
-            if !playlists.contains(id.as_str()) { return Err(ConfigError::MissingPlaylist(id.clone())); }
+            if !playlists.contains(id.as_str()) {
+                return Err(ConfigError::MissingPlaylist(id.clone()));
+            }
         }
+
         for display in &self.displays {
-            if display.id.trim().is_empty() { return Err(ConfigError::EmptyId("display")); }
+            if display.id.trim().is_empty() {
+                return Err(ConfigError::EmptyId("display"));
+            }
             if let Some(id) = &display.playlist_id {
-                if !playlists.contains(id.as_str()) { return Err(ConfigError::MissingPlaylist(id.clone())); }
+                if !playlists.contains(id.as_str()) {
+                    return Err(ConfigError::MissingPlaylist(id.clone()));
+                }
             }
             if let DisplaySelector::DevicePath(path) = &display.selector {
-                if path.trim().is_empty() { return Err(ConfigError::EmptyId("display_device_path")); }
+                if path.trim().is_empty() {
+                    return Err(ConfigError::EmptyId("display_device_path"));
+                }
             }
         }
+
         for playlist in &self.playlists {
-            if playlist.name.trim().is_empty() { return Err(ConfigError::EmptyId("playlist_name")); }
-            if playlist.enabled && playlist.items.is_empty() { return Err(ConfigError::EmptyPlaylist(playlist.id.clone())); }
+            if playlist.name.trim().is_empty() {
+                return Err(ConfigError::EmptyId("playlist_name"));
+            }
+            if playlist.enabled && playlist.items.is_empty() {
+                return Err(ConfigError::EmptyPlaylist(playlist.id.clone()));
+            }
             let mut orders = HashSet::new();
             for item in &playlist.items {
                 if !orders.insert(item.order) {
-                    return Err(ConfigError::DuplicateId("playlist_order", item.order.to_string()));
+                    return Err(ConfigError::DuplicateId(
+                        "playlist_order",
+                        item.order.to_string(),
+                    ));
                 }
-                let asset = media.get(item.media_id.as_str()).ok_or_else(|| ConfigError::MissingMedia(item.media_id.clone()))?;
-                if !asset.enabled { return Err(ConfigError::InvalidMedia(asset.id.clone())); }
-                if asset.kind == MediaKind::Image && item.duration_seconds.or(asset.duration_seconds).unwrap_or(0) == 0 {
+                let asset = media
+                    .get(item.media_id.as_str())
+                    .ok_or_else(|| ConfigError::MissingMedia(item.media_id.clone()))?;
+                if !asset.enabled {
+                    return Err(ConfigError::InvalidMedia(asset.id.clone()));
+                }
+                if asset.kind == MediaKind::Image
+                    && item
+                        .duration_seconds
+                        .or(asset.duration_seconds)
+                        .unwrap_or(0)
+                        == 0
+                {
                     return Err(ConfigError::InvalidMedia(asset.id.clone()));
                 }
             }
         }
-        let display_ids: HashSet<&str> = self.displays.iter().map(|display| display.id.as_str()).collect();
+
+        let display_ids: HashSet<&str> = self
+            .displays
+            .iter()
+            .map(|display| display.id.as_str())
+            .collect();
         for campaign in &self.campaigns {
             let mut targeted = HashSet::new();
             for display_id in &campaign.display_ids {
                 if !targeted.insert(display_id.as_str()) {
-                    return Err(ConfigError::DuplicateId("campaign_display", display_id.clone()));
+                    return Err(ConfigError::DuplicateId(
+                        "campaign_display",
+                        display_id.clone(),
+                    ));
                 }
                 if !display_ids.contains(display_id.as_str()) {
                     return Err(ConfigError::UnknownDisplay(display_id.clone()));
@@ -190,13 +261,20 @@ impl SignageConfig {
             if !playlists.contains(campaign.playlist_id.as_str()) {
                 return Err(ConfigError::MissingPlaylist(campaign.playlist_id.clone()));
             }
-            if campaign.name.trim().is_empty() { return Err(ConfigError::EmptyId("campaign_name")); }
+            if campaign.name.trim().is_empty() {
+                return Err(ConfigError::EmptyId("campaign_name"));
+            }
             if let (Some(start), Some(end)) = (campaign.starts_at_unix, campaign.ends_at_unix) {
-                if end <= start { return Err(ConfigError::InvalidCampaignRange(campaign.id.clone())); }
+                if end <= start {
+                    return Err(ConfigError::InvalidCampaignRange(campaign.id.clone()));
+                }
             }
             for window in &campaign.windows {
-                if !(1..=7).contains(&window.weekday) || window.start_second >= 86_400
-                    || window.end_second > 86_400 || window.start_second == window.end_second {
+                if !(1..=7).contains(&window.weekday)
+                    || window.start_second >= 86_400
+                    || window.end_second > 86_400
+                    || window.start_second == window.end_second
+                {
                     return Err(ConfigError::InvalidSchedule(campaign.id.clone()));
                 }
             }
@@ -206,128 +284,389 @@ impl SignageConfig {
 
     /// Highest-priority eligible campaign wins; stable ID breaks priority ties.
     /// The caller resolves local time using the configured IANA timezone.
-    pub fn select_for_display(&self, display_id: &str, moment: &ScheduleMoment) -> Option<PlaybackSelection> {
-        if !self.enabled { return None; }
-        let display = self.displays.iter().find(|d| d.id == display_id && d.enabled)?;
-        let campaign = self.campaigns.iter()
-            .filter(|c| c.enabled && campaign_is_active(c, moment))
-            .filter(|c| self.playlists.iter().any(|p| p.id == c.playlist_id && p.enabled))
-            .filter(|c| c.display_ids.is_empty() || c.display_ids.iter().any(|id| id == display_id))
-            .max_by(|a, b| a.priority.cmp(&b.priority).then_with(|| b.id.cmp(&a.id)));
-        if let Some(c) = campaign {
-            return Some(PlaybackSelection { playlist_id: c.playlist_id.clone(), campaign_id: Some(c.id.clone()) });
+    pub fn select_for_display(
+        &self,
+        display_id: &str,
+        moment: &ScheduleMoment,
+    ) -> Option<PlaybackSelection> {
+        if !self.enabled {
+            return None;
         }
-        let id = display.playlist_id.as_ref().or(self.default_playlist_id.as_ref())?;
-        self.playlists.iter().any(|p| p.id == *id && p.enabled)
-            .then(|| PlaybackSelection { playlist_id: id.clone(), campaign_id: None })
+        let display = self
+            .displays
+            .iter()
+            .find(|d| d.id == display_id && d.enabled)?;
+        let campaign = self
+            .campaigns
+            .iter()
+            .filter(|c| c.enabled && campaign_is_active(c, moment))
+            .filter(|c| {
+                self.playlists
+                    .iter()
+                    .any(|p| p.id == c.playlist_id && p.enabled)
+            })
+            .filter(|c| {
+                c.display_ids.is_empty() || c.display_ids.iter().any(|id| id == display_id)
+            })
+            .max_by(|a, b| a.priority.cmp(&b.priority).then_with(|| b.id.cmp(&a.id)));
+
+        if let Some(campaign) = campaign {
+            return Some(PlaybackSelection {
+                playlist_id: campaign.playlist_id.clone(),
+                campaign_id: Some(campaign.id.clone()),
+            });
+        }
+
+        let id = display
+            .playlist_id
+            .as_ref()
+            .or(self.default_playlist_id.as_ref())?;
+        self.playlists
+            .iter()
+            .any(|playlist| playlist.id == *id && playlist.enabled)
+            .then(|| PlaybackSelection {
+                playlist_id: id.clone(),
+                campaign_id: None,
+            })
     }
 }
 
-fn unique_ids<'a>(values: impl Iterator<Item = &'a str>, kind: &'static str) -> Result<(), ConfigError> {
+fn unique_ids<'a>(
+    values: impl Iterator<Item = &'a str>,
+    kind: &'static str,
+) -> Result<(), ConfigError> {
     let mut seen = HashSet::new();
     for value in values {
-        if value.trim().is_empty() { return Err(ConfigError::EmptyId(kind)); }
-        if !seen.insert(value) { return Err(ConfigError::DuplicateId(kind, value.to_owned())); }
+        if value.trim().is_empty() {
+            return Err(ConfigError::EmptyId(kind));
+        }
+        if !seen.insert(value) {
+            return Err(ConfigError::DuplicateId(kind, value.to_owned()));
+        }
     }
     Ok(())
 }
-fn campaign_is_active(c: &Campaign, m: &ScheduleMoment) -> bool {
-    if c.starts_at_unix.is_some_and(|start| m.unix_seconds < start)
-        || c.ends_at_unix.is_some_and(|end| m.unix_seconds >= end) { return false; }
-    c.windows.is_empty() || c.windows.iter().any(|w| {
-        if w.start_second < w.end_second {
-            w.weekday == m.weekday
-                && m.second_of_day >= w.start_second
-                && m.second_of_day < w.end_second
-        } else {
-            let previous_weekday = if m.weekday == 1 { 7 } else { m.weekday - 1 };
-            (w.weekday == m.weekday && m.second_of_day >= w.start_second)
-                || (w.weekday == previous_weekday && m.second_of_day < w.end_second)
-        }
-    })
+
+fn campaign_is_active(campaign: &Campaign, moment: &ScheduleMoment) -> bool {
+    if campaign
+        .starts_at_unix
+        .is_some_and(|start| moment.unix_seconds < start)
+        || campaign
+            .ends_at_unix
+            .is_some_and(|end| moment.unix_seconds >= end)
+    {
+        return false;
+    }
+
+    campaign.windows.is_empty()
+        || campaign.windows.iter().any(|window| {
+            if window.start_second < window.end_second {
+                window.weekday == moment.weekday
+                    && moment.second_of_day >= window.start_second
+                    && moment.second_of_day < window.end_second
+            } else {
+                let previous_weekday = if moment.weekday == 1 {
+                    7
+                } else {
+                    moment.weekday - 1
+                };
+                (window.weekday == moment.weekday
+                    && moment.second_of_day >= window.start_second)
+                    || (window.weekday == previous_weekday
+                        && moment.second_of_day < window.end_second)
+            }
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn config() -> SignageConfig {
         SignageConfig {
-            contract_version: CONTRACT_VERSION, enabled: true, timezone: "Africa/Algiers".into(),
+            contract_version: CONTRACT_VERSION,
+            enabled: true,
+            timezone: "Africa/Algiers".into(),
             default_playlist_id: Some("general".into()),
             displays: vec![
-                DisplayAssignment { id:"screen-1".into(), label:"Vitrine".into(), selector:DisplaySelector::Primary, enabled:true, playlist_id:Some("general".into()), fit:FitMode::Cover, audio_enabled:false, muted:true, priority:0 },
-                DisplayAssignment { id:"screen-2".into(), label:"Promotions".into(), selector:DisplaySelector::AnySecondary, enabled:true, playlist_id:Some("promos".into()), fit:FitMode::Contain, audio_enabled:false, muted:true, priority:1 },
-                DisplayAssignment { id:"screen-3".into(), label:"Accueil".into(), selector:DisplaySelector::DevicePath("DISPLAY#3".into()), enabled:true, playlist_id:Some("general".into()), fit:FitMode::Cover, audio_enabled:false, muted:true, priority:0 },
+                DisplayAssignment {
+                    id: "screen-1".into(),
+                    label: "Vitrine".into(),
+                    selector: DisplaySelector::Primary,
+                    enabled: true,
+                    playlist_id: Some("general".into()),
+                    fit: FitMode::Cover,
+                    audio_enabled: false,
+                    muted: true,
+                    priority: 0,
+                },
+                DisplayAssignment {
+                    id: "screen-2".into(),
+                    label: "Promotions".into(),
+                    selector: DisplaySelector::AnySecondary,
+                    enabled: true,
+                    playlist_id: Some("promos".into()),
+                    fit: FitMode::Contain,
+                    audio_enabled: false,
+                    muted: true,
+                    priority: 1,
+                },
+                DisplayAssignment {
+                    id: "screen-3".into(),
+                    label: "Accueil".into(),
+                    selector: DisplaySelector::DevicePath("DISPLAY#3".into()),
+                    enabled: true,
+                    playlist_id: Some("general".into()),
+                    fit: FitMode::Cover,
+                    audio_enabled: false,
+                    muted: true,
+                    priority: 0,
+                },
             ],
-            campaigns: vec![Campaign { id:"weekend".into(), name:"Weekend".into(), priority:20, enabled:true, starts_at_unix:Some(100), ends_at_unix:Some(500), windows:vec![ScheduleWindow { weekday:6, start_second:36000, end_second:64800 }], display_ids:vec![], playlist_id:"promos".into() }],
+            campaigns: vec![Campaign {
+                id: "weekend".into(),
+                name: "Weekend".into(),
+                priority: 20,
+                enabled: true,
+                starts_at_unix: Some(100),
+                ends_at_unix: Some(500),
+                windows: vec![ScheduleWindow {
+                    weekday: 6,
+                    start_second: 36000,
+                    end_second: 64800,
+                }],
+                display_ids: vec![],
+                playlist_id: "promos".into(),
+            }],
             playlists: vec![
-                Playlist { id:"general".into(), name:"Générale".into(), enabled:true, repeat:true, shuffle:false, fit:FitMode::Cover, transition:Transition::Fade, items:vec![PlaylistItem { media_id:"poster".into(), order:1, duration_seconds:Some(12) }] },
-                Playlist { id:"promos".into(), name:"Promotions".into(), enabled:true, repeat:true, shuffle:false, fit:FitMode::Contain, transition:Transition::Cut, items:vec![PlaylistItem { media_id:"video".into(), order:1, duration_seconds:None }] },
+                Playlist {
+                    id: "general".into(),
+                    name: "Générale".into(),
+                    enabled: true,
+                    repeat: true,
+                    shuffle: false,
+                    fit: FitMode::Cover,
+                    transition: Transition::Fade,
+                    items: vec![PlaylistItem {
+                        media_id: "poster".into(),
+                        order: 1,
+                        duration_seconds: Some(12),
+                    }],
+                },
+                Playlist {
+                    id: "promos".into(),
+                    name: "Promotions".into(),
+                    enabled: true,
+                    repeat: true,
+                    shuffle: false,
+                    fit: FitMode::Contain,
+                    transition: Transition::Cut,
+                    items: vec![PlaylistItem {
+                        media_id: "video".into(),
+                        order: 1,
+                        duration_seconds: None,
+                    }],
+                },
             ],
             media: vec![
-                MediaAsset { id:"poster".into(), kind:MediaKind::Image, cache_key:"sha256/poster".into(), content_sha256:"a".repeat(64), mime_type:"image/webp".into(), duration_seconds:Some(12), enabled:true },
-                MediaAsset { id:"video".into(), kind:MediaKind::Video, cache_key:"sha256/video".into(), content_sha256:"b".repeat(64), mime_type:"video/mp4".into(), duration_seconds:None, enabled:true },
+                MediaAsset {
+                    id: "poster".into(),
+                    kind: MediaKind::Image,
+                    cache_key: "sha256/poster".into(),
+                    content_sha256: "a".repeat(64),
+                    mime_type: "image/webp".into(),
+                    duration_seconds: Some(12),
+                    enabled: true,
+                },
+                MediaAsset {
+                    id: "video".into(),
+                    kind: MediaKind::Video,
+                    cache_key: "sha256/video".into(),
+                    content_sha256: "b".repeat(64),
+                    mime_type: "video/mp4".into(),
+                    duration_seconds: None,
+                    enabled: true,
+                },
             ],
         }
     }
-    fn moment(ts:i64, weekday:u8, second:u32)->ScheduleMoment { ScheduleMoment { unix_seconds:ts, weekday, second_of_day:second } }
 
-    #[test] fn validates_three_or_more_independent_display_assignments() {
-        let c=config(); assert!(c.validate().is_ok()); assert_eq!(c.displays.len(),3);
-        assert_eq!(c.select_for_display("screen-2",&moment(200,6,43200)).unwrap().playlist_id,"promos");
+    fn moment(ts: i64, weekday: u8, second: u32) -> ScheduleMoment {
+        ScheduleMoment {
+            unix_seconds: ts,
+            weekday,
+            second_of_day: second,
+        }
     }
-    #[test] fn campaign_priority_and_date_boundaries_are_deterministic() {
-        let mut c=config();
-        c.campaigns.push(Campaign { id:"lower".into(), name:"Lower".into(), priority:10, enabled:true, starts_at_unix:None, ends_at_unix:None, windows:vec![], display_ids:vec![], playlist_id:"general".into() });
-        assert_eq!(c.select_for_display("screen-2",&moment(200,6,43200)).unwrap().campaign_id.as_deref(),Some("weekend"));
-        assert_eq!(c.select_for_display("screen-2",&moment(500,6,43200)).unwrap().campaign_id.as_deref(),Some("lower"));
+
+    #[test]
+    fn validates_three_or_more_independent_display_assignments() {
+        let config = config();
+        assert!(config.validate().is_ok());
+        assert_eq!(config.displays.len(), 3);
+        assert_eq!(
+            config
+                .select_for_display("screen-2", &moment(200, 6, 43200))
+                .unwrap()
+                .playlist_id,
+            "promos"
+        );
     }
-    #[test] fn disabled_signage_stops_all_selection() {
-        let mut c=config(); c.enabled=false; assert!(c.select_for_display("screen-1",&moment(200,6,43200)).is_none());
+
+    #[test]
+    fn campaign_priority_and_date_boundaries_are_deterministic() {
+        let mut config = config();
+        config.campaigns.push(Campaign {
+            id: "lower".into(),
+            name: "Lower".into(),
+            priority: 10,
+            enabled: true,
+            starts_at_unix: None,
+            ends_at_unix: None,
+            windows: vec![],
+            display_ids: vec![],
+            playlist_id: "general".into(),
+        });
+        assert_eq!(
+            config
+                .select_for_display("screen-2", &moment(200, 6, 43200))
+                .unwrap()
+                .campaign_id
+                .as_deref(),
+            Some("weekend")
+        );
+        assert_eq!(
+            config
+                .select_for_display("screen-2", &moment(500, 6, 43200))
+                .unwrap()
+                .campaign_id
+                .as_deref(),
+            Some("lower")
+        );
     }
-    #[test] fn rejects_duplicate_displays_and_missing_media() {
-        let mut c=config(); c.displays.push(c.displays[0].clone());
-        assert!(matches!(c.validate(),Err(ConfigError::DuplicateId("display",_))));
-        let mut c=config(); c.playlists[0].items[0].media_id="absent".into();
-        assert!(matches!(c.validate(),Err(ConfigError::MissingMedia(_))));
+
+    #[test]
+    fn disabled_signage_stops_all_selection() {
+        let mut config = config();
+        config.enabled = false;
+        assert!(config
+            .select_for_display("screen-1", &moment(200, 6, 43200))
+            .is_none());
+    }
+
+    #[test]
+    fn rejects_duplicate_displays_and_missing_media() {
+        let mut config = config();
+        config.displays.push(config.displays[0].clone());
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::DuplicateId("display", _))
+        ));
+
+        let mut config = config();
+        config.playlists[0].items[0].media_id = "absent".into();
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::MissingMedia(_))
+        ));
     }
 
     #[test]
     fn campaign_targeting_overrides_only_selected_displays() {
-        let mut c = config();
-        c.campaigns.push(Campaign { id: "screen-one".into(), name: "Screen one".into(), priority: 100, enabled: true, starts_at_unix: None, ends_at_unix: None, windows: vec![], display_ids: vec!["screen-1".into()], playlist_id: "promos".into() });
-        assert_eq!(c.select_for_display("screen-1", &moment(200, 6, 43200)).unwrap().playlist_id, "promos");
-        assert_eq!(c.select_for_display("screen-2", &moment(200, 6, 43200)).unwrap().playlist_id, "promos");
-        assert_eq!(c.select_for_display("screen-3", &moment(200, 6, 43200)).unwrap().playlist_id, "general");
+        let mut config = config();
+        config.campaigns[0].display_ids = vec!["screen-2".into()];
+        config.campaigns.push(Campaign {
+            id: "screen-one".into(),
+            name: "Screen one".into(),
+            priority: 100,
+            enabled: true,
+            starts_at_unix: None,
+            ends_at_unix: None,
+            windows: vec![],
+            display_ids: vec!["screen-1".into()],
+            playlist_id: "promos".into(),
+        });
+        assert_eq!(
+            config
+                .select_for_display("screen-1", &moment(200, 6, 43200))
+                .unwrap()
+                .playlist_id,
+            "promos"
+        );
+        assert_eq!(
+            config
+                .select_for_display("screen-2", &moment(200, 6, 43200))
+                .unwrap()
+                .playlist_id,
+            "promos"
+        );
+        assert_eq!(
+            config
+                .select_for_display("screen-3", &moment(200, 6, 43200))
+                .unwrap()
+                .playlist_id,
+            "general"
+        );
     }
 
     #[test]
     fn overnight_campaign_window_crosses_week_boundary() {
-        let mut c = config();
-        c.campaigns[0].windows = vec![ScheduleWindow { weekday: 7, start_second: 22 * 3600, end_second: 2 * 3600 }];
-        assert!(c.select_for_display("screen-2", &moment(200, 7, 23 * 3600)).is_some());
-        assert!(c.select_for_display("screen-2", &moment(200, 1, 1 * 3600)).is_some());
-        assert!(c.select_for_display("screen-2", &moment(200, 1, 3 * 3600)).is_none());
+        let mut config = config();
+        config.campaigns[0].windows = vec![ScheduleWindow {
+            weekday: 7,
+            start_second: 22 * 3600,
+            end_second: 2 * 3600,
+        }];
+        assert!(config
+            .select_for_display("screen-2", &moment(200, 7, 23 * 3600))
+            .is_some());
+        assert!(config
+            .select_for_display("screen-2", &moment(200, 1, 1 * 3600))
+            .is_some());
+        assert_eq!(
+            config
+                .select_for_display("screen-2", &moment(200, 1, 3 * 3600))
+                .unwrap()
+                .campaign_id,
+            None
+        );
     }
 
     #[test]
     fn campaign_rejects_unknown_display_targets() {
-        let mut c = config();
-        c.campaigns[0].display_ids = vec!["unknown-screen".into()];
-        assert!(matches!(c.validate(), Err(ConfigError::UnknownDisplay(_))));
+        let mut config = config();
+        config.campaigns[0].display_ids = vec!["unknown-screen".into()];
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::UnknownDisplay(_))
+        ));
     }
 
     #[test]
     fn rejects_duplicate_physical_display_selectors() {
-        let mut c = config();
-        c.displays[2].selector = DisplaySelector::Primary;
-        assert!(matches!(c.validate(), Err(ConfigError::DuplicateId("display_selector", _))));
+        let mut config = config();
+        config.displays[2].selector = DisplaySelector::Primary;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::DuplicateId("display_selector", _))
+        ));
     }
 
-    #[test] fn rejects_invalid_image_duration_and_schedule() {
-        let mut c=config(); c.playlists[0].items[0].duration_seconds=Some(0); c.media[0].duration_seconds=None;
-        assert!(matches!(c.validate(),Err(ConfigError::InvalidMedia(_))));
-        let mut c=config(); c.campaigns[0].windows[0].end_second=86401;
-        assert!(matches!(c.validate(),Err(ConfigError::InvalidSchedule(_))));
+    #[test]
+    fn rejects_invalid_image_duration_and_schedule() {
+        let mut config = config();
+        config.playlists[0].items[0].duration_seconds = Some(0);
+        config.media[0].duration_seconds = None;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::InvalidMedia(_))
+        ));
+
+        let mut config = config();
+        config.campaigns[0].windows[0].end_second = 86401;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::InvalidSchedule(_))
+        ));
     }
 }
