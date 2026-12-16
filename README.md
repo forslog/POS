@@ -129,7 +129,7 @@ Variables GitHub Actions :
 - **Fonctions réellement raccordées :** santé du serveur, readiness PostgreSQL, lecture de l'état Démo et démarrage de la Démo via l'API Rust locale.
 - **Fonctions non encore migrées :** authentification et pairing, ouverture de caisse, panier/scan, ventes/paiements/tickets, catalogue, mouvements de stock/inventaires, commandes/livraisons, retours/remboursements, achats, rapports/clôtures, imprimantes/scanners/tiroir-caisse et gestion multiposte.
 - **API serveur actuelle :** `GET /health`, `GET /ready`, `GET /api/v1/demo/status`, `POST /api/v1/demo/start`, `GET /api/v1/sync/status`. L'API de synchronisation est protégée par la gate Démo ; il n'existe pas encore de routes transactionnelles POS.
-- **Serveur local :** actuellement limité à `127.0.0.1:8765). TLS LAN, pairing et accès multi-postes ne sont pas encore livrés.
+- **Serveur local :** actuellement limité à `127.0.0.1:8765`. TLS LAN, pairing et accès multi-postes ne sont pas encore livrés.
 - **Licence :** aucune protection TPM n'est exigée. Le parcours d'activation commerciale n'est pas encore raccordé au client RNW.
 - **Build :** le projet natif `windows/` est généré par `npm run windows:init` sur Windows avec la toolchain Microsoft. La CI dédiée doit valider sa compilation avant de remplacer l'exécutable egui.
 - **Transition :** `apps/desktop-native` (egui) reste la version distribuable. Aucun binaire RNW n'est déclaré prêt à la production avant parité métier, tests de périphériques et recette.
