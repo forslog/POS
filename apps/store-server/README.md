@@ -111,3 +111,12 @@ The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PA
 - This is a local-loopback interim control plane. The actor marker is not a real named administrator identity, the audit log is not tamper-evident, and the JSON registry is not safe for multiple server processes. TLS, a native admin UI, client-side secure credential storage, rate limiting, durable tamper-resistant audit, and E2E tests remain mandatory before LAN exposure.
 
 - Protected audit read endpoint: `GET /api/v1/devices/audit` returns the persisted lifecycle events to the local administrator.
+
+
+## Device administration audit and route tests
+
+The protected local-admin API also exposes `GET /api/v1/devices/audit`. It returns the persisted device lifecycle events and requires the same `x-pos-admin-token` header as the other administration routes. The audit actor is currently the generic `local_admin_token` marker, and the JSON log is not tamper-evident.
+
+Router-level regression tests cover the fail-closed behavior when `POS_LOCAL_ADMIN_TOKEN` is absent (HTTP 503), rejection of missing/incorrect admin credentials (HTTP 401), successful access with the configured token, and the separation of the unauthenticated loopback pairing-request endpoint (HTTP 202). These tests are added to CI; their result must be checked on the resulting workflow run before treating them as verified.
+
+The loopback-only bind restriction remains mandatory. These tests do not establish LAN readiness, TLS, client credential storage, rate limiting, named administrator identity, or end-to-end revocation.
