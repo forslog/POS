@@ -1949,3 +1949,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Audit technique : le schéma pos_local_sessions existe dans src-tauri/migrations/20261214100000_local_sessions.sql, mais aucune table utilisateur locale ni FK n'est présente ; apps/store-server n'a pas encore d'API de création/connexion/liaison. La migration locale reste encore sous src-tauri/migrations et son transfert au service Rust est à traiter.
 - CI RNW : typecheck et génération du projet natif réussissent ; build Release échoue car le CLI ne trouve pas le fichier solution (react-native.config.js ne déclare que sourceDir). Correctif de configuration à appliquer puis revalider.
 - **Statut : EXIGENCE ET ARCHITECTURE VALIDÉES / IMPLÉMENTATION LOCALE ET LIAISON CLOUD OUVERTES.**
+
+## Spécification étendue — comptes locaux et liaison cloud facultative — 16/12/2026
+
+- L'utilisateur confirme que les comptes doivent pouvoir être créés hors ligne et rester locaux sans rattachement obligatoire.
+- Rattachement facultatif à Google Sign-In ou à un compte cloud e-mail/mot de passe, à la création ou ultérieurement. Toute liaison exige une preuve d'authentification cloud ; jamais de rapprochement automatique par nom/e-mail/téléphone.
+- Gestion du cycle de vie demandée : création, changement de mot de passe, récupération, réinitialisation locale administrateur, changement de profil/rôle/permissions, révocation des sessions, désactivation/réactivation, déliaison cloud et suppression contrôlée.
+- Distinguer révocation cloud, révocation de sessions locales, désactivation du compte local et suppression logique. Une révocation cloud ne supprime pas implicitement le compte local ; une suppression ne doit pas effacer les références d'auteur ni l'historique métier.
+- Le changement/récupération cloud suit les mécanismes du fournisseur lorsqu'il est joignable. En mode hors ligne, la récupération du mot de passe local relève d'un administrateur local autorisé et révoque les sessions existantes.
+- Audit du code : le serveur Rust indépendant ne fournit actuellement aucune API de compte ; la migration historique pos_local_sessions est située sous src-tauri/migrations et ne possède ni table utilisateur ni FK utilisateur. Aucune fonctionnalité de ce cycle de vie n'est donc déclarée livrée.
+- Prochaine réalisation : modèle local versionné users + memberships/roles/scopes + cloud identity links + sessions + audit/outbox ; routes Rust et tests d'isolation tenant, permissions, révocation, suppression logique, liaison idempotente et reprise hors ligne ; puis écran RNW.
+- **Statut : SPÉCIFICATION VALIDÉE / IMPLÉMENTATION NON DÉMARRÉE.**
