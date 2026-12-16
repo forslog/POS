@@ -2185,3 +2185,19 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - L'échec natif est précisément `MSB8036` : le template généré cible Windows SDK `10.0.22621.0`, absent de l'image `windows-latest` utilisée par le runner.
 - Le workflow sélectionne désormais la version la plus récente du Windows SDK effectivement installée (avec Include et Lib x64 présents) et retarget les projets générés `.vcxproj`, `.wapproj` et `.props` avant compilation. Aucun fichier applicatif généré n'est commité.
 - Cette adaptation doit être confirmée par un nouveau run CI ; elle ne vaut pas preuve de compilation réussie tant que le job natif n'est pas vert.
+
+
+## Validation du build Windows natif — 16/12/2026
+
+- Workflow CI : [49863398916](https://github.com/forslog/POS/actions/runs/49863398916), commit source `f1b99ff7408f63acbb83e33cda0841b0d385a5a8`, branche `main`.
+- Conclusion globale GitHub Actions : `completed / success`.
+- Job `Build React Native for Windows (native)` : installation npm, typecheck, génération RNW, retarget du SDK Windows installé, compilation Release, vérification de l'exécutable et upload de l'artefact : tous `success`.
+- Job `Build Windows Rust native (egui, no WebView)` : formatage, tests pos-core, pos-infra, store-server, desktop-native, ancien backend Tauri, compilation native et upload : tous `success`.
+- Job Web : typecheck, tests domaine et builds de production : `success`.
+- Job Android : compilation et upload APK debug : `success`.
+- Artefacts présents et non expirés : `windows-react-native-release` (130 160 octets), `windows-rust-native` (7 196 998 octets), `android-debug-apk` (10 916 903 octets).
+- Commit de tête de `main` vérifié : `f1b99ff7408f63acbb83e33cda0841b0d385a5a8`.
+- **Clôture limitée : BUILD_WINDOWS_CI_VERIFIED.** Cette preuve valide la compilation des deux cibles et la production de leurs artefacts, mais ne valide pas la parité métier ni une recette interactive sur poste Windows réel.
+- **Migration Windows complète toujours ouverte selon ADR-002 :** RNW n'est encore qu'un shell avec navigation, santé/readiness et Démo ; les espaces métier ne sont pas encore raccordés. Le serveur magasin n'expose pas encore les API transactionnelles métier, le LAN reste volontairement loopback-only, pairing/TLS/synchronisation et retrait de egui restent à faire. Ne pas annoncer la migration Windows complète.
+- Prochaine séquence de migration : M0 contrats et modèle de sécurité ; M1 serveur magasin indépendant/installation et persistance ; M2 API métier transactionnelle ; M3 outbox/synchronisation ; M4 client RNW (pairing, auth, écrans métier) ; M5 parité et validation périphériques/installation ; M6 retrait des anciennes cibles seulement après critères de sortie.
+- La demande Digital Signage est conservée comme chantier fonctionnel distinct à réaliser sur la cible Windows retenue : détection du deuxième écran, fenêtre publicitaire indépendante, playlists images/vidéos en boucle, gestion des campagnes et activation/désactivation explicite. Quand le signage est désactivé, l'écran secondaire doit être libéré pour un autre usage sans fermer une application externe ni perturber la caisse.
