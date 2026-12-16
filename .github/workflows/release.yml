@@ -237,9 +237,31 @@ jobs:
           path: release-apk/*.apk
           if-no-files-found: error
 
+  build-signage-player:
+    name: Build native Windows signage player
+    needs: build-web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish self-contained Windows player
+        shell: pwsh
+        run: |
+          dotnet publish apps/signage-player -c Release -r win-x64 --self-contained -o out
+          if (!(Test-Path "out/SignagePlayer.exe")) { throw "Native signage executable was not produced." }
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          Compress-Archive -Path "out/*" -DestinationPath "release-artifacts/pos-signage-player-${{ needs.build-web.outputs.version }}-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signage-player-win-x64
+          path: release-artifacts/*.zip
+          if-no-files-found: error
+
   publish-github-release:
     name: Publish versioned GitHub Release
-    needs: [build-web, build-android-apk]
+    needs: [build-web, build-android-apk, build-signage-player]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
