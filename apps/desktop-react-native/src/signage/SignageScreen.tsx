@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
-import { Playlist, SignageConfig, StoreApiError, storeApi } from '../api/storeApi';
+import { Playlist, SignageConfig, SignageMonitor, StoreApiError, storeApi } from '../api/storeApi';
 import { BannerEditor } from './BannerEditor';
 
 const DEFAULT_SECONDS = 10;
@@ -26,6 +26,7 @@ function Button({ label, onPress, a11y, disabled, active, style }: ButtonProps) 
 export function SignageScreen({ visible }: { visible: boolean }) {
   const [token, setToken] = useState('');
   const [config, setConfig] = useState<SignageConfig | null>(null);
+  const [monitors, setMonitors] = useState<SignageMonitor[]>([]);
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -86,6 +87,46 @@ export function SignageScreen({ visible }: { visible: boolean }) {
     change({ playlists: config!.playlists.map((p) => (p.id === selected ? { ...p, ...values } : p)) });
   }
 
+  function assignMonitor(monitor: SignageMonitor) {
+    if (!playlist || !config) return;
+    const existing = config.displays.find(
+      (display) => typeof display.selector === 'object' &&
+        display.selector.device_path === monitor.device_path,
+    );
+    if (existing) {
+      change({
+        displays: config.displays.map((display) =>
+          display.id === existing.id
+            ? { ...display, enabled: true, playlist_id: playlist.id }
+            : display,
+        ),
+      });
+      return;
+    }
+    change({
+      displays: [...config.displays, {
+        id: `display-${Date.now().toString(36)}`,
+        label: monitor.label,
+        selector: { device_path: monitor.device_path },
+        enabled: true,
+        playlist_id: playlist.id,
+        fit: playlist.fit,
+        audio_enabled: false,
+        muted: true,
+        priority: 0,
+      }],
+    });
+  }
+
+  async function refreshMonitors() {
+    try {
+      setMonitors(await storeApi.signageMonitors(token));
+      setMessage('Inventaire des écrans actualisé.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Inventaire des écrans indisponible.');
+    }
+  }
+
   function setItems(items: Playlist['items'], enabled = playlist!.enabled) {
     patch({ items: items.map((item, i) => ({ ...item, order: i + 1 })), enabled: items.length > 0 && enabled });
     if (queueId === selected) {
@@ -134,6 +175,8 @@ export function SignageScreen({ visible }: { visible: boolean }) {
         : await storeApi.signageConfig(token);
       setConfig(snapshot.config);
       setRevision(snapshot.revision);
+      try { setMonitors(await storeApi.signageMonitors(token)); }
+      catch { setMonitors([]); }
       setDirty(false);
       setPlaying(false);
       setQueueId(null);
@@ -234,6 +277,27 @@ export function SignageScreen({ visible }: { visible: boolean }) {
                   <Button label="Ajouter l’écran secondaire" onPress={() => change({ displays: [...config.displays, { id: 'secondary', label: 'Écran secondaire', selector: 'any_secondary', enabled: true, playlist_id: playlist.id, fit: 'contain', audio_enabled: false, muted: true, priority: 0 }] })} />
                 )}
               </View>
+              <Text style={s.heading}>Écrans Windows détectés</Text>
+              <View style={s.toolbar}>
+                <Button label="Actualiser l’inventaire" disabled={busy} onPress={refreshMonitors} />
+                {monitors.map((monitor) => {
+                  const assigned = config.displays.find(
+                    (display) => typeof display.selector === 'object' &&
+                      display.selector.device_path === monitor.device_path,
+                  );
+                  return (
+                    <Button
+                      key={monitor.device_path}
+                      label={`${monitor.label}${monitor.primary ? ' · principal' : ''}${assigned ? ' · affecté' : ''}`}
+                      active={assigned?.playlist_id === playlist.id}
+                      onPress={() => assignMonitor(monitor)}
+                    />
+                  );
+                })}
+              </View>
+              {monitors.length === 0 && (
+                <Text style={s.muted}>Aucun écran physique remonté. Le player natif doit être lancé sur ce poste pour publier l’inventaire Windows.</Text>
+              )}
 
               {playlist.items.map((item, i) => {
                 const current = queueId === playlist.id && index === i;
