@@ -17,6 +17,18 @@ The player polls the local POS Store Server at http://127.0.0.1:8765.
 The POS Store Server must be installed and running on this computer. Media
 must be imported into the store's signage library before a playlist can play.
 
+Before first use:
+
+- Apply `apps/store-server/migrations/20261216190000_digital_signage_config.sql`
+  to the local POS PostgreSQL database using the installation's database
+  administration procedure. The server intentionally fails closed if the
+  migration is missing; it does not silently modify the database at startup.
+- Configure `POS_LOCAL_ADMIN_TOKEN` in the store-server service environment
+  with a secret of at least 32 characters. Enter the same token in the signage
+  console. Never commit this token to the repository.
+- Configure `POS_SIGNAGE_MEDIA_DIR` in the store-server service environment
+  to the directory where administrators place signage media before importing.
+
 ## Emergency exit
 
 Press **Ctrl+Shift+F12** to close all signage windows and stop the player.
