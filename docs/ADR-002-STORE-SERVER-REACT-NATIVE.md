@@ -144,3 +144,14 @@ Le serveur conserve localement les dernières données cloud validées et les di
 La licence est vérifiée localement à partir d'un paquet signé et de clés publiques embarquées/configurées ; Supabase fournit les renouvellements et révocations à synchroniser. Une panne cloud ne doit pas transformer une licence valide en blocage immédiat : la durée hors ligne autorisée par le paquet signé reste la référence.
 
 Le serveur local ne doit pas être un simple proxy HTTP transparent. Il valide, normalise, persiste et distribue les données synchronisées ; il expose aux clients LAN des contrats locaux versionnés et ne relaie jamais les secrets Supabase ou les jetons privilégiés.
+
+
+## 10. Première ouverture et mode Démo sans licence
+
+- Au premier lancement sans licence installée, afficher deux actions : « Activer par QR code + PIN » et « Commencer à tester ».
+- « Commencer à tester » démarre un essai Démo local de 15 jours calendaires, sans connexion Internet ni authentification Supabase obligatoire. Le compteur et l'identité d'installation sont persistés par le serveur Rust.
+- Pendant `demo_active`, les fonctions locales nécessaires à l'essai sont utilisables et les fonctions d'import/export des données sont autorisées. L'interface affiche distinctement le mode Démo et sa durée restante.
+- À l'état `demo_expired`, bloquer les opérations métier de test mais conserver l'accès à l'activation et à un espace de récupération permettant import et export. Aucune donnée client n'est supprimée ou rendue irrécupérable à cause de l'expiration.
+- L'état de Démo et les droits correspondants sont décidés et appliqués par le serveur Rust local ; les boutons masqués/désactivés dans l'interface ne sont pas une mesure d'autorisation.
+- Les onglets Livraisons et Site e-commerce restent visibles mais grisés/indisponibles tant que leurs intégrations cloud ne sont pas activées. Ils ne doivent pas bloquer les fonctions locales ni simuler une intégration active.
+- Une licence valide fait passer de Démo à l'exploitation licenciée sans réinstallation et sans perte des données créées pendant l'essai.
