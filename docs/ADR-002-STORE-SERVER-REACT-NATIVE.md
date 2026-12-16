@@ -101,7 +101,7 @@ Interdictions :
 - Le frontend racine est React/Vite ; Android est encore Capacitor. Aucun client React Native Windows n'est encore présent.
 - Les commandes caisse/stock de l'exécutable egui utilisent encore les clients Supabase dans `crates/pos-infra`. L'outbox du serveur magasin n'est donc pas encore l'unique synchroniseur.
 
-**Statut : ADR_ACCEPTED / IMPLEMENTATION_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
+**Statut : ADR_ACCEPTED / RNW_SHELL_SCAFFOLDED / BUSINESS_PARITY_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
 
 
 ## 8. Sécurité minimale — préférence produit
@@ -155,3 +155,8 @@ Le serveur local ne doit pas être un simple proxy HTTP transparent. Il valide, 
 - L'état de Démo et les droits correspondants sont décidés et appliqués par le serveur Rust local ; les boutons masqués/désactivés dans l'interface ne sont pas une mesure d'autorisation.
 - Les onglets Livraisons et Site e-commerce restent visibles mais grisés/indisponibles tant que leurs intégrations cloud ne sont pas activées. Ils ne doivent pas bloquer les fonctions locales ni simuler une intégration active.
 - Une licence valide fait passer de Démo à l'exploitation licenciée sans réinstallation et sans perte des données créées pendant l'essai.
+
+
+## 11. Décision de licence — pas de TPM
+
+Décision produit confirmée : **ne pas exiger TPM ni de clé matérielle TPM** pour installer, activer ou exécuter le POS. La migration React Native Windows ne doit introduire aucune dépendance TPM. La licence reste un contrôle applicatif distinct ; ses mécanismes de signature, d'activation, de révocation et de transfert doivent être conçus sans présumer de la présence d'un TPM. Ne pas prétendre à une résistance au clonage matériel équivalente à une racine de confiance matérielle.
