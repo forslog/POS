@@ -12,6 +12,8 @@ Independent Rust process for a store installation, separate from Tauri and the d
 - Local demo trial runtime persisted to `POS_DEMO_STATE_PATH` (defaults to `pos-demo-state.json`), checkpointed every 10 seconds and on graceful shutdown. The timer uses `std::time::Instant` while the server process is running; powered-off time is not consumed.
 - `GET /api/v1/demo/status` returns `not_started`, `active` with `remaining_seconds`, or `expired`.
 - `POST /api/v1/demo/start` starts the 15-day active-runtime trial once and persists the start before confirming success.
+- Existing business API routes are grouped behind a demo-expiry middleware. The current `/api/v1/sync/status` route returns HTTP 423 (`DEMO_EXPIRED`) after expiry; health/readiness and demo status/start remain reachable for activation and diagnostics.
+- Add every future business route to the `business_routes` router in `main.rs` so it inherits the expiry gate.
 - Plain HTTP is restricted to loopback. LAN binding is rejected until TLS listener, pairing and device identity are implemented.
 
 ## Run
@@ -24,7 +26,7 @@ Optional POS_STORE_BIND defaults to 127.0.0.1:8765. Do not expose this process t
 
 ## Important demo-runtime limitations
 
-The JSON state file is ordinary local storage, not hardware-backed or rollback-resistant. This milestone does not provide TPM binding, secure anti-rollback, a business-route authorization middleware, LAN session revocation, or the web/native header countdown. The current server remains loopback-only. Do not treat the demo lockout or physical license binding as production-enforced until those controls and their negative tests are delivered.
+The JSON state file is ordinary local storage, not hardware-backed or rollback-resistant. This milestone does not provide TPM binding, secure anti-rollback, comprehensive route enforcement for business endpoints that have not yet been implemented, LAN session revocation, or the web/native header countdown. The expiry gate currently covers the existing sync-status business API only. The current server remains loopback-only. Do not treat the demo lockout or physical license binding as production-enforced until those controls and their negative tests are delivered.
 
 ## Planned responsibilities
 
