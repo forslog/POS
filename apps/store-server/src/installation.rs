@@ -1,4 +1,7 @@
-use std::{path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+use std::{
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use anyhow::{Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -66,7 +69,9 @@ impl InstallationIdentity {
                 if saved.snapshot.installation_id.trim().is_empty() {
                     anyhow::bail!("Identité d'installation invalide");
                 }
-                Ok(Self { snapshot: saved.snapshot })
+                Ok(Self {
+                    snapshot: saved.snapshot,
+                })
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let snapshot = InstallationSnapshot {
@@ -76,7 +81,10 @@ impl InstallationIdentity {
                     epoch: 0,
                     created_at_unix_seconds: now_unix_seconds()?,
                 };
-                let file = InstallationFile { schema_version: SCHEMA_VERSION, snapshot: snapshot.clone() };
+                let file = InstallationFile {
+                    schema_version: SCHEMA_VERSION,
+                    snapshot: snapshot.clone(),
+                };
                 Self::persist_new(&path, &file).await?;
                 Ok(Self { snapshot })
             }
@@ -144,7 +152,9 @@ mod tests {
         .unwrap();
         assert!(InstallationIdentity::load(path.clone()).await.is_err());
         let saved = tokio::fs::read(&path).await.unwrap();
-        assert!(String::from_utf8(saved).unwrap().contains("\"schema_version\":99"));
+        assert!(String::from_utf8(saved)
+            .unwrap()
+            .contains("\"schema_version\":99"));
         tokio::fs::remove_file(path).await.unwrap();
     }
 
