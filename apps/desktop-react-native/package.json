@@ -18,11 +18,11 @@
   },
   "devDependencies": {
     "@react-native-community/cli": "^20.0.0",
-    "@react-native-community/cli-platform-windows": "^20.0.0",
     "@types/react": "^19.2.0",
     "typescript": "^5.9.3",
     "@react-native/babel-preset": "0.85.3",
     "@react-native/metro-config": "0.85.3",
-    "@react-native/typescript-config": "0.85.3"
+    "@react-native/typescript-config": "0.85.3",
+    "@react-native-windows/cli": "0.85.1"
   }
 }
