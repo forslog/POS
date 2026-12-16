@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
 import { Playlist, SignageConfig, StoreApiError, storeApi } from '../api/storeApi';
+import { BannerEditor } from './BannerEditor';
 
 const DEFAULT_SECONDS = 10;
 const COVERS = ['#3158c9', '#8a3ffc', '#007d79', '#b8470f', '#9f1853'];
@@ -102,7 +103,7 @@ export function SignageScreen({ visible }: { visible: boolean }) {
 
   function create() {
     const id = `playlist-${Date.now().toString(36)}`;
-    const created: Playlist = { id, name: 'Nouvelle playlist', enabled: false, repeat: true, shuffle: false, fit: 'contain', transition: 'fade', items: [] };
+    const created: Playlist = { id, name: 'Nouvelle playlist', enabled: false, repeat: true, shuffle: false, fit: 'contain', transition: 'fade', items: [], banners: [] };
     change({ playlists: [...config!.playlists, created] });
     setSelected(id);
   }
@@ -254,6 +255,13 @@ export function SignageScreen({ visible }: { visible: boolean }) {
                 );
               })}
 
+              <BannerEditor
+                banners={playlist.banners ?? []}
+                logos={config.media.filter((m) => m.enabled && m.kind === 'image').map((m) => m.id)}
+                source={(id) => storeApi.signageMediaSource(token, media(id)?.content_sha256 ?? '')}
+                preview={playlist.items.find((item) => media(item.media_id)?.kind === 'image')?.media_id ?? null}
+                onChange={(banners) => patch({ banners })}
+              />
               <Text style={s.heading}>Ajouter depuis la médiathèque</Text>
               <Button label="Importer le dossier" disabled={busy || dirty} onPress={importFolder} />
               {dirty && <Text style={s.muted}>Enregistrez vos modifications avant d’importer.</Text>}

@@ -20,6 +20,12 @@ export type SyncStatus = {
   dead_letter: number;
 };
 
+export type Banner = {
+  id: string; enabled: boolean; text: string; logo_media_id: string | null;
+  position: 'top' | 'bottom' | 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right';
+  size: 'small' | 'medium' | 'large'; color: string; background: string;
+  opacity: number; scroll: boolean;
+};
 export type Playlist = {
   id: string;
   name: string;
@@ -29,6 +35,7 @@ export type Playlist = {
   fit: 'contain' | 'cover' | 'stretch';
   transition: 'cut' | 'fade';
   items: { media_id: string; order: number; duration_seconds: number | null }[];
+  banners: Banner[];
 };
 export type DisplaySelector = 'primary' | 'any_secondary' | { device_path: string };
 export type SignageConfig = {

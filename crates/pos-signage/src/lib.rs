@@ -50,6 +50,28 @@ pub struct PlaylistItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BannerPosition { Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BannerSize { Small, Medium, Large }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Banner {
+    pub id: String,
+    pub enabled: bool,
+    pub text: String,
+    pub logo_media_id: Option<String>,
+    pub position: BannerPosition,
+    pub size: BannerSize,
+    pub color: String,
+    pub background: String,
+    pub opacity: u8,
+    pub scroll: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Playlist {
     pub id: String,
     pub name: String,
@@ -59,6 +81,8 @@ pub struct Playlist {
     pub fit: FitMode,
     pub transition: Transition,
     pub items: Vec<PlaylistItem>,
+    #[serde(default)]
+    pub banners: Vec<Banner>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +152,7 @@ pub enum ConfigError {
     InvalidSchedule(String),
     InvalidCampaignRange(String),
     InvalidMedia(String),
+    InvalidBanner(String),
     EmptyPlaylist(String),
     InvalidTimezone,
 }
@@ -214,6 +239,21 @@ impl SignageConfig {
             }
             if playlist.enabled && playlist.items.is_empty() {
                 return Err(ConfigError::EmptyPlaylist(playlist.id.clone()));
+            }
+            unique_ids(playlist.banners.iter().map(|banner| banner.id.as_str()), "banner")?;
+            for banner in &playlist.banners {
+                let valid_color = |value: &str| value.len() == 7 && value.starts_with('#')
+                    && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
+                if !valid_color(&banner.color) || !valid_color(&banner.background)
+                    || banner.opacity > 100 || banner.text.chars().count() > 200 {
+                    return Err(ConfigError::InvalidBanner(banner.id.clone()));
+                }
+                if let Some(id) = &banner.logo_media_id {
+                    let Some(asset) = media.get(id.as_str()) else { return Err(ConfigError::MissingMedia(id.clone())); };
+                    if asset.kind != MediaKind::Image || !asset.enabled {
+                        return Err(ConfigError::InvalidMedia(id.clone()));
+                    }
+                }
             }
             let mut orders = HashSet::new();
             for item in &playlist.items {
@@ -456,6 +496,7 @@ mod tests {
                     shuffle: false,
                     fit: FitMode::Cover,
                     transition: Transition::Fade,
+                    banners: vec![],
                     items: vec![PlaylistItem {
                         media_id: "poster".into(),
                         order: 1,
@@ -470,6 +511,7 @@ mod tests {
                     shuffle: false,
                     fit: FitMode::Contain,
                     transition: Transition::Cut,
+                    banners: vec![],
                     items: vec![PlaylistItem {
                         media_id: "video".into(),
                         order: 1,
