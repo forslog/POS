@@ -2109,3 +2109,18 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - **CI dédié serveur sur `d2438fa` : rustfmt PASS, tests PASS, build Release PASS.**
 - Le module de licence affiche encore des avertissements de code non utilisé : le vérificateur de licence n'est pas encore branché à la protection des routes métier.
 - **Statut : DEVICE_REGISTRY_ATOMIC_PERSISTENCE_VERIFIED / LAN_PAIRING_NOT_READY.**
+
+
+
+## Revalidation du chantier Populate — 16/12/2026
+
+- Reprise directe sur `main`, HEAD testé : `314e4f0fae29004c4732cfe7ad1382a33a71f804`.
+- Vérification Supabase : projet actif sur PostgreSQL 17.12 ; migrations distantes présentes jusqu'à `20261215205711_normalize_auth_rls_initplan_subqueries`. Les fonctions Edge `import-demo-products` (v4) et `seed-demo-data` sont actives ; le seeder historique `seed-demo-data` n'est pas le parcours Populate actuel et ne doit pas être réutilisé pour cette recette.
+- Tests SQL rollback-only exécutés sur le projet connecté, sans erreur :
+  - `supabase/tests/populate_demo_data.sql` : génération, idempotence, catalogue, achats/réceptions, stock/ledger, lineage, droits, nettoyage et reprise partielle.
+  - `supabase/tests/populate_demo_checkout.sql` : checkout COD démo, isolation client, garde checkout public, désactivation et nettoyage/compensation.
+  - `supabase/tests/demo_checkout_rpc_boundary.sql` : refus du checkout standard sur produits démo et autorisation de la RPC dédiée.
+- Contrôle post-tests en lecture seule : 2 lots existants (1 actif, 1 nettoyé), aucun lot de test et aucune commande de test résiduelle. Aucun nettoyage du lot actif ni changement durable des flags checkout/storefront n'a été effectué.
+- CI du HEAD `314e4f0` : Web (typecheck/tests/build) PASS ; Android APK PASS ; Windows Rust/serveur PASS ; Pages PASS. Le job React Native Windows échoue uniquement car le runner ne possède pas le Windows SDK `10.0.22621.0` (`MSB8036`) ; le typecheck RNW et la génération du projet passent. Ce défaut d'image runner est distinct de Populate.
+- **Statut Populate : BACKEND_SQL_AND_CHECKOUT_VALIDATED / BROWSER_E2E_BLOCKED_EXTERNAL.** Le parcours navigateur Owner → génération → storefront/catalogue → checkout → nettoyage n'est pas encore prouvé en session réelle. Le dépôt n'a pas de test E2E navigateur configuré et aucun tenant jetable isolé avec magasin, dépôt et zone de livraison n'est disponible. La boutique active contient déjà des données et commandes réelles/démo : ne pas la détourner pour une recette persistante et ne pas nettoyer son lot actif.
+- Prochaine étape bloquante : fournir un tenant de staging isolé et une session Owner/Admin de recette, puis exécuter le parcours navigateur complet. Ne pas créer de ressources payantes ou modifier les données existantes pour contourner ce blocage.
