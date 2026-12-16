@@ -226,35 +226,48 @@ struct ApiErrorResponse {
     message: &'static str,
 }
 
-/// Gate business-facing API routes once the local demo has expired.
-/// Health, readiness, demo status/start and license activation remain outside
-/// this router. A separately verified commercial license is not yet loaded
-/// by this server scaffold, so an unstarted demo does not override licensed mode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DemoAccessDecision {
+    Allow,
+    NotStarted,
+    Expired,
+}
+
+fn demo_access_decision(status: &DemoStatusResponse) -> DemoAccessDecision {
+    match status.status {
+        "not_started" => DemoAccessDecision::NotStarted,
+        "expired" => DemoAccessDecision::Expired,
+        "active" => DemoAccessDecision::Allow,
+        _ => DemoAccessDecision::NotStarted,
+    }
+}
+
+/// Gate the currently registered business API routes.
+/// Commercial license verification is deliberately not implied here: until a
+/// hardware-backed identity provider is wired in, only an active demo is allowed.
 async fn demo_business_gate(
     State(demo): State<Arc<Mutex<DemoRuntime>>>,
     request: Request,
     next: Next,
 ) -> Response {
-    let demo_state = demo.lock().await.status();
-    if !demo_state.expired && demo_state.status == "not_started" {
-        return (
+    let decision = demo_access_decision(&demo.lock().await.status());
+    match decision {
+        DemoAccessDecision::Allow => next.run(request).await,
+        DemoAccessDecision::NotStarted => (
             StatusCode::LOCKED,
             Json(ApiErrorResponse {
                 code: "DEMO_NOT_STARTED",
                 message: "Démarrez la période de démonstration ou activez une licence pour continuer.",
             }),
-        ).into_response();
-    }
-    if demo_state.expired {
-        return (
+        ).into_response(),
+        DemoAccessDecision::Expired => (
             StatusCode::LOCKED,
             Json(ApiErrorResponse {
                 code: "DEMO_EXPIRED",
                 message: "La période de démonstration est terminée. Activez une licence pour continuer.",
             }),
-        ).into_response();
+        ).into_response(),
     }
-    next.run(request).await
 }
 
 async fn start_demo(
@@ -361,6 +374,28 @@ mod tests {
         };
         assert_eq!(runtime.elapsed_seconds(), 1234);
         assert_eq!(runtime.status().remaining_seconds, Some(demo_policy::DEMO_DURATION_SECONDS - 1234));
+    }
+
+    #[test]
+    fn business_access_is_denied_until_demo_starts_and_after_expiry() {
+        let not_started = DemoStatusResponse {
+            status: "not_started",
+            remaining_seconds: None,
+            expired: false,
+        };
+        let active = DemoStatusResponse {
+            status: "active",
+            remaining_seconds: Some(60),
+            expired: false,
+        };
+        let expired = DemoStatusResponse {
+            status: "expired",
+            remaining_seconds: Some(0),
+            expired: true,
+        };
+        assert_eq!(demo_access_decision(&not_started), DemoAccessDecision::NotStarted);
+        assert_eq!(demo_access_decision(&active), DemoAccessDecision::Allow);
+        assert_eq!(demo_access_decision(&expired), DemoAccessDecision::Expired);
     }
 
     #[tokio::test]
