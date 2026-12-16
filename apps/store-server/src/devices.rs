@@ -253,6 +253,10 @@ impl DeviceRegistry {
     pub fn list(&self) -> Vec<DeviceRecord> {
         self.data.devices.values().cloned().collect()
     }
+
+    pub fn audit_events(&self) -> Vec<DeviceAuditEvent> {
+        self.data.audit_events.clone()
+    }
 }
 
 #[cfg(test)]
