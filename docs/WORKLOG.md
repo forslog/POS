@@ -2341,3 +2341,16 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Validation : compilation du player sur le commit précédent `9201862` réussie ; la compilation du nouveau fallback offline est déclenchée par le workflow `signage-player` run `49893261428` et reste à confirmer.
 - **Limites :** pas de quota/LRU, pinning média, sync Supabase, préchargement ou préflight codec. Si le snapshot est absent et le store-server indisponible au premier lancement, le player ne peut pas inventer une configuration d'écran.
 - **Statut : LAST_KNOWN_STATE_OFFLINE_RECOVERY_IMPLEMENTED / BUILD_PENDING / NOT_PRODUCTION_READY.**
+
+
+## Digital Signage — inventaire des moniteurs dans la console — 16/12/2026
+
+- Le player Windows publie les moniteurs actifs à partir de DisplayConfig + Screen.AllScreens : chemin périphérique stable, nom GDI, libellé, position, résolution et écran principal.
+- Le store-server conserve l'inventaire en mémoire, valide les dimensions/chemins et rejette les doublons. Le POST player est disponible uniquement sur le serveur loopback ; le GET console est protégé par le jeton administrateur local.
+- Heartbeat toutes les 30 secondes, publication immédiate lors d'un changement d'inventaire et expiration côté serveur après 90 secondes sans heartbeat. Le redémarrage du serveur provoque une republication périodique.
+- La console RNW affiche les moniteurs détectés et permet d'affecter la playlist courante à un chemin device stable. Les validations Rust empêchent les sélecteurs physiques dupliqués ; le player réserve chaque sortie physique à une seule fenêtre.
+- Les appels de publication d'inventaire ont un timeout de cinq secondes ; l'indisponibilité du serveur n'interrompt pas la boucle de lecture.
+- L'installateur compagnon arrête maintenant l'ancienne instance avant la mise à jour des fichiers, puis relance le player après réenregistrement de la tâche planifiée.
+- Validation : `cargo fmt`, tests et build store-server réussis sur `41e525f` (workflow `49894025669`). Build WPF .NET 8 self-contained réussi sur `dc6a0aa` (workflow `49894003181`) ; artefact `pos-signage-player-win-x64`, 71 915 527 octets, SHA-256 `072cffadc6c7cc9a720d745bb9942acd2d05348155c4b55cdd30b343b81fe861`. La CI générale du SHA `41e525f` a été annulée par des pushes suivants ; la CI finale du SHA courant doit encore passer.
+- Limites : inventaire local en mémoire et non synchronisé ; pas encore d'EDID complet, DPI/orientation, hot-plug événementiel, états détaillés ni recette matérielle. Le player reste un composant compagnon et n'est pas intégré à l'installateur POS.
+- **Statut : NATIVE_MONITOR_INVENTORY_AND_PHYSICAL_ASSIGNMENT_IMPLEMENTED / STORE_SERVER_BUILD_VERIFIED / FINAL_CI_PENDING / NOT_PRODUCTION_READY.**
