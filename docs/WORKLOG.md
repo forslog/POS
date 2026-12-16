@@ -1847,3 +1847,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Code : paramètre de la politique renommé `trusted_now`, avec contrat explicite qu'il provient d'une attestation vérifiée ; aucune lecture de l'horloge système dans le module.
 - Correction de déclaration de module Rust dans `main.rs` : le précédent ajout avait introduit des séquences littérales `\\n`; remplacées par de véritables séparateurs de ligne et un unique `mod demo_policy;`.
 - **Statut : REQUIREMENT_DOCUMENTED / PURE_POLICY_ACCEPTS_TRUSTED_TIME / SIGNED_TIME_ATTESTATION_AND_PERSISTENT_ENFORCEMENT_NOT_IMPLEMENTED.**
+
+
+## Correction utilisateur — essai suspendu lorsque le PC est éteint — 16/12/2026
+
+- Décision produit : les 15 jours sont des jours d'utilisation effective du service POS, pas 15 jours calendaires. PC éteint = compteur suspendu ; le temps restant reprend au redémarrage, même hors ligne.
+- Cela remplace l'exigence précédente d'attestation horaire distante au redémarrage : aucune source d'heure murale Windows ni connexion cloud n'est nécessaire pour reprendre.
+- Mise à jour de `apps/store-server/src/demo_policy.rs` : la fonction pure reçoit désormais `Option<u64>` représentant les secondes cumulées d'exécution. Elle retourne le temps restant ou l'état expiré. Tests ajoutés pour la limite exacte et la suspension/reprise.
+- Limite restante : la politique n'est pas encore branchée à un compteur monotone persistant et protégé contre rollback, ni au middleware serveur. La gestion des arrêts brutaux doit être traitée par checkpoints fréquents ; la fenêtre depuis le dernier checkpoint peut sinon ne pas être comptabilisée.
+- **Statut : ACTIVE_RUNTIME_POLICY_UPDATED / SECURE_PERSISTENCE_AND_SERVER_ENFORCEMENT_OPEN.**
