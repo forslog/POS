@@ -12,9 +12,10 @@
 2. `POS-<version>.exe` : application Windows Rust/egui native, sans WebView.
 3. `POS-<version>-portable.zip` : exécutable + LISEZ-MOI.txt, sans installateur.
 4. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo, signé avec le keystore de release.
+5. `pos-signage-player-<version>-win-x64.zip` : lecteur d'affichage dynamique WPF natif .NET 8, autonome (self-contained), compilé sur Windows.
 5. `SHA256SUMS.txt` : checksum des binaires.
 
-**Important :** le workflow de release actuel ne produit pas d'installateur Tauri/NSIS. Le backend `src-tauri` est formaté/testé par la CI Windows, mais l'exécutable livré est celui de `apps/desktop-native` (egui). Toute documentation ou communication annonçant un installateur NSIS Tauri doit être corrigée avant de promettre cet artefact.
+**Important :** le lecteur signage est livré comme ZIP autonome séparé ; il n'est pas encore intégré à l'installateur POS ni configuré en démarrage automatique. Le ZIP ne constitue pas un installateur POS. Le workflow de release actuel ne produit pas d'installateur Tauri/NSIS. Le backend `src-tauri` est formaté/testé par la CI Windows, mais l'exécutable livré est celui de `apps/desktop-native` (egui). Toute documentation ou communication annonçant un installateur NSIS Tauri doit être corrigée avant de promettre cet artefact.
 
 ## Windows portable et signature
 
