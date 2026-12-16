@@ -200,9 +200,67 @@ sealed class PlayerWindow : Window
     void UpdateClock() { foreach (var (block, template) in texts) block.Text = template.Replace("{heure}", DateTime.Now.ToString("HH:mm")).Replace("{date}", DateTime.Now.ToString("dd/MM/yyyy")); }
 }
 
+sealed class GlobalHotkey : IDisposable
+{
+    const int HotkeyId = 0x5053;
+    const int WmHotkey = 0x0312;
+    const uint ModControl = 0x0002;
+    const uint ModShift = 0x0004;
+    const uint VkF12 = 0x7B;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint virtualKey);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+
+    readonly HwndSource source;
+    readonly HwndSourceHook hook;
+
+    public GlobalHotkey()
+    {
+        var parameters = new HwndSourceParameters("Forslog POS Signage Hotkey")
+        {
+            ParentWindow = new IntPtr(-3), // HWND_MESSAGE
+            WindowStyle = 0
+        };
+        source = new HwndSource(parameters);
+        hook = OnMessage;
+        source.AddHook(hook);
+        if (!RegisterHotKey(source.Handle, HotkeyId, ModControl | ModShift, VkF12))
+        {
+            var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            source.RemoveHook(hook);
+            source.Dispose();
+            throw new System.ComponentModel.Win32Exception(error,
+                "Cannot register Ctrl+Shift+F12 to stop the signage player.");
+        }
+        PlayerLog.Write("Emergency exit registered: Ctrl+Shift+F12.");
+    }
+
+    IntPtr OnMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmHotkey && wParam.ToInt32() == HotkeyId)
+        {
+            handled = true;
+            PlayerLog.Write("Emergency exit requested by Ctrl+Shift+F12.");
+            Application.Current.Shutdown();
+        }
+        return IntPtr.Zero;
+    }
+
+    public void Dispose()
+    {
+        UnregisterHotKey(source.Handle, HotkeyId);
+        source.RemoveHook(hook);
+        source.Dispose();
+    }
+}
+
 static class Program
 {
     static readonly Dictionary<string, PlayerWindow> Windows = new();
+    static GlobalHotkey? EmergencyHotkey;
     static Screen? Find(
         JsonElement selector,
         IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths,
@@ -257,6 +315,8 @@ static class Program
         using var mutex = new Mutex(true, "ForslogPosSignage", out var first);
         if (!first) { PlayerLog.Write("Another signage player instance is already running; exiting."); return; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try { EmergencyHotkey = new GlobalHotkey(); }
+        catch (Exception error) { PlayerLog.Write("Emergency hotkey unavailable: " + error); }
         app.Startup += async (_, _) => {
             while (true) {
                 try { await Reconcile(); }
@@ -264,7 +324,10 @@ static class Program
                 await Task.Delay(TimeSpan.FromSeconds(5));
             }
         };
-        app.Exit += (_, _) => PlayerLog.Write("Native signage player stopped.");
+        app.Exit += (_, _) => {
+            EmergencyHotkey?.Dispose();
+            PlayerLog.Write("Native signage player stopped.");
+        };
         app.Run();
     }
 }
