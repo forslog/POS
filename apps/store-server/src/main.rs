@@ -1,6 +1,7 @@
 use std::{env, net::SocketAddr, time::Duration};
 
-mod license;\n#[cfg(test)]\nmod demo_policy;\n#[cfg(not(test))]\nmod demo_policy;
+mod license;
+mod demo_policy;
 
 use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
 use serde::Serialize;
