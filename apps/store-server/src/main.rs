@@ -704,6 +704,92 @@ mod tests {
         assert_eq!(demo_access_decision(&expired), DemoAccessDecision::Expired);
     }
 
+    async fn test_app(admin_token: Option<String>, suffix: &str) -> Router {
+        let root = std::env::temp_dir().join(format!("pos-router-{suffix}-{}", std::process::id()));
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://pos:pos@127.0.0.1/pos")
+            .expect("lazy test pool");
+        let demo = Arc::new(Mutex::new(
+            DemoRuntime::load(root.join("demo.json")).await.expect("demo state"),
+        ));
+        let devices = Arc::new(Mutex::new(
+            devices::DeviceRegistry::load(root.join("devices.json"))
+                .await
+                .expect("device registry"),
+        ));
+        app(AppState {
+            pool,
+            demo,
+            devices,
+            admin_token: Arc::new(admin_token),
+        })
+    }
+
+    #[tokio::test]
+    async fn device_admin_routes_require_admin_secret_but_pairing_request_is_separate() {
+        use axum::body::Body;
+        use http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let app_without_secret = test_app(None, "no-secret").await;
+        let response = app_without_secret
+            .oneshot(Request::builder().uri("/api/v1/devices").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        let app_with_secret = test_app(
+            Some("0123456789abcdef0123456789abcdef".to_string()),
+            "protected",
+        )
+        .await;
+        let response = app_with_secret
+            .clone()
+            .oneshot(Request::builder().uri("/api/v1/devices").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app_with_secret
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices")
+                    .header("x-pos-admin-token", "wrong-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app_with_secret
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/devices/request")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"device_id":"terminal-test","display_name":"Caisse test"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+
+        let response = app_with_secret
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices")
+                    .header("x-pos-admin-token", "0123456789abcdef0123456789abcdef")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
     #[tokio::test]
     async fn failed_checkpoint_does_not_discard_unpersisted_runtime() {
         let state_path =
