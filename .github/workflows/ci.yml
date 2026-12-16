@@ -172,5 +172,25 @@ jobs:
         run: npm run typecheck
       - name: Generate native Windows project
         run: npm run windows:init
+      - name: Retarget generated Windows project to an installed SDK
+        shell: pwsh
+        run: |
+          $includeRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Include'
+          $libRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
+          $sdk = Get-ChildItem $includeRoot -Directory |
+            Where-Object { $_.Name -match '^10\.0\.\d+\.\d+ -and (Test-Path (Join-Path (Join-Path $libRoot $_.Name) 'um/x64')) } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if (-not $sdk) { throw "No complete Windows 10 SDK found under $includeRoot" }
+          Write-Host "Using installed Windows SDK $($sdk.Name)"
+          $files = Get-ChildItem windows -Recurse -File | Where-Object { $_.Extension -in '.vcxproj', '.wapproj', '.props' }
+          foreach ($file in $files) {
+            $source = Get-Content $file.FullName -Raw
+            $updated = [regex]::Replace($source, '<WindowsTargetPlatformVersion>[^<]*</WindowsTargetPlatformVersion>', "<WindowsTargetPlatformVersion>$($sdk.Name)</WindowsTargetPlatformVersion>")
+            if ($updated -ne $source) {
+              Set-Content -Path $file.FullName -Value $updated -NoNewline
+              Write-Host "Retargeted $($file.FullName)"
+            }
+          }
       - name: Build native Windows Release
         run: npx react-native run-windows --release --no-packager
