@@ -2050,3 +2050,5 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Comparaison du secret administrateur sans sortie anticipée et test unitaire des valeurs valides/altérées/tronquées.
 - README store-server documente la configuration et les limites. Le serveur reste strictement loopback-only ; aucune exposition LAN n'est autorisée.
 - **Statut : CI_REPAIR_PUSHED / LOCAL_ADMIN_GATE_IMPLEMENTED / STORE_SERVER_CI_PENDING.** La compilation/test CI doit confirmer les modifications avant d'annoncer un résultat vert. L'UI d'administration native, TLS, rate limiting, audit persistant, découverte LAN, client credential storage, réactivation/renommage/désactivation et fencing restent ouverts.
+
+- Après le premier run du durcissement, rustfmt a signalé deux ajustements de mise en forme dans le middleware administrateur ; ils ont été corrigés sur main (commit 90c2886). Le nouveau run correspondant est attendu ; aucun statut vert n'est revendiqué à cette étape.
