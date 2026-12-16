@@ -2283,3 +2283,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Suppression de la formulation trompeuse selon laquelle l'ancien binaire egui resterait en production.
 - Les coordonnées Contact restent à configurer par l'éditeur ; aucune coordonnée inventée.
 - **Statut : RNW_FIRST_RUN_SHELL_DELIVERED / COMMERCIAL_QR_PIN_BACKEND_NOT_IMPLEMENTED / CI_PENDING.**
+
+
+## Digital Signage — intégration du player au pipeline de release — 16/12/2026
+
+- Ajout du job Windows `build-signage-player` dans `.github/workflows/release.yml`. Il publie `apps/signage-player` en .NET 8 self-contained pour `win-x64`, vérifie la présence de `SignagePlayer.exe`, puis archive le dossier publié dans un ZIP versionné.
+- Le job de publication GitHub Release attend désormais le build du player signage. Le ZIP est inclus dans le même lot que les autres artefacts et reçoit automatiquement une entrée dans `SHA256SUMS.txt`.
+- `docs/RELEASE_PIPELINE.md` documente le nouvel artefact et précise qu'il s'agit d'un ZIP autonome séparé, pas d'un installateur POS ni d'un démarrage automatique.
+- Commits : `72812ff` (pipeline) et `b5962e4` (documentation).
+- Validation : commit présent sur `main`. La CI et Pages ont été déclenchées sur le dernier commit et étaient encore en attente au moment de cette entrée. Le workflow de release n'a pas été déclenché, car cela publierait une nouvelle version/tag ; le build signage autonome précédent avait réussi dans Actions.
+- **Statut : SIGNAGE_PLAYER_INCLUDED_IN_VERSIONED_RELEASE_PIPELINE / RELEASE_BUILD_PENDING / NOT_INSTALLER_INTEGRATED.**
+- Bloqueurs de clôture : identification physique stable via DisplayConfig, découverte et affectation des écrans dans la console RNW, gestion hot-plug, préflight codec/fallback observable, cache/offline/synchronisation Supabase, supervision, intégration au packaging et au cycle de vie POS, migration contrôlée, tests automatisés et recette multi-écrans. Aucun test matériel n'est revendiqué.
