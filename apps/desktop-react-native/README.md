@@ -1,38 +1,73 @@
-# POS Windows — React Native natif
+# POS Windows — React Native for Windows natif
 
-Cette application est la cible de migration du client Windows. Elle utilise React Native for Windows (RNW) et les composants natifs Fabric/XAML. Aucun WebView, WebView2, navigateur embarqué, Tauri ou egui n'est utilisé pour afficher l'interface.
+## Objectif et règles
 
-## Version alignée
+Client Windows rendu par React Native for Windows (Fabric) et contrôles natifs. Aucun navigateur embarqué, WebView/WebView2, Tauri ou egui dans cette cible. Aucune dépendance TPM. Le serveur Rust local reste l'unique API métier ; le client n'accède ni à PostgreSQL ni directement aux tables métier Supabase.
 
-- React Native 0.85.3
-- React Native Windows 0.85.4
-- Nouvelle architecture Fabric uniquement (RNW 0.82+).
+## Versions
 
-Référence officielle : https://microsoft.github.io/react-native-windows/docs/getting-started/
+- React Native : 0.85.3
+- React Native Windows : 0.85.4
+- TypeScript strict, Babel et Metro.
+- Dépendances RN et presets épinglés sur la même ligne 0.85.
 
-## Initialisation Windows
+## Prérequis Windows
 
-Depuis ce dossier, sur une machine Windows configurée avec Visual Studio 2026, .NET 10 et Windows App SDK 1.8 :
+- Windows 11.
+- Visual Studio 2026 avec le workload Desktop development with C++ et les composants Windows App SDK requis.
+- .NET 10 SDK.
+- Node.js 22 et npm.
+- Toolchain Windows RNW correspondant à la version installée. Voir la documentation officielle : https://microsoft.github.io/react-native-windows/docs/getting-started/
+
+## Initialiser et lancer
+
+Depuis PowerShell, dans ce dossier :
 
 ```powershell
 npm install
-npx react-native init-windows --overwrite
+npm run windows:init
 npm run windows
 ```
 
-Pour générer la configuration native Windows, la CLI doit être exécutée sur un environnement Windows avec la toolchain Microsoft. Le dépôt contient le shell JS/TS et la configuration de dépendances ; le projet natif `windows/` et sa solution Visual Studio doivent être générés et compilés dans cet environnement avant de déclarer l'application installable.
+Build Release :
 
-## Scripts
+```powershell
+npm run windows:release
+```
 
-- `npm start` : Metro.
-- `npm run windows` : build/debug Windows natif.
-- `npm run windows:release` : build Windows Release.
-- `npm run typecheck` : vérification TypeScript.
+Le script `windows:init` génère le dossier `windows/` et la solution native Visual Studio à partir de `app.json` et `react-native.config.js`. Le dossier généré doit être conservé/commité une fois sa génération validée sur Windows. La simple présence du shell TypeScript ne constitue pas encore un exécutable Windows installable.
 
-## Migration fonctionnelle
+## API Rust actuellement consommée
 
-Le shell actuel ne simule aucune vente. Il fournit la navigation de base et le diagnostic du serveur Rust local (`GET http://127.0.0.1:8765/health`). Les écrans métier doivent être portés progressivement depuis `apps/desktop-native` en réutilisant les règles de `crates/pos-core` et les contrats du serveur magasin.
+Base locale par défaut : `http://127.0.0.1:8765`.
 
-Ordre de portage : authentification/session locale, sélection organisation/magasin, ouverture caisse, scan et panier, paiement/receipt, catalogue, stock, commandes/livraisons, retours, achats, rapports/clôture, paramètres et périphériques.
+| Méthode | Route | Usage |
+|---|---|---|
+| GET | `/health` | Santé du service |
+| GET | `/ready` | Disponibilité PostgreSQL |
+| GET | `/api/v1/demo/status` | État de la Démo |
+| POST | `/api/v1/demo/start` | Démarrage persistant de la Démo |
 
-L'ancienne application egui reste la version de production tant que la parité fonctionnelle, les tests de périphériques et le packaging RNW ne sont pas validés.
+Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mutation fictive n'est effectuée.
+
+## État fonctionnel
+
+- [x] Shell React Native et navigation initiale.
+- [x] Configuration app, Metro, Babel, TypeScript et RNW CLI.
+- [x] Client API typé pour les routes existantes.
+- [x] Santé, readiness et consultation/démarrage Démo.
+- [ ] Projet natif `windows/` généré et compilé sur Windows CI.
+- [ ] Pairing, authentification et permissions.
+- [ ] Ouverture/reprise/clôture de caisse.
+- [ ] Scan, panier, ventes, paiements et tickets.
+- [ ] Catalogue, stock et inventaires.
+- [ ] Commandes, livraisons, retours et remboursements.
+- [ ] Achats, rapports et exports.
+- [ ] Périphériques : imprimantes, scanners, tiroir-caisse.
+- [ ] API LAN TLS, sessions multipostes et synchronisation.
+- [ ] Migration Android vers React Native et partage des écrans.
+- [ ] Recette métier, sécurité, accessibilité et release Windows.
+
+## Limite importante
+
+Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute sur loopback. Il n'expose pas encore d'API transactionnelle de caisse/stock. Les rubriques de navigation sont donc des espaces de migration, pas des écrans métier terminés. L'exécutable egui reste la version de production jusqu'à la parité et la recette.
