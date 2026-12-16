@@ -241,6 +241,9 @@ pub(crate) async fn now(
     else {
         return Ok(Json(serde_json::Value::Null));
     };
+    let Some(display) = config.displays.iter().find(|d| d.id == query.screen && d.enabled) else {
+        return Ok(Json(serde_json::Value::Null));
+    };
     let asset = |id: &str| config.media.iter().find(|m| m.id == id && m.enabled);
     let mut ordered: Vec<_> = playlist.items.iter().collect();
     ordered.sort_by_key(|item| item.order);
@@ -271,6 +274,9 @@ pub(crate) async fn now(
         "banners": banners,
         "repeat": playlist.repeat,
         "shuffle": playlist.shuffle,
-        "fit": &playlist.fit,
+        "fit": &display.fit,
+        "audio_enabled": display.audio_enabled,
+        "muted": display.muted,
+        "transition": &playlist.transition,
     })))
 }

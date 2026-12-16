@@ -142,7 +142,7 @@ Routes protégées par POS_LOCAL_ADMIN_TOKEN via x-pos-admin-token :
 - PUT /api/v1/signage/config : remplacement atomique après validation, corps expected_revision + config ;
 - GET /api/v1/signage/audit : 100 dernières modifications.
 
-Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HTTP 422. Configuration et audit sont écrits dans la même transaction. La migration doit être appliquée avant utilisation. Le serveur reste loopback-only. Cette tranche ne fournit pas encore le player natif, la détection des moniteurs, les médias ni la console RNW.
+Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HTTP 422. Configuration et audit sont écrits dans la même transaction. La migration doit être appliquée avant utilisation. Le serveur reste loopback-only. Le lecteur WPF natif et les routes locales de lecture sont fournis dans `apps/signage-player` et `src/signage_media.rs`. La détection est basée sur les écrans Windows actifs ; l’identité matérielle persistante des moniteurs reste à finaliser.
 
 ### Import des médias
 

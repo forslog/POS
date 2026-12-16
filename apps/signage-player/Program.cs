@@ -86,6 +86,17 @@ sealed class PlayerWindow : Window
 
     void Retry(double seconds) { wait.Interval = TimeSpan.FromSeconds(seconds); wait.Start(); }
 
+    void Reveal(UIElement element)
+    {
+        media.Children.Add(element);
+        if (now.GetProperty("transition").GetString() == "fade")
+        {
+            element.Opacity = 0;
+            element.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(650)));
+        }
+    }
+
     async void Next()
     {
         wait.Stop(); var mine = ++generation;
@@ -100,12 +111,12 @@ sealed class PlayerWindow : Window
             if (mine != generation || !IsVisible) return;
             media.Children.Clear();
             if (video) {
-                var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Stop, IsMuted = true, Stretch = fit, Source = new Uri(path) };
+                var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Stop, IsMuted = !now.GetProperty("audio_enabled").GetBoolean() || now.GetProperty("muted").GetBoolean(), Stretch = fit, Source = new Uri(path) };
                 element.MediaEnded += (_, _) => { if (mine == generation) Next(); };
                 element.MediaFailed += (_, _) => { if (mine == generation) Retry(3); };
-                media.Children.Add(element); element.Play();
+                Reveal(element); element.Play();
             } else {
-                media.Children.Add(new Image { Source = Server.Picture(path), Stretch = fit });
+                Reveal(new Image { Source = Server.Picture(path), Stretch = fit });
                 Retry(Math.Clamp(item.GetProperty("seconds").GetInt32(), 1, 86400));
             }
         } catch (Exception error) { Console.Error.WriteLine(error); if (mine == generation) Retry(3); }

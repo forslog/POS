@@ -110,7 +110,7 @@ pub struct Campaign {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DisplaySelector {
-    /// Stable Windows DISPLAYCONFIG device path, not enumeration index.
+    /// Windows display selector. Current WPF player resolves this against a GDI display name, which may be renumbered.
     DevicePath(String),
     Primary,
     AnySecondary,
