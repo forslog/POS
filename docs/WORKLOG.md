@@ -1867,3 +1867,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Tests unitaires ajoutés pour la reprise sans progression lorsque le service est arrêté.
 - Limites non résolues : fichier JSON ordinaire modifiable/copiable, donc pas de protection TPM/anti-rollback ; perte possible d'au plus environ 10 secondes lors d'un arrêt brutal ; aucune middleware ne bloque encore les routes métier/sessions LAN ; pas encore de branchement du compteur dans le header Web ou dans l'interface Windows native ; le serveur reste loopback-only.
 - **Statut : RUNTIME_COUNTER_AND_STATUS_API_ADDED / HARDWARE_PROTECTION_BUSINESS_ENFORCEMENT_UI_BINDING_AND_CI_VALIDATION_OPEN.**
+
+
+## Verrouillage API à expiration — 16/12/2026
+
+- Ajout d'un middleware Axum qui renvoie HTTP 423 avec le code `DEMO_EXPIRED` lorsque le trial est expiré.
+- Le middleware est appliqué au routeur `business_routes`; la route métier actuellement existante `GET /api/v1/sync/status` est protégée.
+- Les routes santé/disponibilité et statut/démarrage de Démo restent accessibles afin de permettre diagnostic et activation.
+- Toute future route métier doit obligatoirement être ajoutée dans `business_routes`.
+- Limite explicite : il n'existe pas encore de routes de vente/stock/caisse/import-export dans ce serveur scaffold, ni de mécanisme de révocation des sessions LAN. La licence commerciale n'est pas encore chargée dans l'état serveur ; le middleware bloque l'expiration Démo mais ne constitue pas une politique complète d'entitlement.
+- **Statut : EXISTING_SYNC_API_EXPIRY_GATED / FULL_BUSINESS_ROUTE_COVERAGE_LICENSE_ENTITLEMENT_LAN_SESSION_REVOCATION_OPEN.**
