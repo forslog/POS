@@ -1,4 +1,5 @@
 import { Building2, Mail, MessageCircle, Phone, QrCode, X } from 'lucide-react';
+import forslogLogo from '../../assets/forslog-logo.svg';
 
 interface ContactDialogProps {
   onClose: () => void;
@@ -22,8 +23,8 @@ export function ContactDialog({ onClose }: ContactDialogProps) {
         </button>
 
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D7D1C3] bg-white text-[#243E75]">
-            <span className="font-display text-4xl font-black tracking-tight">S</span>
+          <div className="mb-3 flex h-24 w-24 items-center justify-center rounded-2xl border border-[#D7D1C3] bg-white p-2">
+            <img src={forslogLogo} alt="Logo FORSLOG" className="h-full w-full object-contain" />
           </div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#64746A] dark:text-[#A9B5AE]">À propos & assistance</p>
           <h2 id="forslog-contact-title" className="mt-1 text-2xl font-bold">FORSLOG LTD</h2>
