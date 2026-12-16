@@ -353,10 +353,19 @@ static class Program
         if (selector.ValueKind == JsonValueKind.Object) {
             var stablePath = selector.GetProperty("device_path").GetString();
             if (string.IsNullOrWhiteSpace(stablePath)) return null;
-            return Screen.AllScreens.FirstOrDefault(screen =>
+            var physical = Screen.AllScreens.FirstOrDefault(screen =>
                 Available(screen) &&
                 monitorPaths.TryGetValue(screen.DeviceName, out var paths) &&
                 paths.Contains(stablePath, StringComparer.OrdinalIgnoreCase));
+            if (physical is not null) return physical;
+
+            // Backward compatibility for configurations created before stable DisplayConfig paths.
+            var legacy = Screen.AllScreens.FirstOrDefault(screen =>
+                Available(screen) &&
+                screen.DeviceName.Equals(stablePath, StringComparison.OrdinalIgnoreCase));
+            if (legacy is not null)
+                PlayerLog.Write($"Legacy GDI selector '{stablePath}' resolved temporarily; reassign it from the monitor inventory to persist a stable device path.");
+            return legacy;
         }
         var value = selector.GetString();
         if (value == "primary")
