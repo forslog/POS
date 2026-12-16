@@ -45,6 +45,20 @@ export function SignageScreen({ visible }: { visible: boolean }) {
   const seconds = (item: Playlist['items'][number]) =>
     item.duration_seconds ?? media(item.media_id)?.duration_seconds ?? DEFAULT_SECONDS;
   const length = track ? seconds(track) : 0;
+  const hasConfig = config !== null;
+
+  useEffect(() => {
+    if (!visible || !hasConfig) return undefined;
+    let active = true;
+    const refresh = () => {
+      storeApi.signageMonitors(token)
+        .then((inventory) => { if (active) setMonitors(inventory); })
+        .catch(() => { if (active) setMonitors([]); });
+    };
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [visible, hasConfig, token]);
 
   useEffect(() => {
     if (!playing) return undefined;
