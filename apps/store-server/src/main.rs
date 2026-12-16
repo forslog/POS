@@ -1,5 +1,7 @@
 use std::{env, net::SocketAddr, time::Duration};
 
+mod license;
+
 use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
 use serde::Serialize;
 use sqlx::{postgres::PgPoolOptions, PgPool};
