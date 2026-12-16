@@ -64,6 +64,10 @@ jobs:
         run: cargo test --manifest-path crates/pos-core/Cargo.toml
       - name: Run pos-infra tests (Supabase client mapping & mock server)
         run: cargo test --manifest-path crates/pos-infra/Cargo.toml
+      - name: Check and test independent store server
+        run: |
+          cargo fmt --manifest-path apps/store-server/Cargo.toml -- --check
+          cargo test --manifest-path apps/store-server/Cargo.toml
       - name: Run desktop-native tests
         run: cargo test --manifest-path apps/desktop-native/Cargo.toml
       - name: Check and test legacy src-tauri Rust backend
