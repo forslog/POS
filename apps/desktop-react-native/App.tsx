@@ -10,13 +10,16 @@ import {
 } from 'react-native';
 import { DemoStatus, InstallationStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
 
-type Space = 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports';
+type Space = 'accueil' | 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports' | 'contact' | 'apropos';
 const spaces: { id: Space; label: string; description: string }[] = [
+  { id: 'accueil', label: 'Accueil', description: 'Activation et démarrage du point de vente' },
   { id: 'caisse', label: 'Caisse', description: 'Ventes, paiements et sessions de caisse' },
   { id: 'catalogue', label: 'Catalogue', description: 'Articles, prix et codes-barres' },
   { id: 'stock', label: 'Stock', description: 'Quantités, mouvements et inventaires' },
   { id: 'commandes', label: 'Commandes', description: 'Commandes, livraisons et retours' },
   { id: 'rapports', label: 'Rapports', description: 'Clôtures, marges et activité' },
+  { id: 'contact', label: 'Contact', description: 'Assistance et coordonnées' },
+  { id: 'apropos', label: 'À propos', description: 'Informations sur FORSLOG POS' },
 ];
 
 function formatDuration(seconds: number | null): string {
@@ -29,7 +32,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export default function App() {
-  const [active, setActive] = useState<Space>('caisse');
+  const [active, setActive] = useState<Space>('accueil');
   const [serverState, setServerState] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [installation, setInstallation] = useState<InstallationStatus | null>(null);
@@ -128,10 +131,46 @@ export default function App() {
         </View>
 
         <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-          <Text style={styles.eyebrow}>POINT DE VENTE</Text>
+          <Text style={styles.eyebrow}>{active === 'accueil' ? 'BIENVENUE' : 'POINT DE VENTE'}</Text>
           <Text style={styles.heading}>{current.label}</Text>
           <Text style={styles.description}>{current.description}</Text>
 
+          {active === 'accueil' && (
+            <View style={styles.panel}>
+              <Text style={styles.panelTitle}>Bienvenue dans FORSLOG POS</Text>
+              <Text style={styles.panelCopy}>Cette application Windows fonctionne en React Native natif. Aucune connexion Google, page web embarquée ou authentification Supabase n'est requise pour afficher cet accueil.</Text>
+              <Text style={styles.demoState}>Activation du magasin</Text>
+              <Text style={styles.panelCopy}>L'activation commerciale par QR code et PIN sera disponible lorsque le service sécurisé d'émission et de vérification sera raccordé. Aucun QR code ni PIN fictif n'est affiché.</Text>
+              <Text style={styles.demoState}>Essayer gratuitement</Text>
+              <Text style={styles.panelCopy}>Vous pouvez démarrer l'essai local de 15 jours lorsque le serveur magasin et PostgreSQL sont prêts. L'essai est enregistré localement.</Text>
+              {demo?.status === 'not_started' && (
+                <Pressable onPress={beginDemo} disabled={busy || readiness?.status !== 'ready'} style={[styles.primaryButton, (busy || readiness?.status !== 'ready') && styles.disabledButton]}>
+                  <Text style={styles.primaryButtonText}>Commencer à tester</Text>
+                </Pressable>
+              )}
+              {demo?.status === 'active' && <Text style={styles.notice}>Essai actif : {formatDuration(demo.remaining_seconds)}</Text>}
+              {demo?.status === 'expired' && <Text style={styles.warning}>L'essai est terminé. L'activation et la récupération restent à raccorder.</Text>}
+              <Pressable onPress={() => setActive('contact')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Contact</Text></Pressable>
+              <Pressable onPress={() => setActive('apropos')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>À propos</Text></Pressable>
+            </View>
+          )}
+          {active === 'contact' && (
+            <View style={styles.panel}>
+              <Text style={styles.panelTitle}>Contact</Text>
+              <Text style={styles.panelCopy}>Les coordonnées officielles du support doivent être configurées par l'éditeur avant publication. Aucun numéro ni adresse e-mail non vérifié n'est affiché.</Text>
+              <Text style={styles.notice}>Assistance : informations de contact à configurer.</Text>
+            </View>
+          )}
+          {active === 'apropos' && (
+            <View style={styles.panel}>
+              <Text style={styles.panelTitle}>À propos de FORSLOG POS</Text>
+              <Text style={styles.panelCopy}>Application de point de vente Windows native construite avec React Native for Windows.</Text>
+              <Text style={styles.notice}>Architecture : client natif offline-first, serveur magasin local Rust, synchronisation différée prévue.</Text>
+              <Text style={styles.notice}>Version : 0.1.0 (préversion).</Text>
+              <Text style={styles.notice}>Cette préversion n'est pas encore une version commerciale prête à déployer.</Text>
+            </View>
+          )}
+          {active !== 'contact' && active !== 'apropos' && (
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>État du serveur magasin</Text>
             <Text style={styles.panelCopy}>Le client interroge l’API Rust locale. Les données métier ne sont pas envoyées directement à Supabase par cette application.</Text>
@@ -169,6 +208,7 @@ export default function App() {
             <Text style={styles.panelCopy}>La navigation est posée, mais ces rubriques ne sont pas encore des écrans métier fonctionnels. Elles seront raccordées aux API transactionnelles Rust au fur et à mesure du portage depuis egui.</Text>
             <Text style={styles.warning}>Aucune vente, paiement, modification de stock ou clôture fictive n’est proposée. Le binaire egui existant reste la version de production jusqu’à la validation complète de cette migration.</Text>
           </View>
+          )}
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -208,6 +248,8 @@ const styles = StyleSheet.create({
   primaryButton: { alignSelf: 'flex-start', backgroundColor: '#3158c9', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11, marginTop: 8 },
   disabledButton: { opacity: 0.6 },
   primaryButtonText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  secondaryButton: { alignSelf: 'flex-start', paddingHorizontal: 4, paddingVertical: 10, marginTop: 4 },
+  secondaryButtonText: { color: '#3158c9', fontSize: 13, fontWeight: '700' },
   notice: { color: '#59677a', fontSize: 12, lineHeight: 18, marginTop: 10 },
   demoState: { color: '#1b293d', fontSize: 14, fontWeight: '700' },
   warning: { color: '#925d12', backgroundColor: '#fff7e6', padding: 12, borderRadius: 8, fontSize: 12, lineHeight: 18, marginTop: 10 },
