@@ -1,14 +1,29 @@
-use std::{env, net::SocketAddr, time::Duration};
+use std::{
+    env,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 mod license;
 mod demo_policy;
 
-use axum::{extract::State, http::StatusCode, routing::get, Json, Router};
-use serde::Serialize;
+use axum::{
+    extract::State,
+    http::StatusCode,
+    routing::{get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
+use tokio::sync::Mutex;
 
 #[derive(Clone)]
-struct AppState { pool: PgPool }
+struct AppState {
+    pool: PgPool,
+    demo: Arc<Mutex<DemoRuntime>>,
+}
 
 #[derive(Serialize)]
 struct HealthResponse { status: &'static str, service: &'static str }
@@ -26,7 +41,11 @@ struct SyncStatusResponse {
 }
 
 #[derive(Debug)]
-struct Config { bind: SocketAddr, database_url: String }
+struct Config {
+    bind: SocketAddr,
+    database_url: String,
+    demo_state_path: PathBuf,
+}
 
 impl Config {
     fn from_env() -> anyhow::Result<Self> {
@@ -37,7 +56,14 @@ impl Config {
         }
         let database_url = env::var("POS_STORE_DATABASE_URL")
             .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
-        Ok(Self { bind, database_url: validate_database_url(&database_url)? })
+        let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("pos-demo-state.json"));
+        Ok(Self {
+            bind,
+            database_url: validate_database_url(&database_url)?,
+            demo_state_path,
+        })
     }
 }
 
@@ -49,6 +75,94 @@ fn validate_database_url(value: &str) -> anyhow::Result<String> {
         anyhow::bail!("POS_STORE_DATABASE_URL contains invalid line breaks");
     }
     Ok(value.to_string())
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+struct PersistedDemo {
+    started: bool,
+    accumulated_runtime_seconds: u64,
+}
+
+struct DemoRuntime {
+    persisted: PersistedDemo,
+    session_started: Option<Instant>,
+    state_path: PathBuf,
+}
+
+impl DemoRuntime {
+    async fn load(path: PathBuf) -> anyhow::Result<Self> {
+        let persisted = match tokio::fs::read(&path).await {
+            Ok(bytes) => serde_json::from_slice::<PersistedDemo>(&bytes)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedDemo::default(),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Self { persisted, session_started: None, state_path: path })
+    }
+
+    fn elapsed_seconds(&self) -> u64 {
+        self.persisted.accumulated_runtime_seconds.saturating_add(
+            self.session_started.map(|start| start.elapsed().as_secs()).unwrap_or(0),
+        )
+    }
+
+    fn start(&mut self) -> bool {
+        if self.persisted.started {
+            return false;
+        }
+        self.persisted.started = true;
+        self.session_started = Some(Instant::now());
+        true
+    }
+
+    async fn checkpoint(&mut self) -> anyhow::Result<()> {
+        self.persisted.accumulated_runtime_seconds = self.elapsed_seconds();
+        if self.session_started.is_some() {
+            self.session_started = Some(Instant::now());
+        }
+        let bytes = serde_json::to_vec(&self.persisted)?;
+        let temp_path = self.state_path.with_extension("json.tmp");
+        if let Some(parent) = self.state_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+        }
+        let mut file = tokio::fs::File::create(&temp_path).await?;
+        use tokio::io::AsyncWriteExt;
+        file.write_all(&bytes).await?;
+        file.sync_all().await?;
+        drop(file);
+        tokio::fs::rename(&temp_path, &self.state_path).await?;
+        Ok(())
+    }
+
+    fn status(&self) -> DemoStatusResponse {
+        let elapsed = if self.persisted.started { Some(self.elapsed_seconds()) } else { None };
+        let state = demo_policy::state(elapsed);
+        match state {
+            demo_policy::DemoState::NotStarted => DemoStatusResponse {
+                status: "not_started",
+                remaining_seconds: None,
+                expired: false,
+            },
+            demo_policy::DemoState::Active { remaining_seconds } => DemoStatusResponse {
+                status: "active",
+                remaining_seconds: Some(remaining_seconds),
+                expired: false,
+            },
+            demo_policy::DemoState::Expired => DemoStatusResponse {
+                status: "expired",
+                remaining_seconds: Some(0),
+                expired: true,
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct DemoStatusResponse {
+    status: &'static str,
+    remaining_seconds: Option<u64>,
+    expired: bool,
 }
 
 async fn health() -> Json<HealthResponse> {
@@ -89,11 +203,25 @@ async fn sync_status(
     Ok(Json(result))
 }
 
+async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> {
+    Json(state.demo.lock().await.status())
+}
+
+async fn start_demo(State(state): State<AppState>) -> (StatusCode, Json<DemoStatusResponse>) {
+    let mut demo = state.demo.lock().await;
+    demo.start();
+    let response = demo.status();
+    let status = if response.expired { StatusCode::CONFLICT } else { StatusCode::OK };
+    (status, Json(response))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(readiness))
         .route("/api/v1/sync/status", get(sync_status))
+        .route("/api/v1/demo/status", get(demo_status))
+        .route("/api/v1/demo/start", post(start_demo))
         .with_state(state)
 }
 
@@ -103,10 +231,23 @@ async fn main() -> anyhow::Result<()> {
     let pool = PgPoolOptions::new().max_connections(10)
         .acquire_timeout(Duration::from_secs(5))
         .connect(&config.database_url).await?;
+    let demo = Arc::new(Mutex::new(DemoRuntime::load(config.demo_state_path).await?));
+    let checkpoint_demo = Arc::clone(&demo);
+    let checkpoint_task = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(10));
+        loop {
+            interval.tick().await;
+            if let Err(error) = checkpoint_demo.lock().await.checkpoint().await {
+                eprintln!("Demo runtime checkpoint failed: {error}");
+            }
+        }
+    });
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     eprintln!("POS store server listening on http://{}", config.bind);
-    axum::serve(listener, app(AppState { pool }))
-        .with_graceful_shutdown(shutdown_signal()).await?;
+    let result = axum::serve(listener, app(AppState { pool, demo }))
+        .with_graceful_shutdown(shutdown_signal()).await;
+    checkpoint_task.abort();
+    result?;
     Ok(())
 }
 
@@ -130,7 +271,7 @@ mod tests {
     fn database_url_must_be_postgres() {
         assert!(validate_database_url("postgres://pos:secret@127.0.0.1/pos").is_ok());
         assert!(validate_database_url("https://example.com").is_err());
-        assert!(validate_database_url("postgres://pos@localhost/pos\n").is_err());
+        assert!(validate_database_url("postgres://pos@localhost/pos\\n").is_err());
     }
 
     #[test]
@@ -139,5 +280,17 @@ mod tests {
         assert!(!lan.ip().is_loopback());
         let local: SocketAddr = "127.0.0.1:8765".parse().unwrap();
         assert!(local.ip().is_loopback());
+    }
+
+    #[test]
+    fn runtime_does_not_advance_when_server_is_stopped() {
+        let persisted = PersistedDemo { started: true, accumulated_runtime_seconds: 1234 };
+        let runtime = DemoRuntime {
+            persisted,
+            session_started: None,
+            state_path: PathBuf::from("unused.json"),
+        };
+        assert_eq!(runtime.elapsed_seconds(), 1234);
+        assert_eq!(runtime.status().remaining_seconds, Some(demo_policy::DEMO_DURATION_SECONDS - 1234));
     }
 }
