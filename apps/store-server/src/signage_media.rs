@@ -27,7 +27,10 @@ pub(crate) async fn update_monitors(
     Json(mut monitors): Json<Vec<SignageMonitorInfo>>,
 ) -> Result<StatusCode, Failure> {
     if monitors.len() > 32 {
-        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Inventaire limité à 32 écrans".into()));
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Inventaire limité à 32 écrans".into(),
+        ));
     }
 
     let mut paths = HashSet::new();
@@ -63,9 +66,7 @@ pub(crate) async fn update_monitors(
 }
 
 /// Monitor inventory is exposed only through the local admin-token route.
-pub(crate) async fn monitors(
-    State(state): State<AppState>,
-) -> Json<Vec<SignageMonitorInfo>> {
+pub(crate) async fn monitors(State(state): State<AppState>) -> Json<Vec<SignageMonitorInfo>> {
     Json(state.signage_monitors.lock().await.clone())
 }
 
