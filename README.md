@@ -1,6 +1,6 @@
-# POS universel — architecture local-first, React, Rust/Tauri et Android
+# POS universel — serveur magasin Rust, React Native natif et architecture local-first
 
-Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Le frontend est React + Vite. L'architecture cible est local-first avec PostgreSQL local comme autorité des opérations en magasin. Windows possède deux pistes natives : le binaire Rust/egui est celui actuellement compilé et publié ; le backend Tauri 2 (`src-tauri`) reste testé mais n'est pas le binaire Windows de la release actuelle. Android utilise Capacitor 8.
+Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. La décision cible est un serveur magasin Rust indépendant avec PostgreSQL local comme autorité des opérations, API LAN sécurisée, appairage des postes et synchronisation cloud centralisée par le serveur. La caisse cible une interface React Native partagée, native sur Windows (React Native for Windows, sans WebView) et Android. La bascule est progressive : le binaire Windows publié est encore egui et Android reste Capacitor tant que la migration n'est pas validée. Voir `docs/ADR-002-STORE-SERVER-REACT-NATIVE.md`.
 
 > **État de livraison :** PostgreSQL local 18, l'identité d'installation, le service de santé et une première session locale (jeton opaque, hash persistant, expiration et révocation) sont implémentés. Le frontend Tauri échange une identité Supabase vérifiée contre cette session. En revanche, la session n'accorde pas encore de tenant/magasin/rôle ; l'API Rust reste limitée à `127.0.0.1:8765` et `/health`, sans routes métier ni accès LAN. Les ventes, stocks, paiements et retours ne sont donc pas encore déclarés opérationnels local-first. Les tests d'intégration PostgreSQL et les recettes physiques restent ouverts.
 
@@ -111,6 +111,7 @@ Variables GitHub Actions :
 
 - [Cahier des charges](docs/CAHIER_DES_CHARGES_FINAL.md)
 - [Décisions d'architecture](docs/DECISIONS.md)
+- [ADR-002 — Serveur magasin Rust et React Native natif](docs/ADR-002-STORE-SERVER-REACT-NATIVE.md)
 - [Pipeline de release](docs/RELEASE_PIPELINE.md)
 - [Configuration Supabase et Google](docs/SUPABASE_AUTH_SETUP.md)
 - [État des chantiers](docs/WORKLOG.md)
