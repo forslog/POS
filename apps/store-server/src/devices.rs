@@ -134,7 +134,9 @@ impl DeviceRegistry {
                 return Ok(());
             }
             if existing.status == DeviceStatus::Disabled {
-                anyhow::bail!("Ce poste est désactivé ; une réactivation administrateur est nécessaire");
+                anyhow::bail!(
+                    "Ce poste est désactivé ; une réactivation administrateur est nécessaire"
+                );
             }
             if existing.status == DeviceStatus::Revoked {
                 anyhow::bail!(
@@ -310,11 +312,21 @@ mod tests {
 
     #[tokio::test]
     async fn lifecycle_requires_explicit_reapproval_and_invalidates_credentials() {
-        let path = std::env::temp_dir().join(format!("pos-devices-life-{}-{}.json", std::process::id(), now_unix().unwrap()));
+        let path = std::env::temp_dir().join(format!(
+            "pos-devices-life-{}-{}.json",
+            std::process::id(),
+            now_unix().unwrap()
+        ));
         let mut registry = DeviceRegistry::load(path.clone()).await.unwrap();
-        registry.request_pairing("terminal-life".into(), "Caisse".into()).await.unwrap();
+        registry
+            .request_pairing("terminal-life".into(), "Caisse".into())
+            .await
+            .unwrap();
         let first = registry.approve("terminal-life").await.unwrap();
-        registry.rename("terminal-life", "Caisse principale".into()).await.unwrap();
+        registry
+            .rename("terminal-life", "Caisse principale".into())
+            .await
+            .unwrap();
         registry.disable("terminal-life").await.unwrap();
         assert!(!registry.authorize("terminal-life", &first).await.unwrap());
         assert!(registry.approve("terminal-life").await.is_err());
@@ -331,7 +343,10 @@ mod tests {
         let saved = tokio::fs::read_to_string(&path).await.unwrap();
         assert!(saved.contains("device_reactivated_pending"));
         let reloaded = DeviceRegistry::load(path.clone()).await.unwrap();
-        assert_eq!(reloaded.data.audit_events.len(), registry.data.audit_events.len());
+        assert_eq!(
+            reloaded.data.audit_events.len(),
+            registry.data.audit_events.len()
+        );
         assert_eq!(reloaded.list()[0].status, DeviceStatus::Pending);
         tokio::fs::remove_file(path).await.unwrap();
     }
@@ -361,7 +376,9 @@ mod tests {
         registry.path = durable_path.clone();
         let token = registry.approve("terminal-atomic").await.unwrap();
         let blocked_revoke_parent = root.join("also-not-a-directory");
-        tokio::fs::write(&blocked_revoke_parent, b"block").await.unwrap();
+        tokio::fs::write(&blocked_revoke_parent, b"block")
+            .await
+            .unwrap();
         registry.path = blocked_revoke_parent.join("devices.json");
         assert!(registry.revoke("terminal-atomic").await.is_err());
         assert!(registry.authorize("terminal-atomic", &token).await.unwrap());
