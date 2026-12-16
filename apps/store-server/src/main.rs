@@ -27,6 +27,7 @@ struct AppState {
     pool: PgPool,
     demo: Arc<Mutex<DemoRuntime>>,
     devices: Arc<Mutex<devices::DeviceRegistry>>,
+    admin_token: Arc<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -56,6 +57,7 @@ struct Config {
     database_url: String,
     demo_state_path: PathBuf,
     device_registry_path: PathBuf,
+    admin_token: Option<String>,
 }
 
 impl Config {
@@ -74,11 +76,16 @@ impl Config {
         let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("pos-devices.json"));
+        let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
+        if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
+            anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
+        }
         Ok(Self {
             bind,
             database_url: validate_database_url(&database_url)?,
             demo_state_path,
             device_registry_path,
+            admin_token,
         })
     }
 }
@@ -364,6 +371,41 @@ async fn device_gate(
     }
 }
 
+fn constant_time_token_eq(expected: &str, candidate: &str) -> bool {
+    if expected.len() != candidate.len() {
+        return false;
+    }
+    expected
+        .as_bytes()
+        .iter()
+        .zip(candidate.as_bytes())
+        .fold(0_u8, |difference, (left, right)| difference | (left ^ right))
+        == 0
+}
+
+async fn local_admin_gate(
+    State(secret): State<Arc<Option<String>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(expected) = secret.as_deref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Administration locale verrouillée : POS_LOCAL_ADMIN_TOKEN n'est pas configuré",
+        )
+            .into_response();
+    };
+    let supplied = request
+        .headers()
+        .get("x-pos-admin-token")
+        .and_then(|value| value.to_str().ok());
+    if !supplied.is_some_and(|value| constant_time_token_eq(expected, value)) {
+        return (StatusCode::UNAUTHORIZED, "Authentification administrateur requise")
+            .into_response();
+    }
+    next.run(request).await
+}
+
 async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> {
     Json(state.demo.lock().await.status())
 }
@@ -468,6 +510,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/devices", get(list_devices))
         .route("/api/v1/devices/approve", post(approve_device))
         .route("/api/v1/devices/revoke", post(revoke_device))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.admin_token),
+            local_admin_gate,
+        ))
         .merge(business_routes)
         .with_state(state)
 }
@@ -502,6 +548,7 @@ async fn main() -> anyhow::Result<()> {
             pool,
             demo: Arc::clone(&demo),
             devices: Arc::clone(&devices),
+            admin_token: Arc::new(config.admin_token.clone()),
         }),
     )
     .with_graceful_shutdown(shutdown_signal())
