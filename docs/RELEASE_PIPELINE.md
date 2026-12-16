@@ -2,20 +2,23 @@
 
 ## Workflows
 
-- `.github/workflows/ci.yml` : typecheck, tests métier et build Web, tests Rust Windows et compilation Android debug. Le job Android compile un APK debug et vérifie sa signature ; aucun émulateur n'est lancé.
+- `.github/workflows/ci.yml` : typecheck, tests métier, build Web, tests Rust, compilation native React Native Windows et packaging MSIX non signé, compilation Android debug. Aucun test matériel Windows ni émulateur Android n'est lancé.
 - `.github/workflows/pages.yml` : déploiement PWA sur GitHub Pages.
-- `.github/workflows/release.yml` : build Web/PWA, binaire Windows Rust/egui, ZIP portable, APK Android Capacitor signé et publication GitHub Release.
+- `.github/workflows/release.yml` : build Web/PWA, APK Android Capacitor signé, player signage WPF natif .NET 8 autonome et publication GitHub Release.
 
-## Artefacts réellement produits
+## Artefacts réellement produits par la release
 
 1. `pos-web-<version>.zip` et `.tar.gz`.
-2. `POS-<version>.exe` : application Windows Rust/egui native, sans WebView.
-3. `POS-<version>-portable.zip` : exécutable + LISEZ-MOI.txt, sans installateur.
-4. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif Capgo, signé avec le keystore de release.
-5. `pos-signage-player-<version>-win-x64.zip` : lecteur d'affichage dynamique WPF natif .NET 8, autonome (self-contained), compilé sur Windows.
-5. `SHA256SUMS.txt` : checksum des binaires.
+2. `pos-<version>.apk` : Capacitor 8 + Google Sign-In natif, signé avec le keystore de release.
+3. `pos-signage-player-<version>-win-x64.zip` : player WPF .NET 8 self-contained, accompagné des scripts PowerShell d'installation/désinstallation par utilisateur et du README.
+4. `SHA256SUMS.txt` : checksum SHA-256 de chaque binaire livré.
 
-**Important :** le lecteur signage est livré comme ZIP autonome séparé ; il n'est pas encore intégré à l'installateur POS ni configuré en démarrage automatique. Le ZIP ne constitue pas un installateur POS. Le workflow de release actuel ne produit pas d'installateur Tauri/NSIS. Le backend `src-tauri` est formaté/testé par la CI Windows, mais l'exécutable livré est celui de `apps/desktop-native` (egui). Toute documentation ou communication annonçant un installateur NSIS Tauri doit être corrigée avant de promettre cet artefact.
+**Limites de livraison Windows :**
+- Le pipeline CI compile l'application React Native Windows et tente de produire un MSIX non signé. Ce paquet n'est pas installable en production sans signature et recette sur un poste Windows cible.
+- La release GitHub ne publie pas encore d'installateur POS Windows complet. Elle ne publie pas non plus un exécutable POS Windows autonome.
+- Le ZIP signage est un composant compagnon distinct. Son script d'installation copie le player dans le profil utilisateur et crée une tâche planifiée au logon. Il ne configure pas le serveur magasin, PostgreSQL ou Supabase et ne constitue pas l'installateur POS.
+- Aucun binaire Windows de ce dépôt n'est actuellement Authenticode-signé. SmartScreen peut afficher un avertissement.
+- Le player signage n'est pas encore intégré au cycle de vie de l'application POS : l'installation et le démarrage automatique du player sont indépendants de l'installation POS.
 
 ## Windows portable et signature
 
