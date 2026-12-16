@@ -24,7 +24,7 @@ const MAX_BYTES: u64 = 200 * 1024 * 1024;
 /// The store server is loopback-only; the admin-facing read route is separately gated.
 pub(crate) async fn update_monitors(
     State(state): State<AppState>,
-    Json(monitors): Json<Vec<SignageMonitorInfo>>,
+    Json(mut monitors): Json<Vec<SignageMonitorInfo>>,
 ) -> Result<StatusCode, Failure> {
     if monitors.len() > 32 {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "Inventaire limité à 32 écrans".into()));
@@ -51,6 +51,13 @@ pub(crate) async fn update_monitors(
         }
     }
 
+    let observed_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    for monitor in &mut monitors {
+        monitor.observed_at_unix_seconds = observed_at;
+    }
     *state.signage_monitors.lock().await = monitors;
     Ok(StatusCode::NO_CONTENT)
 }
