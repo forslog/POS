@@ -150,8 +150,9 @@ static class Server
     }
     public static async Task PublishMonitors(string json)
     {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var body = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await Http.PostAsync("monitors", body);
+        using var response = await Http.PostAsync("monitors", body, timeout.Token);
         response.EnsureSuccessStatusCode();
     }
 
