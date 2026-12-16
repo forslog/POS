@@ -94,20 +94,29 @@ impl DeviceRegistry {
         Ok(Self { path, data })
     }
 
-    async fn persist(&self) -> Result<()> {
+    async fn persist_data(&self, data: &DeviceRegistryFile) -> Result<()> {
         if let Some(parent) = self.path.parent() {
             if !parent.as_os_str().is_empty() {
                 tokio::fs::create_dir_all(parent).await?;
             }
         }
         let temp = self.path.with_extension("json.tmp");
-        let bytes = serde_json::to_vec_pretty(&self.data)?;
+        let bytes = serde_json::to_vec_pretty(data)?;
         let mut file = tokio::fs::File::create(&temp).await?;
         use tokio::io::AsyncWriteExt;
         file.write_all(&bytes).await?;
         file.sync_all().await?;
         drop(file);
         tokio::fs::rename(&temp, &self.path).await?;
+        Ok(())
+    }
+
+    /// Persist the candidate first; publish it in memory only after the durable
+    /// replacement succeeds. Failed disk writes must never partially apply a
+    /// credential grant, revocation, or lifecycle transition.
+    async fn persist_candidate(&mut self, candidate: DeviceRegistryFile) -> Result<()> {
+        self.persist_data(&candidate).await?;
+        self.data = candidate;
         Ok(())
     }
 
@@ -134,7 +143,8 @@ impl DeviceRegistry {
             }
         }
         let now = now_unix()?;
-        self.data.devices.insert(
+        let mut candidate = self.data.clone();
+        candidate.devices.insert(
             device_id.clone(),
             DeviceRecord {
                 device_id: device_id.clone(),
@@ -147,14 +157,14 @@ impl DeviceRegistry {
                 credential_generation: 0,
             },
         );
-        self.audit("pairing_requested", &device_id);
-        self.persist().await
+        Self::audit(&mut candidate, "pairing_requested", &device_id)?;
+        self.persist_candidate(candidate).await
     }
 
     /// Approval returns the raw opaque credential exactly once. Store only its digest.
     pub async fn approve(&mut self, device_id: &str) -> Result<String> {
-        let record = self
-            .data
+        let mut candidate = self.data.clone();
+        let record = candidate
             .devices
             .get_mut(device_id)
             .context("Poste inconnu")?;
@@ -168,8 +178,8 @@ impl DeviceRegistry {
         record.approved_at = Some(now_unix()?);
         record.credential_generation = record.credential_generation.saturating_add(1);
         record.credential_sha256 = Some(digest(&token));
-        self.audit("device_approved", device_id);
-        self.persist().await?;
+        Self::audit(&mut candidate, "device_approved", device_id)?;
+        self.persist_candidate(candidate).await?;
         Ok(token)
     }
 
@@ -192,16 +202,16 @@ impl DeviceRegistry {
     }
 
     pub async fn revoke(&mut self, device_id: &str) -> Result<()> {
-        let record = self
-            .data
+        let mut candidate = self.data.clone();
+        let record = candidate
             .devices
             .get_mut(device_id)
             .context("Poste inconnu")?;
         record.status = DeviceStatus::Revoked;
         record.credential_sha256 = None;
         record.credential_generation = record.credential_generation.saturating_add(1);
-        self.audit("device_revoked", device_id);
-        self.persist().await
+        Self::audit(&mut candidate, "device_revoked", device_id)?;
+        self.persist_candidate(candidate).await
     }
 
     pub async fn rename(&mut self, device_id: &str, display_name: String) -> Result<()> {
@@ -209,26 +219,38 @@ impl DeviceRegistry {
         if name.is_empty() || name.len() > 80 {
             anyhow::bail!("Le nom du poste doit contenir entre 1 et 80 caractères");
         }
-        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        let mut candidate = self.data.clone();
+        let record = candidate
+            .devices
+            .get_mut(device_id)
+            .context("Poste inconnu")?;
         record.display_name = name.to_string();
-        self.audit("device_renamed", device_id);
-        self.persist().await
+        Self::audit(&mut candidate, "device_renamed", device_id)?;
+        self.persist_candidate(candidate).await
     }
 
     pub async fn disable(&mut self, device_id: &str) -> Result<()> {
-        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        let mut candidate = self.data.clone();
+        let record = candidate
+            .devices
+            .get_mut(device_id)
+            .context("Poste inconnu")?;
         if record.status == DeviceStatus::Revoked {
             anyhow::bail!("Un poste révoqué doit être réactivé explicitement");
         }
         record.status = DeviceStatus::Disabled;
         record.credential_sha256 = None;
         record.credential_generation = record.credential_generation.saturating_add(1);
-        self.audit("device_disabled", device_id);
-        self.persist().await
+        Self::audit(&mut candidate, "device_disabled", device_id)?;
+        self.persist_candidate(candidate).await
     }
 
     pub async fn reactivate(&mut self, device_id: &str) -> Result<()> {
-        let record = self.data.devices.get_mut(device_id).context("Poste inconnu")?;
+        let mut candidate = self.data.clone();
+        let record = candidate
+            .devices
+            .get_mut(device_id)
+            .context("Poste inconnu")?;
         if record.status != DeviceStatus::Disabled && record.status != DeviceStatus::Revoked {
             anyhow::bail!("Seul un poste désactivé ou révoqué peut être réactivé");
         }
@@ -237,17 +259,18 @@ impl DeviceRegistry {
         record.approved_at = None;
         record.requested_at = now_unix()?;
         record.credential_generation = record.credential_generation.saturating_add(1);
-        self.audit("device_reactivated_pending", device_id);
-        self.persist().await
+        Self::audit(&mut candidate, "device_reactivated_pending", device_id)?;
+        self.persist_candidate(candidate).await
     }
 
-    fn audit(&mut self, action: &str, device_id: &str) {
-        self.data.audit_events.push(DeviceAuditEvent {
-            occurred_at: now_unix().unwrap_or_default(),
+    fn audit(data: &mut DeviceRegistryFile, action: &str, device_id: &str) -> Result<()> {
+        data.audit_events.push(DeviceAuditEvent {
+            occurred_at: now_unix()?,
             actor: "local_admin_token".to_string(),
             action: action.to_string(),
             device_id: device_id.to_string(),
         });
+        Ok(())
     }
 
     pub fn list(&self) -> Vec<DeviceRecord> {
