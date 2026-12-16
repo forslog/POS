@@ -22,7 +22,7 @@ Set POS_STORE_DATABASE_URL to the local PostgreSQL connection string and run:
 
     cargo run --manifest-path apps/store-server/Cargo.toml
 
-Optional POS_STORE_BIND defaults to 127.0.0.1:8765. Do not expose this process to the LAN yet. The existing local schema migration currently lives in src-tauri/migrations; migration ownership will move to this service as part of the extraction, without applying schema changes to a live store automatically.
+Optional POS_STORE_BIND defaults to 127.0.0.1:8765. Do not expose this process to the LAN yet. Set POS_LOCAL_ADMIN_TOKEN to a randomly generated secret of at least 32 characters to unlock local device-list/approve/revoke endpoints; without it, those administrative endpoints fail closed with HTTP 503. Send the value only in the x-pos-admin-token header from a trusted local administration surface. The pairing-request endpoint remains separate and does not grant access. The existing local schema migration currently lives in src-tauri/migrations; migration ownership will move to this service as part of the extraction, without applying schema changes to a live store automatically.
 
 ## Important demo-runtime limitations
 
@@ -81,7 +81,7 @@ See docs/fiscal/ALGERIA_DZA_2026.md for the Algeria 2026 profile requirements, D
 
 The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PATH` (default `pos-devices.json`). A terminal can request pairing with `POST /api/v1/devices/request`; it remains pending and receives no business access. A local operator can inspect `GET /api/v1/devices`, approve with `POST /api/v1/devices/approve`, and revoke with `POST /api/v1/devices/revoke`. Approval returns a random opaque bearer credential once; only its SHA-256 digest is persisted. Business API requests must include `x-pos-device-id` and `Authorization: Bearer <credential>`. Revocation invalidates the credential immediately.
 
-**Security boundary:** these pairing/admin endpoints are currently only safe because the server rejects non-loopback binds. They are not yet a LAN-ready administrator UI or authenticated TLS protocol. Do not change the bind restriction or expose these endpoints on a LAN until TLS, a protected administrator approval surface, rate limiting, audit events, and end-to-end tests are delivered. This first slice is device authorization only; it does not replace local user login or role authorization.
+**Security boundary:** the server still rejects non-loopback binds. The local admin API now fails closed unless a strong local admin token is configured, but this is not yet a LAN-ready administrator UI or authenticated TLS protocol. Do not change the bind restriction or expose these endpoints on a LAN until TLS, a protected administrator approval surface, rate limiting, audit events, and end-to-end tests are delivered. This first slice is device authorization only; it does not replace local user login or role authorization.
 
 
 ## Device credential verification hardening — 16/12/2026
@@ -89,3 +89,13 @@ The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PA
 - Device bearer-token digests are now compared with a fixed-length, constant-time byte comparison rather than an early-exit string equality check.
 - Added a regression test for valid credentials, modified credentials, and wrong-length values.
 - This hardens credential verification only; it does not make the pairing/admin API safe to expose on a LAN. The listener remains loopback-only until an authenticated administrator surface, TLS, client credential storage, and end-to-end revocation tests are complete.
+
+
+## Local administration API hardening — 16/12/2026
+
+- Added POS_LOCAL_ADMIN_TOKEN (minimum 32 characters) for device list/approve/revoke endpoints.
+- The secret is compared without early-exit byte comparison and is never returned by the API.
+- If the secret is not configured, administrative routes return HTTP 503; a missing or incorrect header returns HTTP 401.
+- Pairing requests remain a separate endpoint and never grant device access.
+- Registry last-seen telemetry no longer forces a JSON disk rewrite on every business request.
+- The server remains loopback-only. This is an interim local admin gate, not a substitute for TLS, a protected native admin UI, rate limiting, audit logging and E2E tests.
