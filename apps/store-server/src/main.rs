@@ -6,8 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod license;
 mod demo_policy;
+mod license;
 
 use axum::{
     extract::{Request, State},
@@ -28,10 +28,16 @@ struct AppState {
 }
 
 #[derive(Serialize)]
-struct HealthResponse { status: &'static str, service: &'static str }
+struct HealthResponse {
+    status: &'static str,
+    service: &'static str,
+}
 
 #[derive(Serialize)]
-struct ReadinessResponse { status: &'static str, database: &'static str }
+struct ReadinessResponse {
+    status: &'static str,
+    database: &'static str,
+}
 
 #[derive(Serialize)]
 struct SyncStatusResponse {
@@ -52,7 +58,8 @@ struct Config {
 impl Config {
     fn from_env() -> anyhow::Result<Self> {
         let bind: SocketAddr = env::var("POS_STORE_BIND")
-            .unwrap_or_else(|_| "127.0.0.1:8765".to_string()).parse()?;
+            .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
+            .parse()?;
         if !bind.ip().is_loopback() {
             anyhow::bail!("POS_STORE_BIND must remain on loopback until LAN TLS is configured");
         }
@@ -98,12 +105,18 @@ impl DemoRuntime {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedDemo::default(),
             Err(error) => return Err(error.into()),
         };
-        Ok(Self { persisted, session_started: None, state_path: path })
+        Ok(Self {
+            persisted,
+            session_started: None,
+            state_path: path,
+        })
     }
 
     fn elapsed_seconds(&self) -> u64 {
         self.persisted.accumulated_runtime_seconds.saturating_add(
-            self.session_started.map(|start| start.elapsed().as_secs()).unwrap_or(0),
+            self.session_started
+                .map(|start| start.elapsed().as_secs())
+                .unwrap_or(0),
         )
     }
 
@@ -121,7 +134,9 @@ impl DemoRuntime {
         // If disk I/O fails, keep the old Instant anchor so elapsed time is not lost.
         let now = Instant::now();
         let elapsed = self.persisted.accumulated_runtime_seconds.saturating_add(
-            self.session_started.map(|start| now.duration_since(start).as_secs()).unwrap_or(0),
+            self.session_started
+                .map(|start| now.duration_since(start).as_secs())
+                .unwrap_or(0),
         );
         let candidate = PersistedDemo {
             started: self.persisted.started,
@@ -149,7 +164,11 @@ impl DemoRuntime {
     }
 
     fn status(&self) -> DemoStatusResponse {
-        let elapsed = if self.persisted.started { Some(self.elapsed_seconds()) } else { None };
+        let elapsed = if self.persisted.started {
+            Some(self.elapsed_seconds())
+        } else {
+            None
+        };
         let state = demo_policy::state(elapsed);
         match state {
             demo_policy::DemoState::NotStarted => DemoStatusResponse {
@@ -179,17 +198,29 @@ struct DemoStatusResponse {
 }
 
 async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ok", service: "pos-store-server" })
+    Json(HealthResponse {
+        status: "ok",
+        service: "pos-store-server",
+    })
 }
 
 async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
     let ready = sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&state.pool).await.is_ok();
-    let status = if ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
-    (status, Json(ReadinessResponse {
-        status: if ready { "ready" } else { "not_ready" },
-        database: if ready { "connected" } else { "unavailable" },
-    }))
+        .fetch_one(&state.pool)
+        .await
+        .is_ok();
+    let status = if ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (
+        status,
+        Json(ReadinessResponse {
+            status: if ready { "ready" } else { "not_ready" },
+            database: if ready { "connected" } else { "unavailable" },
+        }),
+    )
 }
 
 async fn sync_status(
@@ -197,11 +228,21 @@ async fn sync_status(
 ) -> Result<Json<SyncStatusResponse>, (StatusCode, String)> {
     let rows = sqlx::query_as::<_, (String, i64)>(
         "SELECT state, count(*)::bigint FROM pos_outbox_events GROUP BY state",
-    ).fetch_all(&state.pool).await.map_err(|error| (
-        StatusCode::SERVICE_UNAVAILABLE, format!("Outbox indisponible : {error}"),
-    ))?;
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Outbox indisponible : {error}"),
+        )
+    })?;
     let mut result = SyncStatusResponse {
-        pending: 0, in_flight: 0, acked: 0, conflict: 0, dead_letter: 0,
+        pending: 0,
+        in_flight: 0,
+        acked: 0,
+        conflict: 0,
+        dead_letter: 0,
     };
     for (state, count) in rows {
         match state.as_str() {
@@ -257,14 +298,17 @@ async fn demo_business_gate(
             StatusCode::LOCKED,
             Json(ApiErrorResponse {
                 code: "DEMO_NOT_STARTED",
-                message: "Démarrez la période de démonstration ou activez une licence pour continuer.",
+                message:
+                    "Démarrez la période de démonstration ou activez une licence pour continuer.",
             }),
-        ).into_response(),
+        )
+            .into_response(),
         DemoAccessDecision::Expired => (
             StatusCode::LOCKED,
             Json(ApiErrorResponse {
                 code: "DEMO_EXPIRED",
-                message: "La période de démonstration est terminée. Activez une licence pour continuer.",
+                message:
+                    "La période de démonstration est terminée. Activez une licence pour continuer.",
             }),
         ).into_response(),
     }
@@ -276,13 +320,19 @@ async fn start_demo(
     let mut demo = state.demo.lock().await;
     let newly_started = demo.start();
     if newly_started {
-        demo.checkpoint().await.map_err(|error| (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Impossible de sauvegarder le démarrage de la Démo : {error}"),
-        ))?;
+        demo.checkpoint().await.map_err(|error| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Impossible de sauvegarder le démarrage de la Démo : {error}"),
+            )
+        })?;
     }
     let response = demo.status();
-    let status = if response.expired { StatusCode::CONFLICT } else { StatusCode::OK };
+    let status = if response.expired {
+        StatusCode::CONFLICT
+    } else {
+        StatusCode::OK
+    };
     Ok((status, Json(response)))
 }
 
@@ -307,9 +357,11 @@ fn app(state: AppState) -> Router {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
-    let pool = PgPoolOptions::new().max_connections(10)
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
         .acquire_timeout(Duration::from_secs(5))
-        .connect(&config.database_url).await?;
+        .connect(&config.database_url)
+        .await?;
     let demo = Arc::new(Mutex::new(DemoRuntime::load(config.demo_state_path).await?));
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
@@ -323,8 +375,15 @@ async fn main() -> anyhow::Result<()> {
     });
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     eprintln!("POS store server listening on http://{}", config.bind);
-    let result = axum::serve(listener, app(AppState { pool, demo: Arc::clone(&demo) }))
-        .with_graceful_shutdown(shutdown_signal()).await;
+    let result = axum::serve(
+        listener,
+        app(AppState {
+            pool,
+            demo: Arc::clone(&demo),
+        }),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await;
     if let Err(error) = demo.lock().await.checkpoint().await {
         eprintln!("Final demo runtime checkpoint failed: {error}");
     }
@@ -334,11 +393,15 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn shutdown_signal() {
-    let ctrl_c = async { let _ = tokio::signal::ctrl_c().await; };
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
     #[cfg(unix)]
     let terminate = async {
         use tokio::signal::unix::{signal, SignalKind};
-        if let Ok(mut signal) = signal(SignalKind::terminate()) { signal.recv().await; }
+        if let Ok(mut signal) = signal(SignalKind::terminate()) {
+            signal.recv().await;
+        }
     };
     #[cfg(not(unix))]
     let terminate = std::future::pending::<()>();
@@ -366,14 +429,20 @@ mod tests {
 
     #[test]
     fn runtime_does_not_advance_when_server_is_stopped() {
-        let persisted = PersistedDemo { started: true, accumulated_runtime_seconds: 1234 };
+        let persisted = PersistedDemo {
+            started: true,
+            accumulated_runtime_seconds: 1234,
+        };
         let runtime = DemoRuntime {
             persisted,
             session_started: None,
             state_path: PathBuf::from("unused.json"),
         };
         assert_eq!(runtime.elapsed_seconds(), 1234);
-        assert_eq!(runtime.status().remaining_seconds, Some(demo_policy::DEMO_DURATION_SECONDS - 1234));
+        assert_eq!(
+            runtime.status().remaining_seconds,
+            Some(demo_policy::DEMO_DURATION_SECONDS - 1234)
+        );
     }
 
     #[test]
@@ -393,18 +462,26 @@ mod tests {
             remaining_seconds: Some(0),
             expired: true,
         };
-        assert_eq!(demo_access_decision(&not_started), DemoAccessDecision::NotStarted);
+        assert_eq!(
+            demo_access_decision(&not_started),
+            DemoAccessDecision::NotStarted
+        );
         assert_eq!(demo_access_decision(&active), DemoAccessDecision::Allow);
         assert_eq!(demo_access_decision(&expired), DemoAccessDecision::Expired);
     }
 
     #[tokio::test]
     async fn failed_checkpoint_does_not_discard_unpersisted_runtime() {
-        let state_path = std::env::temp_dir()
-            .join(format!("pos-demo-checkpoint-{}", std::process::id()));
-        tokio::fs::create_dir_all(&state_path).await.expect("create blocking directory");
+        let state_path =
+            std::env::temp_dir().join(format!("pos-demo-checkpoint-{}", std::process::id()));
+        tokio::fs::create_dir_all(&state_path)
+            .await
+            .expect("create blocking directory");
         let mut runtime = DemoRuntime {
-            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 42 },
+            persisted: PersistedDemo {
+                started: true,
+                accumulated_runtime_seconds: 42,
+            },
             session_started: Some(Instant::now()),
             state_path: state_path.clone(),
         };
@@ -412,6 +489,8 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(runtime.persisted.accumulated_runtime_seconds, 42);
         assert!(runtime.session_started.is_some());
-        tokio::fs::remove_dir_all(state_path).await.expect("remove test directory");
+        tokio::fs::remove_dir_all(state_path)
+            .await
+            .expect("remove test directory");
     }
 }
