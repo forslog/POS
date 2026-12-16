@@ -342,6 +342,7 @@ static class Program
     static readonly Dictionary<string, PlayerWindow> Windows = new();
     static GlobalHotkey? EmergencyHotkey;
     static string LastMonitorInventory = "";
+    static DateTimeOffset LastMonitorPublish = DateTimeOffset.MinValue;
     static Screen? Find(
         JsonElement selector,
         IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths,
@@ -387,14 +388,15 @@ static class Program
                     width = monitor.Bounds.Width,
                     height = monitor.Bounds.Height,
                     primary = monitor.Primary,
-                    observed_at_unix_seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 });
             }
             var inventoryJson = System.Text.Json.JsonSerializer.Serialize(inventory);
-            if (inventoryJson != LastMonitorInventory) {
+            if (inventoryJson != LastMonitorInventory ||
+                DateTimeOffset.UtcNow - LastMonitorPublish > TimeSpan.FromSeconds(30)) {
                 try {
                     await Server.PublishMonitors(inventoryJson);
                     LastMonitorInventory = inventoryJson;
+                    LastMonitorPublish = DateTimeOffset.UtcNow;
                     PlayerLog.Write($"Published native monitor inventory ({inventory.Count} screen(s)).");
                 }
                 catch (Exception error) {
