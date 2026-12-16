@@ -1886,3 +1886,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Ajout d'un test asynchrone qui simule un échec de remplacement du fichier et vérifie que l'état runtime reste intact.
 - **Limite importante :** aucun parcours de licence commerciale n'est encore connecté au serveur Rust. Ce gate ne peut donc pas encore reconnaître une licence valide ; la route d'activation de licence n'est pas encore implémentée. Il protège uniquement les routes déjà placées dans le routeur métier.
 - **Statut : DEFAULT_DENY_BEFORE_TRIAL_AND_CHECKPOINT_FAILURE_SAFE / LICENSE_ENTITLEMENT_TPM_ROLLBACK_LAN_REVOCATION_ALL_BUSINESS_APIS_UI_BINDING_OPEN.**
+
+
+## Migration Windows React Native — 16/12/2026
+
+- Décision utilisateur confirmée : aucune protection TPM ne doit être exigée ni ajoutée au POS. L'ADR-002 comporte désormais cette décision et précise les limites de sécurité qui en découlent.
+- Création de `apps/desktop-react-native` avec React Native 0.85.3 et React Native Windows 0.85.4, alignés sur RNW 0.85 / Fabric.
+- Ajout du point d'entrée, de la configuration TypeScript/Babel, du README d'initialisation Windows et d'un premier shell natif avec navigation de base et vérification du health endpoint Rust.
+- Le shell n'effectue aucune vente simulée et n'accède pas directement à Supabase.
+- **Non livré à ce stade :** projet natif `windows/` généré par la CLI Microsoft, compilation Visual Studio, portage des écrans métier, authentification/session, API transactionnelles Rust, périphériques, tests et release.
+- L'exécutable egui actuel reste inchangé et demeure la version Windows distribuable jusqu'à la parité complète.
+- Référence de versions : React Native Windows 0.85.4 / React Native 0.85.3. Pré-requis documentés par Microsoft : Visual Studio 2026, .NET 10, Windows App SDK 1.8.
+- **Statut : RNW_FOUNDATION_COMMITTED / WINDOWS_NATIVE_PROJECT_GENERATION_AND_BUSINESS_MIGRATION_OPEN.**
