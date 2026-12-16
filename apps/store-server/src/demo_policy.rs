@@ -1,8 +1,7 @@
 //! Pure policy for the local 15-day calendar-day demo entitlement.
 //!
-//! The caller supplies accumulated runtime seconds from the protected local
-//! trial store. Time while the host is powered off is not consumed. This module
-//! does not persist or protect that value and is not, by itself, enforcement.
+//! The caller supplies elapsed calendar seconds from the local trial store.
+//! Persistence and clock-rollback handling live in the store-server runtime.
 
 pub const DEMO_DURATION_SECONDS: u64 = 15 * 24 * 60 * 60;
 pub const DEMO_MAX_DEVICES_TOTAL: u32 = 3; // host/server is included
@@ -21,7 +20,8 @@ pub enum RequestClass {
     /// The only user-facing operation retained after trial expiration.
     LicenseActivation,
     /// Import/export used to recover customer data; always allowed.
-    /// All POS operations, including LAN sessions, sales, stock and import/export.
+    DataRecovery,
+    /// All POS operations, including LAN sessions, sales and stock.
     Business,
 }
 
