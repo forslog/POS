@@ -124,6 +124,14 @@ export class StoreApi {
     });
   }
 
+  importSignageMedia(token: string): Promise<number> {
+    return this.request('/api/v1/signage/media/import', { method: 'POST', headers: { 'x-pos-admin-token': token } });
+  }
+
+  signageMediaSource(token: string, sha: string) {
+    return { uri: `${this.baseUrl}/api/v1/signage/media/${sha}`, headers: { 'x-pos-admin-token': token } };
+  }
+
   syncStatus(): Promise<SyncStatus> {
     return this.request('/api/v1/sync/status');
   }

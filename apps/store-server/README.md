@@ -143,3 +143,7 @@ Routes protégées par POS_LOCAL_ADMIN_TOKEN via x-pos-admin-token :
 - GET /api/v1/signage/audit : 100 dernières modifications.
 
 Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HTTP 422. Configuration et audit sont écrits dans la même transaction. La migration doit être appliquée avant utilisation. Le serveur reste loopback-only. Cette tranche ne fournit pas encore le player natif, la détection des moniteurs, les médias ni la console RNW.
+
+### Import des médias
+
+Définir `POS_SIGNAGE_MEDIA_DIR`, y déposer des fichiers JPEG, PNG, WebP ou MP4 (200 Mo maximum chacun), puis appeler `POST /api/v1/signage/media/import` (ou le bouton « Importer le dossier » de la console). Le codec des vidéos n'est pas vérifié.

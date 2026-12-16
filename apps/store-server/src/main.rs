@@ -10,6 +10,7 @@ mod demo_policy;
 mod devices;
 mod installation;
 mod license;
+mod signage_media;
 
 use axum::{
     extract::{Request, State},
@@ -889,6 +890,8 @@ fn app(state: AppState) -> Router {
             get(get_signage_config).put(update_signage_config),
         )
         .route("/api/v1/signage/audit", get(list_signage_audit))
+        .route("/api/v1/signage/media/import", post(signage_media::import))
+        .route("/api/v1/signage/media/{sha}", get(signage_media::file))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.admin_token),
             local_admin_gate,

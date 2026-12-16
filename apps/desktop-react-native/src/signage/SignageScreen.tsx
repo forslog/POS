@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
+import { Image, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
 import { Playlist, SignageConfig, StoreApiError, storeApi } from '../api/storeApi';
 
 const DEFAULT_SECONDS = 10;
@@ -35,8 +35,6 @@ export function SignageScreen({ visible }: { visible: boolean }) {
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [displayLabel, setDisplayLabel] = useState('Écran supplémentaire');
-  const [devicePath, setDevicePath] = useState('');
 
   const playlist = config?.playlists.find((p) => p.id === selected);
   const queue = config?.playlists.find((p) => p.id === queueId);
@@ -153,6 +151,26 @@ export function SignageScreen({ visible }: { visible: boolean }) {
     }
   }
 
+  async function importFolder() {
+    setBusy(true);
+    try {
+      const added = await storeApi.importSignageMedia(token);
+      await run(false);
+      setMessage(added ? `${added} média(s) importé(s).` : 'Aucun nouveau média dans le dossier.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Import impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function thumbnail(id: string) {
+    const asset = media(id);
+    return asset?.kind === 'image'
+      ? <Image source={storeApi.signageMediaSource(token, asset.content_sha256)} accessibilityIgnoresInvertColors style={s.thumb} />
+      : <View style={[s.thumb, s.rowActive]}><Text style={s.text}>▶</Text></View>;
+  }
+
   if (!visible) return null;
 
   if (!config) {
@@ -166,27 +184,7 @@ export function SignageScreen({ visible }: { visible: boolean }) {
     );
   }
 
-  function addDeviceDisplay() {
-    if (!config) return;
-    const path = devicePath.trim();
-    if (!path) {
-      setMessage('Saisissez le chemin matériel Windows stable de cet écran.');
-      return;
-    }
-    if (config.displays.some((d) => typeof d.selector === 'object' && d.selector.device_path.toLowerCase() === path.toLowerCase())) {
-      setMessage('Ce chemin matériel est déjà affecté à un écran.');
-      return;
-    }
-    const id = `display-${Date.now().toString(36)}`;
-    change({
-      displays: [...config.displays, {
-        id, label: displayLabel.trim() || `Écran ${config.displays.length + 1}`,
-        selector: { device_path: path }, enabled: true, playlist_id: playlist?.id ?? null,
-        fit: 'contain', audio_enabled: false, muted: true, priority: config.displays.length,
-      }],
-    });
-    setDevicePath('');
-  }
+  const secondary = config.displays.find((d) => d.selector === 'any_secondary');
 
   return (
     <View style={s.root}>
@@ -219,7 +217,7 @@ export function SignageScreen({ visible }: { visible: boolean }) {
                 <Text style={s.text}>{playlist.items.length} média(s), durée {clock(playlist.items.reduce((n, i) => n + seconds(i), 0))}</Text>
               </View>
               <View style={s.toolbar}>
-                <Button label="Simuler le minutage" active disabled={!playlist.items.length} onPress={() => play(playlist.id)} />
+                <Button label="Lire l’aperçu" active disabled={!playlist.items.length} onPress={() => play(playlist.id)} />
                 <Button label="Aléatoire" active={playlist.shuffle} onPress={() => patch({ shuffle: !playlist.shuffle })} />
                 <Button label="Répéter" active={playlist.repeat} onPress={() => patch({ repeat: !playlist.repeat })} />
                 <Button label="Playlist par défaut" active={config.default_playlist_id === playlist.id} onPress={() => change({ default_playlist_id: playlist.id })} />
@@ -231,11 +229,9 @@ export function SignageScreen({ visible }: { visible: boolean }) {
                 {config.displays.map((d) => (
                   <Button key={d.id} label={d.label} active={d.playlist_id === playlist.id} onPress={() => change({ displays: config.displays.map((x) => (x.id === d.id ? { ...x, playlist_id: playlist.id } : x)) })} />
                 ))}
-                <View style={s.addDisplay}>
-                  <TextInput style={s.input} value={displayLabel} onChangeText={setDisplayLabel} accessibilityLabel="Nom du nouvel écran" placeholder="Nom de l’écran" placeholderTextColor="#a7a7b3" />
-                  <TextInput style={s.input} value={devicePath} onChangeText={setDevicePath} accessibilityLabel="Chemin matériel Windows de l’écran" placeholder="Chemin matériel DISPLAYCONFIG" placeholderTextColor="#a7a7b3" />
-                  <Button label="Ajouter cet écran" disabled={!devicePath.trim()} onPress={addDeviceDisplay} />
-                </View>
+                {!secondary && (
+                  <Button label="Ajouter l’écran secondaire" onPress={() => change({ displays: [...config.displays, { id: 'secondary', label: 'Écran secondaire', selector: 'any_secondary', enabled: true, playlist_id: playlist.id, fit: 'contain', audio_enabled: false, muted: true, priority: 0 }] })} />
+                )}
               </View>
 
               {playlist.items.map((item, i) => {
@@ -243,6 +239,7 @@ export function SignageScreen({ visible }: { visible: boolean }) {
                 return (
                   <View key={item.order} style={[s.row, current && s.rowActive]}>
                     <Button label={current && playing ? '❚❚' : String(i + 1)} a11y={`Lire le média ${i + 1}`} onPress={() => (current && playing ? setPlaying(false) : play(playlist.id, i))} />
+                    {thumbnail(item.media_id)}
                     <View style={s.grow}>
                       <Text numberOfLines={1} style={s.text}>{item.media_id}</Text>
                       <Text style={s.muted}>{media(item.media_id)?.kind === 'video' ? 'Vidéo' : 'Image'}</Text>
@@ -258,9 +255,12 @@ export function SignageScreen({ visible }: { visible: boolean }) {
               })}
 
               <Text style={s.heading}>Ajouter depuis la médiathèque</Text>
-              {!config.media.some((m) => m.enabled) && <Text style={s.muted}>La médiathèque est vide. L’import de fichiers n’est pas encore disponible.</Text>}
+              <Button label="Importer le dossier" disabled={busy || dirty} onPress={importFolder} />
+              {dirty && <Text style={s.muted}>Enregistrez vos modifications avant d’importer.</Text>}
+              {!config.media.some((m) => m.enabled) && <Text style={s.muted}>La médiathèque est vide. Déposez des images ou des vidéos MP4 dans le dossier média du serveur, puis importez-les.</Text>}
               {config.media.filter((m) => m.enabled).map((m) => (
                 <View key={m.id} style={s.row}>
+                  {thumbnail(m.id)}
                   <Text numberOfLines={1} style={[s.text, s.grow]}>{m.id}</Text>
                   <Button label="Ajouter" a11y={`Ajouter ${m.id}`} onPress={() => setItems([...playlist.items, { media_id: m.id, order: 0, duration_seconds: m.duration_seconds ?? DEFAULT_SECONDS }], playlist.items.length ? playlist.enabled : true)} />
                 </View>
@@ -271,9 +271,10 @@ export function SignageScreen({ visible }: { visible: boolean }) {
       </View>
 
       <View style={s.player}>
+        {track && thumbnail(track.media_id)}
         <View style={s.nowPlaying}>
           <Text numberOfLines={1} style={s.text}>{track ? track.media_id : 'Aucune lecture'}</Text>
-          <Text numberOfLines={1} style={s.muted}>{queue ? `Aperçu : ${queue.name}` : 'Simulation du minutage — aucun média n’est rendu ici'}</Text>
+          <Text numberOfLines={1} style={s.muted}>{queue ? `Aperçu : ${queue.name}` : 'Aperçu sur ce poste uniquement'}</Text>
         </View>
         <Button label="⏮" a11y="Précédent" disabled={!track} onPress={() => skip(-1)} />
         <Button label={playing ? '❚❚' : '▶'} a11y={playing ? 'Pause' : 'Lecture'} active disabled={!track} onPress={() => setPlaying(!playing)} />
@@ -301,8 +302,7 @@ const s = StyleSheet.create({
   text: { color: '#fff', fontSize: 14 },
   muted: { color: '#a7a7b3', fontSize: 12 },
   message: { color: '#ffd479', fontSize: 14 },
-  input: { color: '#fff', borderWidth: 1, borderColor: '#777785', borderRadius: 8, padding: 12, minWidth: 220 },
-  addDisplay: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  input: { color: '#fff', borderWidth: 1, borderColor: '#777785', borderRadius: 8, padding: 12, width: 320 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 8, minHeight: 56 },
   rowActive: { backgroundColor: '#2b2b37' },
   thumb: { width: 40, height: 40, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
