@@ -9,8 +9,9 @@ import {
   View,
 } from 'react-native';
 import { DemoStatus, InstallationStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
+import { SignageScreen } from './src/signage/SignageScreen';
 
-type Space = 'accueil' | 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports' | 'contact' | 'apropos';
+type Space = 'accueil' | 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports' | 'contact' | 'apropos' | 'affichage';
 const spaces: { id: Space; label: string; description: string }[] = [
   { id: 'accueil', label: 'Accueil', description: 'Activation et démarrage du point de vente' },
   { id: 'caisse', label: 'Caisse', description: 'Ventes, paiements et sessions de caisse' },
@@ -20,6 +21,7 @@ const spaces: { id: Space; label: string; description: string }[] = [
   { id: 'rapports', label: 'Rapports', description: 'Clôtures, marges et activité' },
   { id: 'contact', label: 'Contact', description: 'Assistance et coordonnées' },
   { id: 'apropos', label: 'À propos', description: 'Informations sur FORSLOG POS' },
+  { id: 'affichage', label: 'Affichage', description: 'Playlists et affectation des écrans' },
 ];
 
 function formatDuration(seconds: number | null): string {
@@ -134,7 +136,8 @@ export default function App() {
           </View>
         </View>
 
-        <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
+        <SignageScreen visible={active === 'affichage'} />
+        <ScrollView style={[styles.content, active === 'affichage' && styles.hidden]} contentContainerStyle={styles.contentInner}>
           <Text style={styles.eyebrow}>{active === 'accueil' ? 'BIENVENUE' : 'POINT DE VENTE'}</Text>
           <Text style={styles.heading}>{current.label}</Text>
           <Text style={styles.description}>{current.description}</Text>
@@ -244,6 +247,7 @@ const styles = StyleSheet.create({
   sidebarFooter: { marginTop: 'auto', borderTopWidth: 1, borderTopColor: '#edf0f4', paddingTop: 14 },
   muted: { color: '#8491a3', fontSize: 11, marginBottom: 3 },
   content: { flex: 1 },
+  hidden: { display: 'none' },
   contentInner: { padding: 32, maxWidth: 1050, width: '100%' },
   eyebrow: { color: '#4969c8', fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
   heading: { color: '#172235', fontSize: 30, fontWeight: '800', marginTop: 8 },

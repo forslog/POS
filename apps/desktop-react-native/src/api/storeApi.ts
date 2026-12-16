@@ -20,6 +20,47 @@ export type SyncStatus = {
   dead_letter: number;
 };
 
+export type Playlist = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  repeat: boolean;
+  shuffle: boolean;
+  fit: 'contain' | 'cover' | 'stretch';
+  transition: 'cut' | 'fade';
+  items: { media_id: string; order: number; duration_seconds: number | null }[];
+};
+export type DisplaySelector = 'primary' | 'any_secondary' | { device_path: string };
+export type SignageConfig = {
+  contract_version: number;
+  enabled: boolean;
+  timezone: string;
+  default_playlist_id: string | null;
+  displays: {
+    id: string;
+    label: string;
+    selector: DisplaySelector;
+    enabled: boolean;
+    playlist_id: string | null;
+    fit: Playlist['fit'];
+    audio_enabled: boolean;
+    muted: boolean;
+    priority: number;
+  }[];
+  campaigns: {
+    id: string; name: string; priority: number; enabled: boolean;
+    starts_at_unix: number | null; ends_at_unix: number | null;
+    windows: { weekday: number; start_second: number; end_second: number }[];
+    display_ids: string[]; playlist_id: string;
+  }[];
+  playlists: Playlist[];
+  media: {
+    id: string; kind: 'image' | 'video'; cache_key: string; content_sha256: string;
+    mime_type: string; duration_seconds: number | null; enabled: boolean;
+  }[];
+};
+export type SignageSnapshot = { revision: number; config: SignageConfig };
+
 export class StoreApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string) {
     super(message);
@@ -69,6 +110,18 @@ export class StoreApi {
 
   startDemo(): Promise<DemoStatus> {
     return this.request('/api/v1/demo/start', { method: 'POST' });
+  }
+
+  signageConfig(token: string): Promise<SignageSnapshot> {
+    return this.request('/api/v1/signage/config', { headers: { 'x-pos-admin-token': token } });
+  }
+
+  saveSignageConfig(token: string, revision: number, config: SignageConfig): Promise<SignageSnapshot> {
+    return this.request('/api/v1/signage/config', {
+      method: 'PUT',
+      headers: { 'x-pos-admin-token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expected_revision: revision, config }),
+    });
   }
 
   syncStatus(): Promise<SyncStatus> {
