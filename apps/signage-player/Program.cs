@@ -162,7 +162,7 @@ sealed class PlayerWindow : Window
                 Reveal(new Image { Source = Server.Picture(path), Stretch = fit });
                 Retry(Math.Clamp(item.GetProperty("seconds").GetInt32(), 1, 86400));
             }
-        } catch (Exception error) { PlayerLog.Write(error); if (mine == generation) Retry(3); }
+        } catch (Exception error) { PlayerLog.Write(error.ToString()); if (mine == generation) Retry(3); }
     }
 
     async void DrawBanners()
@@ -180,7 +180,7 @@ sealed class PlayerWindow : Window
             banners.Children.Add(box);
             if (banner.GetProperty("logo_sha").ValueKind == JsonValueKind.String) {
                 var logo = new Image { Height = size * 2.5, Stretch = Stretch.Uniform }; box.Child = logo;
-                try { var path = await Server.Media(Value("logo_sha"), false); if (mine == generation) logo.Source = Server.Picture(path); } catch (Exception ex) { PlayerLog.Write(ex); }
+                try { var path = await Server.Media(Value("logo_sha"), false); if (mine == generation) logo.Source = Server.Picture(path); } catch (Exception ex) { PlayerLog.Write(ex.ToString()); }
                 continue;
             }
             var block = new TextBlock { FontSize = size, FontWeight = FontWeights.SemiBold,
