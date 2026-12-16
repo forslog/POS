@@ -202,7 +202,10 @@ jobs:
           Write-Host "Retargeted $replacementCount Windows SDK setting(s) to $sdkVersion"
 
       - name: Build native Windows Release
-        run: npx react-native run-windows --release --no-packager
+        # --no-deploy : le runner CI ne peut pas déployer une app UWP (échec FileLoadException
+        # System.Text.Json au déploiement, observé aussi sur 897daa6). Le build reste la validation ;
+        # le packaging est vérifié par l'étape MSIX suivante.
+        run: npx react-native run-windows --release --no-packager --no-deploy
       - name: Build unsigned Windows MSIX package
         shell: pwsh
         run: |

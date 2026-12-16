@@ -2307,3 +2307,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Commandes/tests : `npm install` OK ; `npm run lint` (tsc --noEmit) OK ; `npm test` OK (37/37). Le harnais E2E n'est pas exécuté : aucun projet de staging n'existe (verrou externe inchangé), et aucun test E2E n'est branché dans la CI pour éviter tout accès involontaire.
 - Statut : `STAGING_PROVISIONING_AND_BROWSER_HARNESS_READY / BROWSER_E2E_STILL_BLOCKED_EXTERNAL` — le blocage restant est la création du projet Supabase de staging, de ses deux comptes Auth (Owner + client) et de son URL d'hébergement.
 - Prochaine action unique : créer le projet Supabase de staging, créer les deux comptes Auth, exécuter `provision_staging_tenant.sql` + `verify_staging_tenant.sql`, puis lancer `npm run test:e2e` avec la configuration `.env.e2e`.
+
+
+## Correction CI — désactivation du déploiement RNW sur le runner — 16/12/2026
+
+- Chantier : CI verte sur `main` après livraison du harnais E2E staging (`7df3eb2`/`ebad41e`, rebasé en `7df3eb2` poussé puis corrigé).
+- Cause racine : le job « Build native Windows Release » utilisait `react-native run-windows --release --no-packager`, qui tente de **déployer** l'app sur le runner après un build pourtant réussi. Le déploiement échoue systématiquement en CI avec `FileLoadException: System.Text.Json, Version=9.0.0.0` (runner sans rôle de déploiement UWP). Échec identique et préexistant sur le run `49887858891` (commit `897daa6`), avant l'ajout du harnais E2E.
+- Correctif : `.github/workflows/ci.yml` — ajout de `--no-deploy` à la commande `run-windows` avec commentaire explicatif. Le build MSB reste la validation native ; le packaging est couvert par l'étape « Build unsigned Windows MSIX package ».
+- Validation : build local non applicable (runner Windows requis) ; correction validée par relecture des logs des runs `49889295417` et `49887858891` (même erreur, build « ✔ Building Solution » puis échec « Deploying »).
+- Prochaine action unique : vérifier la CI verte sur le SHA final après push.
