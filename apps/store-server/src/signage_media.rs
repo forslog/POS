@@ -241,7 +241,11 @@ pub(crate) async fn now(
     else {
         return Ok(Json(serde_json::Value::Null));
     };
-    let Some(display) = config.displays.iter().find(|d| d.id == query.screen && d.enabled) else {
+    let Some(display) = config
+        .displays
+        .iter()
+        .find(|d| d.id == query.screen && d.enabled)
+    else {
         return Ok(Json(serde_json::Value::Null));
     };
     let asset = |id: &str| config.media.iter().find(|m| m.id == id && m.enabled);
