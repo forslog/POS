@@ -7,6 +7,15 @@
 > HEAD `main` revalidé avant la reprise Populate du 14/12/2026 : `353534f80a43b770cc6b798cca996e6324c23364`.
 > Le journal historique est conservé ci-dessous à partir de « Mise à jour sécurité inventaire ». Les anciens états du journal sont des instantanés datés, pas l'état courant.
 
+## Simplification sécurité et RLS — 16/12/2026
+
+- Préférence enregistrée dans ADR-002 §8 : réduire au minimum les mécanismes et contrôles redondants ; le serveur Rust sera l'unique frontière métier, avec session d'appareil appairé et permissions centralisées.
+- Pas de MFA imposée aux postes magasin, pas de contrôle Leaked Password Protection (maintenu désactivé conformément à la contrainte de coût), pas de captcha/device fingerprinting/contrôles supplémentaires par défaut.
+- Simplification RLS cible : les clients ne font plus de CRUD direct sur les tables métier ; RLS reste activé sur toutes les tables des schémas exposés (notamment public), avec uniquement les politiques minimales pour les flux publics et les RPC encore nécessaires. Les tables internes ne sont pas exposées aux rôles anon/authenticated.
+- Audit Supabase du projet connecté `mevzxtxsctuxmogywwyw` : les tables publiques listées ont RLS activé ; `private.web_order_delivery_secrets` a RLS désactivé. L'advisor relève 2 fonctions SECURITY DEFINER appelables par anon et 73 fonctions signalées appelables par authenticated. Ces RPC ne sont pas supprimées en bloc : leurs usages doivent être classifiés avant changement.
+- Aucune modification SQL, de droits ou de politique RLS n'a été appliquée. En particulier, l'activation RLS sur `private.web_order_delivery_secrets` est signalée pour revue ; l'advisor propose `ALTER TABLE private.web_order_delivery_secrets ENABLE ROW LEVEL SECURITY;`, à exécuter seulement après vérification des grants/accès attendus.
+- **Statut : POLICY_RECORDED / AUDIT_PARTIAL.** Aucun contrôle payant n'a été activé et aucune protection n'a été supprimée en production.
+
 ## Décision structurante — serveur magasin Rust et interface React Native — 16/12/2026
 
 - HEAD de départ revalidé sur `main` : `6b9cd7200ebb2df59a682e95c500967aa0b2dc95`. Travail documentaire réalisé exclusivement sur `main`.
