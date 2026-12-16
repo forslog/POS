@@ -21,3 +21,5 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal
 
 [dev-dependencies]
 rand_core = { version = "0.6", features = ["getrandom"] }
+rand = "0.8"
+sha2 = "0.10"
