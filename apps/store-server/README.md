@@ -99,3 +99,13 @@ The local store server now persists a device registry in `POS_DEVICE_REGISTRY_PA
 - Pairing requests remain a separate endpoint and never grant device access.
 - Registry last-seen telemetry no longer forces a JSON disk rewrite on every business request.
 - The server remains loopback-only. This is an interim local admin gate, not a substitute for TLS, a protected native admin UI, rate limiting, audit logging and E2E tests.
+
+
+## Device lifecycle administration — 16/12/2026
+
+- Added protected local-admin endpoints: `POST /api/v1/devices/rename`, `/disable`, and `/reactivate`.
+- Renaming validates a non-empty display name of at most 80 characters.
+- Disabling immediately removes the credential digest and increments the credential generation. A disabled or revoked device can only return to Pending through explicit administrator reactivation; it must then be approved again to receive a new one-time credential.
+- Approval now accepts Pending devices only, preventing an accidental repeat approval from silently rotating an active credential.
+- Registry records append device lifecycle audit events (timestamp, local-admin actor marker, action, device ID) in the same persisted JSON document.
+- This is a local-loopback interim control plane. The actor marker is not a real named administrator identity, the audit log is not tamper-evident, and the JSON registry is not safe for multiple server processes. TLS, a native admin UI, client-side secure credential storage, rate limiting, durable tamper-resistant audit, and E2E tests remain mandatory before LAN exposure.
