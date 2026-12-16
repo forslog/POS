@@ -1,18 +1,17 @@
-//! Pure policy for the local 15-day demo entitlement.
+//! Pure policy for the local 15-day active-runtime demo entitlement.
 //!
-//! This module deliberately does not persist trial state or identify hardware.
-//! Those responsibilities belong to the local store-server database and the
-//! platform device-key provider; callers must not treat this policy as a
-//! complete licensing implementation.
+//! The caller supplies accumulated runtime seconds from the protected local
+//! trial store. Time while the host is powered off is not consumed. This module
+//! does not persist or protect that value and is not, by itself, enforcement.
 
-pub const DEMO_DURATION_SECONDS: i64 = 15 * 24 * 60 * 60;
+pub const DEMO_DURATION_SECONDS: u64 = 15 * 24 * 60 * 60;
 pub const DEMO_MAX_DEVICES_TOTAL: u32 = 3; // host/server is included
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DemoState {
     NotStarted,
-    Active { expires_at: i64 },
-    Expired { expires_at: i64 },
+    Active { remaining_seconds: u64 },
+    Expired,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,15 +31,19 @@ pub enum DemoDenial {
     DeviceLimitReached,
 }
 
-/// `trusted_now` must come from a verified time attestation issued by the licensing\n/// authority, never from SystemTime/local OS clock or a client request.\npub fn state(started_at: Option<i64>, trusted_now: i64) -> DemoState {
-    let Some(started_at) = started_at else {
+/// elapsed_runtime_seconds is accumulated time while the local POS host
+/// service is running. None means the trial has not been started.
+/// Wall-clock time and time spent powered off are deliberately irrelevant.
+pub fn state(elapsed_runtime_seconds: Option<u64>) -> DemoState {
+    let Some(elapsed) = elapsed_runtime_seconds else {
         return DemoState::NotStarted;
     };
-    let expires_at = started_at.saturating_add(DEMO_DURATION_SECONDS);
-    if trusted_now < expires_at {
-        DemoState::Active { expires_at }
+    if elapsed >= DEMO_DURATION_SECONDS {
+        DemoState::Expired
     } else {
-        DemoState::Expired { expires_at }
+        DemoState::Active {
+            remaining_seconds: DEMO_DURATION_SECONDS - elapsed,
+        }
     }
 }
 
@@ -55,7 +58,7 @@ pub fn authorize_request(
         RequestClass::Business => match demo_state {
             DemoState::NotStarted => Err(DemoDenial::TrialNotStarted),
             DemoState::Active { .. } => Ok(()),
-            DemoState::Expired { .. } => Err(DemoDenial::TrialExpired),
+            DemoState::Expired => Err(DemoDenial::TrialExpired),
         },
     }
 }
@@ -74,15 +77,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn demo_is_active_for_exactly_fifteen_days() {
-        let start = 1_800_000_000;
+    fn demo_is_active_until_exactly_fifteen_days_of_runtime() {
         assert_eq!(
-            state(Some(start), start + DEMO_DURATION_SECONDS - 1),
-            DemoState::Active { expires_at: start + DEMO_DURATION_SECONDS }
+            state(Some(DEMO_DURATION_SECONDS - 1)),
+            DemoState::Active { remaining_seconds: 1 }
         );
+        assert_eq!(state(Some(DEMO_DURATION_SECONDS)), DemoState::Expired);
+        assert_eq!(state(Some(DEMO_DURATION_SECONDS + 1)), DemoState::Expired);
+    }
+
+    #[test]
+    fn powered_off_time_is_not_part_of_the_elapsed_runtime_input() {
+        let saved_runtime = 3 * 24 * 60 * 60;
+        let before_shutdown = state(Some(saved_runtime));
+        // Restarting after any powered-off interval resumes from the same
+        // persisted runtime value; no wall-clock timestamp is consulted.
+        let after_restart = state(Some(saved_runtime));
+        assert_eq!(before_shutdown, after_restart);
         assert_eq!(
-            state(Some(start), start + DEMO_DURATION_SECONDS),
-            DemoState::Expired { expires_at: start + DEMO_DURATION_SECONDS }
+            after_restart,
+            DemoState::Active {
+                remaining_seconds: 12 * 24 * 60 * 60
+            }
         );
     }
 
@@ -96,13 +112,18 @@ mod tests {
 
     #[test]
     fn expiration_blocks_every_business_path_but_keeps_activation() {
-        let expired = DemoState::Expired { expires_at: 100 };
         assert_eq!(
-            authorize_request(expired, RequestClass::Business),
+            authorize_request(DemoState::Expired, RequestClass::Business),
             Err(DemoDenial::TrialExpired)
         );
-        assert_eq!(authorize_request(expired, RequestClass::LicenseActivation), Ok(()));
-        assert_eq!(authorize_request(expired, RequestClass::Health), Ok(()));
+        assert_eq!(
+            authorize_request(DemoState::Expired, RequestClass::LicenseActivation),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_request(DemoState::Expired, RequestClass::Health),
+            Ok(())
+        );
     }
 
     #[test]
@@ -110,6 +131,9 @@ mod tests {
         assert_eq!(authorize_device_count(0), Ok(()));
         assert_eq!(authorize_device_count(1), Ok(()));
         assert_eq!(authorize_device_count(2), Ok(()));
-        assert_eq!(authorize_device_count(3), Err(DemoDenial::DeviceLimitReached));
+        assert_eq!(
+            authorize_device_count(3),
+            Err(DemoDenial::DeviceLimitReached)
+        );
     }
 }
