@@ -251,6 +251,9 @@ jobs:
         run: |
           dotnet publish apps/signage-player -c Release -r win-x64 --self-contained -o out
           if (!(Test-Path "out/SignagePlayer.exe")) { throw "Native signage executable was not produced." }
+          Copy-Item apps/signage-player/install.ps1 out/install.ps1
+          Copy-Item apps/signage-player/uninstall.ps1 out/uninstall.ps1
+          Copy-Item apps/signage-player/README.md out/README.md
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
           Compress-Archive -Path "out/*" -DestinationPath "release-artifacts/pos-signage-player-${{ needs.build-web.outputs.version }}-win-x64.zip"
       - uses: actions/upload-artifact@v4
