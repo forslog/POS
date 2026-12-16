@@ -67,7 +67,17 @@ pub(crate) async fn update_monitors(
 
 /// Monitor inventory is exposed only through the local admin-token route.
 pub(crate) async fn monitors(State(state): State<AppState>) -> Json<Vec<SignageMonitorInfo>> {
-    Json(state.signage_monitors.lock().await.clone())
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let inventory = state.signage_monitors.lock().await.clone();
+    Json(
+        inventory
+            .into_iter()
+            .filter(|monitor| now.saturating_sub(monitor.observed_at_unix_seconds) <= 90)
+            .collect(),
+    )
 }
 
 type Failure = (StatusCode, String);
