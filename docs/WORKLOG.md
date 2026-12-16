@@ -1790,3 +1790,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Vérifications SQL rollback-only : la RPC de liste retourne les 5 memberships au System Owner enregistré ; l'update d'un Manager a été exécuté dans une transaction annulée, sans modifier les données persistées. Le contrôle `private.is_system_owner()` retourne false pour une identité non enregistrée.
 - CI du commit UI interrompue avant les étapes TypeScript/tests/build lors de l'installation des dépendances ; aucun PASS CI ni déploiement Pages n'est déclaré à ce stade.
 - Statut : **FEATURE_AND_DATABASE_MIGRATION_IMPLEMENTED / SQL_ROLLBACK_TESTS_PASS / CI_PENDING**.
+
+
+## Démarrage effectif du service magasin Rust indépendant — 16/12/2026
+
+- HEAD de départ vérifié : `f97e79fd3304c5dc5eafddba92210a51f456fad3` sur `main`.
+- Création du crate autonome `apps/store-server`, indépendant de Tauri : binaire Axum, connexion PostgreSQL configurable, arrêt gracieux, endpoints `GET /health`, `GET /ready` et `GET /api/v1/sync/status` (comptage des états de l'outbox existante).
+- Le serveur refuse volontairement toute écoute non-loopback tant que TLS LAN et appairage ne sont pas implémentés. Aucun client LAN ne doit être connecté à ce jalon.
+- CI mise à jour pour exécuter rustfmt et cargo test sur le nouveau crate Windows.
+- Aucun changement de schéma ou de donnée Supabase/PostgreSQL n'a été appliqué. Le worker cloud, les flux descendants (articles, quantités, notifications, livraisons, licences), le pairing et TLS ne sont pas encore implémentés.
+- Commits de ce jalon : `93a9b54f176aca0637a08c126a1b8d97e3760be6`, `fa186f578cdfb9109db9386898aa71da6f2edebe`, `41090aed45bd2abbb0feea67334268dc5d96ac0a`, `70e076d35595fbaa8e6292f60d2521c71f7a18e8`.
+- **Statut : SERVICE_SCAFFOLD_COMMITTED / CI_PENDING / LAN_AND_SYNC_NOT_IMPLEMENTED.**
