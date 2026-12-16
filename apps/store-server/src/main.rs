@@ -1025,7 +1025,7 @@ mod tests {
 
     #[tokio::test]
     async fn failed_demo_start_persistence_does_not_leave_trial_started_in_memory() {
-        let root = std::env::temp_dir().join(format!("pos-demo-start-failure-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("pos-demo-start-failure-{}-{}", std::process::id(), unix_now_seconds()));
         let state_path = root.join("demo.json");
         tokio::fs::create_dir_all(state_path.with_extension("json.tmp"))
             .await
