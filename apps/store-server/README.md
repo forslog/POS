@@ -9,9 +9,11 @@ Independent Rust process for a store installation, separate from Tauri and the d
 - Liveness endpoint GET /health and database readiness endpoint GET /ready.
 - Local outbox counters at GET /api/v1/sync/status.
 - Graceful shutdown with a final demo-runtime checkpoint.
-- Local demo trial runtime persisted to `POS_DEMO_STATE_PATH` (defaults to `pos-demo-state.json`), checkpointed every 10 seconds and on graceful shutdown. The timer uses `std::time::Instant` while the server process is running; powered-off time is not consumed.
+- Local demo trial runtime persisted to `POS_DEMO_STATE_PATH` (defaults to `pos-demo-state.json`), checkpointed every 10 seconds and on graceful shutdown. The 15-day period is calendar time and continues while the host is powered off.
+- The persisted start timestamp and last-observed time floor are used with a monotonic clock anchor while the process runs. This prevents a simple wall-clock rollback during one process lifetime and avoids moving behind the last persisted timestamp after restart; it is not tamper-proof secure storage.
+- Legacy state files are migrated once while preserving the elapsed runtime already recorded. Downtime before that migration cannot be reconstructed because the old format did not record timestamps.
 - `GET /api/v1/demo/status` returns `not_started`, `active` with `remaining_seconds`, or `expired`.
-- `POST /api/v1/demo/start` starts the 15-day active-runtime trial once and persists the start before confirming success.
+- `POST /api/v1/demo/start` starts the 15-calendar-day trial once and persists its timestamp before confirming success.
 - Existing business API routes are grouped behind a demo-entitlement middleware. The current `/api/v1/sync/status` route returns HTTP 423 (`DEMO_NOT_STARTED`) until a trial is started and HTTP 423 (`DEMO_EXPIRED`) after expiry; health/readiness and demo status/start remain reachable for activation and diagnostics.
 - Add every future business route to the `business_routes` router in `main.rs` so it inherits the expiry gate.
 - Plain HTTP is restricted to loopback. LAN binding is rejected until TLS listener, pairing and device identity are implemented.
@@ -26,7 +28,7 @@ Optional POS_STORE_BIND defaults to 127.0.0.1:8765. Do not expose this process t
 
 ## Important demo-runtime limitations
 
-The JSON state file is ordinary local storage, not hardware-backed or rollback-resistant. A failed checkpoint now preserves the in-memory monotonic anchor rather than discarding unpersisted runtime. This milestone does not provide TPM binding, secure anti-rollback, comprehensive route enforcement for business endpoints that have not yet been implemented, LAN session revocation, or the web/native header countdown. The expiry gate currently covers the existing sync-status business API only. The current server remains loopback-only. Do not treat the demo lockout or physical license binding as production-enforced until those controls and their negative tests are delivered.
+The JSON state file is ordinary local storage, not hardware-backed or cryptographically rollback-resistant. A failed checkpoint preserves the in-memory time anchor. This milestone does not provide TPM binding, secure anti-rollback, comprehensive route enforcement for business endpoints that have not yet been implemented, LAN session revocation, import/export recovery endpoints, commercial QR/PIN activation, or the web/native header countdown. The policy explicitly keeps DataRecovery outside the expiry lockout, but no recovery endpoint is wired yet. The expiry gate currently covers the existing sync-status business API only. The current server remains loopback-only. Do not treat the demo lockout or commercial license activation as production-complete until these controls and their negative tests are delivered.
 
 ## Planned responsibilities
 
