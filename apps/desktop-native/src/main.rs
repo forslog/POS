@@ -863,7 +863,8 @@ impl PosApp {
         // preview computation and the RPC run in the backend worker.
         let input = FinalizePosSaleInput {
             sale_id: format!("local-preview-{}-{}", now_ms(), self.idem_counter),
-            receipt_number: "TK-LOCAL".to_string(),
+            // Provisional offline reference; the official number comes from the server.
+            receipt_number: format!("PROV-{}", key.trim_start_matches("rust-native-")),
             organization_id: membership.organization_id.clone(),
             store_id: store.id.clone(),
             warehouse_id: store.warehouse_id.clone(),
