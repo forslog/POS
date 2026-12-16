@@ -169,8 +169,8 @@ impl DeviceRegistry {
         if !digest_matches(expected, &digest(token)) {
             return Ok(false);
         }
+        // Keep last-seen telemetry in memory; never rewrite the registry on every business request.
         record.last_seen_at = Some(now_unix()?);
-        self.persist().await?;
         Ok(true)
     }
 
