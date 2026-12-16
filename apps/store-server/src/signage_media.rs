@@ -266,13 +266,11 @@ pub(crate) async fn now(
         value["logo_sha"] = serde_json::json!(logo_sha);
         banners.push(value);
     }
-    Ok(Json(
-        serde_json::json!({
-            "items": items,
-            "banners": banners,
-            "repeat": playlist.repeat,
-            "shuffle": playlist.shuffle,
-            "fit": &playlist.fit,
-        }),
-    ))
+    Ok(Json(serde_json::json!({
+        "items": items,
+        "banners": banners,
+        "repeat": playlist.repeat,
+        "shuffle": playlist.shuffle,
+        "fit": &playlist.fit,
+    })))
 }

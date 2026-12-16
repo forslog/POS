@@ -916,7 +916,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/installation/status", get(installation_status))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
-        .route("/api/v1/signage/player/screens", get(signage_media::screens))
+        .route(
+            "/api/v1/signage/player/screens",
+            get(signage_media::screens),
+        )
         .route("/api/v1/signage/player/now", get(signage_media::now))
         .route(
             "/api/v1/signage/player/media/{sha}",
