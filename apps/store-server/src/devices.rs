@@ -336,6 +336,45 @@ mod tests {
         tokio::fs::remove_file(path).await.unwrap();
     }
 
+    #[tokio::test]
+    async fn failed_persistence_does_not_publish_approval_or_revocation_in_memory() {
+        let root = std::env::temp_dir().join(format!(
+            "pos-devices-atomic-{}-{}",
+            std::process::id(),
+            now_unix().unwrap()
+        ));
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let durable_path = root.join("devices.json");
+        let mut registry = DeviceRegistry::load(durable_path.clone()).await.unwrap();
+        registry
+            .request_pairing("terminal-atomic".into(), "Caisse atomique".into())
+            .await
+            .unwrap();
+
+        let blocked_parent = root.join("not-a-directory");
+        tokio::fs::write(&blocked_parent, b"block").await.unwrap();
+        registry.path = blocked_parent.join("devices.json");
+        assert!(registry.approve("terminal-atomic").await.is_err());
+        assert_eq!(registry.list()[0].status, DeviceStatus::Pending);
+        assert!(registry.list()[0].credential_sha256.is_none());
+
+        registry.path = durable_path.clone();
+        let token = registry.approve("terminal-atomic").await.unwrap();
+        let blocked_revoke_parent = root.join("also-not-a-directory");
+        tokio::fs::write(&blocked_revoke_parent, b"block").await.unwrap();
+        registry.path = blocked_revoke_parent.join("devices.json");
+        assert!(registry.revoke("terminal-atomic").await.is_err());
+        assert!(registry.authorize("terminal-atomic", &token).await.unwrap());
+
+        let reloaded = DeviceRegistry::load(durable_path.clone()).await.unwrap();
+        assert!(reloaded.data.devices["terminal-atomic"].status == DeviceStatus::Authorized);
+        assert_eq!(
+            reloaded.data.devices["terminal-atomic"].credential_sha256,
+            Some(digest(&token))
+        );
+        tokio::fs::remove_dir_all(root).await.unwrap();
+    }
+
     #[test]
     fn credential_digest_does_not_equal_raw_credential() {
         assert_ne!(digest("opaque-secret"), "opaque-secret");
