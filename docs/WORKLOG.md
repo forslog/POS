@@ -2031,3 +2031,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Les endpoints d'administration sont actuellement accessibles uniquement parce que le serveur reste loopback-only. Ils ne doivent pas être exposés sur le LAN avant TLS, interface d'approbation administrateur protégée, limitation de débit, audit et tests bout en bout.
 - Cette première tranche n'est pas le pairing LAN complet : pas encore de découverte réseau, UI d'approbation, TLS, sessions utilisateur/roles ni gestion transactionnelle du registre JSON multi-processus.
 - Tests unitaires ajoutés dans le module ; exécution CI/build non encore confirmée.
+
+
+## Durcissement du pairing des postes — 16/12/2026
+
+- Vérification des justificatifs appareil durcie : comparaison des empreintes SHA-256 à longueur fixe sans sortie anticipée dépendante du contenu.
+- Test de régression ajouté : justificatif valide, justificatif altéré et longueur incorrecte.
+- Limite conservée explicitement : cela ne constitue pas l'interface d'approbation administrateur et n'autorise pas l'ouverture LAN. Le listener reste loopback-only jusqu'à la protection de l'admin, TLS, stockage client et tests E2E de révocation.
+- **Statut : CREDENTIAL_COMPARISON_HARDENED / LAN_PAIRING_NOT_READY.**
