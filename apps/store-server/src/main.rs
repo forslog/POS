@@ -3,7 +3,7 @@ use std::{
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 mod demo_policy;
@@ -103,34 +103,90 @@ fn validate_database_url(value: &str) -> anyhow::Result<String> {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 struct PersistedDemo {
     started: bool,
+    // Retained for legacy migration and diagnostics; entitlement uses calendar time.
     accumulated_runtime_seconds: u64,
+    #[serde(default)]
+    started_at_unix_seconds: Option<u64>,
+    #[serde(default)]
+    last_observed_unix_seconds: Option<u64>,
 }
 
 struct DemoRuntime {
     persisted: PersistedDemo,
     session_started: Option<Instant>,
+    session_epoch_anchor: Option<u64>,
     state_path: PathBuf,
+}
+
+fn unix_now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 impl DemoRuntime {
     async fn load(path: PathBuf) -> anyhow::Result<Self> {
-        let persisted = match tokio::fs::read(&path).await {
+        let mut persisted = match tokio::fs::read(&path).await {
             Ok(bytes) => serde_json::from_slice::<PersistedDemo>(&bytes)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedDemo::default(),
             Err(error) => return Err(error.into()),
         };
-        Ok(Self {
+        let mut session_started = None;
+        let mut session_epoch_anchor = None;
+        let mut migrated_legacy_state = false;
+
+        if persisted.started {
+            let now = unix_now_seconds();
+            if persisted.started_at_unix_seconds.is_none() {
+                // Preserve the elapsed runtime known by the legacy format. Downtime
+                // before this migration cannot be reconstructed because it was not stored.
+                persisted.started_at_unix_seconds =
+                    Some(now.saturating_sub(persisted.accumulated_runtime_seconds));
+                migrated_legacy_state = true;
+            }
+            let anchor = now.max(persisted.last_observed_unix_seconds.unwrap_or(0));
+            persisted.last_observed_unix_seconds = Some(anchor);
+            session_started = Some(Instant::now());
+            session_epoch_anchor = Some(anchor);
+        }
+
+        let mut runtime = Self {
             persisted,
-            session_started: None,
+            session_started,
+            session_epoch_anchor,
             state_path: path,
-        })
+        };
+        // Persist migration before startup succeeds; otherwise a failed write
+        // could repeatedly reset the inferred legacy start time on each reboot.
+        if migrated_legacy_state {
+            runtime.checkpoint().await?;
+        }
+        Ok(runtime)
+    }
+
+    fn effective_now_unix_seconds(&self) -> u64 {
+        let wall_clock = unix_now_seconds()
+            .max(self.persisted.last_observed_unix_seconds.unwrap_or(0));
+        let monotonic_clock = self
+            .session_epoch_anchor
+            .map(|anchor| {
+                anchor.saturating_add(
+                    self.session_started
+                        .map(|started| started.elapsed().as_secs())
+                        .unwrap_or(0),
+                )
+            })
+            .unwrap_or(0);
+        wall_clock.max(monotonic_clock)
     }
 
     fn elapsed_seconds(&self) -> u64 {
-        self.persisted.accumulated_runtime_seconds.saturating_add(
-            self.session_started
-                .map(|start| start.elapsed().as_secs())
-                .unwrap_or(0),
+        if !self.persisted.started {
+            return 0;
+        }
+        self.effective_now_unix_seconds().saturating_sub(
+            self.persisted.started_at_unix_seconds.unwrap_or_else(unix_now_seconds),
         )
     }
 
@@ -138,23 +194,33 @@ impl DemoRuntime {
         if self.persisted.started {
             return false;
         }
+        let now = unix_now_seconds();
         self.persisted.started = true;
+        self.persisted.started_at_unix_seconds = Some(now);
+        self.persisted.last_observed_unix_seconds = Some(now);
+        self.session_epoch_anchor = Some(now);
         self.session_started = Some(Instant::now());
         true
     }
 
     async fn checkpoint(&mut self) -> anyhow::Result<()> {
-        // Commit in-memory progress only after the durable replacement succeeds.
-        // If disk I/O fails, keep the old Instant anchor so elapsed time is not lost.
-        let now = Instant::now();
-        let elapsed = self.persisted.accumulated_runtime_seconds.saturating_add(
-            self.session_started
-                .map(|start| now.duration_since(start).as_secs())
-                .unwrap_or(0),
-        );
+        // Calendar time includes powered-off periods. While running, the monotonic
+        // anchor prevents a wall-clock rollback from extending the trial. Across
+        // restarts, last_observed_unix_seconds is the persisted rollback floor.
+        let effective_now = self.effective_now_unix_seconds();
+        let started_at = self.persisted.started_at_unix_seconds;
+        let elapsed = started_at
+            .map(|start| effective_now.saturating_sub(start))
+            .unwrap_or(0);
         let candidate = PersistedDemo {
             started: self.persisted.started,
             accumulated_runtime_seconds: elapsed,
+            started_at_unix_seconds: started_at,
+            last_observed_unix_seconds: if self.persisted.started {
+                Some(effective_now)
+            } else {
+                None
+            },
         };
         let bytes = serde_json::to_vec(&candidate)?;
         let temp_path = self.state_path.with_extension("json.tmp");
@@ -172,7 +238,8 @@ impl DemoRuntime {
 
         self.persisted = candidate;
         if self.session_started.is_some() {
-            self.session_started = Some(now);
+            self.session_started = Some(Instant::now());
+            self.session_epoch_anchor = Some(effective_now);
         }
         Ok(())
     }
@@ -710,13 +777,17 @@ mod tests {
 
     #[test]
     fn runtime_does_not_advance_when_server_is_stopped() {
+        let now = unix_now_seconds();
         let persisted = PersistedDemo {
             started: true,
             accumulated_runtime_seconds: 1234,
+            started_at_unix_seconds: Some(now - 1234),
+            last_observed_unix_seconds: Some(now),
         };
         let runtime = DemoRuntime {
             persisted,
             session_started: None,
+            session_epoch_anchor: None,
             state_path: PathBuf::from("unused.json"),
         };
         assert_eq!(runtime.elapsed_seconds(), 1234);
@@ -934,8 +1005,11 @@ mod tests {
             persisted: PersistedDemo {
                 started: true,
                 accumulated_runtime_seconds: 42,
+                started_at_unix_seconds: Some(unix_now_seconds().saturating_sub(42)),
+                last_observed_unix_seconds: Some(unix_now_seconds()),
             },
             session_started: Some(Instant::now()),
+            session_epoch_anchor: Some(unix_now_seconds()),
             state_path: state_path.clone(),
         };
         let result = runtime.checkpoint().await;
