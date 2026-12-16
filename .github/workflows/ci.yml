@@ -217,7 +217,15 @@ jobs:
           if (-not $manifest) {
             throw 'The generated RNW packaging project has no Package.appxmanifest.'
           }
-          $msbuild = (Get-Command msbuild -ErrorAction Stop).Source
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path $vswhere)) {
+            throw "Visual Studio Installer discovery tool is missing: $vswhere"
+          }
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vsInstall) { throw 'No Visual Studio installation was found for MSIX packaging.' }
+          $msbuild = Join-Path $vsInstall 'MSBuild/Current/Bin/MSBuild.exe'
+          if (-not (Test-Path $msbuild)) { throw "MSBuild executable not found: $msbuild" }
+          Write-Host "Using MSBuild: $msbuild"
           $outputDir = Join-Path $env:GITHUB_WORKSPACE 'windows-msix-output'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
           foreach ($project in $packageProjects) {
