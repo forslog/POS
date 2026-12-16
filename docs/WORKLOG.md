@@ -2010,3 +2010,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - docs/fiscal/ALGERIA_DZA_2026.md : profil fiscal, régime, TVA, IFU, article 51 bis, snapshots et tests.
 - docs/LAN_SERVER_ELECTION.md : découverte, confirmation, conflit entre serveurs, migration, sécurité et tests.
 - Aucune fonction n'est déclarée livrée par ces documents. Le serveur reste loopback-only jusqu'à livraison TLS/pairing.
+
+
+## Décision UX — validation simple et permanente des postes LAN — 16/12/2026
+
+- Le serveur doit valider chaque poste client et rester l'autorité centrale d'accès métier.
+- Premier rattachement : demande au serveur, approbation explicite simple par l'administrateur (bouton ou code local à usage unique), puis justificatif d'appareil opaque, protégé et révocable.
+- Reconnexions automatiques sans saisie/confirmation répétée ; le serveur valide le justificatif sur chaque requête métier ou session courte renouvelée automatiquement.
+- Interface d'administration : liste, renommage, désactivation/réactivation et révocation ; révocation invalide les sessions et bloque les requêtes suivantes.
+- Pas de MFA obligatoire, pas de compte cloud/Internet pour le pairing LAN, pas de code à chaque démarrage. Comptes et rôles des utilisateurs restent séparés de l'autorisation du terminal.
+- La simplicité ne supprime ni la validation serveur ni le chiffrement TLS ; le listener reste loopback-only tant que TLS, pairing et révocation ne sont pas livrés.
+- Documentation mise à jour dans docs/LAN_SERVER_ELECTION.md. Implémentation toujours en attente.
