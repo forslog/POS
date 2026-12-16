@@ -8,7 +8,7 @@ import {
   Pressable,
   View,
 } from 'react-native';
-import { DemoStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
+import { DemoStatus, InstallationStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
 
 type Space = 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports';
 const spaces: { id: Space; label: string; description: string }[] = [
@@ -32,6 +32,7 @@ export default function App() {
   const [active, setActive] = useState<Space>('caisse');
   const [serverState, setServerState] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
+  const [installation, setInstallation] = useState<InstallationStatus | null>(null);
   const [demo, setDemo] = useState<DemoStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('Vérifiez le serveur magasin pour commencer.');
@@ -63,6 +64,8 @@ export default function App() {
       setServerState('online');
       const ready = await storeApi.readiness();
       setReadiness(ready);
+      const identity = await storeApi.installationStatus();
+      setInstallation(identity);
       const status = await storeApi.demoStatus();
       setDemo(status);
       setNotice(ready.status === 'ready'
@@ -137,6 +140,15 @@ export default function App() {
             </Pressable>
             {readiness && <Text style={styles.notice}>PostgreSQL : {readiness.database === 'connected' ? 'connecté' : 'indisponible'}</Text>}
             <Text style={styles.notice}>{notice}</Text>
+          </View>
+
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Identité de cette installation</Text>
+            <Text style={styles.panelCopy}>Identifiant local persistant, généré une seule fois par le serveur. Le poste démarre en première installation : il ne s'élit pas automatiquement serveur et ne rejoint aucun autre magasin sans découverte et confirmation explicites.</Text>
+            <Text style={styles.demoState}>Rôle : {installation?.role ?? 'non vérifié'}</Text>
+            <Text style={styles.notice}>Installation : {installation?.installation_id ?? 'indisponible'}</Text>
+            <Text style={styles.notice}>Cluster : {installation?.cluster_id ?? 'non attribué'}</Text>
+            <Text style={styles.notice}>Époque de sécurité : {installation?.epoch ?? '—'}</Text>
           </View>
 
           <View style={styles.panel}>
