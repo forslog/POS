@@ -695,7 +695,6 @@ async fn start_demo(
     Ok((status, Json(response)))
 }
 
-
 #[derive(Deserialize)]
 struct SignageConfigUpdate {
     expected_revision: i64,
