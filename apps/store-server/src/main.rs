@@ -626,14 +626,22 @@ async fn start_demo(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<DemoStatusResponse>), (StatusCode, String)> {
     let mut demo = state.demo.lock().await;
+    let previous_persisted = demo.persisted;
+    let previous_session_started = demo.session_started;
+    let previous_session_epoch_anchor = demo.session_epoch_anchor;
     let newly_started = demo.start();
     if newly_started {
-        demo.checkpoint().await.map_err(|error| {
-            (
+        if let Err(error) = demo.checkpoint().await {
+            // A failed durable write must not leave a trial started only in RAM:
+            // otherwise a retry could report success without persisting the start.
+            demo.persisted = previous_persisted;
+            demo.session_started = previous_session_started;
+            demo.session_epoch_anchor = previous_session_epoch_anchor;
+            return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Impossible de sauvegarder le démarrage de la Démo : {error}"),
-            )
-        })?;
+            ));
+        }
     }
     let response = demo.status();
     let status = if response.expired {
