@@ -98,7 +98,7 @@ sealed class PlayerWindow : Window
     public PlayerWindow(System.Drawing.Rectangle bounds)
     {
         ScreenBounds = bounds; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
-        ShowActivated = false; ShowInTaskbar = false; Background = Brushes.Black; Cursor = Cursors.None;
+        ShowActivated = false; ShowInTaskbar = false; Topmost = true; Background = Brushes.Black; Cursor = Cursors.None;
         var root = new Grid(); root.Children.Add(media); root.Children.Add(banners); Content = root;
         SourceInitialized += (_, _) => SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0014);
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Application.Current.Shutdown(); };
