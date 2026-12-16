@@ -1,4 +1,4 @@
-name: CD — Web, Android natif, Windows Rust & GitHub Release
+name: CD — Web, Android natif & GitHub Release
 
 on:
   push:
@@ -112,74 +112,6 @@ jobs:
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-  build-windows-native:
-    name: Build Windows Rust native exe (egui, no WebView)
-    needs: build-web
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Check formatting and run Rust tests
-        shell: pwsh
-        run: |
-          cargo fmt --manifest-path crates/pos-core/Cargo.toml -- --check
-          cargo fmt --manifest-path crates/pos-infra/Cargo.toml -- --check
-          cargo fmt --manifest-path apps/desktop-native/Cargo.toml -- --check
-          cargo test --manifest-path crates/pos-core/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw 'pos-core tests failed' }
-          cargo test --manifest-path crates/pos-infra/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw 'pos-infra tests failed' }
-          cargo test --manifest-path apps/desktop-native/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw 'desktop-native tests failed' }
-      - name: Stamp release version and build native exe
-        env:
-          POS_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          POS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:POS_SUPABASE_URL)) { throw 'Supabase URL is missing' }
-          if ([string]::IsNullOrWhiteSpace($env:POS_SUPABASE_PUBLISHABLE_KEY)) { throw 'Supabase publishable key is missing' }
-          $version = "${{ needs.build-web.outputs.version }}" -replace '^v', ''
-          $cargo = "apps/desktop-native/Cargo.toml"
-          $content = Get-Content $cargo -Raw
-          $content = $content -replace '(?m)^version = "[^"]*"', "version = `"$version`""
-          Set-Content -Path $cargo -Value $content -Encoding utf8 -NoNewline
-          cargo build --release --manifest-path apps/desktop-native/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-      - name: Stage native Windows exe and portable bundle
-        shell: pwsh
-        run: |
-          $version = "${{ needs.build-web.outputs.version }}"
-          $exe = "apps/desktop-native/target/release/pos-desktop-native.exe"
-          if (!(Test-Path $exe)) { throw "Native executable not found: $exe" }
-          New-Item -ItemType Directory -Force -Path "release-native" | Out-Null
-          Copy-Item $exe "release-native/POS-$version.exe"
-          $stage = "portable-stage"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item $exe (Join-Path $stage "POS.exe")
-          $readme = @(
-            "POS $version - application Windows native Rust (aucun WebView)",
-            "",
-            "1. Decompressez ce dossier ou vous voulez (version portable), ou lancez directement POS-$version.exe.",
-            "2. Connectez-vous avec votre compte Supabase (email / mot de passe).",
-            "3. Ouvrez une session de caisse, puis encaissez.",
-            "",
-            "Prerequis : connexion Internet vers Supabase pour les donnees et les ventes.",
-            "Les ventes enregistrees hors ligne sont mises en file et synchronisees au retour du reseau.",
-            "",
-            "Windows SmartScreen peut afficher un avertissement car l'executable n'est pas signe :",
-            "cliquez sur ""Informations complementaires"" puis ""Executer quand meme"".",
-            "Aucune installation, aucune entree dans le registre : supprimez le dossier pour desinstaller."
-          ) -join "`r`n"
-          Set-Content -Path (Join-Path $stage "LISEZ-MOI.txt") -Value $readme -Encoding utf8
-          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release-native/POS-$version-portable.zip"
-      - name: Upload native Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-rust-native-release
-          path: release-native/*
-          if-no-files-found: error
 
   build-android-apk:
     name: Build Android native Google Sign-In APK
@@ -307,7 +239,7 @@ jobs:
 
   publish-github-release:
     name: Publish versioned GitHub Release
-    needs: [build-web, build-windows-native, build-android-apk]
+    needs: [build-web, build-android-apk]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -318,11 +250,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p final-release
-          find all-artifacts -type f \( -name "*.apk" -o -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" \) -exec cp {} final-release/ \;
+          find all-artifacts -type f \( -name "*.apk" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} final-release/ \;
           cd final-release
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1 || { echo "::error::Expected exactly one signed Android APK"; exit 1; }
-          test "$(find . -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows installer"; exit 1; }
-          test "$(find . -maxdepth 1 -type f -name '*-portable.zip' | wc -l)" -eq 1 || { echo "::error::Expected exactly one portable Windows bundle"; exit 1; }
           ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
