@@ -2316,3 +2316,16 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Correctif : `.github/workflows/ci.yml` — ajout de `--no-deploy` à la commande `run-windows` avec commentaire explicatif. Le build MSB reste la validation native ; le packaging est couvert par l'étape « Build unsigned Windows MSIX package ».
 - Validation : build local non applicable (runner Windows requis) ; correction validée par relecture des logs des runs `49889295417` et `49887858891` (même erreur, build « ✔ Building Solution » puis échec « Deploying »).
 - Prochaine action unique : vérifier la CI verte sur le SHA final après push.
+
+
+## Digital Signage — durcissement du player natif et installation utilisateur — 16/12/2026
+
+- Moniteurs : le player utilise désormais le chemin périphérique DisplayConfig au lieu de persister le nom GDI. Une sortie physique déjà affectée est réservée et ne peut pas être réutilisée par une deuxième affectation `any_secondary` ou `device_path`. Les conflits et absences sont consignés ; la configuration reste conservée.
+- Reconfiguration : la signature runtime inclut les items, repeat, shuffle, fit, transition et audio ; un changement d'option relance donc correctement le rendu au lieu de ne modifier que les bannières.
+- Exploitation : ajout d'un journal local borné à 2 Mio sous `%LOCALAPPDATA%\Forslog\POS\signage\logs\player.log`, d'une sortie d'urgence globale Ctrl+Shift+F12 et de fenêtres signage Topmost sur les écrans explicitement affectés.
+- Installation : ajout de `install.ps1` et `uninstall.ps1`. L'installation copie le player autonome dans le profil utilisateur et crée une tâche planifiée au logon ; le cache et les logs sont préservés à la désinstallation. Les scripts et README sont intégrés aux artefacts du workflow `signage-player` et au ZIP versionné de release.
+- Documentation : `apps/signage-player/README.md`, `docs/SIGNAGE_SPEC.md` et `docs/RELEASE_PIPELINE.md` distinguent maintenant le ZIP compagnon du véritable installateur POS. La doc release ne prétend plus qu'un binaire Windows POS est livré par le workflow release actuel.
+- Correctif CI Windows : l'étape de packaging MSIX échouait parce que `msbuild` n'était pas dans le PATH. Le workflow utilise maintenant `vswhere.exe` pour localiser l'installation Visual Studio et son MSBuild.
+- Preuves : build WPF self-contained réussi sur le commit `9201862` (workflow `49892725260`). La CI complète avait réussi les jobs Web, Android et Rust sur `603d4b8`, mais le packaging MSIX avait échoué sur la résolution de MSBuild ; le correctif `8971202` est intégré. Le dernier run CI du commit `bb91924` était encore en attente ; la validation complète du SHA courant reste requise.
+- Limites non résolues : la migration signage reste à appliquer dans la base PostgreSQL locale ; l'inventaire/affectation des chemins physiques n'est pas encore exposé dans la console RNW ; le player n'est pas intégré au cycle de vie ni à l'installateur POS ; la synchronisation Supabase des médias/configs, le préflight codec et la recette multi-écrans restent ouverts. Aucun test sur matériel physique, signature Authenticode ou installateur POS complet n'est revendiqué.
+- **Statut : NATIVE_PLAYER_BUILD_VERIFIED / PER_USER_COMPANION_INSTALLER_ADDED / WINDOWS_MSIX_PIPELINE_FIX_PENDING_VALIDATION / NOT_PRODUCTION_READY.**
