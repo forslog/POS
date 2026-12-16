@@ -8,7 +8,7 @@ Application universelle de point de vente, gestion commerciale et e-commerce mul
 
 - React 19 + TypeScript + Vite 8.
 - Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation. La synchronisation des données du magasin sera exclusivement pilotée par le serveur Rust local.
-- Windows publié actuellement (transition) : Rust/egui natif, sans WebView. Nouveau shell de migration : `apps/desktop-react-native` (React Native 0.85.3 + RNW 0.85.4, Fabric) ; il est natif et sans WebView, mais les parcours métier et le projet natif Visual Studio doivent encore être portés/générés/validés. egui ne sera retiré qu'après parité et validation de la release.
+- Windows publié actuellement (transition) : Rust/egui natif, sans WebView. Cible de migration : `apps/desktop-react-native` (React Native 0.85.3 + RNW 0.85.4, Fabric). Le shell RNW est raccordé à `/health`, `/ready`, `/api/v1/demo/status` et `/api/v1/demo/start` du serveur Rust. Le projet natif `windows/` et la compilation MSBuild doivent encore être générés/validés ; les écrans métier restent à porter. egui ne sera retiré qu'après parité et validation de la release.
 - Android actuel : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager. Cible acceptée : React Native natif partageant l'interface métier Windows.
 - Web : PWA et GitHub Pages.
 - SQLite est exclu. PostgreSQL local est la base durable et l'autorité des opérations en magasin. Supabase n'est pas requis pour finaliser une vente locale déjà autorisée.
@@ -119,3 +119,17 @@ Variables GitHub Actions :
 - [Schéma Supabase réel](supabase/README.md)
 - [Architecture PostgreSQL local multiposte](docs/LOCAL_POSTGRESQL.md)
 - [Activation locale et licences hors ligne](docs/LOCAL_LICENSE_ACTIVATION.md)
+
+
+## Migration Windows React Native — état exact
+
+- **Projet :** `apps/desktop-react-native`.
+- **Rendu :** React Native for Windows/Fabric ; aucun navigateur embarqué, WebView/WebView2, Tauri ou egui dans le nouveau client.
+- **Dépendances :** React Native 0.85.3, React Native Windows 0.85.4.
+- **Fonctions réellement raccordées :** santé du serveur, readiness PostgreSQL, lecture de l'état Démo et démarrage de la Démo via l'API Rust locale.
+- **Fonctions non encore migrées :** authentification et pairing, ouverture de caisse, panier/scan, ventes/paiements/tickets, catalogue, mouvements de stock/inventaires, commandes/livraisons, retours/remboursements, achats, rapports/clôtures, imprimantes/scanners/tiroir-caisse et gestion multiposte.
+- **API serveur actuelle :** `GET /health`, `GET /ready`, `GET /api/v1/demo/status`, `POST /api/v1/demo/start`, `GET /api/v1/sync/status`. L'API de synchronisation est protégée par la gate Démo ; il n'existe pas encore de routes transactionnelles POS.
+- **Serveur local :** actuellement limité à `127.0.0.1:8765). TLS LAN, pairing et accès multi-postes ne sont pas encore livrés.
+- **Licence :** aucune protection TPM n'est exigée. Le parcours d'activation commerciale n'est pas encore raccordé au client RNW.
+- **Build :** le projet natif `windows/` est généré par `npm run windows:init` sur Windows avec la toolchain Microsoft. La CI dédiée doit valider sa compilation avant de remplacer l'exécutable egui.
+- **Transition :** `apps/desktop-native` (egui) reste la version distribuable. Aucun binaire RNW n'est déclaré prêt à la production avant parité métier, tests de périphériques et recette.
