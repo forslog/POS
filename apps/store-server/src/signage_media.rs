@@ -16,9 +16,51 @@ use axum::{
 use pos_signage::{MediaAsset, MediaKind, ScheduleMoment, SignageConfig};
 use sha2::{Digest, Sha256};
 
-use crate::AppState;
+use crate::{AppState, SignageMonitorInfo};
 
 const MAX_BYTES: u64 = 200 * 1024 * 1024;
+
+/// Receives a fresh inventory from the native Windows player.
+/// The store server is loopback-only; the admin-facing read route is separately gated.
+pub(crate) async fn update_monitors(
+    State(state): State<AppState>,
+    Json(monitors): Json<Vec<SignageMonitorInfo>>,
+) -> Result<StatusCode, Failure> {
+    if monitors.len() > 32 {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "Inventaire limité à 32 écrans".into()));
+    }
+
+    let mut paths = HashSet::new();
+    for monitor in &monitors {
+        if monitor.device_path.trim().is_empty()
+            || monitor.device_path.len() > 1024
+            || monitor.gdi_name.trim().is_empty()
+            || monitor.gdi_name.len() > 64
+            || monitor.label.trim().is_empty()
+            || monitor.label.len() > 128
+            || !(1..=32_768).contains(&monitor.width)
+            || !(1..=32_768).contains(&monitor.height)
+            || !(-32_768..=32_768).contains(&monitor.x)
+            || !(-32_768..=32_768).contains(&monitor.y)
+            || !paths.insert(monitor.device_path.to_ascii_lowercase())
+        {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Inventaire écran invalide ou chemin périphérique dupliqué".into(),
+            ));
+        }
+    }
+
+    *state.signage_monitors.lock().await = monitors;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Monitor inventory is exposed only through the local admin-token route.
+pub(crate) async fn monitors(
+    State(state): State<AppState>,
+) -> Json<Vec<SignageMonitorInfo>> {
+    Json(state.signage_monitors.lock().await.clone())
+}
 
 type Failure = (StatusCode, String);
 
