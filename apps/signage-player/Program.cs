@@ -97,20 +97,56 @@ static class Server
     }
     public static async Task<string> Media(string sha, bool video)
     {
+        const long maximumBytes = 200L * 1024 * 1024;
         if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) throw new InvalidDataException("SHA-256 invalide");
         Directory.CreateDirectory(Cache);
         var target = Path.Combine(Cache, sha + (video ? ".mp4" : ".img"));
         if (File.Exists(target)) {
-            var old = await File.ReadAllBytesAsync(target);
-            if (Convert.ToHexString(SHA256.HashData(old)).Equals(sha, StringComparison.OrdinalIgnoreCase)) return target;
+            var info = new FileInfo(target);
+            if (info.Length <= maximumBytes) {
+                await using var existing = File.OpenRead(target);
+                var digest = Convert.ToHexString(await SHA256.HashDataAsync(existing));
+                if (digest.Equals(sha, StringComparison.OrdinalIgnoreCase)) return target;
+            }
             File.Delete(target);
         }
-        var bytes = await Http.GetByteArrayAsync("media/" + sha);
-        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Média corrompu");
-        var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        await File.WriteAllBytesAsync(temp, bytes);
-        File.Move(temp, target, true);
-        return target;
+
+        using var response = await Http.GetAsync(
+            "media/" + sha, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is long length && length > maximumBytes)
+            throw new InvalidDataException("Média dépasse la limite locale de 200 Mio");
+
+        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try {
+            await using var input = await response.Content.ReadAsStreamAsync();
+            await using var output = new FileStream(
+                temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[64 * 1024];
+            long total = 0;
+            while (true) {
+                var read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length));
+                if (read == 0) break;
+                total += read;
+                if (total > maximumBytes)
+                    throw new InvalidDataException("Média dépasse la limite locale de 200 Mio");
+                hasher.AppendData(buffer, 0, read);
+                await output.WriteAsync(buffer.AsMemory(0, read));
+            }
+            await output.FlushAsync();
+            output.Flush(true);
+            var actual = Convert.ToHexString(hasher.GetHashAndReset());
+            if (!actual.Equals(sha, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Média corrompu : SHA-256 incorrect");
+            File.Move(temporary, target, true);
+            return target;
+        }
+        catch {
+            if (File.Exists(temporary)) File.Delete(temporary);
+            throw;
+        }
     }
     public static BitmapImage Picture(string path)
     {
