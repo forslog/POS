@@ -38,6 +38,14 @@ The player writes a bounded log file to:
 Cached media is stored under:
 %LOCALAPPDATA%\Forslog\POS\signage\cache
 
+The last-known screen assignments and per-screen playlist snapshots are stored
+under:
+%LOCALAPPDATA%\Forslog\POS\signage\state
+
+This lets the player reopen its last valid layout after a restart when the local
+POS Store Server is temporarily unavailable. Newly added media that is not
+already cached cannot be downloaded while offline.
+
 ## Limitations
 
 - This is a per-user companion player installer, not the POS desktop installer.
