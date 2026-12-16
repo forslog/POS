@@ -59,7 +59,9 @@ Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTT
 - [x] Compte à rebours Démo dans l'en-tête, actualisé chaque seconde.
 - [x] Projet natif `windows/` généré et compilé en Release sur Windows CI.
 - [ ] Pairing, authentification et permissions.
-- [ ] Écran initial QR/PIN et activation commerciale.
+- [ ] Écran QR/PIN et activation commerciale (backend d'émission/vérification non livré).
+- [x] Accueil de première installation, Contact et À propos (coordonnées de support à configurer).
+- [x] Contrôle automatique du serveur local au premier lancement et démarrage de l'essai depuis l'accueil.
 - [ ] Import/export de récupération des données (y compris après expiration).
 - [ ] Ouverture/reprise/clôture de caisse.
 - [ ] Scan, panier, ventes, paiements et tickets.
