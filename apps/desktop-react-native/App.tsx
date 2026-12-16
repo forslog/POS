@@ -42,6 +42,10 @@ export default function App() {
 
   const current = useMemo(() => spaces.find((space) => space.id === active)!, [active]);
 
+  useEffect(() => {
+    void refreshServer();
+  }, []);
+
   // Keep the header and demo panel countdown live between server refreshes.
   // The server remains authoritative: refreshServer rehydrates the exact value.
   useEffect(() => {
