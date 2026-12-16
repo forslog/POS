@@ -51,7 +51,9 @@ pub fn state(elapsed_calendar_seconds: Option<u64>) -> DemoState {
 /// data recovery. Recovery endpoints must be routed outside the business gate.
 pub fn authorize_request(demo_state: DemoState, request: RequestClass) -> Result<(), DemoDenial> {
     match request {
-        RequestClass::Health | RequestClass::LicenseActivation | RequestClass::DataRecovery => Ok(()),
+        RequestClass::Health | RequestClass::LicenseActivation | RequestClass::DataRecovery => {
+            Ok(())
+        }
         RequestClass::Business => match demo_state {
             DemoState::NotStarted => Err(DemoDenial::TrialNotStarted),
             DemoState::Active { .. } => Ok(()),
@@ -91,11 +93,15 @@ mod tests {
         let elapsed_after_three_more_calendar_days_offline = 6 * 24 * 60 * 60;
         assert_eq!(
             state(Some(elapsed_before_shutdown)),
-            DemoState::Active { remaining_seconds: 12 * 24 * 60 * 60 }
+            DemoState::Active {
+                remaining_seconds: 12 * 24 * 60 * 60
+            }
         );
         assert_eq!(
             state(Some(elapsed_after_three_more_calendar_days_offline)),
-            DemoState::Active { remaining_seconds: 9 * 24 * 60 * 60 }
+            DemoState::Active {
+                remaining_seconds: 9 * 24 * 60 * 60
+            }
         );
     }
 
