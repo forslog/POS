@@ -1,11 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BookOpen } from 'lucide-react';
-import { getSupabasePublicRuntimeConfig, saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
+import { saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
 import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
-import { initializeWindowsOAuthCallback, isWindowsNativeApp, signInWithGoogleWindows } from './tauriOAuth';
-import { createLocalSession, getLocalRuntimeStatus, revokeLocalSession, verifyLocalSession, verifySupabaseSession, type LocalRuntimeStatus } from './localRuntime';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
 import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
@@ -29,7 +27,7 @@ export interface OrganizationContextValue {
   membership: Membership;
   memberships: Membership[];
   setOrganizationId: (organizationId: string) => void;
-  localSessionToken: string | null;
+  localSessionToken: null;
 }
 
 const OrganizationContext = createContext<OrganizationContextValue | null>(null);
@@ -139,26 +137,6 @@ function Panel({ children }: { children: ReactNode }) {
   );
 }
 
-function LocalRuntimePanel({ status }: { status: LocalRuntimeStatus | null }) {
-  if (!status) return null;
-  const label = status.state === 'engine_ready'
-    ? 'Moteur prêt'
-    : status.state === 'error'
-      ? 'Erreur'
-      : status.state === 'stopped'
-        ? 'Arrêté'
-        : 'Initialisation';
-  return (
-    <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-3">
-      <div className="flex items-center justify-between gap-3 text-sm font-medium">
-        <span>PostgreSQL local · Windows</span>
-        <span className={status.state === 'engine_ready' ? 'text-emerald-700' : status.state === 'error' ? 'text-red-600' : 'text-amber-700'}>{label}</span>
-      </div>
-      <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{status.message}</p>
-      {status.postgresql_version ? <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">PostgreSQL {status.postgresql_version}</p> : null}
-    </div>
-  );
-}
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(
@@ -210,9 +188,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedMessage, setSeedMessage] = useState('');
   const [hasOperationalStore, setHasOperationalStore] = useState(false);
-  const [localRuntimeStatus, setLocalRuntimeStatus] = useState<LocalRuntimeStatus | null>(null);
-  const [localSessionToken, setLocalSessionToken] = useState<string | null>(null);
-  const localSessionTokenRef = useRef<string | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [supabaseUrlDraft, setSupabaseUrlDraft] = useState('');
   const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
@@ -227,50 +202,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     stateRef.current = checkingState;
     setState(checkingState);
     try {
-      // Windows desktop additionally verifies the bearer token from the native
-      // Rust process against Supabase Auth before loading any account permissions.
-      if (isWindowsNativeApp()) {
-        const config = getSupabasePublicRuntimeConfig();
-        if (!config) throw new Error('Configuration publique Supabase indisponible pour la vérification native.');
-        const { data: currentSession, error: currentSessionError } = await supabase.auth.getSession();
-        if (currentSessionError || !currentSession.session || currentSession.session.user.id !== user.id) {
-          throw new Error('Session Supabase absente ou incohérente dans le client natif.');
-        }
-        const verifiedIdentity = await verifySupabaseSession(
-          config.url,
-          config.publishableKey,
-          currentSession.session.access_token,
-        );
-        if (verifiedIdentity.user_id !== user.id) {
-          throw new Error('L’identité vérifiée par le moteur natif ne correspond pas à la session active.');
-        }
-        let reusableLocalSession = false;
-        const existingToken = localSessionTokenRef.current;
-        if (existingToken) {
-          try {
-            const existingLocalSession = await verifyLocalSession(existingToken);
-            reusableLocalSession = existingLocalSession.user_id === user.id;
-            if (!reusableLocalSession) await revokeLocalSession(existingToken);
-          } catch {
-            reusableLocalSession = false;
-          }
-        }
-        if (!reusableLocalSession) {
-          const localSession = await createLocalSession(
-            config.url,
-            config.publishableKey,
-            currentSession.session.access_token,
-          );
-          if (localSession.user_id !== user.id) {
-            throw new Error('La session POS locale ne correspond pas à l’identité Supabase.');
-          }
-          localSessionTokenRef.current = localSession.token;
-          setLocalSessionToken(localSession.token);
-        }
-      } else {
-        localSessionTokenRef.current = null;
-        setLocalSessionToken(null);
-      }
       const { data: isSystemOwner, error: ownerCheckError } = await supabase.rpc('pos_is_system_owner');
       if (ownerCheckError) throw new Error(`Impossible de vérifier le rôle système : ${ownerCheckError.message}`);
       if (isSystemOwner === true) {
@@ -429,39 +360,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [state.status]);
 
   useEffect(() => {
-    if (!isWindowsNativeApp()) return;
-    void initializeWindowsOAuthCallback((message) => {
-      setState({ status: 'error', message });
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!isWindowsNativeApp()) return;
-    let active = true;
-    const refreshLocalRuntime = async () => {
-      try {
-        const status = await getLocalRuntimeStatus();
-        if (active) setLocalRuntimeStatus(status);
-      } catch (cause) {
-        if (active) {
-          setLocalRuntimeStatus({
-            state: 'error',
-            message: cause instanceof Error ? cause.message : 'État du moteur PostgreSQL local indisponible.',
-            postgresql_version: null,
-            api_url: 'http://127.0.0.1:8765',
-          });
-        }
-      }
-    };
-    void refreshLocalRuntime();
-    const timer = window.setInterval(() => void refreshLocalRuntime(), 2500);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  useEffect(() => {
     // Supabase can return OAuth failures in either the query string or hash.
     // Surface them in the sign-in screen instead of silently showing "signed out".
     const query = new URLSearchParams(window.location.search);
@@ -502,14 +400,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT' || !session?.user) {
         verifiedUserIdRef.current = null;
         stateRef.current = { status: 'signed_out' };
-        const tokenToRevoke = localSessionTokenRef.current;
-        localSessionTokenRef.current = null;
-        setLocalSessionToken(null);
-        if (tokenToRevoke && isWindowsNativeApp()) {
-          void revokeLocalSession(tokenToRevoke).catch(() => {
-            // The local session expires automatically even if shutdown/sign-out races with revocation.
-          });
-        }
         setState({ status: 'signed_out' });
       } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         const current = stateRef.current;
@@ -558,8 +448,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
           throw new Error('Google a authentifié le compte, mais aucune session POS persistante n’a été créée. Réessayez.');
         }
         await refreshSession(sessionData.session.user);
-      } else if (isWindowsNativeApp()) {
-        await signInWithGoogleWindows();
       } else {
         const redirectUrl = new URL(import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0]);
         if (invitationToken) redirectUrl.searchParams.set('invite', invitationToken);
@@ -956,16 +844,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function handleSignOut() {
-    if (localSessionToken) {
-      try { await revokeLocalSession(localSessionToken); } catch (sessionError) {
-        setError(sessionError instanceof Error ? sessionError.message : 'Révocation de la session locale impossible.');
-      }
-      setLocalSessionToken(null);
-    }
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
   }
-
   if (state.status === 'system_owner') {
     return <Panel>
       <style>{`
@@ -1408,7 +1289,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       membership,
       memberships: state.memberships,
       setOrganizationId: setSelectedOrganizationId,
-      localSessionToken,
+      localSessionToken: null,
     };
     if (hasOperationalStore) {
       return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
@@ -1419,7 +1300,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
         Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
       </p>
-      <LocalRuntimePanel status={localRuntimeStatus} />
       <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
         Aucun magasin actif n’est configuré dans cette organisation. Créez les données d’exemple ou configurez un magasin avant d’ouvrir l’espace métier.
       </p>
@@ -1529,7 +1409,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
             : 'Connectez-vous avec votre compte Google. Les droits sont chargés depuis les memberships PostgreSQL.'}
       </p>
     </div>
-    <LocalRuntimePanel status={localRuntimeStatus} />
     {state.status === 'no_membership' ? (
       <MembershipRequestPanel
         displayName={typeof state.user.user_metadata?.full_name === 'string' ? state.user.user_metadata.full_name : undefined}
