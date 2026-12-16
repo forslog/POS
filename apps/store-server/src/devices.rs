@@ -60,7 +60,9 @@ fn digest_matches(expected: &str, candidate: &str) -> bool {
         .as_bytes()
         .iter()
         .zip(candidate.as_bytes())
-        .fold(0_u8, |difference, (left, right)| difference | (left ^ right))
+        .fold(0_u8, |difference, (left, right)| {
+            difference | (left ^ right)
+        })
         == 0
 }
 
@@ -205,20 +207,11 @@ mod tests {
             .request_pairing("terminal-1".into(), "Caisse 1".into())
             .await
             .unwrap();
-        assert!(!registry
-            .authorize("terminal-1", "anything")
-            .await
-            .unwrap());
+        assert!(!registry.authorize("terminal-1", "anything").await.unwrap());
         let token = registry.approve("terminal-1").await.unwrap();
-        assert!(registry
-            .authorize("terminal-1", &token)
-            .await
-            .unwrap());
+        assert!(registry.authorize("terminal-1", &token).await.unwrap());
         registry.revoke("terminal-1").await.unwrap();
-        assert!(!registry
-            .authorize("terminal-1", &token)
-            .await
-            .unwrap());
+        assert!(!registry.authorize("terminal-1", &token).await.unwrap());
         let saved = tokio::fs::read(&path).await.unwrap();
         assert!(!String::from_utf8(saved).unwrap().contains(&token));
         tokio::fs::remove_file(path).await.unwrap();
