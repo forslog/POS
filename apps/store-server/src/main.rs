@@ -166,8 +166,8 @@ impl DemoRuntime {
     }
 
     fn effective_now_unix_seconds(&self) -> u64 {
-        let wall_clock = unix_now_seconds()
-            .max(self.persisted.last_observed_unix_seconds.unwrap_or(0));
+        let wall_clock =
+            unix_now_seconds().max(self.persisted.last_observed_unix_seconds.unwrap_or(0));
         let monotonic_clock = self
             .session_epoch_anchor
             .map(|anchor| {
@@ -186,7 +186,9 @@ impl DemoRuntime {
             return 0;
         }
         self.effective_now_unix_seconds().saturating_sub(
-            self.persisted.started_at_unix_seconds.unwrap_or_else(unix_now_seconds),
+            self.persisted
+                .started_at_unix_seconds
+                .unwrap_or_else(unix_now_seconds),
         )
     }
 
@@ -800,10 +802,7 @@ mod tests {
             state_path: PathBuf::from("unused.json"),
         };
         assert_eq!(runtime.elapsed_seconds(), 4 * 24 * 60 * 60);
-        assert_eq!(
-            runtime.status().remaining_seconds,
-            Some(11 * 24 * 60 * 60)
-        );
+        assert_eq!(runtime.status().remaining_seconds, Some(11 * 24 * 60 * 60));
     }
 
     #[test]
@@ -1025,7 +1024,11 @@ mod tests {
 
     #[tokio::test]
     async fn failed_demo_start_persistence_does_not_leave_trial_started_in_memory() {
-        let root = std::env::temp_dir().join(format!("pos-demo-start-failure-{}-{}", std::process::id(), unix_now_seconds()));
+        let root = std::env::temp_dir().join(format!(
+            "pos-demo-start-failure-{}-{}",
+            std::process::id(),
+            unix_now_seconds()
+        ));
         let state_path = root.join("demo.json");
         tokio::fs::create_dir_all(state_path.with_extension("json.tmp"))
             .await
@@ -1057,7 +1060,9 @@ mod tests {
         assert!(!guard.persisted.started);
         assert_eq!(guard.status().status, "not_started");
         drop(guard);
-        tokio::fs::remove_dir_all(root).await.expect("cleanup test files");
+        tokio::fs::remove_dir_all(root)
+            .await
+            .expect("cleanup test files");
     }
 
     #[tokio::test]
