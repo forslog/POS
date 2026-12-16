@@ -2177,3 +2177,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Le Security Advisor signale toujours 2 endpoints storefront anon et 73 fonctions authenticated : ce sont des alertes d'exposition à examiner individuellement, pas une justification de REVOKE global. Aucun changement SQL durable n'a été exécuté.
 - **Limite / prochaine étape :** cet inventaire statique n'est pas encore l'audit sémantique complet des 73 corps de fonctions, de leurs tables touchées, de leurs contrôles tenant/store, ni des scénarios positifs/négatifs multi-utilisateurs. Le chantier Sécurité PostgreSQL reste ouvert jusqu'à cette revue et aux tests de non-régression. `auth_leaked_password_protection` reste volontairement hors périmètre.
 - **Statut : SECURITY_DEFINER_INVENTORY_READ_ONLY / NO_GRANT_CHANGES / SEMANTIC_REVIEW_AND_MULTI_SESSION_TESTS_OPEN.**
+
+
+## CI React Native Windows — sélection du SDK installé — 16/12/2026
+
+- Le run `49825520961` a confirmé que l'installation npm, le typecheck TypeScript, la génération du projet RNW 0.85 et l'autolinking passent.
+- L'échec natif est précisément `MSB8036` : le template généré cible Windows SDK `10.0.22621.0`, absent de l'image `windows-latest` utilisée par le runner.
+- Le workflow sélectionne désormais la version la plus récente du Windows SDK effectivement installée (avec Include et Lib x64 présents) et retarget les projets générés `.vcxproj`, `.wapproj` et `.props` avant compilation. Aucun fichier applicatif généré n'est commité.
+- Cette adaptation doit être confirmée par un nouveau run CI ; elle ne vaut pas preuve de compilation réussie tant que le job natif n'est pas vert.
