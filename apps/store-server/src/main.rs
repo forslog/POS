@@ -34,6 +34,7 @@ pub(crate) struct SignageMonitorInfo {
     pub width: i32,
     pub height: i32,
     pub primary: bool,
+    #[serde(default)]
     pub observed_at_unix_seconds: u64,
 }
 
