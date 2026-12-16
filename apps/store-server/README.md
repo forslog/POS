@@ -40,19 +40,21 @@ Les migrations cloud `20261212135848_pos_transactional_register_and_sales.sql`, 
 Avant de les porter, le serveur local doit posséder son propre modèle d'identité/session de poste + utilisateur, son mapping organisation/magasin, ses rôles/scopes et une couche de migrations locale versionnée. Les opérations métier doivent être réécrites en transactions SQL locales à partir des mêmes invariants métier, et non exposées comme proxy des RPC cloud. Les tests doivent couvrir isolation multi-tenant, refus sans session, rôle/scopes, concurrence caisse/stock, idempotence et reprise après crash. Aucun changement Supabase ni schéma local n'est appliqué par cette étape d'audit.
 
 
-## Comptes locaux hors ligne et liaison cloud différée
+## Comptes locaux, identité cloud facultative et administration
 
-Le compte utilisateur local est une identité autonome du magasin : sa création, son authentification et son utilisation quotidienne ne doivent pas dépendre d'Internet, de Supabase Auth ni d'un appel cloud. Un administrateur autorisé peut créer un compte depuis le serveur local, définir son rôle et ses périmètres organisation/magasin, puis l'utilisateur peut se connecter hors ligne.
+Le compte utilisateur local est autonome : sa création, son authentification et son utilisation ne dépendent ni d'Internet ni de Supabase Auth. Un administrateur local autorisé peut créer un utilisateur avec identifiant, mot de passe, nom, rôle et périmètres organisation/magasin. Un compte peut rester local pendant toute sa durée de vie.
 
-Quand le cloud redevient disponible, le compte local peut être lié explicitement à une identité Supabase existante. La liaison doit être prouvée par une authentification cloud valide (ou un code de liaison à usage unique émis après cette authentification), jamais déduite du seul nom, e-mail ou téléphone. La liaison enregistre un identifiant cloud stable unique et un état de synchronisation ; elle ne remplace ni le mot de passe local ni les événements/audits locaux. Les conflits de rôle et de périmètre sont résolus par une règle explicite côté serveur, avec refus par défaut et journalisation. Les comptes non liés continuent de fonctionner localement.
+Le rattachement cloud est facultatif et peut être effectué à la création ou plus tard. Les méthodes acceptées sont Google Sign-In et compte cloud e-mail/mot de passe, y compris le rattachement d'une identité cloud existante. La liaison exige une authentification cloud réellement vérifiée ou un code de liaison à usage unique délivré après cette authentification ; aucune correspondance automatique par nom, e-mail ou téléphone. Le compte local et son secret local restent distincts des identifiants cloud.
 
-Invariants de sécurité à livrer avant activation :
-- mot de passe local haché avec un algorithme dédié aux mots de passe (Argon2id), jamais stocké en clair ni réutilisé comme secret cloud ;
-- sessions locales opaques, stockées sous forme de hash, expirables et révocables ; aucune autorisation ne découle du seul fait d'avoir une session ;
-- rôles/scopes et appartenance tenant/magasin vérifiés côté Rust pour chaque opération ;
-- liaison cloud atomique, idempotente et auditée, avec unicité de l'identité cloud par tenant ; aucune fusion automatique de comptes ;
-- file d'attente locale pour la liaison/synchronisation, reprise après coupure et traitement des collisions sans perte d'opérations ;
-- procédure administrateur de déliaison/réassociation et récupération contrôlée du compte ;
-- aucun client ne communique directement avec PostgreSQL ou Supabase pour les opérations métier.
+Cycle de vie et opérations d'administration à fournir :
+- création locale hors ligne et connexion locale ; compte cloud facultatif (Google ou e-mail/mot de passe) et liaison/déliaison ultérieure ;
+- changement de mot de passe avec session valide ; récupération cloud par e-mail lorsque le cloud est joignable ; procédure locale de récupération/réinitialisation par administrateur autorisé lorsque le magasin est hors ligne ;
+- modification des informations de profil, rôle et périmètres, avec contrôle d'autorisation côté serveur et journal d'audit ;
+- révocation de toutes les sessions locales, désactivation/réactivation du compte, déliaison cloud et suppression logique contrôlée ;
+- suppression/désactivation d'une identité cloud via le flux cloud approprié et autorisé, sans prétendre qu'une révocation cloud est une suppression locale ;
+- conservation des références d'auteur dans les ventes, paiements, mouvements de stock et audits. La suppression d'un utilisateur ne supprime jamais l'historique métier ;
+- traitement idempotent des liaisons en attente, reprise après coupure, conflits explicites et aucune perte d'événements locaux.
 
-**Statut : EXIGENCE PRODUIT VALIDÉE / SCHÉMA, API, AUTHENTIFICATION LOCALE, PARCOURS RNW ET SYNCHRONISATION DE LIAISON NON IMPLÉMENTÉS.**
+Règles de sécurité : mots de passe locaux hachés avec Argon2id ; jetons de session opaques et stockés hashés ; secrets Google/cloud jamais stockés dans le profil local ; permissions et périmètres vérifiés par Rust à chaque opération ; suppression logique et anonymisation contrôlée plutôt que suppression en cascade des références historiques. La réinitialisation locale hors ligne est réservée à un administrateur autorisé et doit révoquer les sessions de l'utilisateur.
+
+**État réel au 16/12/2026 :** seule une table de sessions expérimentale existe dans une migration historique sous src-tauri/migrations ; elle ne comporte pas encore de table utilisateurs, de relation tenant/magasin, ni de flux de connexion/création/liaison. Le serveur Rust indépendant n'expose aucune API de gestion de comptes. Toutes les fonctions listées ci-dessus sont des exigences validées, pas des fonctions livrées.
