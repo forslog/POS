@@ -19,6 +19,40 @@ using Screen = System.Windows.Forms.Screen;
 
 namespace Pos.Signage;
 
+static class PlayerLog
+{
+    static readonly object Gate = new();
+    static readonly string DirectoryPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Forslog", "POS", "signage", "logs");
+    static readonly string FilePath = Path.Combine(DirectoryPath, "player.log");
+    const long MaximumLogBytes = 2 * 1024 * 1024;
+
+    public static void Write(string message)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                Directory.CreateDirectory(DirectoryPath);
+                var info = new FileInfo(FilePath);
+                if (info.Exists && info.Length >= MaximumLogBytes)
+                {
+                    var previous = FilePath + ".1";
+                    if (File.Exists(previous)) File.Delete(previous);
+                    File.Move(FilePath, previous);
+                }
+                File.AppendAllText(FilePath,
+                    $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}");
+            }
+        }
+        catch
+        {
+            // Diagnostics must never terminate or block signage playback.
+        }
+    }
+}
+
 static class Server
 {
     static readonly HttpClient Http = new() { BaseAddress = new Uri("http://127.0.0.1:8765/api/v1/signage/player/"), Timeout = TimeSpan.FromMinutes(5) };
@@ -128,7 +162,7 @@ sealed class PlayerWindow : Window
                 Reveal(new Image { Source = Server.Picture(path), Stretch = fit });
                 Retry(Math.Clamp(item.GetProperty("seconds").GetInt32(), 1, 86400));
             }
-        } catch (Exception error) { Console.Error.WriteLine(error); if (mine == generation) Retry(3); }
+        } catch (Exception error) { PlayerLog.Write(error); if (mine == generation) Retry(3); }
     }
 
     async void DrawBanners()
@@ -146,7 +180,7 @@ sealed class PlayerWindow : Window
             banners.Children.Add(box);
             if (banner.GetProperty("logo_sha").ValueKind == JsonValueKind.String) {
                 var logo = new Image { Height = size * 2.5, Stretch = Stretch.Uniform }; box.Child = logo;
-                try { var path = await Server.Media(Value("logo_sha"), false); if (mine == generation) logo.Source = Server.Picture(path); } catch (Exception ex) { Console.Error.WriteLine(ex); }
+                try { var path = await Server.Media(Value("logo_sha"), false); if (mine == generation) logo.Source = Server.Picture(path); } catch (Exception ex) { PlayerLog.Write(ex); }
                 continue;
             }
             var block = new TextBlock { FontSize = size, FontWeight = FontWeights.SemiBold,
@@ -195,7 +229,7 @@ static class Program
         IReadOnlyDictionary<string, IReadOnlyList<string>> monitorPaths;
         try { monitorPaths = DisplayConfig.GetMonitorPathsByGdiName(); }
         catch (Exception error) {
-            Console.Error.WriteLine("DisplayConfig enumeration failed; physical display assignments are held: " + error);
+            PlayerLog.Write("DisplayConfig enumeration failed; physical display assignments are held: " + error);
             monitorPaths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         }
         var wanted = new HashSet<string>();
@@ -204,7 +238,7 @@ static class Program
             var id = display.GetProperty("id").GetString()!;
             var screen = Find(display.GetProperty("selector"), monitorPaths, claimedDeviceNames);
             if (screen is null) {
-                Console.Error.WriteLine($"Signage display '{id}' is unavailable or conflicts with another assignment; assignment remains stored.");
+                PlayerLog.Write($"Signage display '{id}' is unavailable or conflicts with another assignment; assignment remains stored.");
                 continue;
             }
             claimedDeviceNames.Add(screen.DeviceName);
@@ -219,9 +253,18 @@ static class Program
     static void Main()
     {
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
-        using var mutex = new Mutex(true, "ForslogPosSignage", out var first); if (!first) return;
+        PlayerLog.Write("Native signage player starting.");
+        using var mutex = new Mutex(true, "ForslogPosSignage", out var first);
+        if (!first) { PlayerLog.Write("Another signage player instance is already running; exiting."); return; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Startup += async (_, _) => { while (true) { try { await Reconcile(); } catch (Exception error) { Console.Error.WriteLine(error); } await Task.Delay(TimeSpan.FromSeconds(5)); } };
+        app.Startup += async (_, _) => {
+            while (true) {
+                try { await Reconcile(); }
+                catch (Exception error) { PlayerLog.Write("Reconciliation failed: " + error); }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        };
+        app.Exit += (_, _) => PlayerLog.Write("Native signage player stopped.");
         app.Run();
     }
 }
