@@ -8,14 +8,11 @@
     "dev:web": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "node -e \"const fs=require('node:fs'); for (const p of ['dist','src-tauri/target']) fs.rmSync(p,{recursive:true,force:true})\"",
+    "clean": "node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test src/domain/*.test.ts scripts/*.test.mjs",
     "android:prepare": "node scripts/prepare-android.mjs",
     "android:sync": "cap sync android",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "npm run tauri:icon && tauri build",
-    "tauri:icon": "npm run generate:brand-assets && tauri icon public/pwa-512x512.png --output src-tauri/icons --fit contain",
     "generate:brand-assets": "node scripts/generate-brand-assets.mjs",
     "prebuild": "npm run generate:brand-assets"
   },
@@ -30,10 +27,7 @@
     "motion": "^12.23.24",
     "@capacitor/core": "^8.0.0",
     "@capacitor/android": "^8.0.0",
-    "@capgo/capacitor-social-login": "^8.0.0",
-    "@tauri-apps/api": "^2.9.0",
-    "@tauri-apps/plugin-deep-link": "^2.4.0",
-    "@tauri-apps/plugin-shell": "^2.3.0"
+    "@capgo/capacitor-social-login": "^8.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -46,7 +40,6 @@
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0",
     "@capacitor/cli": "^8.0.0",
-    "@tauri-apps/cli": "^2.9.0",
     "@capacitor/assets": "^4.0.0",
     "sharp": "^0.35.5"
   }
