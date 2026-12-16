@@ -120,3 +120,12 @@ The protected local-admin API also exposes `GET /api/v1/devices/audit`. It retur
 Router-level regression tests cover the fail-closed behavior when `POS_LOCAL_ADMIN_TOKEN` is absent (HTTP 503), rejection of missing/incorrect admin credentials (HTTP 401), successful access with the configured token, and the separation of the unauthenticated loopback pairing-request endpoint (HTTP 202). These tests are added to CI; their result must be checked on the resulting workflow run before treating them as verified.
 
 The loopback-only bind restriction remains mandatory. These tests do not establish LAN readiness, TLS, client credential storage, rate limiting, named administrator identity, or end-to-end revocation.
+
+
+## Atomic persistence of device lifecycle changes
+
+Device approval, revocation, disable/reactivate, rename, and pairing requests are now applied to a cloned candidate registry. The candidate is written and synced to the temporary file, then atomically replaces the registry file; only after that succeeds is the candidate published in memory. A failed write therefore does not leave a credential newly active in memory without a durable record, nor does it clear a credential in memory while leaving the old authorization on disk to reappear after restart.
+
+A regression test deliberately makes the registry parent path unwritable (a regular file) and verifies that failed approval remains Pending and failed revocation leaves the prior credential valid in both memory and the last durable file.
+
+**CI verification:** on commit `d2438fa1f0bce6fe1c8d8feadd49a4914f73e23d`, the dedicated store-server workflow passed formatting, tests, and optimized Release build. Compiler warnings about the not-yet-wired license module remain non-fatal; this is not evidence that signed licensing is integrated into business-route enforcement.
