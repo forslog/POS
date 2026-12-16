@@ -375,6 +375,14 @@ static class Program
             PlayerLog.Write("DisplayConfig enumeration failed; physical display assignments are held: " + error);
             monitorPaths = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         }
+        if (!displayConfigAvailable) {
+            PlayerLog.Write("Holding current signage windows because monitor enumeration is temporarily unavailable.");
+            return;
+        }
+        if (monitorPaths.Count == 0 && Screen.AllScreens.Length > 0) {
+            PlayerLog.Write("Holding current signage windows because DisplayConfig returned no physical monitor paths.");
+            return;
+        }
         if (displayConfigAvailable) {
             var inventory = new List<object>();
             foreach (var monitor in Screen.AllScreens) {
