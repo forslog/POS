@@ -12,6 +12,12 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet publish apps/signage-player -c Release -r win-x64 --self-contained -o out
+      - name: Add per-user install and uninstall scripts
+        shell: pwsh
+        run: |
+          Copy-Item apps/signage-player/install.ps1 out/install.ps1
+          Copy-Item apps/signage-player/uninstall.ps1 out/uninstall.ps1
+          Copy-Item apps/signage-player/README.md out/README.md
       - uses: actions/upload-artifact@v4
         with:
           name: pos-signage-player-win-x64
