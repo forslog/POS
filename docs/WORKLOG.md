@@ -2052,3 +2052,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - **Statut : CI_REPAIR_PUSHED / LOCAL_ADMIN_GATE_IMPLEMENTED / STORE_SERVER_CI_PENDING.** La compilation/test CI doit confirmer les modifications avant d'annoncer un résultat vert. L'UI d'administration native, TLS, rate limiting, audit persistant, découverte LAN, client credential storage, réactivation/renommage/désactivation et fencing restent ouverts.
 
 - Après le premier run du durcissement, rustfmt a signalé deux ajustements de mise en forme dans le middleware administrateur ; ils ont été corrigés sur main (commit 90c2886). Le nouveau run correspondant est attendu ; aucun statut vert n'est revendiqué à cette étape.
+
+
+## Cycle de vie des postes et traçabilité locale — 16/12/2026
+
+- Ajout des états `disabled` et des opérations renommage, désactivation et réactivation explicite. La réactivation d'un poste désactivé/révoqué le replace en attente ; une nouvelle approbation est obligatoire pour émettre un nouveau justificatif.
+- L'approbation est désormais limitée aux postes `pending`, afin d'empêcher la rotation accidentelle d'un secret actif par un second clic.
+- Ajout d'événements d'audit persistés avec horodatage, action, cible et marqueur d'acteur administrateur local.
+- Routes protégées par `POS_LOCAL_ADMIN_TOKEN` : `POST /api/v1/devices/rename`, `/disable`, `/reactivate`.
+- Tests unitaires du cycle de vie : invalidation immédiate du secret, réactivation en attente, nouvelle approbation, révocation et conservation de l'audit.
+- Limites non levées : acteur d'audit non nominatif, journal JSON non inviolable, registre non multi-processus, absence d'UI native, stockage sécurisé côté client, limitation de débit, TLS, découverte LAN, identité d'installation stable, fencing et tests E2E. Le serveur reste loopback-only.
+- **Statut : DEVICE_LIFECYCLE_IMPLEMENTED_PENDING_CI / LAN_PAIRING_NOT_READY.**
