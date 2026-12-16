@@ -1,3 +1,15 @@
+## Validation Windows RNW et audit activation — 16/12/2026
+
+- HEAD vérifié sur `main` : `a6dd2760a9758db07673b48017db96a36e117c51`.
+- CI intégrée `49884635607` : jobs Web/TypeScript/tests domaine, Android debug, validation Rust et React Native Windows natif terminés `success`.
+- Le job Windows a passé l'installation, le typecheck, la génération RNW, le retarget du SDK installé, la compilation Release, la vérification de l'exécutable et l'upload.
+- Artefacts non expirés : `windows-react-native-release` (130 166 octets) et `android-debug-apk` (10 915 886 octets). Le premier est un artefact d'exécutable, **pas un paquet MSIX installable ni une release publiée**.
+- Audit activation : `apps/store-server/src/license.rs` contient un vérificateur Ed25519 avec contrôles installation, empreinte de clé, nonce, quotas et validité temporelle, ainsi que des tests unitaires. Mais `main.rs` ne l'appelle pas : la gate métier est encore fondée uniquement sur l'état Démo. Aucun endpoint de challenge/import de licence, stockage durable d'entitlement, empreinte issue d'un fournisseur matériel, ni raccordement UI QR/PIN n'est livré.
+- Il est interdit de contourner cette lacune en acceptant une licence non vérifiée ou en affichant un QR/PIN statique. La clé privée de signature doit rester hors du client et du dépôt ; la validation de l'activation exige un protocole de challenge à usage unique, un stockage protégé, une politique anti-rejeu/limitation d'essais et une stratégie de révocation/grâce hors ligne.
+- Les rubriques Caisse, Catalogue, Stock, Commandes et Rapports restent des espaces de navigation, pas des parcours transactionnels. Les API métier locales, pairing/session, import/export de récupération, PostgreSQL local provisionné, sauvegarde/restauration et synchronisation ne sont pas terminés.
+- **Statut : RNW_NATIVE_RELEASE_BUILD_VERIFIED / MSIX_PACKAGING_OPEN / LICENSE_VERIFIER_PRESENT_BUT_NOT_WIRED / BUSINESS_PARITY_OPEN.**
+- Prochaine tranche Windows : concevoir et tester le protocole d'activation complet et son stockage sûr ; produire puis installer/mettre à jour/désinstaller un MSIX sur runner Windows ; ensuite construire les API métier et leurs écrans RNW. Digital Signage reste un chantier distinct et ne doit pas retarder cette clôture.
+
 
 
 ## Compte à rebours Démo dans l'en-tête Windows RN — 16/12/2026
