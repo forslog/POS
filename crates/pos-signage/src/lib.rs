@@ -60,6 +60,8 @@ pub struct Campaign {
     pub starts_at_unix: Option<i64>,
     pub ends_at_unix: Option<i64>,
     pub windows: Vec<ScheduleWindow>,
+    #[serde(default)]
+    pub display_ids: Vec<String>,
     pub playlist_id: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +102,7 @@ pub enum ConfigError {
     DuplicateId(&'static str, String),
     MissingPlaylist(String),
     MissingMedia(String),
+    UnknownDisplay(String),
     InvalidSchedule(String),
     InvalidCampaignRange(String),
     InvalidMedia(String),
@@ -130,6 +133,17 @@ impl SignageConfig {
         if self.timezone.trim().is_empty() { return Err(ConfigError::InvalidTimezone); }
         unique_ids(self.displays.iter().map(|x| x.id.as_str()), "display")?;
         unique_ids(self.campaigns.iter().map(|x| x.id.as_str()), "campaign")?;
+        let mut selectors = HashSet::new();
+        for display in &self.displays {
+            let key = match &display.selector {
+                DisplaySelector::DevicePath(path) => format!("device:{}", path.to_ascii_lowercase()),
+                DisplaySelector::Primary => "primary".to_string(),
+                DisplaySelector::AnySecondary => "any_secondary".to_string(),
+            };
+            if !selectors.insert(key.clone()) {
+                return Err(ConfigError::DuplicateId("display_selector", key));
+            }
+        }
         unique_ids(self.playlists.iter().map(|x| x.id.as_str()), "playlist")?;
         unique_ids(self.media.iter().map(|x| x.id.as_str()), "media")?;
 
@@ -162,7 +176,17 @@ impl SignageConfig {
                 }
             }
         }
+        let display_ids: HashSet<&str> = self.displays.iter().map(|display| display.id.as_str()).collect();
         for campaign in &self.campaigns {
+            let mut targeted = HashSet::new();
+            for display_id in &campaign.display_ids {
+                if !targeted.insert(display_id.as_str()) {
+                    return Err(ConfigError::DuplicateId("campaign_display", display_id.clone()));
+                }
+                if !display_ids.contains(display_id.as_str()) {
+                    return Err(ConfigError::UnknownDisplay(display_id.clone()));
+                }
+            }
             if !playlists.contains(campaign.playlist_id.as_str()) {
                 return Err(ConfigError::MissingPlaylist(campaign.playlist_id.clone()));
             }
@@ -172,7 +196,7 @@ impl SignageConfig {
             }
             for window in &campaign.windows {
                 if !(1..=7).contains(&window.weekday) || window.start_second >= 86_400
-                    || window.end_second > 86_400 || window.start_second >= window.end_second {
+                    || window.end_second > 86_400 || window.start_second == window.end_second {
                     return Err(ConfigError::InvalidSchedule(campaign.id.clone()));
                 }
             }
@@ -188,7 +212,7 @@ impl SignageConfig {
         let campaign = self.campaigns.iter()
             .filter(|c| c.enabled && campaign_is_active(c, moment))
             .filter(|c| self.playlists.iter().any(|p| p.id == c.playlist_id && p.enabled))
-            .filter(|c| display.playlist_id.as_ref().map_or(true, |id| id == &c.playlist_id))
+            .filter(|c| c.display_ids.is_empty() || c.display_ids.iter().any(|id| id == display_id))
             .max_by(|a, b| a.priority.cmp(&b.priority).then_with(|| b.id.cmp(&a.id)));
         if let Some(c) = campaign {
             return Some(PlaybackSelection { playlist_id: c.playlist_id.clone(), campaign_id: Some(c.id.clone()) });
@@ -211,7 +235,15 @@ fn campaign_is_active(c: &Campaign, m: &ScheduleMoment) -> bool {
     if c.starts_at_unix.is_some_and(|start| m.unix_seconds < start)
         || c.ends_at_unix.is_some_and(|end| m.unix_seconds >= end) { return false; }
     c.windows.is_empty() || c.windows.iter().any(|w| {
-        w.weekday == m.weekday && m.second_of_day >= w.start_second && m.second_of_day < w.end_second
+        if w.start_second < w.end_second {
+            w.weekday == m.weekday
+                && m.second_of_day >= w.start_second
+                && m.second_of_day < w.end_second
+        } else {
+            let previous_weekday = if m.weekday == 1 { 7 } else { m.weekday - 1 };
+            (w.weekday == m.weekday && m.second_of_day >= w.start_second)
+                || (w.weekday == previous_weekday && m.second_of_day < w.end_second)
+        }
     })
 }
 
