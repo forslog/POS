@@ -167,3 +167,12 @@ unlicensed, demo_active, demo_expired, activation_pending, active, offline_grace
 - Les données locales restent conservées intactes ; le verrouillage n'entraîne ni suppression ni chiffrement automatique. Leur accès applicatif reprend après activation valide.
 - Le quota de 3 postes est confirmé ; le comptage exact (serveur hôte inclus ou trois terminaux clients en plus du serveur) reste à préciser avant de figer le contrôle de capacité.
 - Critères de test : autoriser au plus trois postes selon la règle de comptage validée ; refuser le poste suivant ; à l'expiration, refuser toutes les requêtes métier et LAN, y compris depuis des sessions déjà ouvertes ; conserver uniquement l'activation ; vérifier qu'aucune donnée n'est supprimée.
+
+## Précision finale — quota Démo de trois appareils, serveur inclus — 16/12/2026
+
+- Le quota Démo est fixé à **3 appareils au total, serveur hôte compris** : le serveur compte comme un appareil ; deux postes clients LAN au maximum peuvent donc s'y connecter.
+- Le quatrième appareil est refusé. Les appareils doivent être identifiés et enrôlés individuellement ; une simple valeur envoyée par le client ne constitue pas une identité fiable.
+- Cette règle remplace toute interprétation antérieure laissant le comptage serveur/clients indéterminé.
+- À expiration des 15 jours, toutes les fonctions métier sont bloquées sur le serveur et les terminaux LAN, y compris import/export depuis l'application. Seul le parcours d'activation et les endpoints techniques minimaux de santé restent accessibles. Les données restent stockées intactes.
+- Le quota commercial d'une licence active est indépendant du quota fixe de Démo.
+- Une première politique Rust pure et testée est ajoutée dans `apps/store-server/src/demo_policy.rs` : durée, fenêtre active/expirée, classes de requêtes et limite de trois appareils. Elle n'est pas encore branchée à une persistance, à un registre matériel ou au middleware HTTP ; elle ne constitue donc pas encore un verrouillage runtime.
