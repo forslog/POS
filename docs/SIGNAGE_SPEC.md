@@ -1,6 +1,6 @@
 # Digital Signage — spécification produit et contrat technique
 
-- Statut : M0 contrat fonctionnel et domaine initial
+- Statut : M0 contrat fonctionnel et domaine initial ; première tranche M2 API de configuration locale
 - Cible : Windows natif React Native Windows + processus player natif séparé
 - Stockage autoritaire : PostgreSQL local via POS Store Server
 - Synchronisation cloud : serveur Rust uniquement ; médias dans le stockage objet Supabase
@@ -129,7 +129,7 @@ Le superviseur redémarre un player isolé avec backoff ; il ne redémarre jamai
 
 - M0 contrat et spécification : en cours.
 - M1 moteur de règles/playlist portable : en cours.
-- M2 persistance PostgreSQL et API Rust : à faire.
+- M2 persistance PostgreSQL et API Rust : API config/audit ajoutée ; migration locale et recette API encore requises.
 - M3 découverte native multi-moniteurs et fenêtres : à faire.
 - M4 décodage natif image/vidéo et supervision : à faire.
 - M5 console RNW : à faire.

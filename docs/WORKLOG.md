@@ -2249,3 +2249,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - La CI initiale du nettoyage a échoué sur les imports Tauri manquants ; les imports et modules orphelins ont ensuite été retirés. Une nouvelle CI est nécessaire sur le dernier HEAD pour valider l'ensemble.
 - **Statut : TAURI_BACKEND_AND_AUTH_REMOVED / SQL_MIGRATIONS_EXTRACTED / RNW_ONLY_WINDOWS_UI / CI_REVALIDATION_PENDING.**
 - Restes ouverts : intégrer les migrations au cycle de vie du serveur avec procédure de sauvegarde/restauration ; fournir un packaging RNW installable (MSIX) ; remplacer le shell RNW par l'accueil QR/PIN et les parcours métier ; assurer l'offline-first et la synchronisation.
+
+
+## Digital Signage — persistance locale et API de configuration — 16/12/2026
+
+- Le commit de domaine multi-écrans 2449884 est bien ancêtre de main. Ses workflows CI ont été annulés par des pushes suivants ; aucun résultat vert n'est revendiqué pour ce SHA.
+- Ajout de la migration locale 20261216190000_digital_signage_config.sql : configuration singleton par installation, révision monotone, journal d'audit, index et grants pos_app.
+- Ajout des routes Rust protégées par POS_LOCAL_ADMIN_TOKEN : lecture config, remplacement transactionnel avec contrôle expected_revision et lecture des 100 derniers événements.
+- Validation obligatoire via pos-signage::SignageConfig::validate() avant écriture. Les conflits renvoient HTTP 409 ; les configurations invalides HTTP 422. Configuration et audit partagent la même transaction.
+- Dépendance locale pos-signage raccordée au store-server.
+- La migration locale n'est pas auto-appliquée au démarrage ; elle doit être appliquée avec la procédure PostgreSQL avant utilisation. L'API échoue fermée si le schéma manque.
+- Non livré : console RNW, inventaire natif DisplayConfig, fenêtres Win32, décodage WIC/Media Foundation, player isolé, cache offline et sync Supabase. Le serveur reste loopback-only.
+- Statut : SIGNAGE_LOCAL_CONFIG_API_IMPLEMENTED / MIGRATION_PENDING / CI_PENDING / NATIVE_PLAYER_NOT_STARTED.

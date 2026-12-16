@@ -131,3 +131,15 @@ Device approval, revocation, disable/reactivate, rename, and pairing requests ar
 A regression test deliberately makes the registry parent path unwritable (a regular file) and verifies that failed approval remains Pending and failed revocation leaves the prior credential valid in both memory and the last durable file.
 
 **CI verification:** on commit `d2438fa1f0bce6fe1c8d8feadd49a4914f73e23d`, the dedicated store-server workflow passed formatting, tests, and optimized Release build. Compiler warnings about the not-yet-wired license module remain non-fatal; this is not evidence that signed licensing is integrated into business-route enforcement.
+
+
+## Digital signage — API de configuration locale
+
+Migration : apps/store-server/migrations/20261216190000_digital_signage_config.sql. Elle crée une configuration locale singleton avec révision optimiste et journal d'audit.
+
+Routes protégées par POS_LOCAL_ADMIN_TOKEN via x-pos-admin-token :
+- GET /api/v1/signage/config : configuration et révision ;
+- PUT /api/v1/signage/config : remplacement atomique après validation, corps expected_revision + config ;
+- GET /api/v1/signage/audit : 100 dernières modifications.
+
+Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HTTP 422. Configuration et audit sont écrits dans la même transaction. La migration doit être appliquée avant utilisation. Le serveur reste loopback-only. Cette tranche ne fournit pas encore le player natif, la détection des moniteurs, les médias ni la console RNW.
