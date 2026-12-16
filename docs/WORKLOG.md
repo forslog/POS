@@ -2212,3 +2212,17 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Sécurité inchangée : API HTTP loopback-only ; aucune ouverture LAN tant que TLS, pairing, authentification utilisateur et fencing ne sont pas implémentés.
 - Commit code : `7d3d656244c0bfaef28670c2c5f72e8043e565af`. Documentation : `a0403a04e7e1fc7baca3330878648aec50ef95ea`. CI de cette tranche à confirmer.
 - **Statut : STORE_SERVER_PLATFORM_STATE_PATH_IMPLEMENTED / CI_PENDING / WINDOWS_SERVICE_PROVISIONING_OPEN.**
+
+
+## Validation du répertoire de données plateforme du serveur magasin — 16/12/2026
+
+- Implémentation sur `main` : `7d3d656244c0bfaef28670c2c5f72e8043e565af`.
+- Correction de formatage/configuration : `17562a6532d94eb8e97d9cc7e775b4ff55913b5d`.
+- Répertoire par défaut stable : `%PROGRAMDATA%/Forslog/POS` sous Windows ; `$XDG_STATE_HOME/forslog-pos` ou `$HOME/.local/state/forslog-pos` sous Unix ; `POS_STORE_DATA_DIR` permet le provisionnement explicite. Les overrides individuels sont conservés.
+- Aucun déplacement automatique des anciens fichiers : les chemins historiques doivent être migrés avec sauvegarde contrôlée ou configurés explicitement.
+- CI dédiée serveur `49868658590` : formatage, tests et build Release PASS.
+- CI intégrée `49868658236` : Web, Android, React Native Windows Release et Rust/egui Windows PASS ; artefacts Windows et Android présents.
+- Déploiement Pages `49868658592` : build et publication PASS.
+- **Statut : STORE_SERVER_PLATFORM_STATE_PATH_VERIFIED / CI_GREEN.**
+- **Limites M1 encore ouvertes :** installation et supervision Windows Service, provisionnement PostgreSQL local, readiness réelle du service au démarrage, sauvegarde/restauration et migration contrôlée des anciens fichiers. Le serveur reste loopback-only.
+- **M2 non commencé :** les RPC Supabase transactionnelles existantes ne sont pas directement portables (elles dépendent de `auth.uid()` et du contexte JWT). Il faut d'abord définir l'identité/session locale, les rôles et périmètres, puis porter les invariants transactionnels en SQL local ; aucun proxy de RPC Supabase ne doit être exposé.
