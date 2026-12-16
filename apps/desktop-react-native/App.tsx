@@ -171,6 +171,7 @@ export default function App() {
             </View>
           )}
           {active !== 'contact' && active !== 'apropos' && (
+          <>
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>État du serveur magasin</Text>
             <Text style={styles.panelCopy}>Le client interroge l’API Rust locale. Les données métier ne sont pas envoyées directement à Supabase par cette application.</Text>
@@ -205,9 +206,10 @@ export default function App() {
 
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Écrans métier à migrer</Text>
-            <Text style={styles.panelCopy}>La navigation est posée, mais ces rubriques ne sont pas encore des écrans métier fonctionnels. Elles seront raccordées aux API transactionnelles Rust au fur et à mesure du portage depuis egui.</Text>
-            <Text style={styles.warning}>Aucune vente, paiement, modification de stock ou clôture fictive n’est proposée. Le binaire egui existant reste la version de production jusqu’à la validation complète de cette migration.</Text>
+            <Text style={styles.panelCopy}>La navigation est posée, mais ces rubriques ne sont pas encore des écrans métier fonctionnels. Elles seront raccordées aux API transactionnelles du serveur magasin au fil de la migration.</Text>
+            <Text style={styles.warning}>Aucune vente, paiement, modification de stock ou clôture fictive n’est proposée. La version Windows native reste en préversion jusqu’à la validation complète de cette migration.</Text>
           </View>
+          </>
           )}
         </ScrollView>
       </View>
