@@ -37,7 +37,7 @@ Ne jamais placer de clé service_role, sb_secret, secret Google OAuth ou secret 
 - **Synchronisation** : outbox/inbox idempotentes, reprise après panne, détection des conflits et acquittement uniquement après persistance distante vérifiée.
 - **E-commerce** : les commandes distantes restent en attente jusqu'à acceptation et réservation par le POS local. Un stock affiché en ligne n'est pas une réservation ferme tant que le POS ne l'a pas confirmée.
 - **Android / LAN** : les terminaux Android doivent passer par une API locale authentifiée. Aucun client ne se connecte directement au port PostgreSQL.
-- **État technique actuel** : le runtime démarre PostgreSQL local et expose uniquement `/health` sur `127.0.0.1:8765`. La session locale (hash du jeton, TTL et révocation) existe, mais elle ne confère pas encore d'autorisation tenant/magasin. Le serveur n'écoute pas sur le LAN ; les routes métier, le pairing et la synchronisation transactionnelle restent non livrés.
+- **État technique actuel** : le runtime démarre PostgreSQL local et expose `/health`, `/ready`, `/api/v1/demo/status`, `/api/v1/demo/start` et `/api/v1/sync/status` sur `127.0.0.1:8765`. La session locale (hash du jeton, TTL et révocation) existe, mais elle ne confère pas encore d'autorisation tenant/magasin. Le serveur n'écoute pas sur le LAN ; les routes transactionnelles de caisse/stock, le pairing et la synchronisation métier restent non livrés.
 - **SQLite** : interdit dans ce projet.
 
 ## Développement Web
