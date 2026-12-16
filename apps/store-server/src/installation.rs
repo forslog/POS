@@ -38,7 +38,6 @@ struct InstallationFile {
 }
 
 pub struct InstallationIdentity {
-    path: PathBuf,
     snapshot: InstallationSnapshot,
 }
 
@@ -67,7 +66,7 @@ impl InstallationIdentity {
                 if saved.snapshot.installation_id.trim().is_empty() {
                     anyhow::bail!("Identité d'installation invalide");
                 }
-                Ok(Self { path, snapshot: saved.snapshot })
+                Ok(Self { snapshot: saved.snapshot })
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let snapshot = InstallationSnapshot {
@@ -79,7 +78,7 @@ impl InstallationIdentity {
                 };
                 let file = InstallationFile { schema_version: SCHEMA_VERSION, snapshot: snapshot.clone() };
                 Self::persist_new(&path, &file).await?;
-                Ok(Self { path, snapshot })
+                Ok(Self { snapshot })
             }
             Err(error) => Err(error.into()),
         }
@@ -104,10 +103,6 @@ impl InstallationIdentity {
 
     pub fn snapshot(&self) -> InstallationSnapshot {
         self.snapshot.clone()
-    }
-
-    pub fn path(&self) -> &PathBuf {
-        &self.path
     }
 }
 
