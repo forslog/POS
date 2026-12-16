@@ -1,9 +1,18 @@
 //! Imports files dropped in POS_SIGNAGE_MEDIA_DIR into a content-addressed cache.
 //! Clients never send paths: the folder is chosen by whoever runs the server.
 
-use std::{collections::HashSet, fs, path::{Path as FsPath, PathBuf}};
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path as FsPath, PathBuf},
+};
 
-use axum::{extract::{Path, State}, http::{header, StatusCode}, response::IntoResponse, Json};
+use axum::{
+    extract::{Path, State},
+    http::{header, StatusCode},
+    response::IntoResponse,
+    Json,
+};
 use pos_signage::{MediaAsset, MediaKind, SignageConfig};
 use sha2::{Digest, Sha256};
 
@@ -14,14 +23,19 @@ const MAX_BYTES: u64 = 200 * 1024 * 1024;
 type Failure = (StatusCode, String);
 
 fn internal(error: impl std::fmt::Display) -> Failure {
-    (StatusCode::INTERNAL_SERVER_ERROR, format!("Import signage impossible : {error}"))
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        format!("Import signage impossible : {error}"),
+    )
 }
 
 fn media_dir() -> Result<PathBuf, Failure> {
-    std::env::var_os("POS_SIGNAGE_MEDIA_DIR").map(PathBuf::from).ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "POS_SIGNAGE_MEDIA_DIR n'est pas configuré".into(),
-    ))
+    std::env::var_os("POS_SIGNAGE_MEDIA_DIR")
+        .map(PathBuf::from)
+        .ok_or((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "POS_SIGNAGE_MEDIA_DIR n'est pas configuré".into(),
+        ))
 }
 
 /// The type comes from the file signature, never from the extension.
@@ -50,7 +64,9 @@ fn scan(root: &FsPath) -> std::io::Result<Vec<(String, MediaAsset)>> {
             continue;
         }
         let bytes = fs::read(entry.path())?;
-        let Some((kind, mime)) = sniff(&bytes) else { continue };
+        let Some((kind, mime)) = sniff(&bytes) else {
+            continue;
+        };
         let sha = format!("{:x}", Sha256::digest(&bytes));
         let target = cache.join(&sha);
         if !target.exists() {
@@ -60,15 +76,18 @@ fn scan(root: &FsPath) -> std::io::Result<Vec<(String, MediaAsset)>> {
         }
         let name = entry.file_name().to_string_lossy().into_owned();
         let duration_seconds = (kind == MediaKind::Image).then_some(10);
-        found.push((name, MediaAsset {
-            id: String::new(),
-            kind,
-            cache_key: format!("sha256/{sha}"),
-            content_sha256: sha,
-            mime_type: mime.into(),
-            duration_seconds,
-            enabled: true,
-        }));
+        found.push((
+            name,
+            MediaAsset {
+                id: String::new(),
+                kind,
+                cache_key: format!("sha256/{sha}"),
+                content_sha256: sha,
+                mime_type: mime.into(),
+                duration_seconds,
+                enabled: true,
+            },
+        ));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(found)
@@ -90,7 +109,11 @@ pub(crate) async fn import(State(state): State<AppState>) -> Result<Json<usize>,
     .map_err(internal)?;
     let mut config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
 
-    let mut known: HashSet<String> = config.media.iter().map(|m| m.content_sha256.clone()).collect();
+    let mut known: HashSet<String> = config
+        .media
+        .iter()
+        .map(|m| m.content_sha256.clone())
+        .collect();
     let mut added = 0;
     for (name, mut asset) in found {
         if !known.insert(asset.content_sha256.clone()) {
