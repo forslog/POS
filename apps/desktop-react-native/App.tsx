@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -21,8 +21,10 @@ const spaces: { id: Space; label: string; description: string }[] = [
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return 'Non démarrée';
-  const hours = Math.floor(seconds / 3600);
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days} j ${hours} h ${minutes.toString().padStart(2, '0')} min restantes`;
   return `${hours} h ${minutes.toString().padStart(2, '0')} min restantes`;
 }
 
@@ -35,6 +37,24 @@ export default function App() {
   const [notice, setNotice] = useState('Vérifiez le serveur magasin pour commencer.');
 
   const current = useMemo(() => spaces.find((space) => space.id === active)!, [active]);
+
+  // Keep the header and demo panel countdown live between server refreshes.
+  // The server remains authoritative: refreshServer rehydrates the exact value.
+  useEffect(() => {
+    if (demo?.status !== 'active') return undefined;
+    const timer = setInterval(() => {
+      setDemo((currentDemo) => {
+        if (!currentDemo || currentDemo.status !== 'active' || currentDemo.remaining_seconds === null) {
+          return currentDemo;
+        }
+        const remaining = Math.max(0, currentDemo.remaining_seconds - 1);
+        return remaining === 0
+          ? { status: 'expired', expired: true, remaining_seconds: 0 }
+          : { ...currentDemo, remaining_seconds: remaining };
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [demo?.status]);
 
   async function refreshServer() {
     setBusy(true);
@@ -77,9 +97,16 @@ export default function App() {
           <Text style={styles.brand}>FORSLOG POS</Text>
           <Text style={styles.subtitle}>Windows natif · React Native for Windows</Text>
         </View>
-        <View style={styles.serverBadge}>
-          <View style={[styles.dot, serverState === 'online' ? styles.dotOnline : serverState === 'offline' ? styles.dotOffline : null]} />
-          <Text style={styles.serverText}>{serverState === 'online' ? 'Serveur accessible' : serverState === 'offline' ? 'Hors ligne' : 'Non vérifié'}</Text>
+        <View style={styles.topbarStatus}>
+          {demo?.status === 'active' && (
+            <View style={styles.trialBadge}>
+              <Text style={styles.trialBadgeText}>Démo · {formatDuration(demo.remaining_seconds)}</Text>
+            </View>
+          )}
+          <View style={styles.serverBadge}>
+            <View style={[styles.dot, serverState === 'online' ? styles.dotOnline : serverState === 'offline' ? styles.dotOffline : null]} />
+            <Text style={styles.serverText}>{serverState === 'online' ? 'Serveur accessible' : serverState === 'offline' ? 'Hors ligne' : 'Non vérifié'}</Text>
+          </View>
         </View>
       </View>
 
@@ -141,6 +168,9 @@ const styles = StyleSheet.create({
   topbar: { minHeight: 76, paddingHorizontal: 28, paddingVertical: 14, backgroundColor: '#101827', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#fff', fontSize: 20, fontWeight: '800', letterSpacing: 1.2 },
   subtitle: { color: '#aab6c7', fontSize: 12, marginTop: 3 },
+  topbarStatus: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trialBadge: { backgroundColor: '#34435b', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18 },
+  trialBadgeText: { color: '#f8d98a', fontSize: 11, fontWeight: '700' },
   serverBadge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#202d40', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#94a3b8' },
   dotOnline: { backgroundColor: '#34d399' },
