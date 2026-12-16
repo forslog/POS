@@ -1114,10 +1114,16 @@ mod tests {
         let pool = PgPoolOptions::new()
             .connect_lazy("postgres://pos:pos@127.0.0.1/pos")
             .expect("lazy test pool");
+        let installation = Arc::new(
+            installation::InstallationIdentity::load(root.join("installation.json"))
+                .await
+                .expect("installation identity"),
+        );
         let state = AppState {
             pool,
             demo: Arc::clone(&demo),
             devices,
+            installation,
             admin_token: Arc::new(None),
         };
 
