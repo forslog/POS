@@ -379,7 +379,9 @@ fn constant_time_token_eq(expected: &str, candidate: &str) -> bool {
         .as_bytes()
         .iter()
         .zip(candidate.as_bytes())
-        .fold(0_u8, |difference, (left, right)| difference | (left ^ right))
+        .fold(0_u8, |difference, (left, right)| {
+            difference | (left ^ right)
+        })
         == 0
 }
 
@@ -400,7 +402,10 @@ async fn local_admin_gate(
         .get("x-pos-admin-token")
         .and_then(|value| value.to_str().ok());
     if !supplied.is_some_and(|value| constant_time_token_eq(expected, value)) {
-        return (StatusCode::UNAUTHORIZED, "Authentification administrateur requise")
+        return (
+            StatusCode::UNAUTHORIZED,
+            "Authentification administrateur requise",
+        )
             .into_response();
     }
     next.run(request).await
