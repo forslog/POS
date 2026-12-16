@@ -2226,3 +2226,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - **Statut : STORE_SERVER_PLATFORM_STATE_PATH_VERIFIED / CI_GREEN.**
 - **Limites M1 encore ouvertes :** installation et supervision Windows Service, provisionnement PostgreSQL local, readiness réelle du service au démarrage, sauvegarde/restauration et migration contrôlée des anciens fichiers. Le serveur reste loopback-only.
 - **M2 non commencé :** les RPC Supabase transactionnelles existantes ne sont pas directement portables (elles dépendent de `auth.uid()` et du contexte JWT). Il faut d'abord définir l'identité/session locale, les rôles et périmètres, puis porter les invariants transactionnels en SQL local ; aucun proxy de RPC Supabase ne doit être exposé.
+
+
+## Assainissement cible Windows — React Native Windows natif offline-first — 16/12/2026
+
+- Décision utilisateur confirmée : **React Native Windows offline-first, sans WebView**. La cible graphique Windows est RNW natif ; aucune WebView/WebView2, Tauri ou egui.
+- Suppression de l'application graphique abandonnée `apps/desktop-native` (manifestes, sources et polices) de `main`. Les crates `pos-core`, `pos-infra` et le service `apps/store-server` sont conservés : ils portent le domaine et l'autorité métier locale.
+- Workflow CI : suppression du job qui compilait/testait/publiait l'exécutable egui ; conservation de la validation Rust du domaine, de l'infrastructure et du serveur magasin ; build RNW natif maintenu.
+- Workflow release : suppression de la cible Rust egui et de ses exigences de publication Windows trompeuses. La release Web/Android ne prétend plus fournir un exécutable Windows egui. Le packaging installable RNW doit être défini et validé avant d'être ajouté à la release.
+- README RNW et ADR-002 corrigés pour refléter l'abandon effectif de egui.
+- Commits d'assainissement : `c65a3ef` (CI), suppressions successives sous `apps/desktop-native`, `15aee67` (release).
+- À faire dans le même chantier : audit des dépendances et scripts Tauri résiduels, audit des imports WebView, paquet RNW installable/MSIX, premier écran QR/PIN + essai local, fonctionnement sans Internet et suppression des chemins legacy non utilisés après vérification.
+- **Statut : EGUI_CLIENT_REMOVED_FROM_MAIN_AND_PIPELINES / RNW_NATIVE_OFFLINE_FIRST_TARGET_CONFIRMED / CLEANUP_IN_PROGRESS.**
