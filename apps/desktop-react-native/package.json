@@ -8,7 +8,8 @@
     "windows": "react-native run-windows",
     "windows:release": "react-native run-windows --release",
     "windows:init": "react-native init-windows --overwrite",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "windows:build": "react-native run-windows --release"
   },
   "dependencies": {
     "react": "19.2.0",
