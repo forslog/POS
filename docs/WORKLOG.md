@@ -2354,3 +2354,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Validation : `cargo fmt`, tests et build store-server réussis sur `41e525f` (workflow `49894025669`). Build WPF .NET 8 self-contained réussi sur `dc6a0aa` (workflow `49894003181`) ; artefact `pos-signage-player-win-x64`, 71 915 527 octets, SHA-256 `072cffadc6c7cc9a720d745bb9942acd2d05348155c4b55cdd30b343b81fe861`. La CI générale du SHA `41e525f` a été annulée par des pushes suivants ; la CI finale du SHA courant doit encore passer.
 - Limites : inventaire local en mémoire et non synchronisé ; pas encore d'EDID complet, DPI/orientation, hot-plug événementiel, états détaillés ni recette matérielle. Le player reste un composant compagnon et n'est pas intégré à l'installateur POS.
 - **Statut : NATIVE_MONITOR_INVENTORY_AND_PHYSICAL_ASSIGNMENT_IMPLEMENTED / STORE_SERVER_BUILD_VERIFIED / FINAL_CI_PENDING / NOT_PRODUCTION_READY.**
+
+
+## Correction CI — SolutionPath pour le packaging MSIX RNW — 16/12/2026
+
+- Chantier : CI verte sur `main` (suite du chantier recettes E2E / livraison production).
+- Cause racine : après la correction MSBuild (`8971202`), l'étape « Build unsigned Windows MSIX package » échoue avec `RequireSolution.targets(12,5): error : The property SolutionPath is not defined` (run `49894566691`, commit `2310f2d`). `react-native-windows` exige que les projets soient construits via un fichier solution valide ; le step msbuild le `.wapproj` directement sans `/p:SolutionPath`.
+- Correctif : `.github/workflows/ci.yml` — découverte du `.sln` RNW et passage de `/p:SolutionPath=<sln>` à l'invocation msbuild du packaging.
+- Validation : relecture du log du run `49894566691` (erreur exacte RequireSolution.targets) ; vérification CI sur le SHA final après push.
+- Prochaine action unique : CI verte sur le SHA final.
