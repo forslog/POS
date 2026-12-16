@@ -584,6 +584,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn local_admin_token_comparison_rejects_wrong_and_truncated_tokens() {
+        assert!(constant_time_token_eq(
+            "0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdef"
+        ));
+        assert!(!constant_time_token_eq(
+            "0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdeg"
+        ));
+        assert!(!constant_time_token_eq(
+            "0123456789abcdef0123456789abcdef",
+            "short"
+        ));
+    }
+
     fn database_url_must_be_postgres() {
         assert!(validate_database_url("postgres://pos:secret@127.0.0.1/pos").is_ok());
         assert!(validate_database_url("https://example.com").is_err());
