@@ -2063,3 +2063,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Tests unitaires du cycle de vie : invalidation immédiate du secret, réactivation en attente, nouvelle approbation, révocation et conservation de l'audit.
 - Limites non levées : acteur d'audit non nominatif, journal JSON non inviolable, registre non multi-processus, absence d'UI native, stockage sécurisé côté client, limitation de débit, TLS, découverte LAN, identité d'installation stable, fencing et tests E2E. Le serveur reste loopback-only.
 - **Statut : DEVICE_LIFECYCLE_IMPLEMENTED_PENDING_CI / LAN_PAIRING_NOT_READY.**
+
+
+## Vérification CI et persistance de l'audit — 16/12/2026
+
+- Sur le run CI `49787669792` (commit `20f3aac`), le job Windows a terminé avec succès le formatage Rust, les tests `pos-core`, `pos-infra` et le contrôle + tests du serveur indépendant `pos-store-server`. Les tests `desktop-native` étaient encore en cours au dernier relevé.
+- Le build Android APK et le job Web/TypeScript/tests domaine sont passés sur ce run.
+- Le build React Native Windows échoue à l'étape d'autolinking, après génération du projet : `project.projectFile invalid`, « Project is required but not specified in react-native.config ». Le typecheck et la génération Windows sont néanmoins passés. Ce problème RNW est distinct du serveur LAN et reste à corriger.
+- Ajout d'une assertion de test vérifiant que les événements d'audit et l'état Pending du poste survivent au rechargement du registre JSON. **Ce nouveau test attend son propre résultat CI.**
+- Statut : `DEVICE_LIFECYCLE_IMPLEMENTED_CI_BASELINE_PASSED_PENDING_NEW_TEST`; `LAN_PAIRING_NOT_READY`.
