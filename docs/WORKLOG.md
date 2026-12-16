@@ -1838,3 +1838,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Tests unitaires ajoutés pour l'instant exact d'expiration, le blocage métier et le quatrième appareil.
 - Limite importante : la politique est actuellement une fonction Rust pure testable, pas encore reliée au stockage persistant, au registre d'appareils ni à un middleware qui bloque toutes les routes. Le serveur reste loopback-only tant que TLS LAN et pairing ne sont pas livrés. Le verrouillage complet n'est donc pas déclaré opérationnel.
 - **Statut : POLICY_CODE_ADDED / RUNTIME_PERSISTENCE_PAIRING_AND_ENFORCEMENT_OPEN.**
+
+## Correction utilisateur — les 15 jours ne dépendent pas de l'horloge PC — 16/12/2026
+
+- Exigence : aucune lecture de l'heure Windows/Android ni timestamp client ne peut déterminer la validité de la Démo.
+- Source temporelle cible : attestation signée par l'autorité de licence, liée à l'installation et vérifiée côté serveur ; horloge monotone limitée à la mesure du temps écoulé pendant que le processus fonctionne ; état anti-rollback persistant.
+- Limite incontournable : après arrêt complet, hors ligne, un PC standard/TPM ne sait pas prouver combien de temps il est resté éteint. Pour respecter une durée calendaire de 15 jours sans horloge PC, il faut une attestation à chaque redémarrage (donc réseau/autorité disponible) ou un RTC matériel sécurisé et attestable. Sans preuve, accès métier refusé jusqu'à nouvelle attestation.
+- Code : paramètre de la politique renommé `trusted_now`, avec contrat explicite qu'il provient d'une attestation vérifiée ; aucune lecture de l'horloge système dans le module.
+- Correction de déclaration de module Rust dans `main.rs` : le précédent ajout avait introduit des séquences littérales `\\n`; remplacées par de véritables séparateurs de ligne et un unique `mod demo_policy;`.
+- **Statut : REQUIREMENT_DOCUMENTED / PURE_POLICY_ACCEPTS_TRUSTED_TIME / SIGNED_TIME_ATTESTATION_AND_PERSISTENT_ENFORCEMENT_NOT_IMPLEMENTED.**
