@@ -244,8 +244,11 @@ async fn main() -> anyhow::Result<()> {
     });
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     eprintln!("POS store server listening on http://{}", config.bind);
-    let result = axum::serve(listener, app(AppState { pool, demo }))
+    let result = axum::serve(listener, app(AppState { pool, demo: Arc::clone(&demo) }))
         .with_graceful_shutdown(shutdown_signal()).await;
+    if let Err(error) = demo.lock().await.checkpoint().await {
+        eprintln!("Final demo runtime checkpoint failed: {error}");
+    }
     checkpoint_task.abort();
     result?;
     Ok(())
