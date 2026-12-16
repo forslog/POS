@@ -1821,3 +1821,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Pour le multipostes, seul le serveur hôte reçoit la licence serveur ; chaque terminal LAN est enrôlé individuellement et consomme un quota, sans pouvoir réutiliser la licence serveur comme licence autonome.
 - Documentation mise à jour dans `docs/LOCAL_LICENSE_ACTIVATION.md`.
 - **Statut : EXIGENCE_CONFIRMÉE_ET_DOCUMENTÉE / CONTRÔLE_MATÉRIEL_NON_IMPLÉMENTÉ_ET_NON_VALIDÉ_DANS_LE_BINAIRE_WINDOWS.**
+
+## Clarification utilisateur — mode Démo LAN limité à 3 postes et verrouillage total — 16/12/2026
+
+- Pendant l'essai de 15 jours, autoriser le fonctionnement multiposte sur le LAN avec un quota maximal de 3 postes.
+- À l'expiration, bloquer l'ensemble du logiciel et les connexions LAN, y compris les opérations d'import/export dans l'application. Seul le parcours d'activation reste accessible.
+- Conserver les données sur disque sans suppression automatique ; elles redeviennent accessibles après activation valide.
+- Le contrôle doit être appliqué par le serveur Rust à toutes les requêtes, y compris les sessions LAN déjà ouvertes, et non seulement par l'interface.
+- Le sens exact du quota (serveur hôte inclus ou non) reste à confirmer.
+- **Statut : EXIGENCE_DOCUMENTÉE / IMPLÉMENTATION_RUNTIME_ET_TESTS_NON_LIVRÉS.**
