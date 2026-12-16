@@ -1,4 +1,6 @@
-# Migration du logiciel Windows vers Rust natif (sans WebView)
+# Migration historique du logiciel Windows vers Rust natif (sans WebView)
+
+> **Décision supersédée au 16-12-2026 :** ce document décrit la migration historique vers egui et reste utile comme inventaire de l'existant. La cible Windows n'est plus egui : l'ADR-002 retient React Native for Windows avec rendu natif sans WebView, sur un serveur magasin Rust indépendant. Ne pas étendre egui ni supprimer son implémentation avant la migration complète. Voir [ADR-002](ADR-002-STORE-SERVER-REACT-NATIVE.md).
 
 ## Décision
 
