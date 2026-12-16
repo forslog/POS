@@ -19,7 +19,7 @@ rand = "0.8"
 sha2 = "0.10"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 pos-signage = { path = "../../crates/pos-signage" }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "uuid"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "uuid", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-util", "fs"] }
 
 [dev-dependencies]
