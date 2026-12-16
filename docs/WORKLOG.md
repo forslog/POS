@@ -1985,3 +1985,28 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Modifications de ce commit : documentation ADR-002 §10 et présent registre de chantier. Aucun code d'exécution, schéma, base de données ou rôle d'installation n'a été modifié ; ne pas annoncer la fonctionnalité comme opérationnelle.
 - **Statut : REQUIREMENT_SPECIFIED / IMPLEMENTATION_PENDING.**
 - Prochaine séquence : (1) identité cluster/établissement et états persistés d'installation, (2) découverte LAN authentifiée + UX de confirmation, (3) export/sauvegarde et restauration vérifiée, (4) protocole de transfert avec lease/epoch/fencing transactionnel, (5) appairage client et API LAN TLS, (6) tests multi-postes et crash/reprise.
+
+## Chantier — Élection serveur/client LAN et profil fiscal Algérie — 16/12/2026
+
+### Exigences confirmées
+- Première installation : découvrir un serveur POS sur le LAN ; sans serveur détecté, proposer de faire de ce poste le serveur ; serveur existant : proposer un rattachement client avec confirmation.
+- Deux installations autonomes qui se rencontrent : alerte prioritaire bloquant les synchronisations ; choix explicite du serveur ; autres postes clients après confirmation et migration sûre.
+- Pas de fusion, écrasement, bascule de rôle ou synchronisation métier automatique. La découverte ne révèle aucune donnée sensible.
+- Profil fiscal initial Algérie (DZA), DZD, Africa/Algiers, français/arabe RTL, régime à sélectionner, TVA 19 % et 9 % selon éligibilité, IFU sans TVA par défaut, exonérations motivées et datées.
+- Loi de finances 2026, article 58 créant l’article 51 bis du CTCA : sécurité, inaltérabilité, conservation/archivage et preuve éditeur/certification selon applicabilité. Aucune certification ne sera revendiquée sans preuve réelle.
+
+### Audit du code
+- apps/store-server rejette tout bind non-loopback. Aucun module de découverte LAN, pairing, TLS, identité de poste ou rôle serveur/client n'est présent.
+- Le LAN reste désactivé intentionnellement : ouvrir HTTP sans TLS/pairing exposerait les données métier.
+- Le panneau TVA web et les réglages de marque (NIF, RC, wilaya/commune, entête/pied) ne constituent pas encore un profil fiscal algérien ni un assistant unifié.
+- L'assistant création/édition, IFU/réel/simplifié, DZD comme devise paramétrée, classification 9 % contrôlée, snapshots et dossier article 51 bis ne sont pas implémentés.
+
+### Sources réglementaires consultées
+- DGI TVA, mise à jour 23/02/2026 : https://www.mfdgi.gov.dz/fr/professionnels/services-pro/regime-reel/la-taxe-sur-la-valeur-ajoutee
+- DGI IFU : https://www.mfdgi.gov.dz/fr/professionnels/services-pro/regime-forfaitaire-unique/ifu
+- Loi n° 25-17 du 14/12/2025, LF 2026, article 58 : https://www.dgb.mf.gov.dz/wp-content/uploads/2026/01/LF-2026.pdf
+
+### Livraison documentaire sur main
+- docs/fiscal/ALGERIA_DZA_2026.md : profil fiscal, régime, TVA, IFU, article 51 bis, snapshots et tests.
+- docs/LAN_SERVER_ELECTION.md : découverte, confirmation, conflit entre serveurs, migration, sécurité et tests.
+- Aucune fonction n'est déclarée livrée par ces documents. Le serveur reste loopback-only jusqu'à livraison TLS/pairing.
