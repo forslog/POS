@@ -2095,3 +2095,6 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Le workflow CI exécute `npm run windows:init` avant le build : le dossier Windows est donc généré pendant le workflow et n'est pas nécessairement présent dans Git.
 - Le nom d'application déclaré dans `app.json` est `ForslogPOSWindows`. La configuration déclare désormais `ForslogPOSWindows.sln` et `ForslogPOSWindows/ForslogPOSWindows.vcxproj`, au lieu de laisser le CLI déduire un projet incomplet.
 - **Statut : CONFIGURATION CORRIGÉE SELON LE SCHÉMA OFFICIEL / BUILD WINDOWS EN ATTENTE DE CI.** Le chemin doit encore être confirmé par le build généré sous Windows ; si le template RNW 0.85 produit un autre chemin, corriger selon la sortie réelle, sans déclarer le build réussi par anticipation.
+
+
+- **Retour CI intermédiaire :** le workflow store-server du commit `7f3c232` a échoué uniquement à l'étape `cargo fmt --check` ; les tests et le build ont été ignorés. Le diff rustfmt a été relevé et les lignes signalées dans `main.rs` ont été reformattées dans le commit `0129b70`. Il ne s'agit pas d'un échec de test fonctionnel. Une nouvelle exécution doit confirmer le formatage, la compilation et les tests du routeur.
