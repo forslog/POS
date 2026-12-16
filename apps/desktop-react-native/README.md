@@ -80,6 +80,6 @@ Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute
 
 ## Validation de livraison Windows
 
-La CI valide la compilation Release et publie l'exécutable RNW comme artefact GitHub Actions. Elle ne produit pas encore de paquet MSIX installable et ne constitue pas une release Windows distribuable. Le MSIX doit être généré puis testé sur une machine Windows (installation, mise à jour, désinstallation) avant d'être annoncé comme livré.
+La CI valide la compilation Release et publie l'exécutable RNW ainsi qu'un paquet MSIX **non signé** construit depuis le projet `.wapproj` généré par RNW. Le paquet non signé valide la chaîne de packaging, mais n'est pas une release distribuable : il faut encore signer avec le certificat éditeur de production, vérifier l'identité Publisher du manifeste, tester l'installation/mise à jour/désinstallation sur une machine Windows propre et publier les dépendances nécessaires. Ne jamais distribuer le certificat temporaire ou un paquet non signé.
 
 Le vérificateur Ed25519 présent dans le serveur n'est pas encore appelé par la gate métier. L'activation commerciale QR/PIN reste indisponible tant que le challenge à usage unique, l'émission distante, la persistance sûre, la révocation/grâce hors ligne et les routes client ne sont pas raccordés.
