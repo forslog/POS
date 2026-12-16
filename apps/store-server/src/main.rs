@@ -538,7 +538,7 @@ mod tests {
     fn database_url_must_be_postgres() {
         assert!(validate_database_url("postgres://pos:secret@127.0.0.1/pos").is_ok());
         assert!(validate_database_url("https://example.com").is_err());
-        assert!(validate_database_url("postgres://pos@localhost/pos\\n").is_err());
+        assert!(validate_database_url("postgres://pos@localhost/pos\n").is_err());
     }
 
     #[test]
