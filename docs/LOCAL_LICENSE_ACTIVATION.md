@@ -186,3 +186,15 @@ unlicensed, demo_active, demo_expired, activation_pending, active, offline_grace
 - L'interface peut afficher un décompte estimé basé sur la dernière attestation et l'horloge monotone de la session, mais cet affichage n'est jamais une preuve d'autorisation.
 - Les périodes hors ligne et la Démo locale restent des exigences à concilier : ne pas prétendre garantir le temps calendaire hors ligne après extinction tant qu'une source de temps sécurisée n'a pas été choisie et testée.
 - Le module `apps/store-server/src/demo_policy.rs` reçoit désormais explicitement un paramètre `trusted_now` documenté comme temps attesté par l'autorité ; il ne lit pas l'horloge système. Cette fonction reste une politique pure : la vérification de signature, le stockage anti-rollback, l'attestation au redémarrage et l'enforcement HTTP ne sont pas encore implémentés.
+
+
+## Décision finale — essai de 15 jours d'utilisation effective — 16/12/2026
+
+Cette décision remplace les passages antérieurs qui définissaient l'essai comme une durée de 15 jours calendaires ou exigeaient une attestation de temps au redémarrage.
+
+- La Démo dure **15 jours cumulés pendant lesquels le service POS local fonctionne**. Le temps ne s'écoule pas lorsque le PC est éteint ; l'utilisateur peut donc disposer de plus de 15 jours calendaires.
+- Au redémarrage, le compteur reprend à la dernière durée d'utilisation enregistrée. Aucune connexion Internet, attestation horaire distante ou horloge murale Windows n'est nécessaire pour reprendre l'essai.
+- Le compteur doit être alimenté par une horloge monotone pendant l'exécution du service local. Les durées cumulées doivent être persistées de manière atomique et protégées contre le rollback, avec liaison à l'identité et à la clé matérielle de l'installation. Une simple date système, un timestamp client ou un fichier librement modifiable ne constitue pas une preuve acceptable.
+- La politique pure Rust reçoit désormais une durée cumulée d'exécution (secondes) et non une date de début/heure courante. Les tests couvrent l'expiration exacte à 15 jours d'exécution, la suspension pendant arrêt et la reprise.
+- Cette modification ne signifie pas que le compteur persistant anti-rollback ou le verrouillage runtime sont déjà livrés. Il reste à implémenter le service de mesure, la persistance sécurisée, la reprise après arrêt brutal et l'application du verrouillage à toutes les routes et sessions LAN.
+- L'arrêt brutal peut faire perdre au plus le temps écoulé depuis le dernier point de sauvegarde. Le composant de persistance devra réduire cette fenêtre par des checkpoints fréquents et ne jamais ajouter de temps à partir de l'horloge système.
