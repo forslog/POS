@@ -619,7 +619,6 @@ fn sale_serializes_to_ts_json_shape() {
     assert!(json.get("customerId").is_none());
 }
 
-
 #[test]
 fn vat_is_computed_after_discount() {
     let item = faucet();
