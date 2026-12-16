@@ -1877,3 +1877,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Toute future route métier doit obligatoirement être ajoutée dans `business_routes`.
 - Limite explicite : il n'existe pas encore de routes de vente/stock/caisse/import-export dans ce serveur scaffold, ni de mécanisme de révocation des sessions LAN. La licence commerciale n'est pas encore chargée dans l'état serveur ; le middleware bloque l'expiration Démo mais ne constitue pas une politique complète d'entitlement.
 - **Statut : EXISTING_SYNC_API_EXPIRY_GATED / FULL_BUSINESS_ROUTE_COVERAGE_LICENSE_ENTITLEMENT_LAN_SESSION_REVOCATION_OPEN.**
+
+
+## Durcissement du runtime Démo — 16/12/2026
+
+- Le middleware refuse désormais aussi l'accès métier lorsque la Démo n'a pas été démarrée (`DEMO_NOT_STARTED`), au lieu de ne bloquer que l'état expiré. La route sync actuelle est ainsi fermée par défaut tant qu'aucune période Démo n'a été lancée.
+- Correction d'un défaut de checkpoint : l'ancre monotone et les secondes cumulées ne sont plus avancées en mémoire avant que l'écriture durable ait réussi. Une erreur disque ne jette donc plus la progression non sauvegardée.
+- Ajout d'un test asynchrone qui simule un échec de remplacement du fichier et vérifie que l'état runtime reste intact.
+- **Limite importante :** aucun parcours de licence commerciale n'est encore connecté au serveur Rust. Ce gate ne peut donc pas encore reconnaître une licence valide ; la route d'activation de licence n'est pas encore implémentée. Il protège uniquement les routes déjà placées dans le routeur métier.
+- **Statut : DEFAULT_DENY_BEFORE_TRIAL_AND_CHECKPOINT_FAILURE_SAFE / LICENSE_ENTITLEMENT_TPM_ROLLBACK_LAN_REVOCATION_ALL_BUSINESS_APIS_UI_BINDING_OPEN.**
