@@ -2098,3 +2098,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 
 
 - **Retour CI intermédiaire :** le workflow store-server du commit `7f3c232` a échoué uniquement à l'étape `cargo fmt --check` ; les tests et le build ont été ignorés. Le diff rustfmt a été relevé et les lignes signalées dans `main.rs` ont été reformattées dans le commit `0129b70`. Il ne s'agit pas d'un échec de test fonctionnel. Une nouvelle exécution doit confirmer le formatage, la compilation et les tests du routeur.
+
+
+## Persistance atomique du cycle de vie des postes — 16/12/2026
+
+- Correction d'un défaut de cohérence : les mutations du registre n'étaient auparavant appliquées en mémoire qu'après leur modification, puis persistées. Un échec disque pouvait donc laisser l'état runtime divergent du fichier durable (notamment une révocation non durable susceptible de disparaître au redémarrage).
+- Les opérations pairing, approbation, révocation, renommage, désactivation et réactivation travaillent désormais sur une copie candidate ; le fichier est écrit/synchronisé/remplacé avant publication de l'état en mémoire.
+- Si l'écriture échoue, l'ancien état reste actif en mémoire et sur disque. Le secret nouvellement généré lors d'une approbation échouée n'est jamais retourné.
+- Test de régression ajouté : échec simulé d'écriture pendant approbation puis révocation, vérification de l'état Pending/Authorized, de la validité du credential et du dernier fichier durable.
+- **CI dédié serveur sur `d2438fa` : rustfmt PASS, tests PASS, build Release PASS.**
+- Le module de licence affiche encore des avertissements de code non utilisé : le vérificateur de licence n'est pas encore branché à la protection des routes métier.
+- **Statut : DEVICE_REGISTRY_ATOMIC_PERSISTENCE_VERIFIED / LAN_PAIRING_NOT_READY.**
