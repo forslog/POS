@@ -93,9 +93,3 @@ const initialized = createSafeSupabaseClient();
 export const supabaseConfigured = initialized.configured;
 export const supabase = initialized.client;
 
-
-/** Returns only the public connection details needed by the native Auth verifier. */
-export function getSupabasePublicRuntimeConfig(): RuntimeSupabaseConfig | null {
-  if (!url || !publishableKey) return null;
-  return { url, publishableKey };
-}
