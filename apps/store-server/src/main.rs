@@ -697,46 +697,178 @@ async fn start_demo(
 
 
 #[derive(Deserialize)]
-struct SignageConfigUpdate { expected_revision: i64, config: pos_signage::SignageConfig }
-#[derive(Serialize)]
-struct SignageConfigSnapshot { revision: i64, config: pos_signage::SignageConfig }
-#[derive(Serialize)]
-struct SignageAuditEntry { id: i64, action: String, config_revision: i64, details: serde_json::Value, occurred_at: String }
-
-async fn get_signage_config(State(state): State<AppState>) -> Result<Json<SignageConfigSnapshot>, (StatusCode, String)> {
-    let row = sqlx::query_as::<_, (i64, serde_json::Value)>("SELECT revision, config FROM pos_signage_config WHERE singleton = TRUE")
-        .fetch_optional(&state.pool).await.map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, format!("Configuration signage indisponible ; appliquez la migration locale : {error}")))?
-        .ok_or((StatusCode::SERVICE_UNAVAILABLE, "Configuration signage absente ; appliquez la migration locale".to_string()))?;
-    let config = serde_json::from_value(row.1).map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, format!("Configuration signage persistée invalide : {error}")))?;
-    Ok(Json(SignageConfigSnapshot { revision: row.0, config }))
+struct SignageConfigUpdate {
+    expected_revision: i64,
+    config: pos_signage::SignageConfig,
 }
 
-async fn update_signage_config(State(state): State<AppState>, Json(input): Json<SignageConfigUpdate>) -> Result<Json<SignageConfigSnapshot>, (StatusCode, String)> {
-    if input.expected_revision < 0 { return Err((StatusCode::BAD_REQUEST, "Révision attendue invalide".into())); }
-    input.config.validate().map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, format!("Configuration signage refusée : {error}")))?;
-    let value = serde_json::to_value(&input.config).map_err(|error| (StatusCode::BAD_REQUEST, format!("Sérialisation signage impossible : {error}")))?;
-    let mut transaction = state.pool.begin().await.map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, format!("Base locale indisponible : {error}")))?;
-    let current = sqlx::query_scalar::<_, i64>("SELECT revision FROM pos_signage_config WHERE singleton = TRUE FOR UPDATE")
-        .fetch_optional(&mut *transaction).await.map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, format!("Migration signage absente ou base indisponible : {error}")))?
-        .ok_or((StatusCode::SERVICE_UNAVAILABLE, "Configuration signage non initialisée".to_string()))?;
-    if current != input.expected_revision {
-        return Err((StatusCode::CONFLICT, format!("Conflit de configuration : révision actuelle {current}, révision envoyée {}", input.expected_revision)));
+#[derive(Serialize)]
+struct SignageConfigSnapshot {
+    revision: i64,
+    config: pos_signage::SignageConfig,
+}
+
+#[derive(Serialize)]
+struct SignageAuditEntry {
+    id: i64,
+    action: String,
+    config_revision: i64,
+    details: serde_json::Value,
+    occurred_at: String,
+}
+
+async fn get_signage_config(
+    State(state): State<AppState>,
+) -> Result<Json<SignageConfigSnapshot>, (StatusCode, String)> {
+    let row = sqlx::query_as::<_, (i64, serde_json::Value)>(
+        "SELECT revision, config FROM pos_signage_config WHERE singleton = TRUE",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Configuration signage indisponible ; appliquez la migration locale : {error}"),
+        )
+    })?
+    .ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Configuration signage absente ; appliquez la migration locale".to_string(),
+    ))?;
+    let config = serde_json::from_value(row.1).map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Configuration signage persistée invalide : {error}"),
+        )
+    })?;
+    Ok(Json(SignageConfigSnapshot {
+        revision: row.0,
+        config,
+    }))
+}
+
+async fn update_signage_config(
+    State(state): State<AppState>,
+    Json(input): Json<SignageConfigUpdate>,
+) -> Result<Json<SignageConfigSnapshot>, (StatusCode, String)> {
+    if input.expected_revision < 0 {
+        return Err((StatusCode::BAD_REQUEST, "Révision attendue invalide".into()));
     }
-    let revision = sqlx::query_scalar::<_, i64>("UPDATE pos_signage_config SET config = $1, revision = revision + 1, updated_at = now() WHERE singleton = TRUE RETURNING revision")
-        .bind(&value).fetch_one(&mut *transaction).await.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, format!("Écriture signage impossible : {error}")))?;
-    let details = serde_json::json!({"enabled": input.config.enabled, "display_count": input.config.displays.len(), "playlist_count": input.config.playlists.len(), "campaign_count": input.config.campaigns.len(), "media_count": input.config.media.len()});
-    sqlx::query("INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ('config_updated', $1, 'local_admin_token', $2)")
-        .bind(revision).bind(details).execute(&mut *transaction).await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, format!("Journal signage impossible : {error}")))?;
-    transaction.commit().await.map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, format!("Validation transaction signage impossible : {error}")))?;
-    Ok(Json(SignageConfigSnapshot { revision, config: input.config }))
+    input.config.validate().map_err(|error| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("Configuration signage refusée : {error}"),
+        )
+    })?;
+    let value = serde_json::to_value(&input.config).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("Sérialisation signage impossible : {error}"),
+        )
+    })?;
+    let mut transaction = state.pool.begin().await.map_err(|error| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Base locale indisponible : {error}"),
+        )
+    })?;
+    let current = sqlx::query_scalar::<_, i64>(
+        "SELECT revision FROM pos_signage_config WHERE singleton = TRUE FOR UPDATE",
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Migration signage absente ou base indisponible : {error}"),
+        )
+    })?
+    .ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Configuration signage non initialisée".to_string(),
+    ))?;
+
+    if current != input.expected_revision {
+        return Err((
+            StatusCode::CONFLICT,
+            format!(
+                "Conflit de configuration : révision actuelle {current}, révision envoyée {}",
+                input.expected_revision
+            ),
+        ));
+    }
+
+    let revision = sqlx::query_scalar::<_, i64>(
+        "UPDATE pos_signage_config SET config = $1, revision = revision + 1, updated_at = now() WHERE singleton = TRUE RETURNING revision",
+    )
+    .bind(&value)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Écriture signage impossible : {error}"),
+        )
+    })?;
+
+    let details = serde_json::json!({
+        "enabled": input.config.enabled,
+        "display_count": input.config.displays.len(),
+        "playlist_count": input.config.playlists.len(),
+        "campaign_count": input.config.campaigns.len(),
+        "media_count": input.config.media.len()
+    });
+    sqlx::query(
+        "INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ('config_updated', $1, 'local_admin_token', $2)",
+    )
+    .bind(revision)
+    .bind(details)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Journal signage impossible : {error}"),
+        )
+    })?;
+
+    transaction.commit().await.map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Validation transaction signage impossible : {error}"),
+        )
+    })?;
+    Ok(Json(SignageConfigSnapshot {
+        revision,
+        config: input.config,
+    }))
 }
 
-async fn list_signage_audit(State(state): State<AppState>) -> Result<Json<Vec<SignageAuditEntry>>, (StatusCode, String)> {
+async fn list_signage_audit(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<SignageAuditEntry>>, (StatusCode, String)> {
     let rows = sqlx::query_as::<_, (i64, String, i64, serde_json::Value, String)>(
-        "SELECT id, action, config_revision, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM pos_signage_audit ORDER BY id DESC LIMIT 100")
-        .fetch_all(&state.pool).await.map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, format!("Journal signage indisponible : {error}")))?;
-    Ok(Json(rows.into_iter().map(|row| SignageAuditEntry { id: row.0, action: row.1, config_revision: row.2, details: row.3, occurred_at: row.4 }).collect()))
+        "SELECT id, action, config_revision, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM pos_signage_audit ORDER BY id DESC LIMIT 100",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Journal signage indisponible : {error}"),
+        )
+    })?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| SignageAuditEntry {
+                id: row.0,
+                action: row.1,
+                config_revision: row.2,
+                details: row.3,
+                occurred_at: row.4,
+            })
+            .collect(),
+    ))
 }
 
 fn app(state: AppState) -> Router {
@@ -753,9 +885,15 @@ fn app(state: AppState) -> Router {
         ));
 
     let signage_admin_routes = Router::new()
-        .route("/api/v1/signage/config", get(get_signage_config).put(update_signage_config))
+        .route(
+            "/api/v1/signage/config",
+            get(get_signage_config).put(update_signage_config),
+        )
         .route("/api/v1/signage/audit", get(list_signage_audit))
-        .route_layer(middleware::from_fn_with_state(Arc::clone(&state.admin_token), local_admin_gate));
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.admin_token),
+            local_admin_gate,
+        ));
 
     let device_admin_routes = Router::new()
         .route("/api/v1/devices", get(list_devices))
