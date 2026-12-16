@@ -121,3 +121,26 @@ L'objectif est de réduire le nombre de mécanismes, de règles et de contrôles
 Projet connecté `mevzxtxsctuxmogywwyw` (PostgreSQL 17.12). Les tables listées dans `public` ont RLS activé ; exception relevée dans le schéma `private` : `private.web_order_delivery_secrets` a RLS désactivé. L'advisor signale aussi deux fonctions `SECURITY DEFINER` exécutables par `anon` (`pos_get_public_storefront`, `pos_list_public_storefronts`) et de nombreuses fonctions exécutables par `authenticated`. Ces fonctions ne doivent pas être supprimées en bloc : certaines servent les flux publics et les RPC applicatives. Audit complémentaire requis pour classifier leurs usages et droits effectifs avant toute simplification. Le contrôle Leaked Password Protection est désactivé et reste volontairement hors chantier.
 
 **Aucune modification SQL ni modification des politiques RLS n'a été appliquée pendant cet audit.** L'advisor signale que `private.web_order_delivery_secrets` est sans RLS ; le SQL de remédiation proposé est `ALTER TABLE private.web_order_delivery_secrets ENABLE ROW LEVEL SECURITY;`, mais il n'a pas été exécuté. Il faut d'abord vérifier les grants et les accès requis, puis activer RLS sans politique si la table est strictement serveur/interne.
+
+
+## 9. Rôle du serveur local comme passerelle LAN / cloud
+
+Le serveur magasin Rust est le point de liaison unique entre tous les clients du réseau local et le projet Supabase. Il orchestre les échanges dans les deux sens ; les clients Windows/Android/Web ne se connectent pas directement à Supabase pour les données et fonctions magasin.
+
+Flux descendants Supabase vers le magasin, à distribuer ensuite aux postes LAN :
+- catalogue et fiches articles (création, modification, archivage, prix et paramètres commerciaux) ;
+- quantités et données de stock nécessaires aux magasins, avec application ordonnée des mouvements et détection des conflits ;
+- notifications destinées au magasin et à ses utilisateurs ;
+- suivi des livraisons, statuts, événements et informations opérationnelles autorisées ;
+- état de licence, modules activés, quotas et renouvellements.
+
+Flux montants magasin vers Supabase :
+- événements locaux nécessaires au suivi central, aux commandes et aux livraisons ;
+- accusés de réception de synchronisation, état de santé du serveur et erreurs récupérables ;
+- demandes de renouvellement/validation de licence et informations d'installation strictement nécessaires.
+
+Le serveur conserve localement les dernières données cloud validées et les distribue aux postes LAN. Une perte d'Internet ne doit pas empêcher les clients de lire le catalogue, les quantités mises en cache, les notifications déjà reçues ni le suivi déjà synchronisé. Les changements cloud en attente sont appliqués à la reconnexion selon leur version et leur ordre ; les conflits de stock ne sont jamais résolus par écrasement silencieux.
+
+La licence est vérifiée localement à partir d'un paquet signé et de clés publiques embarquées/configurées ; Supabase fournit les renouvellements et révocations à synchroniser. Une panne cloud ne doit pas transformer une licence valide en blocage immédiat : la durée hors ligne autorisée par le paquet signé reste la référence.
+
+Le serveur local ne doit pas être un simple proxy HTTP transparent. Il valide, normalise, persiste et distribue les données synchronisées ; il expose aux clients LAN des contrats locaux versionnés et ne relaie jamais les secrets Supabase ou les jetons privilégiés.
