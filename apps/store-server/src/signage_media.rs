@@ -99,6 +99,12 @@ fn media_dir() -> Result<PathBuf, Failure> {
 }
 
 /// The type comes from the file signature, never from the extension.
+fn cached_media_is_valid(expected_sha: &str, bytes: &[u8]) -> bool {
+    bytes.len() as u64 <= MAX_BYTES
+        && format!("{:x}", Sha256::digest(bytes)) == expected_sha.to_ascii_lowercase()
+        && sniff(bytes).is_some()
+}
+
 fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Some((MediaKind::Image, "image/jpeg"))
@@ -236,9 +242,7 @@ pub(crate) async fn file(
     // modified after import. Re-verify every served object before returning it.
     // This also prevents a poisoned cache entry from being served under an old
     // immutable URL and content hash.
-    if bytes.len() as u64 > MAX_BYTES
-        || format!("{:x}", Sha256::digest(&bytes)) != sha.to_ascii_lowercase()
-    {
+    if !cached_media_is_valid(&sha, &bytes) {
         return Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             "Intégrité du média en cache invalide".into(),
@@ -367,19 +371,12 @@ mod cache_integrity_tests {
     use super::*;
 
     #[test]
-    fn content_address_matches_only_original_bytes() {
+    fn cached_media_requires_matching_hash_and_supported_format() {
         let bytes = b"\x89PNG\r\n\x1a\nvalid-test-payload";
         let digest = format!("{:x}", Sha256::digest(bytes));
-        assert_eq!(digest, format!("{:x}", Sha256::digest(bytes)));
-        assert_ne!(digest, format!("{:x}", Sha256::digest(b"tampered")));
-    }
-
-    #[test]
-    fn supported_media_sniffing_rejects_unknown_payloads() {
-        assert!(sniff(b"not a media file").is_none());
-        assert_eq!(
-            sniff(b"\x89PNG\r\n\x1a\nvalid-test-payload").map(|(_, mime)| mime),
-            Some("image/png")
-        );
+        assert!(cached_media_is_valid(&digest, bytes));
+        assert!(!cached_media_is_valid(&digest, b"\x89PNG\r\n\x1a\nmodified"));
+        assert!(!cached_media_is_valid(&digest, b"not a media file"));
+        assert!(!cached_media_is_valid(&"0".repeat(64), bytes));
     }
 }
