@@ -232,7 +232,24 @@ pub(crate) async fn file(
     let bytes = tokio::fs::read(media_dir()?.join("cache").join(&sha))
         .await
         .map_err(|_| missing())?;
-    let mime = sniff(&bytes).map_or("application/octet-stream", |(_, mime)| mime);
+    // The cache is content-addressed, but local disk contents can still be
+    // modified after import. Re-verify every served object before returning it.
+    // This also prevents a poisoned cache entry from being served under an old
+    // immutable URL and content hash.
+    if bytes.len() as u64 > MAX_BYTES
+        || format!("{:x}", Sha256::digest(&bytes)) != sha.to_ascii_lowercase()
+    {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Intégrité du média en cache invalide".into(),
+        ));
+    }
+    let Some((_, mime)) = sniff(&bytes) else {
+        return Err((
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "Format du média en cache non reconnu".into(),
+        ));
+    };
     Ok((
         [
             (header::CONTENT_TYPE, mime),
@@ -343,4 +360,26 @@ pub(crate) async fn now(
         "muted": display.muted,
         "transition": &playlist.transition,
     })))
+}
+ 
+#[cfg(test)]
+mod cache_integrity_tests {
+    use super::*;
+
+    #[test]
+    fn content_address_matches_only_original_bytes() {
+        let bytes = b"\x89PNG\r\n\x1a\nvalid-test-payload";
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        assert_eq!(digest, format!("{:x}", Sha256::digest(bytes)));
+        assert_ne!(digest, format!("{:x}", Sha256::digest(b"tampered")));
+    }
+
+    #[test]
+    fn supported_media_sniffing_rejects_unknown_payloads() {
+        assert!(sniff(b"not a media file").is_none());
+        assert_eq!(
+            sniff(b"\x89PNG\r\n\x1a\nvalid-test-payload").map(|(_, mime)| mime),
+            Some("image/png")
+        );
+    }
 }
