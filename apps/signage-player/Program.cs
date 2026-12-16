@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,8 +57,44 @@ static class PlayerLog
 static class Server
 {
     static readonly HttpClient Http = new() { BaseAddress = new Uri("http://127.0.0.1:8765/api/v1/signage/player/"), Timeout = TimeSpan.FromMinutes(5) };
-    static readonly string Cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Forslog", "POS", "signage", "cache");
-    public static async Task<JsonElement> Json(string path) { using var doc = JsonDocument.Parse(await Http.GetStringAsync(path)); return doc.RootElement.Clone(); }
+    static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Forslog", "POS", "signage");
+    static readonly string Cache = Path.Combine(Root, "cache");
+    static readonly string StateCache = Path.Combine(Root, "state");
+
+    public static async Task<JsonElement> Json(string path)
+    {
+        Directory.CreateDirectory(StateCache);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path))).ToLowerInvariant();
+        var cacheFile = Path.Combine(StateCache, key + ".json");
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var payload = await Http.GetStringAsync(path, timeout.Token);
+            using var document = JsonDocument.Parse(payload);
+            try
+            {
+                var temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                await File.WriteAllTextAsync(temporary, document.RootElement.GetRawText(), Encoding.UTF8);
+                File.Move(temporary, cacheFile, true);
+            }
+            catch (Exception cacheError)
+            {
+                PlayerLog.Write("Could not persist last-known signage state: " + cacheError);
+            }
+            return document.RootElement.Clone();
+        }
+        catch (Exception networkError) when (
+            networkError is HttpRequestException ||
+            networkError is TaskCanceledException ||
+            networkError is IOException ||
+            networkError is JsonException)
+        {
+            if (!File.Exists(cacheFile)) throw;
+            using var cached = JsonDocument.Parse(await File.ReadAllTextAsync(cacheFile, Encoding.UTF8));
+            PlayerLog.Write($"Using last-known signage state for '{path}' after server failure: {networkError.Message}");
+            return cached.RootElement.Clone();
+        }
+    }
     public static async Task<string> Media(string sha, bool video)
     {
         if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) throw new InvalidDataException("SHA-256 invalide");
