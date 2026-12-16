@@ -887,7 +887,7 @@ mod tests {
             installation::InstallationIdentity::load(root.join("installation.json"))
                 .await
                 .expect("installation identity"),
-        ));
+        );
         app(AppState {
             pool,
             demo,
