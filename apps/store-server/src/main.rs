@@ -207,12 +207,20 @@ async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> 
     Json(state.demo.lock().await.status())
 }
 
-async fn start_demo(State(state): State<AppState>) -> (StatusCode, Json<DemoStatusResponse>) {
+async fn start_demo(
+    State(state): State<AppState>,
+) -> Result<(StatusCode, Json<DemoStatusResponse>), (StatusCode, String)> {
     let mut demo = state.demo.lock().await;
-    demo.start();
+    let newly_started = demo.start();
+    if newly_started {
+        demo.checkpoint().await.map_err(|error| (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Impossible de sauvegarder le démarrage de la Démo : {error}"),
+        ))?;
+    }
     let response = demo.status();
     let status = if response.expired { StatusCode::CONFLICT } else { StatusCode::OK };
-    (status, Json(response))
+    Ok((status, Json(response)))
 }
 
 fn app(state: AppState) -> Router {
