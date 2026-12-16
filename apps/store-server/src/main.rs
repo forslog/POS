@@ -63,8 +63,31 @@ struct Config {
     admin_token: Option<String>,
 }
 
+fn default_data_dir() -> anyhow::Result<PathBuf> {
+    if let Some(path) = env::var_os("POS_STORE_DATA_DIR") {
+        return Ok(PathBuf::from(path));
+    }
+
+    if cfg!(windows) {
+        let program_data = env::var_os("PROGRAMDATA")
+            .map(PathBuf::from)
+            .ok_or_else(|| anyhow::anyhow!("PROGRAMDATA is required; set POS_STORE_DATA_DIR explicitly"))?;
+        return Ok(program_data.join("Forslog").join("POS"));
+    }
+
+    if let Some(state_home) = env::var_os("XDG_STATE_HOME") {
+        return Ok(PathBuf::from(state_home).join("forslog-pos"));
+    }
+    if let Some(home) = env::var_os("HOME") {
+        return Ok(PathBuf::from(home).join(".local").join("state").join("forslog-pos"));
+    }
+
+    anyhow::bail!("No platform state directory found; set POS_STORE_DATA_DIR explicitly")
+}
+
 impl Config {
     fn from_env() -> anyhow::Result<Self> {
+        let data_dir = default_data_dir()?;
         let bind: SocketAddr = env::var("POS_STORE_BIND")
             .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
             .parse()?;
@@ -75,13 +98,13 @@ impl Config {
             .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
         let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("pos-demo-state.json"));
+             .unwrap_or_else(|| data_dir.join("pos-demo-state.json"));
         let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("pos-devices.json"));
+             .unwrap_or_else(|| data_dir.join("pos-devices.json"));
         let installation_state_path = env::var_os("POS_INSTALLATION_STATE_PATH")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("pos-installation.json"));
+             .unwrap_or_else(|| data_dir.join("pos-installation.json"));
         let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
         if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
             anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
