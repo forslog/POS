@@ -303,6 +303,9 @@ mod tests {
         assert!(registry.data.audit_events.len() >= 7);
         let saved = tokio::fs::read_to_string(&path).await.unwrap();
         assert!(saved.contains("device_reactivated_pending"));
+        let reloaded = DeviceRegistry::load(path.clone()).await.unwrap();
+        assert_eq!(reloaded.data.audit_events.len(), registry.data.audit_events.len());
+        assert_eq!(reloaded.list()[0].status, DeviceStatus::Pending);
         tokio::fs::remove_file(path).await.unwrap();
     }
 
