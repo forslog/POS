@@ -313,9 +313,7 @@ async fn list_devices(State(state): State<AppState>) -> Json<Vec<devices::Device
     Json(state.devices.lock().await.list())
 }
 
-async fn list_device_audit(
-    State(state): State<AppState>,
-) -> Json<Vec<devices::DeviceAuditEvent>> {
+async fn list_device_audit(State(state): State<AppState>) -> Json<Vec<devices::DeviceAuditEvent>> {
     Json(state.devices.lock().await.audit_events())
 }
 
@@ -767,7 +765,12 @@ mod tests {
         .await;
         let response = app_with_secret
             .clone()
-            .oneshot(Request::builder().uri("/api/v1/devices").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/devices")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
