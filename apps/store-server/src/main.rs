@@ -313,6 +313,12 @@ async fn list_devices(State(state): State<AppState>) -> Json<Vec<devices::Device
     Json(state.devices.lock().await.list())
 }
 
+async fn list_device_audit(
+    State(state): State<AppState>,
+) -> Json<Vec<devices::DeviceAuditEvent>> {
+    Json(state.devices.lock().await.audit_events())
+}
+
 async fn approve_device(
     State(state): State<AppState>,
     Json(input): Json<DeviceAction>,
@@ -539,6 +545,7 @@ fn app(state: AppState) -> Router {
 
     let device_admin_routes = Router::new()
         .route("/api/v1/devices", get(list_devices))
+        .route("/api/v1/devices/audit", get(list_device_audit))
         .route("/api/v1/devices/approve", post(approve_device))
         .route("/api/v1/devices/revoke", post(revoke_device))
         .route("/api/v1/devices/rename", post(rename_device))
