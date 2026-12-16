@@ -2021,3 +2021,13 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Pas de MFA obligatoire, pas de compte cloud/Internet pour le pairing LAN, pas de code à chaque démarrage. Comptes et rôles des utilisateurs restent séparés de l'autorisation du terminal.
 - La simplicité ne supprime ni la validation serveur ni le chiffrement TLS ; le listener reste loopback-only tant que TLS, pairing et révocation ne sont pas livrés.
 - Documentation mise à jour dans docs/LAN_SERVER_ELECTION.md. Implémentation toujours en attente.
+
+ 
+## Implémentation initiale — registre des postes approuvés — 16/12/2026
+
+- Ajout de `apps/store-server/src/devices.rs` : registre JSON persistant, états pending/authorized/revoked, justificatif aléatoire opaque, stockage du seul SHA-256, rotation à chaque approbation, révocation immédiate et test d'absence du secret brut sur disque.
+- Ajout dans `main.rs` : demande de pairing, liste, approbation, révocation et middleware qui refuse les opérations métier sans identifiant de poste + justificatif valide.
+- Le registre est configurable via `POS_DEVICE_REGISTRY_PATH`, avec `pos-devices.json` par défaut.
+- Les endpoints d'administration sont actuellement accessibles uniquement parce que le serveur reste loopback-only. Ils ne doivent pas être exposés sur le LAN avant TLS, interface d'approbation administrateur protégée, limitation de débit, audit et tests bout en bout.
+- Cette première tranche n'est pas le pairing LAN complet : pas encore de découverte réseau, UI d'approbation, TLS, sessions utilisateur/roles ni gestion transactionnelle du registre JSON multi-processus.
+- Tests unitaires ajoutés dans le module ; exécution CI/build non encore confirmée.
