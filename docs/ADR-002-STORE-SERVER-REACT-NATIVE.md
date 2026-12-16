@@ -102,3 +102,22 @@ Interdictions :
 - Les commandes caisse/stock de l'exécutable egui utilisent encore les clients Supabase dans `crates/pos-infra`. L'outbox du serveur magasin n'est donc pas encore l'unique synchroniseur.
 
 **Statut : ADR_ACCEPTED / IMPLEMENTATION_NOT_STARTED.** La présence de PostgreSQL, Axum, sessions ou évaluateur LAN ne vaut pas livraison du serveur multiposte. Les migrations et les bascules doivent être livrées progressivement, testées et documentées sans supprimer les parcours existants prématurément.
+
+
+## 8. Sécurité minimale — préférence produit
+
+L'objectif est de réduire le nombre de mécanismes, de règles et de contrôles redondants, pas de rendre les données métier publiques.
+
+- **Une seule frontière métier :** le serveur Rust valide la session du poste/utilisateur et les permissions métier ; les clients n'accèdent pas directement à PostgreSQL local ni aux tables Supabase métier.
+- **Pas de défense en profondeur redondante dans chaque écran/client.** Les contrôles métier sont centralisés côté serveur ; les clients affichent les refus et ne réimplémentent pas les règles.
+- **RLS Supabase :** conserver RLS activé sur toutes les tables des schémas exposés (notamment `public`). Simplifier en supprimant progressivement les accès directs des clients aux tables métier, puis ne conserver que les politiques minimales réellement nécessaires aux surfaces publiques (ex. catalogue publié) et aux fonctions cloud explicitement utilisées. Pas de politiques permissives globales `USING (true)` sur les données privées. Les tables internes restent non exposées et sans droits `anon`/clients.
+- **Pas de MFA obligatoire** pour l'usage courant des postes magasin, sauf besoin réglementaire/administratif établi. Pas de captcha, de contrôle de mot de passe compromis, de device fingerprinting ou de surveillance avancée imposés par défaut. Leaked Password Protection reste désactivé selon la contrainte de coût exprimée.
+- **Authentification simple :** session de poste appairé, révocable, expiration raisonnable et reconnexion explicite ; pas de deuxième authentification à chaque vente.
+- **Contrôles conservés car indispensables au fonctionnement :** TLS sur le LAN, secret d'appairage non devinable et à usage unique, révocation, isolation des magasins/organisations côté serveur, permissions de rôles simples, idempotence des paiements/commandes, transactions PostgreSQL et protection des secrets serveur.
+- **Pas de désactivation RLS en masse.** Un tel changement exposerait potentiellement les tables via les clés publiques et ne serait pas une simplification acceptable.
+
+### Audit Supabase observé le 16-12-2026
+
+Projet connecté `mevzxtxsctuxmogywwyw` (PostgreSQL 17.12). Les tables listées dans `public` ont RLS activé ; exception relevée dans le schéma `private` : `private.web_order_delivery_secrets` a RLS désactivé. L'advisor signale aussi deux fonctions `SECURITY DEFINER` exécutables par `anon` (`pos_get_public_storefront`, `pos_list_public_storefronts`) et de nombreuses fonctions exécutables par `authenticated`. Ces fonctions ne doivent pas être supprimées en bloc : certaines servent les flux publics et les RPC applicatives. Audit complémentaire requis pour classifier leurs usages et droits effectifs avant toute simplification. Le contrôle Leaked Password Protection est désactivé et reste volontairement hors chantier.
+
+**Aucune modification SQL ni modification des politiques RLS n'a été appliquée pendant cet audit.** L'advisor signale que `private.web_order_delivery_secrets` est sans RLS ; le SQL de remédiation proposé est `ALTER TABLE private.web_order_delivery_secrets ENABLE ROW LEVEL SECURITY;`, mais il n'a pas été exécuté. Il faut d'abord vérifier les grants et les accès requis, puis activer RLS sans politique si la table est strictement serveur/interne.
