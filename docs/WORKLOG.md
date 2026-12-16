@@ -1920,3 +1920,11 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Correction du README racine : inventaire des routes du serveur aligné sur le code réel (health, readiness, Démo et sync status), au lieu de l'ancien résumé limité à health.
 - La CI doit être relancée pour confirmer installation, typecheck, génération Windows et build Release. Aucun succès de compilation n'est revendiqué avant ce nouveau résultat.
 - **Statut : CI_FAILURES_ROOT_CAUSED_AND_PATCHED / RNW_WINDOWS_BUILD_REVALIDATION_PENDING.**
+
+
+## Correction du typecheck RNW — 16/12/2026
+
+- CI du commit `e053816101d238792b035dcec5d14ae6ae51ebb2` : job Web (lint, tests domaine, build) terminé avec succès.
+- Job RNW : installation npm réussie, puis échec TypeScript car le preset `@react-native/typescript-config` référence les définitions Jest et le paquet `@types/jest` n'était pas installé. La génération Windows et le build Release ont donc été ignorés, sans compilation native validée.
+- Correctif poussé sur `main` : ajout de `@types/jest` en dépendance de développement du client RNW. La CI du nouveau commit doit confirmer le correctif avant d'avancer sur le build natif.
+- **Statut : WEB_CI_GREEN / RNW_TYPECHECK_CAUSE_PATCHED / WINDOWS_NATIVE_BUILD_PENDING.**
