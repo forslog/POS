@@ -2072,3 +2072,6 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Le build React Native Windows échoue à l'étape d'autolinking, après génération du projet : `project.projectFile invalid`, « Project is required but not specified in react-native.config ». Le typecheck et la génération Windows sont néanmoins passés. Ce problème RNW est distinct du serveur LAN et reste à corriger.
 - Ajout d'une assertion de test vérifiant que les événements d'audit et l'état Pending du poste survivent au rechargement du registre JSON. **Ce nouveau test attend son propre résultat CI.**
 - Statut : `DEVICE_LIFECYCLE_IMPLEMENTED_CI_BASELINE_PASSED_PENDING_NEW_TEST`; `LAN_PAIRING_NOT_READY`.
+
+- Ajout de `GET /api/v1/devices/audit`, protégé par le même contrôle administrateur local, pour consulter les événements persistés du cycle de vie des postes.
+- Le journal reste un historique JSON local modifiable par l'administrateur système : il n'est pas inviolable et ne remplace pas un journal de sécurité externe.
