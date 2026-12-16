@@ -22,4 +22,5 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-util", "fs"] }
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
