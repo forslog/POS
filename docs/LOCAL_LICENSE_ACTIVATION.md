@@ -148,3 +148,13 @@ unlicensed, demo_active, demo_expired, activation_pending, active, offline_grace
 6. Ajouter renouvellement, transfert, réinitialisation, révocation différée et rotation des clés.
 7. Ajouter les parcours Android compatibles avec l'architecture LAN et certifier chaque plateforme.
 8. Exécuter les tests négatifs, les tests sans Internet, les builds et une recette de réinstallation.
+
+## Exigence confirmée — licence attachée au poste physique — 16/12/2026
+
+- Une licence émise pour une installation est utilisable uniquement sur le poste physique qui a présenté le QR de demande et dont la clé privée d'appareil correspond à l'empreinte inscrite dans le paquet signé.
+- Le PIN, le QR de réponse, le dossier d'installation, la base locale, une sauvegarde ou une image disque copiés vers un autre PC ne transfèrent aucun droit. Un autre PC doit être refusé, même s'il est isolé d'Internet et du réseau LAN : l'absence de réseau ne doit jamais désactiver la vérification cryptographique locale.
+- Déplacer l'installation vers un autre PC ou remplacer le poste nécessite une procédure explicite de transfert/réémission par Founder. L'ancienne liaison doit être révoquée lorsque le service de contrôle peut l'enregistrer ; une machine hors ligne ne peut pas recevoir instantanément une révocation distante.
+- Le poste autorisé doit pouvoir démarrer et exploiter les fonctions permises hors ligne pendant la fenêtre de validité inscrite dans la licence. Il ne doit pas appeler Supabase à chaque démarrage ou vente.
+- Pour une licence multipostes, le serveur hôte reste lié à son matériel ; les terminaux LAN supplémentaires ne sont admis que par enrôlement individuel auprès de ce serveur et dans la limite du quota signé. Ils ne peuvent pas réutiliser la licence du serveur comme une licence autonome.
+- Critère négatif obligatoire : installer/copier la même licence sur un second PC sans réseau doit échouer avant l'ouverture des fonctions métier ; le test doit aussi échouer après copie complète du disque ou restauration d'une image.
+- Cette clarification confirme la règle de monoposte déjà décrite ci-dessus ; elle ne constitue pas une preuve que le contrôle matériel est déjà implémenté dans le binaire Windows distribué.
