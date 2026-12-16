@@ -2201,3 +2201,14 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - **Migration Windows complète toujours ouverte selon ADR-002 :** RNW n'est encore qu'un shell avec navigation, santé/readiness et Démo ; les espaces métier ne sont pas encore raccordés. Le serveur magasin n'expose pas encore les API transactionnelles métier, le LAN reste volontairement loopback-only, pairing/TLS/synchronisation et retrait de egui restent à faire. Ne pas annoncer la migration Windows complète.
 - Prochaine séquence de migration : M0 contrats et modèle de sécurité ; M1 serveur magasin indépendant/installation et persistance ; M2 API métier transactionnelle ; M3 outbox/synchronisation ; M4 client RNW (pairing, auth, écrans métier) ; M5 parité et validation périphériques/installation ; M6 retrait des anciennes cibles seulement après critères de sortie.
 - La demande Digital Signage est conservée comme chantier fonctionnel distinct à réaliser sur la cible Windows retenue : détection du deuxième écran, fenêtre publicitaire indépendante, playlists images/vidéos en boucle, gestion des campagnes et activation/désactivation explicite. Quand le signage est désactivé, l'écran secondaire doit être libéré pour un autre usage sans fermer une application externe ni perturber la caisse.
+
+
+## Serveur magasin — répertoire de données persistant par plateforme — 16/12/2026
+
+- Le serveur Rust ne place plus ses fichiers d'identité d'installation, registre des postes et état Démo dans le répertoire courant du processus, qui peut changer selon le raccourci, le service Windows ou l'environnement de lancement.
+- Nouveau répertoire par défaut : `%PROGRAMDATA%/Forslog/POS` sur Windows ; `$XDG_STATE_HOME/forslog-pos` si XDG est configuré ; sinon `$HOME/.local/state/forslog-pos` sur Unix.
+- `POS_STORE_DATA_DIR` permet de fixer explicitement le répertoire, notamment lors du provisionnement du service Windows. Les overrides individuels `POS_DEMO_STATE_PATH`, `POS_DEVICE_REGISTRY_PATH` et `POS_INSTALLATION_STATE_PATH` restent prioritaires.
+- Aucun fichier de données existant n'est déplacé ni supprimé automatiquement. Les installations qui utilisaient les anciens chemins relatifs doivent définir les variables de chemin ou migrer leurs fichiers avec une procédure de sauvegarde contrôlée avant la mise en service.
+- Sécurité inchangée : API HTTP loopback-only ; aucune ouverture LAN tant que TLS, pairing, authentification utilisateur et fencing ne sont pas implémentés.
+- Commit code : `7d3d656244c0bfaef28670c2c5f72e8043e565af`. Documentation : `a0403a04e7e1fc7baca3330878648aec50ef95ea`. CI de cette tranche à confirmer.
+- **Statut : STORE_SERVER_PLATFORM_STATE_PATH_IMPLEMENTED / CI_PENDING / WINDOWS_SERVICE_PROVISIONING_OPEN.**
