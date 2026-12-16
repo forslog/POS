@@ -775,7 +775,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn device_admin_routes_require_admin_secret_and_complete_lifecycle_without_exposing_digest() {
+    async fn device_admin_routes_require_admin_secret_and_complete_lifecycle_without_exposing_digest(
+    ) {
         use axum::body::{to_bytes, Body};
         use axum::http::{Request, StatusCode};
         use tower::ServiceExt;
