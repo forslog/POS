@@ -67,3 +67,12 @@ La création d'un compte utilisateur est réservée à un administrateur authent
 Les rôles existants du domaine POS sont la base de la matrice (Owner, Manager, Cashier et autres rôles effectivement déclarés dans StaffRole) ; ne pas inventer de rôles techniques ni donner implicitement les droits Owner. La création d'un Owner ou l'élévation de privilèges est réservée à un Owner autorisé et doit être auditée. Chaque compte possède une appartenance d'organisation et un ou plusieurs périmètres de magasin. Le serveur Rust vérifie l'autorité du créateur, le rôle, les permissions et les scopes à chaque requête ; masquer un bouton dans l'interface ne constitue jamais un contrôle d'accès.
 
 L'écran d'administration doit permettre de modifier le rôle/périmètre, désactiver/réactiver le compte, révoquer ses sessions et déclencher une réinitialisation locale. Toute action sensible est journalisée avec acteur, cible, horodatage et résultat. **Statut : exigence validée ; aucune API/écran de gestion de comptes n'est encore livrée.**
+
+
+## LAN server/client election (planned, not enabled)
+
+See docs/LAN_SERVER_ELECTION.md for first-install discovery, explicit client pairing, conflict alerts when two independent servers meet, safe data migration and split-brain protection. The current server intentionally remains loopback-only until authenticated discovery, TLS, device identity, pairing, revocation and fencing are implemented and tested. A negative discovery result is never proof that no server exists.
+
+## Algeria fiscal profile (planned, not implemented)
+
+See docs/fiscal/ALGERIA_DZA_2026.md for the Algeria 2026 profile requirements, DZD defaults, tax-regime selection, VAT applicability, IFU treatment, article 51 bis safeguards and immutable fiscal snapshots. This is not a claim of fiscal certification or delivered country compliance.
