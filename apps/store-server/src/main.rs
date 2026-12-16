@@ -117,11 +117,17 @@ impl DemoRuntime {
     }
 
     async fn checkpoint(&mut self) -> anyhow::Result<()> {
-        self.persisted.accumulated_runtime_seconds = self.elapsed_seconds();
-        if self.session_started.is_some() {
-            self.session_started = Some(Instant::now());
-        }
-        let bytes = serde_json::to_vec(&self.persisted)?;
+        // Commit in-memory progress only after the durable replacement succeeds.
+        // If disk I/O fails, keep the old Instant anchor so elapsed time is not lost.
+        let now = Instant::now();
+        let elapsed = self.persisted.accumulated_runtime_seconds.saturating_add(
+            self.session_started.map(|start| now.duration_since(start).as_secs()).unwrap_or(0),
+        );
+        let candidate = PersistedDemo {
+            started: self.persisted.started,
+            accumulated_runtime_seconds: elapsed,
+        };
+        let bytes = serde_json::to_vec(&candidate)?;
         let temp_path = self.state_path.with_extension("json.tmp");
         if let Some(parent) = self.state_path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -134,6 +140,11 @@ impl DemoRuntime {
         file.sync_all().await?;
         drop(file);
         tokio::fs::rename(&temp_path, &self.state_path).await?;
+
+        self.persisted = candidate;
+        if self.session_started.is_some() {
+            self.session_started = Some(now);
+        }
         Ok(())
     }
 
@@ -224,7 +235,17 @@ async fn demo_business_gate(
     request: Request,
     next: Next,
 ) -> Response {
-    if demo.lock().await.status().expired {
+    let demo_state = demo.lock().await.status();
+    if !demo_state.expired && demo_state.status == "not_started" {
+        return (
+            StatusCode::LOCKED,
+            Json(ApiErrorResponse {
+                code: "DEMO_NOT_STARTED",
+                message: "Démarrez la période de démonstration ou activez une licence pour continuer.",
+            }),
+        ).into_response();
+    }
+    if demo_state.expired {
         return (
             StatusCode::LOCKED,
             Json(ApiErrorResponse {
