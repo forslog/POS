@@ -44,6 +44,10 @@ declare
   v_revoke_key text:=gen_random_uuid()::text;
   v_founder uuid:=current_setting('pos_test.invitation_founder')::uuid;
   v_owner uuid:=current_setting('pos_test.invitation_owner')::uuid;
+  v_invitee_email text:='invitee-'||v_invitee_uid::text||'@example.invalid';
+  v_other_email text:='other-'||v_other_uid::text||'@example.invalid';
+  v_revoke_email text:='revoke-'||v_invitee_uid::text||'@example.invalid';
+  v_owner_invite_email text:='owner-invite-'||v_owner::text||'@example.invalid';
   v_account uuid;
   v_result jsonb;
 begin
@@ -90,13 +94,13 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'email',coalesce(v_actor_email,'admin@example.invalid'),'role','authenticated')::text,true);
 
   v_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email','invitee@example.invalid','role','manager',
+    'organization_id',v_org,'email',v_invitee_email,'role','manager',
     'store_ids',jsonb_build_array(v_store_id::text),
     'max_discount_bps',300,'max_refund_minor',150000,
     'idempotency_key',v_create_key
   ));
   v_invite_replay:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email','invitee@example.invalid','role','manager',
+    'organization_id',v_org,'email',v_invitee_email,'role','manager',
     'store_ids',jsonb_build_array(v_store_id::text),
     'max_discount_bps',300,'max_refund_minor',150000,
     'idempotency_key',v_create_key
@@ -117,7 +121,7 @@ begin
   end if;
   begin
     perform public.pos_create_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'email','other@example.invalid','role','manager',
+      'organization_id',v_org,'email',v_other_email,'role','manager',
       'store_ids',jsonb_build_array(v_store_id::text),
       'max_discount_bps',300,'max_refund_minor',150000,
       'idempotency_key',v_create_key
@@ -127,7 +131,7 @@ begin
   end;
 
   perform set_config('request.jwt.claims',jsonb_build_object(
-    'sub',v_invitee_uid::text,'email','invitee@example.invalid','role','authenticated'
+    'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
   )::text,true);
   v_accepted:=public.pos_accept_organization_invitation(v_invite->>'token');
   v_accept_replay:=public.pos_accept_organization_invitation(v_invite->>'token');
@@ -140,7 +144,7 @@ begin
   end if;
   if not exists(select 1 from public.organization_members m
     where m.organization_id=v_org and m.firebase_uid=v_invitee_uid::text
-      and m.email='invitee@example.invalid' and m.status='active' and m.is_active
+      and m.email=v_invitee_email and m.status='active' and m.is_active
       and m.invited_by=v_actor_uid) then
     raise exception 'invited_member_not_created_with_expected_identity';
   end if;
@@ -160,7 +164,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   perform set_config('request.jwt.claims',jsonb_build_object(
-    'sub',v_other_uid::text,'email','other@example.invalid','role','authenticated'
+    'sub',v_other_uid::text,'email',v_other_email,'role','authenticated'
   )::text,true);
   begin
     perform public.pos_accept_organization_invitation(v_invite->>'token');
@@ -179,13 +183,13 @@ begin
   end;
 
   v_second_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email','revoke@example.invalid','role','cashier',
+    'organization_id',v_org,'email',v_revoke_email,'role','cashier',
     'store_ids',jsonb_build_array(v_store_id::text),
     'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
   ));
 
   perform set_config('request.jwt.claims',jsonb_build_object(
-    'sub',v_invitee_uid::text,'email','invitee@example.invalid','role','authenticated'
+    'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
   )::text,true);
   begin
     perform public.pos_revoke_organization_invitation(jsonb_build_object(
@@ -197,7 +201,7 @@ begin
   end;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   v_replacement_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email','revoke@example.invalid','role','cashier',
+    'organization_id',v_org,'email',v_revoke_email,'role','cashier',
     'store_ids',jsonb_build_array(v_store_id::text),
     'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
   ));
@@ -216,7 +220,7 @@ begin
     raise exception 'organization_invitation_revocation_or_replay_failed';
   end if;
   perform set_config('request.jwt.claims',jsonb_build_object(
-    'sub',v_other_uid::text,'email','revoke@example.invalid','role','authenticated'
+    'sub',v_other_uid::text,'email',v_revoke_email,'role','authenticated'
   )::text,true);
   begin
     perform public.pos_accept_organization_invitation(v_replacement_invite->>'token');
@@ -226,13 +230,13 @@ begin
 
   if v_actor_role='owner' then
     v_owner_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'email','owner-invite@example.invalid','role','owner',
+      'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
       'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
       'idempotency_key',gen_random_uuid()::text
     ));
     insert into public.organization_members(
       organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
-    ) values(v_org,v_admin_uid::text,'invite-admin@example.invalid','Admin invitation test','admin','active',true,0,0);
+    ) values(v_org,v_admin_uid::text,'invite-admin-'||v_admin_uid::text||'@example.invalid','Admin invitation test','admin','active',true,0,0);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
     begin
       perform public.pos_revoke_organization_invitation(jsonb_build_object(
@@ -245,11 +249,11 @@ begin
   else
     insert into public.organization_members(
       organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
-    ) values(v_org,v_admin_uid::text,'invite-admin@example.invalid','Admin invitation test','admin','active',true,0,0);
+    ) values(v_org,v_admin_uid::text,'invite-admin-'||v_admin_uid::text||'@example.invalid','Admin invitation test','admin','active',true,0,0);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
     begin
       perform public.pos_create_organization_invitation(jsonb_build_object(
-        'organization_id',v_org,'email','owner-invite@example.invalid','role','owner',
+        'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
         'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
         'idempotency_key',gen_random_uuid()::text
       ));
