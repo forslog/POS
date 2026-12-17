@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use argon2::{password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString}, Argon2};
-use axum::{extract::{Request, State}, http::StatusCode, middleware::Next, response::{IntoResponse, Response}, Json};
+use axum::{extract::{Request, State}, http::StatusCode, middleware::Next, response::{IntoResponse, Response}, routing::post, Json, Router};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,8 @@ pub async fn membership(State(pool):State<PgPool>, headers:axum::http::HeaderMap
  if result.is_err(){return error(StatusCode::BAD_REQUEST,"membership_invalid");}
  (StatusCode::OK,Json(serde_json::json!({"status":"membership_saved"}))).into_response()
 }
+
+pub fn router(pool:PgPool)->Router { Router::new().route("/api/v1/auth/register",post(register)).route("/api/v1/auth/login",post(login)).route("/api/v1/auth/password/change",post(change_password)).route("/api/v1/auth/password/reset/issue",post(issue_reset)).route("/api/v1/auth/password/reset/consume",post(consume_reset)).route("/api/v1/auth/users/status",post(set_status)).route("/api/v1/auth/memberships",post(membership)).with_state(pool) }
 
 pub async fn session_gate(State(pool):State<PgPool>, req:Request, next:Next)->Response{
  let Some(token)=bearer(&req) else{return error(StatusCode::UNAUTHORIZED,"session_required")};
