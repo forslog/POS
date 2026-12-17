@@ -77,6 +77,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const lastScanRef = useRef<{ code: string; atMs: number } | null>(null);
+  const scanInputRef = useRef<TextInput>(null);
 
   const canRefund = actorHasPermission(actor, orgId, storeId, 'sales.refund');
   const canDiscount = actorHasPermission(actor, orgId, storeId, 'discount.apply');
@@ -180,6 +181,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     if (shouldIgnoreDuplicateScanBurst(lastScanRef.current, raw, nowMs)) {
       setScanInput('');
       setMessage('Double scan matériel ignoré (< 120 ms).');
+      scanInputRef.current?.focus();
       return;
     }
     lastScanRef.current = { code: raw.toLowerCase(), atMs: nowMs };
@@ -190,6 +192,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       setScanInput('');
       setError('');
       setMessage(`${localMatch.name} ajouté au panier.`);
+      scanInputRef.current?.focus();
       return;
     }
 
@@ -206,6 +209,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       setError(cause instanceof Error ? cause.message : 'Article non trouvé pour ce code-barres.');
     } finally {
       setBusy(false);
+      scanInputRef.current?.focus();
     }
   }
 
@@ -467,6 +471,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
             <Text style={styles.title}>Catalogue et scan</Text>
           <View style={styles.row}>
             <TextInput
+              ref={scanInputRef}
+              autoFocus
               value={scanInput}
               onChangeText={setScanInput}
               onSubmitEditing={() => void handleScanBarcode()}
