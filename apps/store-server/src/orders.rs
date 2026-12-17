@@ -925,7 +925,7 @@ pub async fn transition_order_handler(
         }
 
         for (pid, qty) in &qty_by_product {
-            let _ = sqlx::query(
+            if let Err(error) = sqlx::query(
                 "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
                  VALUES ($1, $2, $3, 0, 0)
                  ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -939,7 +939,7 @@ pub async fn transition_order_handler(
                 return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_balance_prepare_failed", &format!("Préparation du stock commande impossible : {error}"));
             }
 
-            let (on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
+            let (on_hand, reserved) = match sqlx::query_as::<_, (f64, f64)>(
                 "SELECT quantity_on_hand, quantity_reserved
                  FROM pos_local_stock_balances
                  WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3
