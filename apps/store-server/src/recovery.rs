@@ -452,6 +452,13 @@ pub fn compute_payload_checksum(payload: &BackupPayload) -> anyhow::Result<Strin
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+fn compute_payload_checksum_canonical_json(payload: &BackupPayload) -> anyhow::Result<String> {
+    let canonical = serde_json::to_value(payload)?;
+    let serialized = serde_json::to_vec(&canonical)?;
+    let digest = Sha256::digest(&serialized);
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 pub fn verify_backup_envelope(envelope: &BackupEnvelope) -> Result<BackupVerifySummary, String> {
     if envelope.payload.schema_version != 1 {
         return Err(
@@ -460,7 +467,12 @@ pub fn verify_backup_envelope(envelope: &BackupEnvelope) -> Result<BackupVerifyS
     }
     let expected = compute_payload_checksum(&envelope.payload)
         .map_err(|e| format!("Sérialisation de vérification impossible : {e}"))?;
-    if !crate::constant_time_token_eq(&expected, envelope.checksum_sha256.trim()) {
+    let supplied_checksum = envelope.checksum_sha256.trim();
+    let canonical_expected = compute_payload_checksum_canonical_json(&envelope.payload)
+        .map_err(|e| format!("Sérialisation de vérification impossible : {e}"))?;
+    if !crate::constant_time_token_eq(&expected, supplied_checksum)
+        && !crate::constant_time_token_eq(&canonical_expected, supplied_checksum)
+    {
         return Err("Empreinte SHA-256 invalide : sauvegarde corrompue ou altérée.".into());
     }
     Ok(BackupVerifySummary {

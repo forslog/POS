@@ -3886,7 +3886,7 @@ mod tests {
     fn deterministic_hash_matches_cross_layer_expectation() {
         let h1 = deterministic_hash("{\"storeId\":\"s1\"}");
         let h2 = deterministic_hash("{\"storeId\":\"s1\"}");
-        assert_eq!(h1.len(), 12);
+        assert_eq!(h1, "1a2d9c9bc9ee55");
         assert_eq!(h1, h2);
     }
 
