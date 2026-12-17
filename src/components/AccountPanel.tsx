@@ -130,14 +130,15 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   async function createStoreRegister() {
     const ownerMembership = memberships.find((item) => item.role === 'owner');
     const name = newRegisterName.trim();
-    if (!ownerMembership || !selectedRegisterStoreId || name.length < 2 || name.length > 80) return;
+    const storeId = selectedRegisterStoreId || ownerMembershipStoreDefault;
+    if (!ownerMembership || !storeId || name.length < 2 || name.length > 80) return;
     setCreateRegisterBusy(true);
     setError('');
     setFeedback('');
     try {
       const { data, error: createError } = await supabase.rpc('pos_create_store_register', {
         p_organization_id: ownerMembership.organizationId,
-        p_store_id: selectedRegisterStoreId,
+        p_store_id: storeId,
         p_register_name: name,
       });
       if (createError) throw new Error(createError.message);
