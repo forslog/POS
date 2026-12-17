@@ -282,7 +282,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
           <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
             <h3 className="text-sm font-semibold">Administration déléguée du compte acheteur</h3>
             <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
-              L’Owner peut déléguer un Admin principal du compte. Pour ajouter plusieurs Admins, Managers, Caissiers ou Livreurs, utilisez la gestion de l’équipe dans l’organisation unique.
+              L’Admin principal du compte est une délégation unique. Pour ajouter plusieurs Admins opérationnels, Managers, Caissiers ou Livreurs, utilisez la gestion de l’équipe dans l’organisation unique ; leurs permissions peuvent être limitées par boutique.
             </p>
             {memberships.some((membership) => membership.role === 'owner') ? (
               <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
