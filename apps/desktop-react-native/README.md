@@ -63,7 +63,8 @@ Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mut
 - [x] Appairage des postes, authentification locale Argon2id et permissions RBAC.
 - [x] Parcours Caisse (`PosScreen`), Catalogue (`CatalogScreen`), Stock/Achats/Inventaires (`StockScreen`), Commandes/COD (`OrdersScreen`), Rapports/Outbox (`ReportsScreen`) et Affichage (`SignageScreen`).
 - [x] Impression thermique ESC/POS (TCP réseau & spooler Windows RAW) + impulsion tiroir-caisse.
-- [x] Projet natif `windows/` généré et compilé en Release + MSIX non signé sur Windows CI.
+- [x] Projet natif `windows/` généré et compilé en Release sur Windows CI.
+- [x] Cible de déploiement RNW non empaquetée auto-contenue ajoutée au pipeline, avec installateur EXE et archive portable soumis aux tests CI.
 - [ ] Recette matérielle réelle (imprimantes, tiroir RJ11, douchettes HID, multi-écrans) — `BLOCKED_EXTERNAL`.
 - [ ] API LAN TLS multiposte et migration Android vers React Native (`docs/PERIPHERALS_AND_ANDROID_RN_PLAN.md`).
 - [ ] Signature Authenticode MSIX/EXE et recette d'installation/mise à jour sur machine Windows vierge.
@@ -74,5 +75,11 @@ Le serveur Rust écoute volontairement sur loopback (`127.0.0.1`) tant que le TL
 
 ## Validation de livraison Windows
 
-La CI valide la compilation Release et publie l'exécutable RNW ainsi qu'un paquet MSIX **non signé** construit depuis le projet `.wapproj` généré par RNW, ainsi que l'exécutable `pos-store-server.exe` et ses scripts d'installation (`apps/store-server/install-windows.ps1`). Pour une distribution commerciale signée, configurer `WINDOWS_CERT_PFX_BASE64` et `WINDOWS_CERT_PASSWORD` dans les secrets de release, puis exécuter la recette d'installation/mise à jour/désinstallation et la recette matérielle sur un poste Windows propre.
+La CI vise deux modes de déploiement RNW :
+
+- `POS-Setup-vX.exe` : installateur Inno Setup de l'application Windows native non empaquetée, avec runtime Windows App SDK auto-contenu ; le pipeline vérifie l'installation et la désinstallation silencieuses sur le runner Windows.
+- `pos-windows-rnw-portable-vX-win-x64.zip` : dossier portable complet ; ne pas extraire uniquement `ForslogPOSWindows.exe`, ses DLL et ressources doivent rester à côté.
+- `pos-windows-rnw-vX-win-x64.zip` : paquet MSIX construit depuis le projet `.wapproj` généré par RNW.
+
+L'installateur EXE et le MSIX restent non signés Authenticode/Appx tant que les certificats de signature correspondants ne sont pas configurés. Windows peut donc afficher un avertissement SmartScreen ; ne pas présenter ces artefacts comme signés. Le test install/uninstall de CI ne remplace pas la recette fonctionnelle du POS, du serveur local, des imprimantes, tiroirs RJ11, douchettes HID et multi-écrans sur une machine Windows propre. L'exécutable `pos-store-server.exe` et ses scripts d'installation restent distribués séparément (`apps/store-server/install-windows.ps1`).
 
