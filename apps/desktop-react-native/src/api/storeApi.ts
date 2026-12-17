@@ -49,6 +49,7 @@ export type LicenseStatusSnapshot = {
   max_servers: number | null;
   max_terminals: number | null;
   max_stores: number | null;
+  max_registers: number | null;
   /** Deprecated compatibility field; the commercial account always has one organization. */
   max_organizations: number | null;
   expires_at: number | null;
