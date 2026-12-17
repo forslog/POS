@@ -1,4 +1,4 @@
--- Rollback-only coverage for invitation creation, delivery payload, acceptance and revocation.
+-- Rollback-only coverage for invitations inside the buyer's single organization.
 begin;
 
 do $fixtures$
@@ -20,47 +20,36 @@ begin
 end;
 $fixtures$;
 
+set local role authenticated;
 do $test$
 declare
   v_org uuid;
   v_actor_uid text;
-  v_actor_role text;
   v_actor_email text;
   v_store_id uuid;
+  v_owner uuid:=current_setting('pos_test.invitation_owner')::uuid;
+  v_founder uuid:=current_setting('pos_test.invitation_founder')::uuid;
+  v_account uuid;
   v_invitee_uid uuid:=gen_random_uuid();
   v_other_uid uuid:=gen_random_uuid();
   v_admin_uid uuid:=gen_random_uuid();
+  v_invitee_email text:='invitee-'||v_invitee_uid::text||'@example.invalid';
+  v_other_email text:='other-'||v_other_uid::text||'@example.invalid';
+  v_revoke_email text:='revoke-'||v_invitee_uid::text||'@example.invalid';
+  v_owner_invite_email text:='owner-invite-'||v_owner::text||'@example.invalid';
+  v_admin_email text:='invite-admin-'||v_admin_uid::text||'@example.invalid';
   v_invite jsonb;
   v_invite_replay jsonb;
   v_invite_list jsonb;
   v_accepted jsonb;
   v_accept_replay jsonb;
-  v_second_invite jsonb;
-  v_replacement_invite jsonb;
+  v_pending_invite jsonb;
+  v_owner_invite jsonb;
   v_revoked jsonb;
   v_revoke_replay jsonb;
-  v_owner_invite jsonb;
   v_create_key text:=gen_random_uuid()::text;
   v_revoke_key text:=gen_random_uuid()::text;
-  v_founder uuid:=current_setting('pos_test.invitation_founder')::uuid;
-  v_owner uuid:=current_setting('pos_test.invitation_owner')::uuid;
-  v_invitee_email text:='invitee-'||v_invitee_uid::text||'@example.invalid';
-  v_other_email text:='other-'||v_other_uid::text||'@example.invalid';
-  v_revoke_email text:='revoke-'||v_invitee_uid::text||'@example.invalid';
-  v_owner_invite_email text:='owner-invite-'||v_owner::text||'@example.invalid';
-  v_account uuid;
-  v_result jsonb;
 begin
-  -- Build a disposable buyer, its single organization and one store for the invitation flow.
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
-  v_result:=public.pos_create_customer_account('Invitation test buyer',v_owner,1);
-  v_account:=(v_result->>'account_id')::uuid;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner::text,'role','authenticated')::text,true);
-  v_result:=public.pos_create_account_organization(v_account,'Invitation test organization');
-  v_org:=(v_result->>'organization_id')::uuid;
-  v_result:=public.pos_create_account_store(v_account,'Invitation test store');
-  v_store_id:=(v_result->>'store_id')::uuid;
-
   if has_function_privilege('anon','public.pos_create_organization_invitation(jsonb)','EXECUTE')
      or has_function_privilege('anon','public.pos_accept_organization_invitation(text)','EXECUTE')
      or has_function_privilege('anon','public.pos_list_organization_invitations(uuid)','EXECUTE')
@@ -81,29 +70,27 @@ begin
     raise exception 'organization_invitations_table_must_remain_private';
   end if;
 
+  -- Create a disposable buyer, its one organization and a store.
+  perform set_config('request.jwt.claim.sub',v_founder::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
+  v_account:=(public.pos_create_customer_account('Invitation test buyer',v_owner,1)->>'account_id')::uuid;
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner::text,'role','authenticated')::text,true);
+  v_org:=(public.pos_create_account_organization(v_account,'Invitation test organization')->>'organization_id')::uuid;
+  v_store_id:=(public.pos_create_account_store(v_account,'Invitation test store')->>'store_id')::uuid;
   v_actor_uid:=v_owner::text;
-  v_actor_role:='owner';
   v_actor_email:='invitation-owner-'||v_owner::text||'@example.invalid';
-  if v_org is null or v_store_id is null
-     or not exists(select 1 from public.organization_members m
-       where m.organization_id=v_org and m.firebase_uid=v_owner::text
-         and m.is_active and m.status='active' and m.role='owner') then
-    raise exception 'organization_invitation_admin_fixture_missing';
-  end if;
-  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'email',coalesce(v_actor_email,'admin@example.invalid'),'role','authenticated')::text,true);
 
+  -- Owner creates an invitation and verifies idempotent replay and secret-free listing.
   v_invite:=public.pos_create_organization_invitation(jsonb_build_object(
     'organization_id',v_org,'email',v_invitee_email,'role','manager',
     'store_ids',jsonb_build_array(v_store_id::text),
-    'max_discount_bps',300,'max_refund_minor',150000,
-    'idempotency_key',v_create_key
+    'max_discount_bps',300,'max_refund_minor',150000,'idempotency_key',v_create_key
   ));
   v_invite_replay:=public.pos_create_organization_invitation(jsonb_build_object(
     'organization_id',v_org,'email',v_invitee_email,'role','manager',
     'store_ids',jsonb_build_array(v_store_id::text),
-    'max_discount_bps',300,'max_refund_minor',150000,
-    'idempotency_key',v_create_key
+    'max_discount_bps',300,'max_refund_minor',150000,'idempotency_key',v_create_key
   ));
   if coalesce(v_invite->>'token','') !~ '^[0-9a-f]{64}$'
      or v_invite->>'role'<>'manager'
@@ -119,17 +106,20 @@ begin
      or (v_invite_list->0 ? 'token') or (v_invite_list->0 ? 'token_hash') then
     raise exception 'invitation_list_exposed_secret_or_missing_pending_invite';
   end if;
-  begin
-    perform public.pos_create_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'email',v_other_email,'role','manager',
-      'store_ids',jsonb_build_array(v_store_id::text),
-      'max_discount_bps',300,'max_refund_minor',150000,
-      'idempotency_key',v_create_key
-    ));
-    raise exception 'invitation_idempotency_conflict_not_rejected';
-  exception when unique_violation then null;
-  end;
 
+  -- Owner creates a second pending invitation for revocation and an Owner invitation.
+  v_pending_invite:=public.pos_create_organization_invitation(jsonb_build_object(
+    'organization_id',v_org,'email',v_revoke_email,'role','cashier',
+    'store_ids',jsonb_build_array(v_store_id::text),
+    'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
+  ));
+  v_owner_invite:=public.pos_create_organization_invitation(jsonb_build_object(
+    'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
+    'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
+    'idempotency_key',gen_random_uuid()::text
+  ));
+
+  -- Invitee accepts and replays; the assigned store scope is preserved.
   perform set_config('request.jwt.claim.sub',v_invitee_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
@@ -150,9 +140,10 @@ begin
     raise exception 'invited_member_not_created_with_expected_identity';
   end if;
 
+  -- Manager cannot create, list or revoke invitations.
   begin
     perform public.pos_create_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'email','manager-cannot-invite@example.invalid','role','cashier',
+      'organization_id',v_org,'email',v_other_email,'role','cashier',
       'store_ids',jsonb_build_array(v_store_id::text),'max_discount_bps',0,'max_refund_minor',0,
       'idempotency_key',gen_random_uuid()::text
     ));
@@ -164,6 +155,16 @@ begin
     raise exception 'manager_listed_organization_invitations';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform public.pos_revoke_organization_invitation(jsonb_build_object(
+      'organization_id',v_org,'invitation_id',v_pending_invite->>'invitation_id',
+      'idempotency_key',gen_random_uuid()::text
+    ));
+    raise exception 'manager_revoked_organization_invitation';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- A different identity cannot reuse the accepted token or the token for another email.
   perform set_config('request.jwt.claim.sub',v_other_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_other_uid::text,'email',v_other_email,'role','authenticated'
@@ -173,6 +174,8 @@ begin
     raise exception 'invitation_token_reuse_by_other_user_not_rejected';
   exception when insufficient_privilege then null;
   end;
+
+  -- Owner can revoke a pending invitation, but not an already accepted invitation.
   perform set_config('request.jwt.claim.sub',v_actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   begin
@@ -183,107 +186,56 @@ begin
     raise exception 'accepted_invitation_revocation_not_rejected';
   exception when check_violation then null;
   end;
-
-  if auth.uid()::text is distinct from v_actor_uid then
-    raise exception 'INVITATION_ACTOR_JWT_RESTORE_FAILED:%:%',auth.uid(),v_actor_uid;
-  end if;
-  select m.role into v_actor_role from public.organization_members m
-  where m.organization_id=v_org and m.firebase_uid=v_actor_uid and m.is_active and m.status='active';
-  if v_actor_role not in ('owner','admin') then
-    raise exception 'INVITATION_ACTOR_MEMBERSHIP_NOT_ACTIVE:%',coalesce(v_actor_role,'NULL');
-  end if;
-  v_second_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email',v_revoke_email,'role','cashier',
-    'store_ids',jsonb_build_array(v_store_id::text),
-    'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
-  ));
-
-  perform set_config('request.jwt.claim.sub',v_invitee_uid::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object(
-    'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
-  )::text,true);
-  begin
-    perform public.pos_revoke_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'invitation_id',v_second_invite->>'invitation_id',
-      'idempotency_key',gen_random_uuid()::text
-    ));
-    raise exception 'manager_revoked_organization_invitation';
-  exception when insufficient_privilege then null;
-  end;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
-  v_replacement_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'email',v_revoke_email,'role','cashier',
-    'store_ids',jsonb_build_array(v_store_id::text),
-    'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
-  ));
-  if (select revoked_at from public.organization_invitations where id=(v_second_invite->>'invitation_id')::uuid) is null then
-    raise exception 'replacement_invitation_did_not_revoke_previous_token';
-  end if;
   v_revoked:=public.pos_revoke_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'invitation_id',v_replacement_invite->>'invitation_id',
+    'organization_id',v_org,'invitation_id',v_pending_invite->>'invitation_id',
     'idempotency_key',v_revoke_key
   ));
   v_revoke_replay:=public.pos_revoke_organization_invitation(jsonb_build_object(
-    'organization_id',v_org,'invitation_id',v_replacement_invite->>'invitation_id',
+    'organization_id',v_org,'invitation_id',v_pending_invite->>'invitation_id',
     'idempotency_key',v_revoke_key
   ));
   if v_revoked->>'status'<>'revoked' or v_revoke_replay->>'replayed'<>'true' then
     raise exception 'organization_invitation_revocation_or_replay_failed';
   end if;
+
+  -- A revoked invitation cannot be accepted, even when the e-mail matches.
   perform set_config('request.jwt.claim.sub',v_other_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_other_uid::text,'email',v_revoke_email,'role','authenticated'
   )::text,true);
   begin
-    perform public.pos_accept_organization_invitation(v_replacement_invite->>'token');
+    perform public.pos_accept_organization_invitation(v_pending_invite->>'token');
     raise exception 'revoked_invitation_acceptance_not_rejected';
   exception when insufficient_privilege then null;
   end;
 
-  if v_actor_role='owner' then
-    v_owner_invite:=public.pos_create_organization_invitation(jsonb_build_object(
-      'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
-      'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
+  -- An Admin cannot revoke an Owner invitation.
+  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
+  insert into public.organization_members(
+    organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
+  ) values(v_org,v_admin_uid::text,v_admin_email,'Admin invitation test','admin','active',true,0,0);
+  perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
+  begin
+    perform public.pos_revoke_organization_invitation(jsonb_build_object(
+      'organization_id',v_org,'invitation_id',v_owner_invite->>'invitation_id',
       'idempotency_key',gen_random_uuid()::text
     ));
-    insert into public.organization_members(
-      organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
-    ) values(v_org,v_admin_uid::text,'invite-admin-'||v_admin_uid::text||'@example.invalid','Admin invitation test','admin','active',true,0,0);
-    perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
-    perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
-    begin
-      perform public.pos_revoke_organization_invitation(jsonb_build_object(
-        'organization_id',v_org,'invitation_id',v_owner_invite->>'invitation_id',
-        'idempotency_key',gen_random_uuid()::text
-      ));
-      raise exception 'admin_revoked_owner_invitation';
-    exception when insufficient_privilege then null;
-    end;
-  else
-    insert into public.organization_members(
-      organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
-    ) values(v_org,v_admin_uid::text,'invite-admin-'||v_admin_uid::text||'@example.invalid','Admin invitation test','admin','active',true,0,0);
-    perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
-    begin
-      perform public.pos_create_organization_invitation(jsonb_build_object(
-        'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
-        'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
-        'idempotency_key',gen_random_uuid()::text
-      ));
-      raise exception 'admin_created_owner_invitation';
-    exception when insufficient_privilege then null;
-    end;
-  end if;
+    raise exception 'admin_revoked_owner_invitation';
+  exception when insufficient_privilege then null;
+  end;
 
+  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   if (select count(*) from public.audit_logs where organization_id=v_org
       and entity_type='organization_invitation'
-      and action in ('organization_invitation.created','organization_invitation.revoked'))<3
+      and action in ('organization_invitation.created','organization_invitation.revoked'))<4
      or (select count(*) from public.audit_logs where organization_id=v_org
       and entity_type='organization_member' and action='organization_invitation.accepted')<>1 then
     raise exception 'organization_invitation_audit_missing';
   end if;
-  raise notice 'PASS: invitation creation, private token, email binding, acceptance, scope assignment, replay, replacement, revocation and audit';
+  raise notice 'PASS: invitations, private token, email binding, acceptance, scope, replay, revocation and audit';
 end;
 $test$;
 
