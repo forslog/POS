@@ -398,10 +398,74 @@ jobs:
           $outZipDir = Join-Path $env:GITHUB_WORKSPACE 'release-rnw-artifacts'
           New-Item -ItemType Directory -Force -Path $outZipDir | Out-Null
           Compress-Archive -Path "$bundleDir/*" -DestinationPath "$outZipDir/pos-windows-rnw-${{ needs.build-web.outputs.version }}-win-x64.zip"
+
+      - name: Build unpackaged self-contained RNW executable
+        shell: pwsh
+        run: |
+          $appProject = Join-Path $PWD 'windows/ForslogPOSWindows/ForslogPOSWindows.vcxproj'
+          if (!(Test-Path $appProject)) { throw "RNW application project not found: $appProject" }
+          $unpackagedDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-unpackaged'
+          if (Test-Path $unpackagedDir) { Remove-Item $unpackagedDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $unpackagedDir | Out-Null
+          $unpackagedArgs = @(
+            '/m',
+            '/restore',
+            '/p:Configuration=Release',
+            '/p:Platform=x64',
+            '/p:WindowsPackageType=None',
+            '/p:WindowsAppSDKSelfContained=true',
+            '/p:AppxPackage=false',
+            '/p:GenerateAppxPackageOnBuild=false',
+            ("/p:OutDir=" + $unpackagedDir + [IO.Path]::DirectorySeparatorChar)
+          )
+          & $msbuild $appProject @unpackagedArgs
+          if ($LASTEXITCODE -ne 0) { throw "Unpackaged RNW build failed ($LASTEXITCODE)" }
+          $appExe = Join-Path $unpackagedDir 'ForslogPOSWindows.exe'
+          if (!(Test-Path $appExe)) {
+            $candidates = @(Get-ChildItem $unpackagedDir -Recurse -File -Filter 'ForslogPOSWindows.exe')
+            if ($candidates.Count -eq 1) { $appExe = $candidates[0].FullName }
+          }
+          if (!(Test-Path $appExe)) { throw 'Unpackaged RNW executable was not produced.' }
+          if ((Get-ChildItem $unpackagedDir -Recurse -File | Measure-Object).Count -lt 2) {
+            throw 'Unpackaged output is incomplete: expected executable plus runtime dependencies.'
+          }
+
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
+          $iscc = Join-Path $programFilesX86 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          $appVersion = "${{ needs.build-web.outputs.version }}" -replace '^v', ''
+          $env:POS_APP_VERSION = $appVersion
+          $env:POS_SOURCE_DIR = $unpackagedDir
+          $env:POS_OUTPUT_DIR = $outZipDir
+          & $iscc (Join-Path $env:GITHUB_WORKSPACE 'installer/windows-pos.iss')
+          if ($LASTEXITCODE -ne 0) { throw "Windows installer compilation failed ($LASTEXITCODE)" }
+
+          $installer = Join-Path $outZipDir "POS-Setup-v$appVersion.exe"
+          if (!(Test-Path $installer)) { throw 'Windows POS setup EXE was not produced.' }
+          $testInstallDir = Join-Path $env:RUNNER_TEMP 'POS-Installer-Smoke'
+          $install = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$testInstallDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent installer smoke test failed ($($install.ExitCode))." }
+          if (!(Test-Path (Join-Path $testInstallDir 'ForslogPOSWindows.exe'))) {
+            throw 'Installer smoke test did not deploy the RNW application executable.'
+          }
+          $uninstaller = Join-Path $testInstallDir 'unins000.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Installer smoke test did not create its uninstaller.' }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Silent uninstaller smoke test failed ($($uninstall.ExitCode))." }
+          if (Test-Path (Join-Path $testInstallDir 'ForslogPOSWindows.exe')) {
+            throw 'Uninstaller smoke test left the application executable behind.'
+          }
+
+          Compress-Archive -Path "$unpackagedDir/*" -DestinationPath "$outZipDir/pos-windows-rnw-portable-v$appVersion-win-x64.zip"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-rnw-msix
-          path: release-rnw-artifacts/*.zip
+          name: windows-rnw-release
+          path: |
+            release-rnw-artifacts/*.zip
+            release-rnw-artifacts/*.exe
           if-no-files-found: error
 
   publish-github-release:
@@ -417,9 +481,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p final-release
-          find all-artifacts -type f \( -name "*.apk" -o -name "*.tar.gz" -o -name "*.zip" \) -exec cp {} final-release/ \;
+          find all-artifacts -type f \( -name "*.apk" -o -name "*.tar.gz" -o -name "*.zip" -o -name "*.exe" \) -exec cp {} final-release/ \;
           cd final-release
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1 || { echo "::error::Expected exactly one signed Android APK"; exit 1; }
+          test "$(find . -maxdepth 1 -type f -name 'POS-Setup-*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows POS setup EXE"; exit 1; }
           ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
