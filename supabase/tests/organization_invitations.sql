@@ -1,6 +1,25 @@
 -- Rollback-only coverage for invitation creation, delivery payload, acceptance and revocation.
 begin;
 
+do $fixtures$
+declare
+  v_owner uuid:=gen_random_uuid();
+  v_founder uuid;
+begin
+  select so.user_id into v_founder from private.system_owners so limit 1;
+  if v_founder is null then raise exception 'TEST_REQUIRES_SYSTEM_FOUNDER'; end if;
+  insert into auth.users(
+    id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,
+    created_at,updated_at,is_sso_user,is_anonymous
+  ) values (
+    v_owner,'authenticated','authenticated','invitation-owner-'||v_owner::text||'@example.invalid',
+    now(),'{"provider":"google","providers":["google"]}'::jsonb,'{}'::jsonb,now(),now(),false,false
+  );
+  perform set_config('pos_test.invitation_owner',v_owner::text,true);
+  perform set_config('pos_test.invitation_founder',v_founder::text,true);
+end;
+$fixtures$;
+
 do $test$
 declare
   v_org uuid;
@@ -23,7 +42,21 @@ declare
   v_owner_invite jsonb;
   v_create_key text:=gen_random_uuid()::text;
   v_revoke_key text:=gen_random_uuid()::text;
+  v_founder uuid:=current_setting('pos_test.invitation_founder')::uuid;
+  v_owner uuid:=current_setting('pos_test.invitation_owner')::uuid;
+  v_account uuid;
+  v_result jsonb;
 begin
+  -- Build a disposable buyer, its single organization and one store for the invitation flow.
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
+  v_result:=public.pos_create_customer_account('Invitation test buyer',v_owner,1);
+  v_account:=(v_result->>'account_id')::uuid;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner::text,'role','authenticated')::text,true);
+  v_result:=public.pos_create_account_organization(v_account,'Invitation test organization');
+  v_org:=(v_result->>'organization_id')::uuid;
+  v_result:=public.pos_create_account_store(v_account,'Invitation test store');
+  v_store_id:=(v_result->>'store_id')::uuid;
+
   if has_function_privilege('anon','public.pos_create_organization_invitation(jsonb)','EXECUTE')
      or has_function_privilege('anon','public.pos_accept_organization_invitation(text)','EXECUTE')
      or has_function_privilege('anon','public.pos_list_organization_invitations(uuid)','EXECUTE')
@@ -48,9 +81,10 @@ begin
   into v_org,v_actor_uid,v_actor_role,v_actor_email,v_store_id
   from public.organization_members m
   join public.stores s on s.organization_id=m.organization_id and s.status='active' and s.deleted_at is null
-  where m.is_active and m.status='active' and m.role in ('owner','admin')
+  where m.organization_id=v_org and m.firebase_uid=v_owner::text
+    and m.is_active and m.status='active' and m.role='owner'
   order by m.created_at,s.created_at limit 1;
-  if v_org is null then raise exception 'organization_invitation_admin_fixture_missing'; end if;
+  if v_org is null or v_store_id is null then raise exception 'organization_invitation_admin_fixture_missing'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'email',coalesce(v_actor_email,'admin@example.invalid'),'role','authenticated')::text,true);
 
   v_invite:=public.pos_create_organization_invitation(jsonb_build_object(
