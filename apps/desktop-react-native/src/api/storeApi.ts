@@ -329,6 +329,8 @@ export type Permission =
   | 'users.manage'
   | 'suppliers.manage'
   | 'store.manage'
+  | 'signage.view'
+  | 'signage.manage'
   | 'integrations.manage'
   | 'sync.manage';
 
