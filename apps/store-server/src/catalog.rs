@@ -1811,15 +1811,18 @@ pub async fn finalize_stock_count(
     .bind(scope.organization_id)
     .bind(count_id)
     .fetch_all(&mut *tx)
-    .await
-    .unwrap_or_default();
+    .await;
+    let lines = match lines {
+        Ok(lines) => lines,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_lines_unavailable", &format!("Lignes d'inventaire indisponibles : {error}")),
+    };
 
     let mut adjustments = 0_usize;
     for (pid, counted_opt) in lines {
         let Some(counted) = counted_opt else {
             continue;
         };
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
              VALUES ($1, $2, $3, 0, 0)
              ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -1828,9 +1831,11 @@ pub async fn finalize_stock_count(
         .bind(warehouse_id)
         .bind(pid)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_balance_prepare_failed", &format!("Préparation du stock pendant inventaire impossible : {error}"));
+        }
 
-        let (current_on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
+        let balance = sqlx::query_as::<_, (f64, f64)>(
             "SELECT quantity_on_hand, quantity_reserved
              FROM pos_local_stock_balances
              WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3
@@ -1840,8 +1845,11 @@ pub async fn finalize_stock_count(
         .bind(warehouse_id)
         .bind(pid)
         .fetch_one(&mut *tx)
-        .await
-        .unwrap_or((0.0, 0.0));
+        .await;
+        let (current_on_hand, reserved) = match balance {
+            Ok(balance) => balance,
+            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_balance_lock_failed", &format!("Lecture du solde pendant inventaire impossible : {error}")),
+        };
 
         if counted < reserved {
             return json_error(
@@ -1853,7 +1861,7 @@ pub async fn finalize_stock_count(
         let delta = ((counted - current_on_hand) * 1000.0).round() / 1000.0;
         if delta.abs() > 0.0001 {
             adjustments += 1;
-            let _ = sqlx::query(
+            if let Err(error) = sqlx::query(
                 "INSERT INTO pos_local_stock_movements (
                     id, organization_id, warehouse_id, product_id, delta, reason,
                     reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -1869,9 +1877,12 @@ pub async fn finalize_stock_count(
             .bind(actor.user_id.to_string())
             .bind(format!("cnt-{count_id}-{pid}"))
             .execute(&mut *tx)
-            .await;
+            .await
+            {
+                return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_movement_failed", &format!("Mouvement d'inventaire impossible : {error}"));
+            }
 
-            let _ = sqlx::query(
+            if let Err(error) = sqlx::query(
                 "UPDATE pos_local_stock_balances
                  SET quantity_on_hand = $4, updated_at = now()
                  WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -1881,11 +1892,14 @@ pub async fn finalize_stock_count(
             .bind(pid)
             .bind(counted)
             .execute(&mut *tx)
-            .await;
+            .await
+            {
+                return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_balance_update_failed", &format!("Mise à jour du solde après inventaire impossible : {error}"));
+            }
         }
     }
 
-    let _ = sqlx::query(
+    let count_update = sqlx::query(
         "UPDATE pos_local_stock_counts
          SET status = 'completed', completed_at = now()
          WHERE organization_id = $1 AND id = $2",
@@ -1894,8 +1908,13 @@ pub async fn finalize_stock_count(
     .bind(count_id)
     .execute(&mut *tx)
     .await;
+    match count_update {
+        Ok(result) if result.rows_affected() == 1 => {},
+        Ok(_) => return json_error(StatusCode::CONFLICT, "stock_count_completion_conflict", "L'inventaire a changé avant sa finalisation."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_completion_failed", &format!("Finalisation de l'inventaire impossible : {error}")),
+    }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1907,9 +1926,11 @@ pub async fn finalize_stock_count(
             "adjustments": adjustments,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_audit_failed", &format!("Journalisation de la finalisation inventaire impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "stock_movement",
@@ -1921,7 +1942,9 @@ pub async fn finalize_stock_count(
             "adjustments": adjustments,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_outbox_failed", &format!("Mise en file de synchronisation de l'inventaire impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
