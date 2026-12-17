@@ -402,6 +402,12 @@ jobs:
       - name: Build unpackaged self-contained RNW executable
         shell: pwsh
         run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          $msbuild = Join-Path $vsInstall 'MSBuild/Current/Bin/MSBuild.exe'
+          if (!(Test-Path $msbuild)) { throw "MSBuild not found: $msbuild" }
+          $outZipDir = Join-Path $env:GITHUB_WORKSPACE 'release-rnw-artifacts'
+          New-Item -ItemType Directory -Force -Path $outZipDir | Out-Null
           $appProject = Join-Path $PWD 'windows/ForslogPOSWindows/ForslogPOSWindows.vcxproj'
           if (!(Test-Path $appProject)) { throw "RNW application project not found: $appProject" }
           $unpackagedDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-unpackaged'
