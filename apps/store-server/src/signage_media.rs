@@ -194,11 +194,7 @@ pub(crate) async fn update_status(
                 ));
             }
         }
-        if entry
-            .last_error
-            .as_ref()
-            .is_some_and(|err| err.len() > 512)
-        {
+        if entry.last_error.as_ref().is_some_and(|err| err.len() > 512) {
             return Err((
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "Message d'erreur signage trop long".into(),
@@ -417,9 +413,7 @@ fn sniff_details(bytes: &[u8]) -> Option<SniffedMedia> {
             width: None,
             height: None,
         })
-    } else if bytes.len() >= 24
-        && &bytes[4..8] == b"ftyp"
-        && bytes.windows(4).any(|w| w == b"moov")
+    } else if bytes.len() >= 24 && &bytes[4..8] == b"ftyp" && bytes.windows(4).any(|w| w == b"moov")
     {
         Some(SniffedMedia {
             kind: MediaKind::Video,
@@ -654,7 +648,8 @@ pub(crate) async fn import(
         .map_err(internal)?;
         transaction.commit().await.map_err(internal)?;
         let config_for_lru = config.clone();
-        let _ = tokio::task::spawn_blocking(move || enforce_cache_quota(&root, &config_for_lru)).await;
+        let _ =
+            tokio::task::spawn_blocking(move || enforce_cache_quota(&root, &config_for_lru)).await;
     }
     Ok(Json(added))
 }
@@ -713,7 +708,8 @@ pub(crate) async fn upload(
     let Some(info) = sniff_details(&bytes) else {
         return Err((
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Format non supporté ou fichier corrompu : JPEG, PNG, WebP ou MP4 valide uniquement".into(),
+            "Format non supporté ou fichier corrompu : JPEG, PNG, WebP ou MP4 valide uniquement"
+                .into(),
         ));
     };
 
@@ -736,7 +732,12 @@ pub(crate) async fn upload(
     .map_err(internal)?;
     let mut config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
 
-    if let Some(existing) = config.media.iter().find(|m| m.content_sha256 == sha).cloned() {
+    if let Some(existing) = config
+        .media
+        .iter()
+        .find(|m| m.content_sha256 == sha)
+        .cloned()
+    {
         return Ok(Json(UploadMediaReply {
             added: false,
             asset: existing,
@@ -1432,7 +1433,10 @@ mod cache_integrity_tests {
 
     #[test]
     fn media_filename_sanitization_and_runtime_state_validation_hold() {
-        assert_eq!(sanitize_media_filename("  promo.png  ").unwrap(), "promo.png");
+        assert_eq!(
+            sanitize_media_filename("  promo.png  ").unwrap(),
+            "promo.png"
+        );
         assert!(sanitize_media_filename("").is_err());
         assert!(sanitize_media_filename("../secret.png").is_err());
         assert!(sanitize_media_filename("sub/promo.png").is_err());
