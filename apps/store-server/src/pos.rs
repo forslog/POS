@@ -483,11 +483,13 @@ pub async fn open_register(
     .await;
     let register_valid = match register_valid {
         Ok(valid) => valid,
-        Err(error) => return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "register_validation_unavailable",
-            &format!("Vérification de la caisse impossible : {error}"),
-        ),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "register_validation_unavailable",
+                &format!("Vérification de la caisse impossible : {error}"),
+            )
+        }
     };
 
     if !register_valid {
@@ -582,13 +584,24 @@ pub async fn open_register(
             "opening_cash_minor": input.opening_cash_minor,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_open_audit_failed", &format!("Journalisation de l'ouverture de caisse impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "register_open_audit_failed",
+            &format!("Journalisation de l'ouverture de caisse impossible : {error}"),
+        );
     }
 
     let payload = match serde_json::to_value(&dto) {
         Ok(payload) => payload,
-        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "register_open_serialization_failed", &format!("Sérialisation de l'ouverture de caisse impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "register_open_serialization_failed",
+                &format!("Sérialisation de l'ouverture de caisse impossible : {error}"),
+            )
+        }
     };
     if let Err(error) = append_outbox_event(
         &mut tx,
@@ -598,8 +611,13 @@ pub async fn open_register(
         "register_session.opened",
         payload,
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_open_outbox_failed", &format!("Mise en file de synchronisation de l'ouverture impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "register_open_outbox_failed",
+            &format!("Mise en file de synchronisation de l'ouverture impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -848,13 +866,24 @@ pub async fn close_register(
             "ticket_count": z_dto.ticket_count,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_close_audit_failed", &format!("Journalisation de la clôture de caisse impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "register_close_audit_failed",
+            &format!("Journalisation de la clôture de caisse impossible : {error}"),
+        );
     }
 
     let payload = match serde_json::to_value(&z_dto) {
         Ok(payload) => payload,
-        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "register_close_serialization_failed", &format!("Sérialisation du rapport Z impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "register_close_serialization_failed",
+                &format!("Sérialisation du rapport Z impossible : {error}"),
+            )
+        }
     };
     if let Err(error) = append_outbox_event(
         &mut tx,
@@ -864,8 +893,13 @@ pub async fn close_register(
         "register_session.closed",
         payload,
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_close_outbox_failed", &format!("Mise en file de synchronisation de la clôture impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "register_close_outbox_failed",
+            &format!("Mise en file de synchronisation de la clôture impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -1231,11 +1265,13 @@ pub async fn finalize_sale(
         .await;
         let count_in_progress = match count_in_progress {
             Ok(in_progress) => in_progress,
-            Err(error) => return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "stock_count_check_failed",
-                &format!("Vérification de l'inventaire en cours impossible : {error}"),
-            ),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_count_check_failed",
+                    &format!("Vérification de l'inventaire en cours impossible : {error}"),
+                )
+            }
         };
         if count_in_progress {
             return json_error(
@@ -1896,18 +1932,23 @@ pub async fn list_returns(
         .fetch_all(&state.pool)
         .await;
         let lines = match lines {
-            Ok(lines) => lines.into_iter().map(|l| ReturnLine {
-            product_id: l.0.to_string(),
-            snapshot_name: l.1,
-            quantity: l.2,
-            unit_price_minor: l.3,
-            line_refund_minor: l.4,
-        }).collect(),
-            Err(error) => return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "return_lines_unavailable",
-                &format!("Lignes du retour indisponibles : {error}"),
-            ),
+            Ok(lines) => lines
+                .into_iter()
+                .map(|l| ReturnLine {
+                    product_id: l.0.to_string(),
+                    snapshot_name: l.1,
+                    quantity: l.2,
+                    unit_price_minor: l.3,
+                    line_refund_minor: l.4,
+                })
+                .collect(),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "return_lines_unavailable",
+                    &format!("Lignes du retour indisponibles : {error}"),
+                )
+            }
         };
 
         out.push(ReturnRecord {
