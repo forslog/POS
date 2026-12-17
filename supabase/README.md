@@ -14,6 +14,11 @@ Projet : `mevzxtxsctuxmogywwyw` (région `eu-west-1`, `ACTIVE_HEALTHY`). Derniè
 
 Le rapport détaillé et les gates de reset sont dans `docs/SUPABASE_BASELINE_AUDIT_2026-12-13.md`. Les anciens relevés ci-dessous sont historiques et ne remplacent pas cet état.
 
+## Mise à jour du modèle acheteur — 17 décembre 2026
+
+Le modèle courant est désormais : un compte acheteur, une organisation unique, plusieurs boutiques, serveurs locaux et caisses. Les migrations additives `20261217210000` à `20261217280000` ont été appliquées au projet actif via le runner Supabase connecté ; les versions distantes sont enregistrées par le runner et peuvent différer des noms locaux. Ne pas rejouer ces migrations à l'aveugle. Les tests rollback-only `customer_account_tenancy.sql`, `customer_account_license_lifecycle.sql`, `organization_invitations.sql` et `system_owner_security.sql` ont passé. Au moment de cette vérification, aucun compte acheteur ni organisation liée à un compte acheteur n'était présent dans la base ; les tests ont été annulés.
+
+
 ### Écart migration local/distant
 
 - Dernière migration additive appliquée : version distante `20261213110129`, nom `demo_product_import_mbb_homepage_anchor_urls`. Son fichier local est `20261213110000_demo_product_import_mbb_homepage_anchor_urls.sql` (suffixe identique, horodatage différent de 129 secondes, valeur attribuée par le runner MCP). Ne pas la rejouer ni tenter de réparer cet écart automatiquement.
