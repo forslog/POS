@@ -52,10 +52,23 @@ pub struct ProductWithStockDto {
 
 #[derive(sqlx::FromRow)]
 struct ProductStockRow {
-    id: Uuid, sku: String, barcode: String, name: String, name_ar: String,
-    category: String, description: String, unit: String, unit_price_minor: i64,
-    cost_price_minor: i64, tax_bps: i64, allow_offline_sale: bool, is_public: bool,
-    is_active: bool, version: i64, quantity_on_hand: f64, quantity_reserved: f64,
+    id: Uuid,
+    sku: String,
+    barcode: String,
+    name: String,
+    name_ar: String,
+    category: String,
+    description: String,
+    unit: String,
+    unit_price_minor: i64,
+    cost_price_minor: i64,
+    tax_bps: i64,
+    allow_offline_sale: bool,
+    is_public: bool,
+    is_active: bool,
+    version: i64,
+    quantity_on_hand: f64,
+    quantity_reserved: f64,
 }
 
 #[derive(Deserialize)]
@@ -336,12 +349,25 @@ async fn load_products_with_stock(
         .map(|r| {
             let available = ((r.quantity_on_hand - r.quantity_reserved) * 1000.0).round() / 1000.0;
             ProductWithStockDto {
-                id: r.id, organization_id, sku: r.sku, barcode: r.barcode, name: r.name,
-                name_ar: r.name_ar, category: r.category, description: r.description,
-                unit: r.unit, unit_price_minor: r.unit_price_minor, cost_price_minor: r.cost_price_minor,
-                tax_bps: r.tax_bps, allow_offline_sale: r.allow_offline_sale, is_public: r.is_public,
-                is_active: r.is_active, version: r.version, quantity_on_hand: r.quantity_on_hand,
-                quantity_reserved: r.quantity_reserved, available_quantity: available.max(0.0),
+                id: r.id,
+                organization_id,
+                sku: r.sku,
+                barcode: r.barcode,
+                name: r.name,
+                name_ar: r.name_ar,
+                category: r.category,
+                description: r.description,
+                unit: r.unit,
+                unit_price_minor: r.unit_price_minor,
+                cost_price_minor: r.cost_price_minor,
+                tax_bps: r.tax_bps,
+                allow_offline_sale: r.allow_offline_sale,
+                is_public: r.is_public,
+                is_active: r.is_active,
+                version: r.version,
+                quantity_on_hand: r.quantity_on_hand,
+                quantity_reserved: r.quantity_reserved,
+                available_quantity: available.max(0.0),
             }
         })
         .collect())

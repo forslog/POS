@@ -211,12 +211,26 @@ fn session_dto_to_core(dto: &RegisterSessionDto) -> RegisterSession {
 
 #[derive(sqlx::FromRow)]
 struct SaleDbRow {
-    id: Uuid, receipt_number: String, store_id: Uuid, register_id: Uuid, session_id: Uuid,
-    cashier_uid: String, cashier_name: String, customer_id: Option<String>,
-    customer_name: Option<String>, currency: String, payment_method: String,
-    amount_tendered_minor: i64, change_due_minor: i64, subtotal_minor: i64,
-    discount_minor: i64, tax_minor: i64, total_minor: i64, idempotency_key: String,
-    payload_hash: String, finalized_at: String,
+    id: Uuid,
+    receipt_number: String,
+    store_id: Uuid,
+    register_id: Uuid,
+    session_id: Uuid,
+    cashier_uid: String,
+    cashier_name: String,
+    customer_id: Option<String>,
+    customer_name: Option<String>,
+    currency: String,
+    payment_method: String,
+    amount_tendered_minor: i64,
+    change_due_minor: i64,
+    subtotal_minor: i64,
+    discount_minor: i64,
+    tax_minor: i64,
+    total_minor: i64,
+    idempotency_key: String,
+    payload_hash: String,
+    finalized_at: String,
 }
 
 async fn load_sales_for_session(
