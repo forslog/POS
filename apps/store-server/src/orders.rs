@@ -502,12 +502,19 @@ pub async fn create_order(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4))")
         .bind(format!("{}:{}", scope.organization_id, idempotency_key))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "order_idempotency_lock_failed",
+            &format!("Verrou d'idempotence de la commande indisponible : {error}"),
+        );
+    }
 
-    if let Ok(Some(existing_id)) = sqlx::query_scalar::<_, Uuid>(
+    let existing_id = match sqlx::query_scalar::<_, Uuid>(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND idempotency_key = $2",
     )
     .bind(scope.organization_id)
@@ -515,6 +522,16 @@ pub async fn create_order(
     .fetch_optional(&mut *tx)
     .await
     {
+        Ok(id) => id,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "order_idempotency_check_failed",
+                &format!("Vérification d'idempotence de la commande impossible : {error}"),
+            );
+        }
+    };
+    if let Some(existing_id) = existing_id {
         drop(tx);
         return match load_order_by_id(
             &state.pool,
@@ -533,9 +550,16 @@ pub async fn create_order(
         };
     }
 
-    let zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
-        .await
-        .unwrap_or_default();
+    let zones = match load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+        Ok(zones) => zones,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "delivery_zones_unavailable",
+                &format!("Zones de livraison indisponibles : {error}"),
+            );
+        }
+    };
 
     let mut domain_items = Vec::with_capacity(input.items.len());
     for item in &input.items {
@@ -567,10 +591,18 @@ pub async fn create_order(
         .bind(scope.organization_id)
         .bind(item.product_id)
         .fetch_optional(&mut *tx)
-        .await
-        .ok()
-        .flatten();
+        .await;
 
+        let row = match row {
+            Ok(row) => row,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "order_product_lookup_failed",
+                    &format!("Lecture du catalogue pour la commande impossible : {error}"),
+                );
+            }
+        };
         let Some(p) = row else {
             return json_error(
                 StatusCode::NOT_FOUND,
@@ -689,10 +721,17 @@ pub async fn create_order(
     }
 
     for line in &placed.order.lines {
-        let Ok(pid) = Uuid::from_str(&line.product_id) else {
-            continue;
+        let pid = match Uuid::from_str(&line.product_id) {
+            Ok(pid) => pid,
+            Err(error) => {
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "order_product_id_invalid",
+                    &format!("Identifiant produit de commande invalide : {error}"),
+                );
+            }
         };
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_web_order_lines (
                 id, organization_id, order_id, product_id, snapshot_name, snapshot_sku,
                 unit_price_minor, quantity, line_total_minor
@@ -708,10 +747,17 @@ pub async fn create_order(
         .bind(line.quantity)
         .bind(line.line_total_minor)
         .execute(&mut *tx)
-        .await;
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "order_line_persist_failed",
+                &format!("Enregistrement d'une ligne de commande impossible : {error}"),
+            );
+        }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -723,17 +769,41 @@ pub async fn create_order(
             "total_minor": placed.order.total_minor,
         }),
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "order_audit_failed",
+            &format!("Journalisation de la commande impossible : {error}"),
+        );
+    }
 
-    let _ = append_outbox_event(
+    let order_payload = match serde_json::to_value(&placed.order) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "order_serialization_failed",
+                &format!("Sérialisation de la commande impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "web_order",
         order_id,
         "web_order.placed",
-        serde_json::to_value(&placed.order).unwrap_or_default(),
+        order_payload,
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "order_outbox_failed",
+            &format!("Mise en file de synchronisation de la commande impossible : {error}"),
+        );
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
