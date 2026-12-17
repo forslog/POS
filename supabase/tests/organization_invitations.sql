@@ -184,6 +184,14 @@ begin
   exception when check_violation then null;
   end;
 
+  if auth.uid()::text is distinct from v_actor_uid then
+    raise exception 'INVITATION_ACTOR_JWT_RESTORE_FAILED:%:%',auth.uid(),v_actor_uid;
+  end if;
+  select m.role into v_actor_role from public.organization_members m
+  where m.organization_id=v_org and m.firebase_uid=v_actor_uid and m.is_active and m.status='active';
+  if v_actor_role not in ('owner','admin') then
+    raise exception 'INVITATION_ACTOR_MEMBERSHIP_NOT_ACTIVE:%',coalesce(v_actor_role,'NULL');
+  end if;
   v_second_invite:=public.pos_create_organization_invitation(jsonb_build_object(
     'organization_id',v_org,'email',v_revoke_email,'role','cashier',
     'store_ids',jsonb_build_array(v_store_id::text),
