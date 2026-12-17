@@ -85,7 +85,7 @@ begin
   insert into public.admin_notifications(organization_id,recipient_uid,notification_type,title,message,entity_type,entity_id)
   values(v_org,v_target_id::text,'organization_access_assigned','Accès à une organisation attribué',
     'Un accès à l’organisation vous a été attribué. Connectez-vous pour ouvrir votre espace.',
-    'organization_member',v_member.id::text);
+    'organization_member',v_member.id);
   return jsonb_build_object('ok',true,'member_id',v_member.id,'organization_id',v_org,
     'user_id',v_target_id,'email',v_target_email,'role',v_role,'store_ids',v_store_ids,'is_active',true);
 end;
