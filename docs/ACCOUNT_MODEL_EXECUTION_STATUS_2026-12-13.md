@@ -2,6 +2,8 @@
 
 Date : 13 décembre 2026, audit connecté au projet Supabase `mevzxtxsctuxmogywwyw`.
 Dépôt : `forslog/POS`, branche `main`.
+
+> **Supersédé le 17/12/2026 :** la règle métier est désormais un compte acheteur avec une organisation unique et plusieurs boutiques. Voir `CLIENT_ACCOUNT_ORGANIZATION_MODEL.md` et `WORKLOG.md` pour l'état courant. Les mentions historiques de plusieurs organisations dans ce rapport décrivent l'ancienne conception et ne sont plus la règle métier.
 HEAD audité : `c20b57a29c489e8ac088f9698b72ce1d2038669b`.
 
 ## Résultat de l'audit en lecture seule
