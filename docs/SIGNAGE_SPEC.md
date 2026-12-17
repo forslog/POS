@@ -1,6 +1,6 @@
 # Digital Signage — spécification produit et contrat technique
 
-- Statut : M0 contrat fonctionnel et domaine initial ; première tranche M2 API de configuration locale
+- Statut : M0–M5 implémentés dans le dépôt ; intégration du player au paquet Store Server en cours de validation ; console Web/PWA/Android, synchronisation cloud et recette matérielle restent ouvertes
 - Cible : Windows natif React Native Windows + processus player natif séparé
 - Stockage autoritaire : PostgreSQL local via POS Store Server
 - Synchronisation cloud : serveur Rust uniquement ; médias dans le stockage objet Supabase
@@ -146,3 +146,12 @@ Le superviseur redémarre un player isolé avec backoff ; il ne redémarre jamai
 **Statut actuel :** `SIGNAGE_END_TO_END_IMPLEMENTED / CARGO_AND_MSBUILD_CI_PENDING / HARDWARE_E2E_BLOCKED_EXTERNAL`.
 
 Les suites TypeScript/domaine (`npm test`) et l'analyse syntaxique TSX sont vérifiées localement ; les builds/tests Rust et .NET ainsi que la recette physique Windows multi-écrans restent dépendants des runners CI et du matériel cible.
+
+
+## 12. Intégration réellement disponible et limites restantes
+
+- La console de gestion est intégrée à l'application React Native for Windows sous l'espace « Affichage ». L'accès UI tient compte des permissions `store.manage` de l'organisation et du magasin sélectionné.
+- Le player natif WPF fonctionne comme processus séparé et lit uniquement le Store Server local sur loopback. Le pipeline de release assemble maintenant le player dans le ZIP Store Server ; son installateur enregistre le démarrage automatique et lance d'abord le Store Server, puis le player. La désinstallation retire les binaires et tâches du player, mais préserve les médias, le cache, l'état et les journaux.
+- La PWA Web et l'application Android Capacitor ne contiennent pas encore la console Signage. Elles ne doivent pas appeler `127.0.0.1:8765` depuis un téléphone : cette adresse désigne le téléphone lui-même. Le Store Server refuse volontairement toute écoute LAN HTTP. Le pilotage mobile nécessite d'abord une API LAN TLS authentifiée et appairée, ou un véritable plan de contrôle cloud avec réplication autoritaire côté Store Server.
+- Il n'existe pas encore de synchronisation cloud des configurations, campagnes et médias Signage. La configuration est un singleton PostgreSQL local, l'inventaire des écrans est en mémoire et les médias sont stockés localement. Ne pas présenter l'administration distante/mobile comme disponible.
+- Les tests unitaires/domaines et les validations CI ne remplacent pas la recette physique : 2+ écrans, hot-plug, codecs Media Foundation, coupure Internet, redémarrage du serveur/player et désinstallation doivent encore être testés sur Windows cible.
