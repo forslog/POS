@@ -706,11 +706,9 @@ fn campaign_is_active(campaign: &Campaign, moment: &ScheduleMoment) -> bool {
     {
         return false;
     }
-    if campaign
-        .exceptions
-        .iter()
-        .any(|exc| moment.unix_seconds >= exc.starts_at_unix && moment.unix_seconds < exc.ends_at_unix)
-    {
+    if campaign.exceptions.iter().any(|exc| {
+        moment.unix_seconds >= exc.starts_at_unix && moment.unix_seconds < exc.ends_at_unix
+    }) {
         return false;
     }
 
@@ -763,7 +761,12 @@ mod tests {
         }
     }
 
-    fn display(id: &str, label: &str, selector: DisplaySelector, playlist_id: &str) -> DisplayAssignment {
+    fn display(
+        id: &str,
+        label: &str,
+        selector: DisplaySelector,
+        playlist_id: &str,
+    ) -> DisplayAssignment {
         DisplayAssignment {
             id: id.into(),
             label: label.into(),
@@ -818,7 +821,12 @@ mod tests {
             performance_mode: false,
             displays: vec![
                 display("screen-1", "Vitrine", DisplaySelector::Primary, "general"),
-                display("screen-2", "Promotions", DisplaySelector::AnySecondary, "promos"),
+                display(
+                    "screen-2",
+                    "Promotions",
+                    DisplaySelector::AnySecondary,
+                    "promos",
+                ),
                 display(
                     "screen-3",
                     "Accueil",
@@ -1126,13 +1134,18 @@ mod tests {
         let mut low = campaign("low-prio", "Low Prio", 5, "general");
         low.display_ids = vec!["screen-1".into()];
         cfg.campaigns.push(low);
-        cfg.media.push(asset("unused-asset", MediaKind::Image, "c", false));
-        cfg.media.push(asset("pinned-asset", MediaKind::Image, "d", true));
+        cfg.media
+            .push(asset("unused-asset", MediaKind::Image, "c", false));
+        cfg.media
+            .push(asset("pinned-asset", MediaKind::Image, "d", true));
 
         let sim = cfg.simulate_at(&moment(200, 6, 43200));
         let screen1 = sim.iter().find(|s| s.display_id == "screen-1").unwrap();
         assert_eq!(screen1.selected_campaign_id.as_deref(), Some("weekend"));
-        assert_eq!(screen1.overlapping_campaign_ids, vec!["low-prio".to_string()]);
+        assert_eq!(
+            screen1.overlapping_campaign_ids,
+            vec!["low-prio".to_string()]
+        );
 
         assert_eq!(
             cfg.unreferenced_media_ids(),
