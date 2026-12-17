@@ -123,6 +123,10 @@ pub enum Permission {
     SuppliersManage,
     #[serde(rename = "store.manage")]
     StoreManage,
+    #[serde(rename = "signage.view")]
+    SignageView,
+    #[serde(rename = "signage.manage")]
+    SignageManage,
     #[serde(rename = "integrations.manage")]
     IntegrationsManage,
     #[serde(rename = "sync.manage")]
