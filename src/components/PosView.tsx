@@ -116,6 +116,7 @@ export function PosView({
   const lastSavedDraftSignatureRef = useRef('');
   const attemptedDraftSignatureRef = useRef('');
   const draftSessionScopeRef = useRef<string | null>(null);
+  const [draftOwnerId, setDraftOwnerId] = useState(actor.authUserId);
   const draftIdRef = useRef<string | null>(null);
   const draftVersionRef = useRef(0);
   const savePromiseRef = useRef<Promise<{ id: string; version: number } | null> | null>(null);
@@ -150,10 +151,12 @@ export function PosView({
   const [returnReason, setReturnReason] = useState('');
 
   useEffect(() => {
-    const sessionScope = session?.id ?? null;
+    if (draftOwnerId !== actor.authUserId) setDraftOwnerId(actor.authUserId);
+    const sessionScope = `${actor.authUserId}:${session?.id ?? 'none'}`;
     if (draftSessionScopeRef.current !== sessionScope) {
       draftSessionScopeRef.current = sessionScope;
       setCart([]);
+      setCartDrafts([]);
       setDiscountDzd('0');
       setTenderedDzd('');
       setCustomerName('');
@@ -199,7 +202,7 @@ export function PosView({
       setCartDrafts(Array.isArray(data) ? data as unknown as PosCartDraft[] : []);
     });
     return () => { cancelled = true; };
-  }, [session?.id, session?.status, session?.organizationId, session?.storeId, session?.registerId]);
+  }, [actor.authUserId, draftOwnerId, session?.id, session?.status, session?.organizationId, session?.storeId, session?.registerId]);
 
   const categories = useMemo(() => {
     return ['Tous', ...Array.from(new Set(products.map((p) => p.category)))];
@@ -282,7 +285,7 @@ export function PosView({
   const hasUnsavedChanges = Boolean((cart.length > 0 || activeDraftId) && cartSignature !== lastSavedSignature);
 
   useEffect(() => {
-    if (!session || session.status !== 'open' || !isOnline || (!cart.length && !draftIdRef.current)) return;
+    if (draftOwnerId !== actor.authUserId || !session || session.status !== 'open' || !isOnline || (!cart.length && !draftIdRef.current)) return;
     if (cartSignature === lastSavedDraftSignatureRef.current || cartSignature === attemptedDraftSignatureRef.current) return;
     const timer = window.setTimeout(() => {
       if (savePromiseRef.current) {
@@ -298,7 +301,7 @@ export function PosView({
       });
     }, 550);
     return () => window.clearTimeout(timer);
-  }, [cartSignature, session?.id, session?.status, isOnline, showHistory, activeDraftId, saveQueueTick]);
+  }, [actor.authUserId, draftOwnerId, cartSignature, session?.id, session?.status, isOnline, showHistory, activeDraftId, saveQueueTick]);
 
   useEffect(() => {
     if (isOnline) attemptedDraftSignatureRef.current = '';
@@ -393,7 +396,7 @@ export function PosView({
     if (savePromiseRef.current) {
       await savePromiseRef.current;
     }
-    if (!session || session.status !== 'open' || (!cart.length && !draftIdRef.current)) return null;
+    if (draftOwnerId !== actor.authUserId || !session || session.status !== 'open' || (!cart.length && !draftIdRef.current)) return null;
     if (!isOnline) {
       setErrorMsg('Connexion requise pour sauvegarder le ticket sur Supabase.');
       return null;
