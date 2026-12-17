@@ -280,7 +280,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
         const { data: accountConfig, error: accountConfigError } = await supabase.from('customer_accounts')
           .select('admin_mode').eq('id', ownerMembership.account_id).maybeSingle();
         if (accountConfigError) throw new Error('Impossible de charger le mode d’administration : ' + accountConfigError.message);
-        setAccountAdminMode(accountConfig?.admin_mode === 'per_organization' ? 'per_organization' : 'single_admin');
         const { data: ownedOrganizations, error: ownedOrganizationsError } = await supabase.from('organizations')
           .select('id,name').eq('customer_account_id', ownerMembership.account_id).is('deleted_at', null).order('name');
         if (ownedOrganizationsError) throw new Error('Impossible de charger les organisations : ' + ownedOrganizationsError.message);
