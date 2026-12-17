@@ -89,8 +89,8 @@ export default function App() {
           return actorHasPermission(actor, activeOrgId, activeStoreId, 'sales.view_all');
         case 'affichage':
           return (
-            actorHasPermission(actor, activeOrgId, activeStoreId, 'store.manage') ||
-            actorHasPermission(actor, activeOrgId, null, 'store.manage')
+            actorHasPermission(actor, activeOrgId, activeStoreId, 'signage.view') ||
+            actorHasPermission(actor, activeOrgId, null, 'signage.view')
           );
         default:
           return false;
@@ -270,6 +270,12 @@ export default function App() {
 
         <SignageScreen
           visible={active === 'affichage'}
+          canManage={Boolean(
+            actor &&
+            activeOrgId &&
+            (actorHasPermission(actor, activeOrgId, activeStoreId, 'signage.manage') ||
+              actorHasPermission(actor, activeOrgId, null, 'signage.manage'))
+          )}
           sessionToken={sessionToken}
           device={deviceCredentials}
         />
