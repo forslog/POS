@@ -1163,10 +1163,13 @@ pub async fn adjust_stock(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 3))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 3))")
         .bind(format!("{}:{}", scope.organization_id, idempotency_key))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_idempotency_lock_failed", &format!("Verrou d'idempotence du stock indisponible : {error}"));
+    }
 
     let existing = sqlx::query_as::<_, (Uuid, Uuid, f64)>(
         "SELECT id, product_id, delta FROM pos_local_stock_movements
@@ -1176,8 +1179,12 @@ pub async fn adjust_stock(
     .bind(&idempotency_key)
     .fetch_optional(&mut *tx)
     .await;
+    let existing = match existing {
+        Ok(existing) => existing,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_idempotency_check_failed", &format!("Vérification d'idempotence du stock impossible : {error}")),
+    };
 
-    if let Ok(Some((mov_id, existing_pid, existing_delta))) = existing {
+    if let Some((mov_id, existing_pid, existing_delta)) = existing {
         if existing_pid != input.product_id || (existing_delta - input.delta).abs() > 0.0001 {
             return json_error(
                 StatusCode::CONFLICT,
@@ -1204,8 +1211,11 @@ pub async fn adjust_stock(
     .bind(scope.organization_id)
     .bind(scope.default_warehouse_id)
     .fetch_one(&mut *tx)
-    .await
-    .unwrap_or(false);
+    .await;
+    let count_in_progress = match count_in_progress {
+        Ok(in_progress) => in_progress,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification de l'inventaire impossible : {error}")),
+    };
 
     if count_in_progress {
         return json_error(
@@ -1221,8 +1231,11 @@ pub async fn adjust_stock(
     .bind(scope.organization_id)
     .bind(input.product_id)
     .fetch_one(&mut *tx)
-    .await
-    .unwrap_or(false);
+    .await;
+    let product_exists = match product_exists {
+        Ok(exists) => exists,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_product_check_failed", &format!("Vérification produit impossible : {error}")),
+    };
 
     if !product_exists {
         return json_error(
@@ -1232,7 +1245,7 @@ pub async fn adjust_stock(
         );
     }
 
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
          VALUES ($1, $2, $3, 0, 0)
          ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -1241,9 +1254,12 @@ pub async fn adjust_stock(
     .bind(scope.default_warehouse_id)
     .bind(input.product_id)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_balance_prepare_failed", &format!("Préparation du solde de stock impossible : {error}"));
+    }
 
-    let (on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
+    let (on_hand, reserved) = match sqlx::query_as::<_, (f64, f64)>(
         "SELECT quantity_on_hand, quantity_reserved
          FROM pos_local_stock_balances
          WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3
@@ -1254,7 +1270,10 @@ pub async fn adjust_stock(
     .bind(input.product_id)
     .fetch_one(&mut *tx)
     .await
-    .unwrap_or((0.0, 0.0));
+    {
+        Ok(balance) => balance,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_balance_lock_failed", &format!("Lecture/verrouillage du solde impossible : {error}")),
+    };
 
     let next_on_hand = ((on_hand + input.delta) * 1000.0).round() / 1000.0;
     if next_on_hand < reserved {
@@ -1302,7 +1321,7 @@ pub async fn adjust_stock(
         );
     }
 
-    let _ = sqlx::query(
+    let balance_update = sqlx::query(
         "UPDATE pos_local_stock_balances
          SET quantity_on_hand = $4, updated_at = now()
          WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -1313,8 +1332,13 @@ pub async fn adjust_stock(
     .bind(next_on_hand)
     .execute(&mut *tx)
     .await;
+    match balance_update {
+        Ok(result) if result.rows_affected() == 1 => {},
+        Ok(_) => return json_error(StatusCode::CONFLICT, "stock_balance_missing", "Solde de stock introuvable pendant l'ajustement."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_balance_update_failed", &format!("Mise à jour du solde impossible : {error}")),
+    }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1328,9 +1352,11 @@ pub async fn adjust_stock(
             "reason": reason,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_audit_failed", &format!("Journalisation de l'ajustement impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "stock_movement",
@@ -1345,7 +1371,9 @@ pub async fn adjust_stock(
             "idempotency_key": idempotency_key,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_outbox_failed", &format!("Mise en file de synchronisation du stock impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
