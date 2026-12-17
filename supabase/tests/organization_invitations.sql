@@ -77,14 +77,15 @@ begin
     raise exception 'organization_invitations_table_must_remain_private';
   end if;
 
-  select m.organization_id,m.firebase_uid,m.role,m.email,s.id
-  into v_org,v_actor_uid,v_actor_role,v_actor_email,v_store_id
-  from public.organization_members m
-  join public.stores s on s.organization_id=m.organization_id and s.status='active' and s.deleted_at is null
-  where m.organization_id=v_org and m.firebase_uid=v_owner::text
-    and m.is_active and m.status='active' and m.role='owner'
-  order by m.created_at,s.created_at limit 1;
-  if v_org is null or v_store_id is null then raise exception 'organization_invitation_admin_fixture_missing'; end if;
+  v_actor_uid:=v_owner::text;
+  v_actor_role:='owner';
+  v_actor_email:='invitation-owner-'||v_owner::text||'@example.invalid';
+  if v_org is null or v_store_id is null
+     or not exists(select 1 from public.organization_members m
+       where m.organization_id=v_org and m.firebase_uid=v_owner::text
+         and m.is_active and m.status='active' and m.role='owner') then
+    raise exception 'organization_invitation_admin_fixture_missing';
+  end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'email',coalesce(v_actor_email,'admin@example.invalid'),'role','authenticated')::text,true);
 
   v_invite:=public.pos_create_organization_invitation(jsonb_build_object(
