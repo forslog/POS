@@ -874,13 +874,16 @@ pub async fn transition_order_handler(
     };
 
     // Lock order row for atomic transition
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(scope.organization_id)
     .bind(order_id)
     .fetch_one(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::CONFLICT, "order_lock_failed", &format!("Verrouillage de la commande impossible : {error}"));
+    }
 
     // Aggregate quantities per sorted product_id for deadlock-free reservation/release.
     let mut qty_by_product: BTreeMap<Uuid, f64> = BTreeMap::new();
@@ -908,8 +911,11 @@ pub async fn transition_order_handler(
         .bind(scope.organization_id)
         .bind(scope.default_warehouse_id)
         .fetch_one(&mut *tx)
-        .await
-        .unwrap_or(false);
+        .await;
+        let count_in_progress = match count_in_progress {
+            Ok(in_progress) => in_progress,
+            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification de l'inventaire impossible : {error}")),
+        };
         if count_in_progress {
             return json_error(
                 StatusCode::CONFLICT,
@@ -928,7 +934,10 @@ pub async fn transition_order_handler(
             .bind(scope.default_warehouse_id)
             .bind(*pid)
             .execute(&mut *tx)
-            .await;
+            .await
+            {
+                return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_balance_prepare_failed", &format!("Préparation du stock commande impossible : {error}"));
+            }
 
             let (on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
                 "SELECT quantity_on_hand, quantity_reserved
@@ -941,7 +950,10 @@ pub async fn transition_order_handler(
             .bind(*pid)
             .fetch_one(&mut *tx)
             .await
-            .unwrap_or((0.0, 0.0));
+            {
+                Ok(balance) => balance,
+                Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_balance_lock_failed", &format!("Lecture du stock commande impossible : {error}")),
+            };
 
             let available = ((on_hand - reserved) * 1000.0).round() / 1000.0;
             if should_reserve && available + 0.0001 < *qty {
@@ -964,7 +976,7 @@ pub async fn transition_order_handler(
                 (*qty, "web_release", format!("ord-rel-{order_id}-{pid}"))
             };
 
-            let _ = sqlx::query(
+            let movement_insert = sqlx::query(
                 "INSERT INTO pos_local_stock_movements (
                     id, organization_id, warehouse_id, product_id, delta, reason,
                     reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -983,8 +995,13 @@ pub async fn transition_order_handler(
             .bind(&mov_key)
             .execute(&mut *tx)
             .await;
+            match movement_insert {
+                Ok(result) if result.rows_affected() == 1 => {},
+                Ok(_) => continue,
+                Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_movement_failed", &format!("Mouvement de stock commande impossible : {error}")),
+            }
 
-            let _ = sqlx::query(
+            let balance_update = sqlx::query(
                 "UPDATE pos_local_stock_balances
                  SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
                  WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -995,6 +1012,11 @@ pub async fn transition_order_handler(
             .bind(delta)
             .execute(&mut *tx)
             .await;
+            match balance_update {
+                Ok(result) if result.rows_affected() == 1 => {},
+                Ok(_) => return json_error(StatusCode::CONFLICT, "order_stock_balance_missing", "Solde de stock introuvable pendant la transition."),
+                Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_balance_update_failed", &format!("Mise à jour du stock commande impossible : {error}")),
+            }
         }
     }
 
@@ -1007,8 +1029,11 @@ pub async fn transition_order_handler(
             order.payment_status.as_str()
         };
 
-    let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
-    let _ = sqlx::query(
+    let timeline_json = match serde_json::to_value(&updated.timeline) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_timeline_serialization_failed", &format!("Sérialisation de l'historique commande impossible : {error}")),
+    };
+    if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET order_status = $3,
              payment_status = $4,
@@ -1022,9 +1047,12 @@ pub async fn transition_order_handler(
     .bind(next_payment_status)
     .bind(timeline_json)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_transition_persist_failed", &format!("Enregistrement de la transition commande impossible : {error}"));
+    }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1037,17 +1065,25 @@ pub async fn transition_order_handler(
             "to": updated.order_status.as_str(),
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_transition_audit_failed", &format!("Journalisation de la transition impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let payload = match serde_json::to_value(&updated) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_transition_serialization_failed", &format!("Sérialisation de la transition impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "web_order",
         order_id,
         "web_order.updated",
-        serde_json::to_value(&updated).unwrap_or_default(),
+        payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_transition_outbox_failed", &format!("Mise en file de synchronisation de la transition impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
