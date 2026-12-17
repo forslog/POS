@@ -233,7 +233,7 @@ struct SaleDbRow {
     finalized_at: String,
 }
 
-async fn load_sales_for_session(
+pub(crate) async fn load_sales_for_session(
     executor: impl sqlx::Executor<'_, Database = Postgres>,
     organization_id: Uuid,
     session_id: Uuid,
@@ -286,7 +286,7 @@ async fn load_sales_for_session(
         .collect())
 }
 
-async fn load_sale_with_lines(
+pub(crate) async fn load_sale_with_lines(
     pool: &sqlx::PgPool,
     organization_id: Uuid,
     sale_id: Uuid,
@@ -1647,37 +1647,13 @@ pub async fn list_sales(
     );
     let limit = query.limit.unwrap_or(40).clamp(1, 200);
 
-    let rows = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let rows = sqlx::query_as::<_, SaleDbRow>(
         "SELECT id, receipt_number, store_id, register_id, session_id,
                 cashier_uid, cashier_name, customer_id, customer_name, currency,
                 payment_method, amount_tendered_minor, change_due_minor,
                 subtotal_minor, discount_minor, tax_minor, total_minor,
                 idempotency_key, payload_hash,
-                to_char(finalized_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                to_char(finalized_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS\\"Z\\"')
          FROM pos_local_sales
          WHERE organization_id = $1
            AND store_id = $2
@@ -1707,10 +1683,17 @@ pub async fn list_sales(
     };
 
     let mut sales = Vec::with_capacity(sale_rows.len());
-    for r in sale_rows {
-        if let Ok(Some(full)) = load_sale_with_lines(&state.pool, scope.organization_id, r.id).await
-        {
-            sales.push(full);
+    for row in sale_rows {
+        match load_sale_with_lines(&state.pool, scope.organization_id, row.id).await {
+            Ok(Some(full)) => sales.push(full),
+            Ok(None) => {}
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "sale_details_unavailable",
+                    &format!("Détails d'une vente indisponibles : {error}"),
+                );
+            }
         }
     }
 
