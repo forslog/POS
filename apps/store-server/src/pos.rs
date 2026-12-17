@@ -557,6 +557,13 @@ pub async fn create_register(
         );
     }
 
+    let installation_id = state.installation.snapshot().installation_id;
+    let license_status = state.license.lock().await.status(
+        &installation_id,
+        crate::context::unix_seconds_now() as i64,
+    );
+    let max_registers = license_status.max_registers.unwrap_or(1);
+
     let mut tx = match state.pool.begin().await {
         Ok(tx) => tx,
         Err(error) => {
@@ -567,6 +574,33 @@ pub async fn create_register(
             );
         }
     };
+    if sqlx::query("SELECT id FROM pos_local_organizations WHERE id=$1 FOR UPDATE")
+        .bind(scope.organization_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        return json_error(StatusCode::NOT_FOUND,"ERR_ORGANIZATION_NOT_FOUND","Organisation locale introuvable.");
+    }
+    let register_count = match sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM pos_local_registers WHERE organization_id=$1 AND is_active=TRUE",
+    )
+    .bind(scope.organization_id)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(count) => count,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE,"database_unavailable",&format!("Comptage des caisses impossible : {error}")),
+    };
+    if register_count >= i64::from(max_registers) {
+        return json_error(
+            StatusCode::CONFLICT,
+            "ERR_REGISTER_QUOTA_EXCEEDED",
+            "La licence a atteint son nombre maximal de caisses POS.",
+        );
+    }
 
     if input.is_default {
         if let Err(error) = sqlx::query(
