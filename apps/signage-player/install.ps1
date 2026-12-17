@@ -17,11 +17,11 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Name -ne 'install.ps1' } | Copy-Item -Destination $installDir -Force
 $installedExe = Join-Path $installDir 'SignagePlayer.exe'
 if (-not (Test-Path $installedExe -PathType Leaf)) { throw "Installation failed: $installedExe was not copied." }
-$action = '"' + $installedExe + '"'
+$action = '"' + $installedExe + '" --supervisor'
 & schtasks.exe /Create /TN $taskName /SC ONLOGON /TR $action /F
 if ($LASTEXITCODE -ne 0) { throw "Could not register the per-user logon task (exit code $LASTEXITCODE)." }
-Start-Process -FilePath $installedExe
-Write-Host "Native signage player installed for the current Windows user."
+Start-Process -FilePath $installedExe -ArgumentList '--supervisor'
+Write-Host "Native signage player (supervised) installed for the current Windows user."
 Write-Host "Install path: $installDir"
 Write-Host "Autostart task: $taskName"
 Write-Host "Emergency exit: Ctrl+Shift+F12"

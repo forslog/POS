@@ -2,7 +2,7 @@
 //! Clients never send paths: the folder is chosen by whoever runs the server.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path as FsPath, PathBuf},
 };
@@ -19,11 +19,36 @@ use pos_signage::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::{AppState, SignageActor, SignageConfigSnapshot, SignageDisplayRuntimeStatus, SignageMonitorInfo};
+use crate::{
+    AppState, SignageActor, SignageConfigSnapshot, SignageDisplayRuntimeStatus, SignageMonitorInfo,
+};
 
 const MAX_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 const MAX_UPLOAD_BASE64_BYTES: usize = 35 * 1024 * 1024;
+
+fn valid_orientation(value: &str) -> bool {
+    matches!(
+        value,
+        "landscape" | "portrait" | "landscape_flipped" | "portrait_flipped"
+    )
+}
+
+fn valid_player_event_type(value: &str) -> bool {
+    matches!(
+        value,
+        "player_started"
+            | "player_restarted"
+            | "display_connected"
+            | "display_disconnected"
+            | "display_missing"
+            | "media_missing"
+            | "decoder_error"
+            | "media_fallback"
+            | "cache_evicted"
+            | "emergency_hotkey"
+    )
+}
 
 /// Receives a fresh inventory from the native Windows player.
 /// The store server is loopback-only; the admin-facing read route is separately gated.
@@ -46,6 +71,33 @@ pub(crate) async fn update_monitors(
             || monitor.gdi_name.len() > 64
             || monitor.label.trim().is_empty()
             || monitor.label.len() > 128
+            || monitor
+                .friendly_name
+                .as_ref()
+                .is_some_and(|s| s.len() > 128)
+            || monitor
+                .edid_manufacturer
+                .as_ref()
+                .is_some_and(|s| s.len() > 16)
+            || monitor
+                .edid_product_code
+                .as_ref()
+                .is_some_and(|s| s.len() > 32)
+            || monitor
+                .output_technology
+                .as_ref()
+                .is_some_and(|s| s.len() > 32)
+            || monitor
+                .orientation
+                .as_deref()
+                .is_some_and(|o| !valid_orientation(o))
+            || monitor.dpi.is_some_and(|d| !(48..=960).contains(&d))
+            || monitor
+                .scale_percent
+                .is_some_and(|s| !(50..=500).contains(&s))
+            || monitor
+                .refresh_rate_hz
+                .is_some_and(|hz| !(1..=500).contains(&hz))
             || !(1..=32_768).contains(&monitor.width)
             || !(1..=32_768).contains(&monitor.height)
             || !(-32_768..=32_768).contains(&monitor.x)
@@ -119,6 +171,14 @@ pub(crate) async fn update_status(
         if entry.display_id.trim().is_empty()
             || entry.display_id.len() > 128
             || !valid_runtime_state(&entry.state)
+            || entry
+                .active_campaign_id
+                .as_ref()
+                .is_some_and(|s| s.len() > 128)
+            || entry
+                .active_playlist_id
+                .as_ref()
+                .is_some_and(|s| s.len() > 128)
             || !seen_ids.insert(entry.display_id.as_str())
         {
             return Err((
@@ -173,6 +233,82 @@ pub(crate) async fn statuses(
     )
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct PlayerEventInput {
+    pub event_type: String,
+    #[serde(default)]
+    pub display_id: Option<String>,
+    #[serde(default)]
+    pub media_sha: Option<String>,
+    #[serde(default)]
+    pub message: Option<String>,
+    #[serde(default)]
+    pub details: Option<serde_json::Value>,
+}
+
+/// Persists bounded runtime lifecycle / hot-plug / decoder events reported by the native player.
+pub(crate) async fn ingest_player_events(
+    State(state): State<AppState>,
+    Json(events): Json<Vec<PlayerEventInput>>,
+) -> Result<StatusCode, Failure> {
+    if events.is_empty() || events.len() > 32 {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Lot d'événements player vide ou supérieur à 32 entrées".into(),
+        ));
+    }
+
+    for event in &events {
+        if !valid_player_event_type(&event.event_type)
+            || event.display_id.as_ref().is_some_and(|s| s.len() > 128)
+            || event.message.as_ref().is_some_and(|s| s.len() > 512)
+        {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Événement runtime signage invalide".into(),
+            ));
+        }
+        if let Some(sha) = &event.media_sha {
+            if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "Empreinte SHA-256 d'événement invalide".into(),
+                ));
+            }
+        }
+    }
+
+    let mut transaction = state.pool.begin().await.map_err(internal)?;
+    let current_revision = sqlx::query_scalar::<_, i64>(
+        "SELECT revision FROM pos_signage_config WHERE singleton = TRUE",
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(internal)?
+    .unwrap_or(0);
+
+    for event in events {
+        let action = format!("player.{}", event.event_type);
+        let payload = serde_json::json!({
+            "display_id": event.display_id,
+            "media_sha": event.media_sha,
+            "message": event.message,
+            "details": event.details,
+        });
+        sqlx::query(
+            "INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ($1, $2, 'signage-player', $3)",
+        )
+        .bind(action)
+        .bind(current_revision)
+        .bind(payload)
+        .execute(&mut *transaction)
+        .await
+        .map_err(internal)?;
+    }
+    transaction.commit().await.map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 type Failure = (StatusCode, String);
 
 fn internal(error: impl std::fmt::Display) -> Failure {
@@ -191,6 +327,14 @@ fn media_dir() -> Result<PathBuf, Failure> {
         ))
 }
 
+struct SniffedMedia {
+    kind: MediaKind,
+    mime: &'static str,
+    codec: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
 /// The type comes from the file signature, never from the extension.
 fn cached_media_is_valid(expected_sha: &str, bytes: &[u8]) -> bool {
     bytes.len() as u64 <= MAX_BYTES
@@ -198,18 +342,99 @@ fn cached_media_is_valid(expected_sha: &str, bytes: &[u8]) -> bool {
         && sniff(bytes).is_some()
 }
 
-fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        Some((MediaKind::Image, "image/jpeg"))
-    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some((MediaKind::Image, "image/png"))
-    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        Some((MediaKind::Image, "image/webp"))
-    } else if bytes.len() > 12 && &bytes[4..8] == b"ftyp" {
-        Some((MediaKind::Video, "video/mp4"))
+fn parse_png_dimensions(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+    if bytes.len() >= 24 && &bytes[12..16] == b"IHDR" {
+        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+        (Some(w), Some(h))
+    } else {
+        (None, None)
+    }
+}
+
+fn parse_jpeg_dimensions(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+    let mut i = 2;
+    while i + 9 < bytes.len() {
+        if bytes[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        let marker = bytes[i + 1];
+        if marker == 0xD8 || marker == 0xD9 || marker == 0x00 || (0xD0..=0xD7).contains(&marker) {
+            i += 2;
+            continue;
+        }
+        let seg_len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+        if seg_len < 2 || i + 2 + seg_len > bytes.len() {
+            break;
+        }
+        if matches!(marker, 0xC0 | 0xC1 | 0xC2 | 0xC3) && seg_len >= 7 {
+            let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+            let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
+            return (Some(w), Some(h));
+        }
+        i += 2 + seg_len;
+    }
+    (None, None)
+}
+
+fn detect_mp4_codec(bytes: &[u8]) -> Option<String> {
+    if bytes.windows(4).any(|w| w == b"avc1" || w == b"avc3") {
+        Some("h264".into())
+    } else if bytes.windows(4).any(|w| w == b"hvc1" || w == b"hev1") {
+        Some("hevc".into())
+    } else if bytes.windows(4).any(|w| w == b"mp4v") {
+        Some("mp4v".into())
     } else {
         None
     }
+}
+
+fn sniff_details(bytes: &[u8]) -> Option<SniffedMedia> {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        let (width, height) = parse_jpeg_dimensions(bytes);
+        Some(SniffedMedia {
+            kind: MediaKind::Image,
+            mime: "image/jpeg",
+            codec: Some("jpeg".into()),
+            width,
+            height,
+        })
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let (width, height) = parse_png_dimensions(bytes);
+        Some(SniffedMedia {
+            kind: MediaKind::Image,
+            mime: "image/png",
+            codec: Some("png".into()),
+            width,
+            height,
+        })
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(SniffedMedia {
+            kind: MediaKind::Image,
+            mime: "image/webp",
+            codec: Some("webp".into()),
+            width: None,
+            height: None,
+        })
+    } else if bytes.len() >= 24
+        && &bytes[4..8] == b"ftyp"
+        && bytes.windows(4).any(|w| w == b"moov")
+    {
+        Some(SniffedMedia {
+            kind: MediaKind::Video,
+            mime: "video/mp4",
+            codec: detect_mp4_codec(bytes),
+            width: None,
+            height: None,
+        })
+    } else {
+        None
+    }
+}
+
+fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
+    sniff_details(bytes).map(|info| (info.kind, info.mime))
 }
 
 fn sanitize_media_filename(raw: &str) -> Result<String, Failure> {
@@ -244,6 +469,90 @@ fn write_cache_atomic(root: &FsPath, sha: &str, bytes: &[u8]) -> std::io::Result
     Ok(())
 }
 
+fn collect_cache_file_stats(root: &FsPath) -> std::io::Result<(u64, usize)> {
+    let mut total_bytes = 0_u64;
+    let mut file_count = 0_usize;
+    let flat_cache = root.join("cache");
+    if flat_cache.exists() {
+        for entry in fs::read_dir(&flat_cache)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+                total_bytes = total_bytes.saturating_add(entry.metadata()?.len());
+                file_count += 1;
+            }
+        }
+    }
+    if let Ok(sharded) = MediaCache::new(root, MAX_BYTES as usize) {
+        if let Ok(stats) = sharded.cache_stats() {
+            total_bytes = total_bytes.saturating_add(stats.total_bytes);
+            file_count += stats.file_count;
+        }
+    }
+    Ok((total_bytes, file_count))
+}
+
+fn enforce_cache_quota(root: &FsPath, config: &SignageConfig) -> std::io::Result<usize> {
+    let Some(max_bytes) = config.max_cache_bytes else {
+        return Ok(0);
+    };
+    let protected = config.protected_media_shas();
+    let mut removed = 0;
+
+    if let Ok(sharded) = MediaCache::new(root, MAX_BYTES as usize) {
+        if let Ok(report) = sharded.enforce_lru_quota(max_bytes, &protected) {
+            removed += report.removed_files;
+        }
+    }
+
+    let flat_cache = root.join("cache");
+    if !flat_cache.exists() {
+        return Ok(removed);
+    }
+
+    let mut entries = Vec::new();
+    let mut total_bytes = 0_u64;
+    for entry in fs::read_dir(&flat_cache)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.len() != 64 || !name.bytes().all(|b| b.is_ascii_hexdigit()) {
+            continue;
+        }
+        let meta = entry.metadata()?;
+        total_bytes = total_bytes.saturating_add(meta.len());
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        entries.push((name, entry.path(), meta.len(), modified));
+    }
+
+    if total_bytes <= max_bytes {
+        return Ok(removed);
+    }
+
+    entries.retain(|(digest, _, _, _)| !protected.contains(digest));
+    entries.sort_by(|a, b| a.3.cmp(&b.3).then_with(|| a.0.cmp(&b.0)));
+
+    for (_, path, bytes, _) in entries {
+        if total_bytes <= max_bytes {
+            break;
+        }
+        fs::remove_file(path)?;
+        removed += 1;
+        total_bytes = total_bytes.saturating_sub(bytes);
+    }
+    Ok(removed)
+}
+
 fn scan(root: &FsPath) -> std::io::Result<Vec<(String, MediaAsset)>> {
     let cache = root.join("cache");
     fs::create_dir_all(&cache)?;
@@ -255,23 +564,29 @@ fn scan(root: &FsPath) -> std::io::Result<Vec<(String, MediaAsset)>> {
             continue;
         }
         let bytes = fs::read(entry.path())?;
-        let Some((kind, mime)) = sniff(&bytes) else {
+        let Some(info) = sniff_details(&bytes) else {
             continue;
         };
         let sha = format!("{:x}", Sha256::digest(&bytes));
         write_cache_atomic(root, &sha, &bytes)?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let duration_seconds = (kind == MediaKind::Image).then_some(10);
+        let duration_seconds = (info.kind == MediaKind::Image).then_some(10);
         found.push((
             name,
             MediaAsset {
                 id: String::new(),
-                kind,
+                kind: info.kind,
                 cache_key: format!("sha256/{sha}"),
                 content_sha256: sha,
-                mime_type: mime.into(),
+                mime_type: info.mime.into(),
                 duration_seconds,
                 enabled: true,
+                pinned: false,
+                byte_size: Some(bytes.len() as u64),
+                source: Some("folder_import".into()),
+                codec: info.codec,
+                width: info.width,
+                height: info.height,
             },
         ));
     }
@@ -284,7 +599,8 @@ pub(crate) async fn import(
     Extension(SignageActor(actor_id)): Extension<SignageActor>,
 ) -> Result<Json<usize>, Failure> {
     let root = media_dir()?;
-    let found = tokio::task::spawn_blocking(move || scan(&root))
+    let root_for_scan = root.clone();
+    let found = tokio::task::spawn_blocking(move || scan(&root_for_scan))
         .await
         .map_err(internal)?
         .map_err(internal)?;
@@ -337,6 +653,8 @@ pub(crate) async fn import(
         .await
         .map_err(internal)?;
         transaction.commit().await.map_err(internal)?;
+        let config_for_lru = config.clone();
+        let _ = tokio::task::spawn_blocking(move || enforce_cache_quota(&root, &config_for_lru)).await;
     }
     Ok(Json(added))
 }
@@ -346,6 +664,8 @@ pub(crate) struct UploadMediaInput {
     pub filename: String,
     pub data_base64: String,
     pub duration_seconds: Option<u32>,
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -390,17 +710,19 @@ pub(crate) async fn upload(
             "Fichier média vide ou supérieur à 25 Mio".into(),
         ));
     }
-    let Some((kind, mime)) = sniff(&bytes) else {
+    let Some(info) = sniff_details(&bytes) else {
         return Err((
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Format non supporté : JPEG, PNG, WebP ou MP4 uniquement".into(),
+            "Format non supporté ou fichier corrompu : JPEG, PNG, WebP ou MP4 valide uniquement".into(),
         ));
     };
 
+    let byte_size = bytes.len() as u64;
     let root = media_dir()?;
+    let root_for_write = root.clone();
     let sha = format!("{:x}", Sha256::digest(&bytes));
     let sha_clone = sha.clone();
-    tokio::task::spawn_blocking(move || write_cache_atomic(&root, &sha_clone, &bytes))
+    tokio::task::spawn_blocking(move || write_cache_atomic(&root_for_write, &sha_clone, &bytes))
         .await
         .map_err(internal)?
         .map_err(internal)?;
@@ -432,14 +754,20 @@ pub(crate) async fn upload(
     };
     let asset = MediaAsset {
         id,
-        kind: kind.clone(),
+        kind: info.kind.clone(),
         cache_key: format!("sha256/{sha}"),
         content_sha256: sha,
-        mime_type: mime.into(),
+        mime_type: info.mime.into(),
         duration_seconds: input
             .duration_seconds
-            .or_else(|| (kind == MediaKind::Image).then_some(10)),
+            .or_else(|| (info.kind == MediaKind::Image).then_some(10)),
         enabled: true,
+        pinned: input.pinned,
+        byte_size: Some(byte_size),
+        source: Some("http_upload".into()),
+        codec: info.codec,
+        width: info.width,
+        height: info.height,
     };
     config.media.push(asset.clone());
     config.validate().map_err(|error| {
@@ -461,16 +789,124 @@ pub(crate) async fn upload(
     )
     .bind(revision)
     .bind(&actor_id)
-    .bind(serde_json::json!({ "media_id": &asset.id, "sha256": &asset.content_sha256, "mime_type": &asset.mime_type }))
+    .bind(serde_json::json!({
+        "media_id": &asset.id,
+        "sha256": &asset.content_sha256,
+        "mime_type": &asset.mime_type,
+        "pinned": asset.pinned,
+        "byte_size": byte_size
+    }))
     .execute(&mut *transaction)
     .await
     .map_err(internal)?;
     transaction.commit().await.map_err(internal)?;
 
+    let config_for_lru = config.clone();
+    let _ = tokio::task::spawn_blocking(move || enforce_cache_quota(&root, &config_for_lru)).await;
+
     Ok(Json(UploadMediaReply {
         added: true,
         asset,
         snapshot: SignageConfigSnapshot { revision, config },
+    }))
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct PinMediaInput {
+    pub pinned: bool,
+}
+
+pub(crate) async fn set_media_pin(
+    State(state): State<AppState>,
+    Extension(SignageActor(actor_id)): Extension<SignageActor>,
+    Path(media_id): Path<String>,
+    Json(input): Json<PinMediaInput>,
+) -> Result<Json<SignageConfigSnapshot>, Failure> {
+    let mut transaction = state.pool.begin().await.map_err(internal)?;
+    let value = sqlx::query_scalar::<_, serde_json::Value>(
+        "SELECT config FROM pos_signage_config WHERE singleton = TRUE FOR UPDATE",
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(internal)?;
+    let mut config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
+
+    let Some(asset) = config.media.iter_mut().find(|m| m.id == media_id) else {
+        return Err((StatusCode::NOT_FOUND, "Média introuvable".into()));
+    };
+    asset.pinned = input.pinned;
+    config.validate().map_err(internal)?;
+    let next_value = serde_json::to_value(&config).map_err(internal)?;
+    let revision = sqlx::query_scalar::<_, i64>(
+        "UPDATE pos_signage_config SET config = $1, revision = revision + 1, updated_at = now() WHERE singleton = TRUE RETURNING revision",
+    )
+    .bind(next_value)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(internal)?;
+    sqlx::query(
+        "INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ('media_pin_updated', $1, $2, $3)",
+    )
+    .bind(revision)
+    .bind(&actor_id)
+    .bind(serde_json::json!({ "media_id": &media_id, "pinned": input.pinned }))
+    .execute(&mut *transaction)
+    .await
+    .map_err(internal)?;
+    transaction.commit().await.map_err(internal)?;
+
+    Ok(Json(SignageConfigSnapshot { revision, config }))
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CacheStatsReply {
+    pub total_bytes: u64,
+    pub file_count: usize,
+    pub active_media_count: usize,
+    pub pinned_media_count: usize,
+    pub unreferenced_media_count: usize,
+    pub orphan_purgeable_count: usize,
+    pub max_cache_bytes: Option<u64>,
+    pub media_dir_configured: bool,
+}
+
+pub(crate) async fn cache_stats(
+    State(state): State<AppState>,
+) -> Result<Json<CacheStatsReply>, Failure> {
+    let value = sqlx::query_scalar::<_, serde_json::Value>(
+        "SELECT config FROM pos_signage_config WHERE singleton = TRUE",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(internal)?;
+    let config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
+
+    let unreferenced: HashSet<String> = config.unreferenced_media_ids().into_iter().collect();
+    let purgeable_count = config.auto_purgeable_media_ids().len();
+    let pinned_media_count = config.media.iter().filter(|m| m.pinned).count();
+    let active_media_count = config.media.len().saturating_sub(unreferenced.len());
+
+    let (total_bytes, file_count, media_dir_configured) = match media_dir() {
+        Ok(root) => {
+            let (bytes, count) =
+                tokio::task::spawn_blocking(move || collect_cache_file_stats(&root))
+                    .await
+                    .map_err(internal)?
+                    .map_err(internal)?;
+            (bytes, count, true)
+        }
+        Err(_) => (0, 0, false),
+    };
+
+    Ok(Json(CacheStatsReply {
+        total_bytes,
+        file_count,
+        active_media_count,
+        pinned_media_count,
+        unreferenced_media_count: unreferenced.len(),
+        orphan_purgeable_count: purgeable_count,
+        max_cache_bytes: config.max_cache_bytes,
+        media_dir_configured,
     }))
 }
 
@@ -491,6 +927,12 @@ pub(crate) async fn remove_media(
     let Some(pos) = config.media.iter().position(|m| m.id == media_id) else {
         return Err((StatusCode::NOT_FOUND, "Média introuvable".into()));
     };
+    if config.media[pos].pinned {
+        return Err((
+            StatusCode::CONFLICT,
+            "Média épinglé hors ligne ; désépinglez-le avant de le supprimer.".into(),
+        ));
+    }
     let unreferenced: HashSet<String> = config.unreferenced_media_ids().into_iter().collect();
     if !unreferenced.contains(&media_id) {
         return Err((
@@ -528,6 +970,13 @@ pub(crate) async fn remove_media(
         if let Ok(root) = media_dir() {
             let file_path = root.join("cache").join(&removed.content_sha256);
             let _ = tokio::fs::remove_file(file_path).await;
+            if removed.content_sha256.len() >= 2 {
+                let sharded_path = root
+                    .join("sha256")
+                    .join(&removed.content_sha256[..2])
+                    .join(&removed.content_sha256);
+                let _ = tokio::fs::remove_file(sharded_path).await;
+            }
         }
     }
 
@@ -581,10 +1030,11 @@ pub(crate) async fn purge_cache(
     .map_err(internal)?;
     let mut config: SignageConfig = serde_json::from_value(value).map_err(internal)?;
 
-    let unreferenced: HashSet<String> = config.unreferenced_media_ids().into_iter().collect();
+    // Pinned media are preserved offline even if temporarily unreferenced by any playlist.
+    let purgeable: HashSet<String> = config.auto_purgeable_media_ids().into_iter().collect();
     let before = config.media.len();
-    if !unreferenced.is_empty() {
-        config.media.retain(|m| !unreferenced.contains(&m.id));
+    if !purgeable.is_empty() {
+        config.media.retain(|m| !purgeable.contains(&m.id));
     }
     let removed_media_count = before.saturating_sub(config.media.len());
     let active_shas: HashSet<String> = config
@@ -760,24 +1210,25 @@ pub(crate) async fn file(
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(missing());
     }
+    let normalized = sha.to_ascii_lowercase();
     let registered = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM pos_signage_config, jsonb_array_elements(config->'media') AS media WHERE singleton = TRUE AND media->>'content_sha256' = $1 AND COALESCE((media->>'enabled')::boolean, FALSE))",
+        "SELECT EXISTS (SELECT 1 FROM pos_signage_config, jsonb_array_elements(config->'media') AS media WHERE singleton = TRUE AND lower(media->>'content_sha256') = $1 AND COALESCE((media->>'enabled')::boolean, FALSE))",
     )
-    .bind(&sha)
+    .bind(&normalized)
     .fetch_one(&state.pool)
     .await
     .map_err(internal)?;
     if !registered {
         return Err(missing());
     }
-    let bytes = tokio::fs::read(media_dir()?.join("cache").join(&sha))
+    let bytes = tokio::fs::read(media_dir()?.join("cache").join(&normalized))
         .await
         .map_err(|_| missing())?;
     // The cache is content-addressed, but local disk contents can still be
     // modified after import. Re-verify every served object before returning it.
     // This also prevents a poisoned cache entry from being served under an old
     // immutable URL and content hash.
-    if !cached_media_is_valid(&sha, &bytes) {
+    if !cached_media_is_valid(&normalized, &bytes) {
         return Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             "Intégrité du média en cache invalide".into(),
@@ -864,13 +1315,29 @@ pub(crate) async fn now(
     else {
         return Ok(Json(serde_json::Value::Null));
     };
-    let asset = |id: &str| config.media.iter().find(|m| m.id == id && m.enabled);
+    let media_map: HashMap<&str, &MediaAsset> = config
+        .media
+        .iter()
+        .filter(|m| m.enabled)
+        .map(|m| (m.id.as_str(), m))
+        .collect();
+    let asset = |id: &str| media_map.get(id).copied();
+
     let mut ordered: Vec<_> = playlist.items.iter().collect();
     ordered.sort_by_key(|item| item.order);
+    let mut preload_shas = Vec::new();
+    let mut seen_preload = HashSet::new();
+
     let items: Vec<_> = ordered
         .into_iter()
         .filter_map(|item| {
             let media = asset(&item.media_id)?;
+            if seen_preload.insert(media.content_sha256.clone()) {
+                preload_shas.push(serde_json::json!({
+                    "sha": &media.content_sha256,
+                    "video": media.kind == MediaKind::Video,
+                }));
+            }
             Some(serde_json::json!({
                 "sha": media.content_sha256,
                 "kind": &media.kind,
@@ -886,18 +1353,49 @@ pub(crate) async fn now(
             .as_deref()
             .and_then(asset)
             .map(|m| &m.content_sha256);
+        if let Some(sha) = logo_sha {
+            if seen_preload.insert((*sha).clone()) {
+                preload_shas.push(serde_json::json!({
+                    "sha": sha,
+                    "video": false,
+                }));
+            }
+        }
         value["logo_sha"] = serde_json::json!(logo_sha);
         banners.push(value);
     }
+
+    let pinned_shas: Vec<_> = config
+        .media
+        .iter()
+        .filter(|m| m.enabled && m.pinned)
+        .map(|m| {
+            serde_json::json!({
+                "sha": &m.content_sha256,
+                "video": m.kind == MediaKind::Video,
+            })
+        })
+        .collect();
+
     Ok(Json(serde_json::json!({
+        "campaign_id": selection.campaign_id,
+        "playlist_id": &playlist.id,
+        "playlist_name": &playlist.name,
         "items": items,
         "banners": banners,
         "repeat": playlist.repeat,
         "shuffle": playlist.shuffle,
         "fit": &display.fit,
+        "window_mode": &display.window_mode,
         "audio_enabled": display.audio_enabled,
         "muted": display.muted,
         "transition": &playlist.transition,
+        "prevent_sleep": config.prevent_sleep,
+        "reduced_motion": config.reduced_motion,
+        "performance_mode": config.performance_mode,
+        "max_cache_bytes": config.max_cache_bytes,
+        "preload_shas": preload_shas,
+        "pinned_shas": pinned_shas,
     })))
 }
 
@@ -907,15 +1405,29 @@ mod cache_integrity_tests {
 
     #[test]
     fn cached_media_requires_matching_hash_and_supported_format() {
-        let bytes = b"\x89PNG\r\n\x1a\nvalid-test-payload";
+        let bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x07\x80\x00\x00\x04\x38valid-test-payload";
         let digest = format!("{:x}", Sha256::digest(bytes));
         assert!(cached_media_is_valid(&digest, bytes));
+        let info = sniff_details(bytes).unwrap();
+        assert_eq!(info.width, Some(1920));
+        assert_eq!(info.height, Some(1080));
         assert!(!cached_media_is_valid(
             &digest,
             b"\x89PNG\r\n\x1a\nmodified"
         ));
         assert!(!cached_media_is_valid(&digest, b"not a media file"));
         assert!(!cached_media_is_valid(&"0".repeat(64), bytes));
+    }
+
+    #[test]
+    fn mp4_preflight_requires_moov_container_atom() {
+        let truncated_mp4 = b"\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isomiso2";
+        assert!(sniff_details(truncated_mp4).is_none());
+
+        let valid_mp4 = b"\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isomiso2\x00\x00\x00\x20moovavc1";
+        let info = sniff_details(valid_mp4).unwrap();
+        assert_eq!(info.kind, MediaKind::Video);
+        assert_eq!(info.codec.as_deref(), Some("h264"));
     }
 
     #[test]
@@ -928,6 +1440,10 @@ mod cache_integrity_tests {
         assert!(valid_runtime_state("playing"));
         assert!(valid_runtime_state("display_missing"));
         assert!(!valid_runtime_state("unknown_state"));
+        assert!(valid_orientation("portrait_flipped"));
+        assert!(!valid_orientation("diagonal"));
+        assert!(valid_player_event_type("decoder_error"));
+        assert!(!valid_player_event_type("arbitrary_shell"));
     }
 
     #[test]

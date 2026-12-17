@@ -86,6 +86,14 @@ export type BackupVerifySummary = {
   returns: number;
 };
 
+export type CampaignStatus = 'draft' | 'published' | 'archived';
+export type CampaignException = {
+  id: string;
+  starts_at_unix: number;
+  ends_at_unix: number;
+  reason: string;
+};
+export type WindowMode = 'borderless_fullscreen' | 'maximized' | 'windowed';
 export type Banner = {
   id: string; enabled: boolean; text: string; logo_media_id: string | null;
   position: 'top' | 'bottom' | 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right';
@@ -104,33 +112,62 @@ export type Playlist = {
   banners: Banner[];
 };
 export type DisplaySelector = 'primary' | 'any_secondary' | { device_path: string };
+export type SignageDisplay = {
+  id: string;
+  label: string;
+  selector: DisplaySelector;
+  enabled: boolean;
+  playlist_id: string | null;
+  fit: Playlist['fit'];
+  audio_enabled: boolean;
+  muted: boolean;
+  priority: number;
+  window_mode?: WindowMode;
+  clone_from_display_id?: string | null;
+};
+export type SignageCampaign = {
+  id: string;
+  name: string;
+  priority: number;
+  enabled: boolean;
+  status?: CampaignStatus;
+  starts_at_unix: number | null;
+  ends_at_unix: number | null;
+  windows: { weekday: number; start_second: number; end_second: number }[];
+  exceptions?: CampaignException[];
+  display_ids: string[];
+  playlist_id: string;
+  version?: number;
+};
+export type SignageMediaAsset = {
+  id: string;
+  kind: 'image' | 'video';
+  cache_key: string;
+  content_sha256: string;
+  mime_type: string;
+  duration_seconds: number | null;
+  enabled: boolean;
+  pinned?: boolean;
+  byte_size?: number | null;
+  source?: string | null;
+  codec?: string | null;
+  width?: number | null;
+  height?: number | null;
+};
 export type SignageConfig = {
   contract_version: number;
   enabled: boolean;
   timezone: string;
   default_playlist_id: string | null;
-  displays: {
-    id: string;
-    label: string;
-    selector: DisplaySelector;
-    enabled: boolean;
-    playlist_id: string | null;
-    fit: Playlist['fit'];
-    audio_enabled: boolean;
-    muted: boolean;
-    priority: number;
-  }[];
-  campaigns: {
-    id: string; name: string; priority: number; enabled: boolean;
-    starts_at_unix: number | null; ends_at_unix: number | null;
-    windows: { weekday: number; start_second: number; end_second: number }[];
-    display_ids: string[]; playlist_id: string;
-  }[];
+  max_cache_bytes?: number | null;
+  autostart_with_pos?: boolean;
+  prevent_sleep?: boolean;
+  reduced_motion?: boolean;
+  performance_mode?: boolean;
+  displays: SignageDisplay[];
+  campaigns: SignageCampaign[];
   playlists: Playlist[];
-  media: {
-    id: string; kind: 'image' | 'video'; cache_key: string; content_sha256: string;
-    mime_type: string; duration_seconds: number | null; enabled: boolean;
-  }[];
+  media: SignageMediaAsset[];
 };
 export type SignageMonitor = {
   device_path: string;
@@ -142,6 +179,15 @@ export type SignageMonitor = {
   height: number;
   primary: boolean;
   observed_at_unix_seconds: number;
+  friendly_name?: string | null;
+  edid_manufacturer?: string | null;
+  edid_product_code?: string | null;
+  output_technology?: string | null;
+  orientation?: 'landscape' | 'portrait' | 'landscape_flipped' | 'portrait_flipped' | null;
+  dpi?: number | null;
+  scale_percent?: number | null;
+  refresh_rate_hz?: number | null;
+  available?: boolean;
 };
 export type SignageRuntimeState =
   | 'unassigned'
@@ -161,6 +207,23 @@ export type SignageRuntimeStatus = {
   current_media_sha: string | null;
   last_error: string | null;
   observed_at_unix_seconds: number;
+  active_campaign_id?: string | null;
+  active_playlist_id?: string | null;
+  player_pid?: number | null;
+  uptime_seconds?: number | null;
+  restart_count?: number | null;
+  cache_bytes?: number | null;
+  cached_assets_count?: number | null;
+};
+export type SignageCacheStats = {
+  total_bytes: number;
+  file_count: number;
+  active_media_count: number;
+  pinned_media_count: number;
+  unreferenced_media_count: number;
+  orphan_purgeable_count: number;
+  max_cache_bytes: number | null;
+  media_dir_configured: boolean;
 };
 export type SignageDisplaySimulation = {
   display_id: string;
@@ -181,7 +244,7 @@ export type SignageSimulationReply = {
 export type SignageSnapshot = { revision: number; config: SignageConfig };
 export type UploadSignageMediaReply = {
   added: boolean;
-  asset: SignageConfig['media'][number];
+  asset: SignageMediaAsset;
   snapshot: SignageSnapshot;
 };
 export type PurgeSignageCacheReply = {
@@ -1481,8 +1544,17 @@ export class StoreApi {
     return this.request('/api/v1/signage/status', { headers: this.signageHeaders(auth) });
   }
 
-  signageAudit(auth: SignageAuth): Promise<SignageAuditEntry[]> {
-    return this.request('/api/v1/signage/audit', { headers: this.signageHeaders(auth) });
+  signageAudit(auth: SignageAuth, action?: string, limit = 50): Promise<SignageAuditEntry[]> {
+    const params = new URLSearchParams();
+    if (action?.trim()) params.set('action', action.trim());
+    params.set('limit', String(limit));
+    return this.request(`/api/v1/signage/audit?${params.toString()}`, {
+      headers: this.signageHeaders(auth),
+    });
+  }
+
+  signageCacheStats(auth: SignageAuth): Promise<SignageCacheStats> {
+    return this.request('/api/v1/signage/cache/stats', { headers: this.signageHeaders(auth) });
   }
 
   saveSignageConfig(auth: SignageAuth, revision: number, config: SignageConfig): Promise<SignageSnapshot> {
@@ -1517,12 +1589,20 @@ export class StoreApi {
 
   uploadSignageMedia(
     auth: SignageAuth,
-    payload: { filename: string; data_base64: string; duration_seconds?: number },
+    payload: { filename: string; data_base64: string; duration_seconds?: number; pinned?: boolean },
   ): Promise<UploadSignageMediaReply> {
     return this.request('/api/v1/signage/media/upload', {
       method: 'POST',
       headers: this.signageHeaders(auth, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
+    });
+  }
+
+  setSignageMediaPin(auth: SignageAuth, mediaId: string, pinned: boolean): Promise<SignageSnapshot> {
+    return this.request(`/api/v1/signage/media/${encodeURIComponent(mediaId)}/pin`, {
+      method: 'POST',
+      headers: this.signageHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ pinned }),
     });
   }
 

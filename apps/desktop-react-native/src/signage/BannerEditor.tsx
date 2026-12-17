@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Banner } from '../api/storeApi';
+import { interpolateBannerTokens } from '../utils/signage';
 
 const POSITIONS: [Banner['position'], string][] = [
   ['top', 'Haut'],
@@ -31,8 +32,9 @@ const FONT: Record<Banner['size'], number> = { small: 10, medium: 14, large: 20 
 type Props = {
   banners: Banner[];
   logos: string[];
-  source: (id: string) => ImageSourcePropType;
+  source: (id: string) => ImageSourcePropType | null;
   preview: string | null;
+  reducedMotion?: boolean;
   onChange: (banners: Banner[]) => void;
 };
 
@@ -57,7 +59,7 @@ function Chip({
   );
 }
 
-export function BannerEditor({ banners, logos, source, preview, onChange }: Props) {
+export function BannerEditor({ banners, logos, source, preview, reducedMotion, onChange }: Props) {
   const add = (logo: string | null) =>
     onChange([
       ...banners,
@@ -78,15 +80,23 @@ export function BannerEditor({ banners, logos, source, preview, onChange }: Prop
   const set = (id: string, values: Partial<Banner>) =>
     onChange(banners.map((b) => (b.id === id ? { ...b, ...values } : b)));
 
+  const previewSrc = preview ? source(preview) : null;
+
   return (
     <View style={s.root}>
-      <Text style={s.heading}>Bandeaux et logo</Text>
+      <View style={s.line}>
+        <Text style={s.heading}>Bandeaux et logo</Text>
+        {reducedMotion && (
+          <Text style={s.notice}>Mouvement réduit actif : défilement et fondu désactivés</Text>
+        )}
+      </View>
       <View style={s.screen}>
-        {preview && <Image source={source(preview)} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+        {previewSrc && <Image source={previewSrc} style={StyleSheet.absoluteFill} resizeMode="contain" />}
         {banners
           .filter((b) => b.enabled)
           .map((b) => {
             const [vertical, side] = b.position.split('_');
+            const logoSrc = b.logo_media_id ? source(b.logo_media_id) : null;
             return (
               <View
                 key={b.id}
@@ -106,9 +116,9 @@ export function BannerEditor({ banners, logos, source, preview, onChange }: Prop
                     { backgroundColor: b.background, opacity: b.opacity / 100 },
                   ]}
                 />
-                {b.logo_media_id ? (
+                {logoSrc ? (
                   <Image
-                    source={source(b.logo_media_id)}
+                    source={logoSrc}
                     resizeMode="contain"
                     style={{ width: FONT[b.size] * 5, height: FONT[b.size] * 2.5 }}
                   />
@@ -117,7 +127,7 @@ export function BannerEditor({ banners, logos, source, preview, onChange }: Prop
                     numberOfLines={1}
                     style={{ color: b.color, fontSize: FONT[b.size], textAlign: 'center' }}
                   >
-                    {b.text}
+                    {b.logo_media_id ? `[Logo introuvable : ${b.logo_media_id}]` : interpolateBannerTokens(b.text)}
                   </Text>
                 )}
               </View>
@@ -140,6 +150,8 @@ export function BannerEditor({ banners, logos, source, preview, onChange }: Prop
               value={b.text}
               maxLength={200}
               accessibilityLabel="Texte du bandeau"
+              placeholder="Utilisez {heure} ou {date}"
+              placeholderTextColor="#a7a7b3"
               onChangeText={(text: string) => set(b.id, { text })}
             />
           )}
@@ -206,20 +218,21 @@ export function BannerEditor({ banners, logos, source, preview, onChange }: Prop
 const s = StyleSheet.create({
   root: { gap: 8 },
   heading: { color: '#fff', fontSize: 16, fontWeight: '700', marginTop: 8 },
+  notice: { color: '#ffd479', fontSize: 12, marginTop: 8 },
   screen: { width: '100%', maxWidth: 640, aspectRatio: 16 / 9, backgroundColor: '#000', overflow: 'hidden' },
   overlay: { position: 'absolute', padding: 8, alignItems: 'center' },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   card: { gap: 8, padding: 12, borderRadius: 8, backgroundColor: '#1c1c24' },
   chip: {
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: 12,
     justifyContent: 'center',
-    borderRadius: 24,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#777785',
   },
   active: { backgroundColor: '#3158c9', borderColor: '#3158c9' },
-  swatch: { width: 44, height: 44, borderRadius: 24, borderWidth: 1, borderColor: '#777785' },
+  swatch: { width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: '#777785' },
   picked: { borderWidth: 4, borderColor: '#8fb0ff' },
   text: { color: '#fff', fontSize: 14 },
   input: { color: '#fff', borderWidth: 1, borderColor: '#777785', borderRadius: 8, padding: 12 },

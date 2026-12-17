@@ -33,6 +33,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::sync::Mutex;
 
+fn default_monitor_available() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct SignageMonitorInfo {
     pub device_path: String,
@@ -44,6 +48,24 @@ pub(crate) struct SignageMonitorInfo {
     pub height: i32,
     pub primary: bool,
     #[serde(default)]
+    pub friendly_name: Option<String>,
+    #[serde(default)]
+    pub edid_manufacturer: Option<String>,
+    #[serde(default)]
+    pub edid_product_code: Option<String>,
+    #[serde(default)]
+    pub output_technology: Option<String>,
+    #[serde(default)]
+    pub orientation: Option<String>,
+    #[serde(default)]
+    pub dpi: Option<u32>,
+    #[serde(default)]
+    pub scale_percent: Option<u16>,
+    #[serde(default)]
+    pub refresh_rate_hz: Option<u32>,
+    #[serde(default = "default_monitor_available")]
+    pub available: bool,
+    #[serde(default)]
     pub observed_at_unix_seconds: u64,
 }
 
@@ -53,6 +75,20 @@ pub(crate) struct SignageDisplayRuntimeStatus {
     pub state: String,
     pub current_media_sha: Option<String>,
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub active_campaign_id: Option<String>,
+    #[serde(default)]
+    pub active_playlist_id: Option<String>,
+    #[serde(default)]
+    pub player_pid: Option<u32>,
+    #[serde(default)]
+    pub uptime_seconds: Option<u64>,
+    #[serde(default)]
+    pub restart_count: Option<u32>,
+    #[serde(default)]
+    pub cache_bytes: Option<u64>,
+    #[serde(default)]
+    pub cached_assets_count: Option<usize>,
     #[serde(default)]
     pub observed_at_unix_seconds: u64,
 }
@@ -1031,12 +1067,32 @@ async fn update_signage_config(
     }))
 }
 
+#[derive(Deserialize)]
+struct SignageAuditQuery {
+    action: Option<String>,
+    limit: Option<i64>,
+}
+
 async fn list_signage_audit(
     State(state): State<AppState>,
+    axum::extract::Query(query): axum::extract::Query<SignageAuditQuery>,
 ) -> Result<Json<Vec<SignageAuditEntry>>, (StatusCode, String)> {
+    let limit = query.limit.unwrap_or(100).clamp(1, 200);
+    let action_filter = query
+        .action
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+        .map(ToString::to_string);
     let rows = sqlx::query_as::<_, (i64, String, i64, String, serde_json::Value, String)>(
-        "SELECT id, action, config_revision, actor_id, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM pos_signage_audit ORDER BY id DESC LIMIT 100",
+        "SELECT id, action, config_revision, actor_id, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+         FROM pos_signage_audit
+         WHERE ($1::text IS NULL OR action = $1)
+         ORDER BY id DESC
+         LIMIT $2",
     )
+    .bind(action_filter)
+    .bind(limit)
     .fetch_all(&state.pool)
     .await
     .map_err(|error| {
@@ -1270,6 +1326,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/signage/audit", get(list_signage_audit))
         .route("/api/v1/signage/monitors", get(signage_media::monitors))
         .route("/api/v1/signage/status", get(signage_media::statuses))
+        .route("/api/v1/signage/cache/stats", get(signage_media::cache_stats))
         .route("/api/v1/signage/simulate", post(signage_media::simulate))
         .route(
             "/api/v1/signage/release",
@@ -1284,6 +1341,10 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/signage/media/purge",
             post(signage_media::purge_cache),
+        )
+        .route(
+            "/api/v1/signage/media/{id}/pin",
+            post(signage_media::set_media_pin),
         )
         .route(
             "/api/v1/signage/media/{sha}",
@@ -1333,6 +1394,10 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/signage/player/status",
             post(signage_media::update_status),
+        )
+        .route(
+            "/api/v1/signage/player/events",
+            post(signage_media::ingest_player_events),
         )
         .route(
             "/api/v1/signage/player/media/{sha}",
@@ -2083,12 +2148,18 @@ mod tests {
 
         for (method, uri, body) in [
             ("GET", "/api/v1/signage/status", ""),
+            ("GET", "/api/v1/signage/cache/stats", ""),
             ("POST", "/api/v1/signage/simulate", "{}"),
             ("POST", "/api/v1/signage/release", ""),
             (
                 "POST",
                 "/api/v1/signage/media/upload",
                 r#"{"filename":"a.png","data_base64":"AAAA"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/signage/media/promo.png/pin",
+                r#"{"pinned":true}"#,
             ),
             ("POST", "/api/v1/signage/media/purge", ""),
             ("DELETE", "/api/v1/signage/media/promo.png", ""),
@@ -2108,6 +2179,35 @@ mod tests {
                 "{method} {uri} must require signage admin/store.manage auth"
             );
         }
+
+        let bad_event = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/signage/player/events")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"[{"event_type":"unknown_event"}]"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_event.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let bad_monitor = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/signage/player/monitors")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"[{"device_path":"\\\\?\\DISPLAY#DEL","gdi_name":"\\\\.\\DISPLAY2","label":"Dell","x":0,"y":0,"width":1920,"height":1080,"primary":false,"orientation":"upside_down_bogus"}]"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_monitor.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]

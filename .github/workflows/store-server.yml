@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "apps/store-server/**"
+      - "crates/pos-signage/**"
       - ".github/workflows/store-server.yml"
   pull_request:
     branches: [main]
     paths:
       - "apps/store-server/**"
+      - "crates/pos-signage/**"
       - ".github/workflows/store-server.yml"
 
 permissions:
@@ -21,14 +23,18 @@ concurrency:
 
 jobs:
   rust:
-    name: Format, tests and build (store-server)
+    name: Format, tests and build (pos-signage & store-server)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check formatting
+      - name: Check formatting (pos-signage)
+        run: cargo fmt --manifest-path crates/pos-signage/Cargo.toml -- --check
+      - name: Run pos-signage tests
+        run: cargo test --manifest-path crates/pos-signage/Cargo.toml
+      - name: Check formatting (store-server)
         run: cargo fmt --manifest-path apps/store-server/Cargo.toml -- --check
       - name: Run store-server tests
         run: cargo test --manifest-path apps/store-server/Cargo.toml
