@@ -168,7 +168,9 @@ fn clean_opt(raw: Option<String>, max_len: usize) -> Option<String> {
 
 fn validate_tax_bps(bps: i64) -> Result<i64, String> {
     if !(0..=5000).contains(&bps) {
-        return Err("Le taux de TVA par défaut doit être compris entre 0 et 5000 bps (0% à 50%).".into());
+        return Err(
+            "Le taux de TVA par défaut doit être compris entre 0 et 5000 bps (0% à 50%).".into(),
+        );
     }
     Ok(bps)
 }
@@ -358,7 +360,9 @@ pub async fn update_store_settings(
     let default_tax_bps = match input.default_tax_bps {
         Some(v) => match validate_tax_bps(v) {
             Ok(valid) => valid,
-            Err(msg) => return json_error(StatusCode::UNPROCESSABLE_ENTITY, "ERR_VALIDATION", &msg),
+            Err(msg) => {
+                return json_error(StatusCode::UNPROCESSABLE_ENTITY, "ERR_VALIDATION", &msg)
+            }
         },
         None => current.default_tax_bps,
     };
@@ -1019,27 +1023,28 @@ pub async fn get_demand_profit_analytics(
         std::collections::HashMap::new();
     if !order_rows.is_empty() {
         let order_ids: Vec<Uuid> = order_rows.iter().map(|o| o.id).collect();
-        let line_rows = match sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, String, i64, f64, i64)>(
-            "SELECT id, order_id, product_id, snapshot_name, snapshot_sku,
+        let line_rows =
+            match sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, String, i64, f64, i64)>(
+                "SELECT id, order_id, product_id, snapshot_name, snapshot_sku,
                     unit_price_minor, quantity, line_total_minor
              FROM pos_local_web_order_lines
              WHERE organization_id = $1 AND order_id = ANY($2)
              ORDER BY id ASC",
-        )
-        .bind(scope.organization_id)
-        .bind(&order_ids)
-        .fetch_all(&state.pool)
-        .await
-        {
-            Ok(rows) => rows,
-            Err(error) => {
-                return json_error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "database_unavailable",
-                    &format!("Chargement des lignes de commandes impossible : {error}"),
-                );
-            }
-        };
+            )
+            .bind(scope.organization_id)
+            .bind(&order_ids)
+            .fetch_all(&state.pool)
+            .await
+            {
+                Ok(rows) => rows,
+                Err(error) => {
+                    return json_error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "database_unavailable",
+                        &format!("Chargement des lignes de commandes impossible : {error}"),
+                    );
+                }
+            };
 
         for l in line_rows {
             order_lines_map.entry(l.1).or_default().push(WebOrderLine {
