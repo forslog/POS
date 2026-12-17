@@ -836,14 +836,14 @@ async fn signage_access_gate(
     if state.admin_token.is_none() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
-            "Administration signage verrouillée : configurez POS_LOCAL_ADMIN_TOKEN ou connectez un poste appairé avec store.manage",
+            "Administration signage verrouillée : configurez POS_LOCAL_ADMIN_TOKEN ou connectez un poste appairé avec signage.view/signage.manage",
         )
             .into_response();
     }
 
     (
         StatusCode::UNAUTHORIZED,
-        "Authentification administrateur ou session store.manage requise",
+        "Authentification administrateur ou session signage.view/signage.manage requise",
     )
         .into_response()
 }
