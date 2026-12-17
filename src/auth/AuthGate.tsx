@@ -165,6 +165,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [customerAccountMessage, setCustomerAccountMessage] = useState('');
   const [adminAssignmentBusy, setAdminAssignmentBusy] = useState('');
   const [adminAssignmentMessage, setAdminAssignmentMessage] = useState('');
+  const [platformAssignOrganizationId, setPlatformAssignOrganizationId] = useState('');
+  const [platformAssignEmail, setPlatformAssignEmail] = useState('');
+  const [platformAssignRole, setPlatformAssignRole] = useState<'admin'|'manager'|'cashier'|'courier'>('cashier');
+  const [platformAssignStores, setPlatformAssignStores] = useState<string[]>([]);
+  const [platformAssignAvailableStores, setPlatformAssignAvailableStores] = useState<Array<{id:string;name:string}>>([]);
+  const [platformAssignBusy, setPlatformAssignBusy] = useState(false);
+
   const [platformOrganizations, setPlatformOrganizations] = useState<Array<{ id: string; name: string; slug: string; status: string; created_at: string; deleted_at: string | null }>>([]);
   const [platformLoading, setPlatformLoading] = useState(false);
   const [platformError, setPlatformError] = useState('');
@@ -315,6 +322,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (state.status !== 'ready' || !state.memberships.some((item) => item.organizationId === selectedOrganizationId)) return;
     try { localStorage.setItem('pos.active-organization.v1', selectedOrganizationId); } catch { /* storage optional */ }
   }, [state, selectedOrganizationId]);
+
+  useEffect(() => {
+    if (!platformAssignOrganizationId) { setPlatformAssignAvailableStores([]); setPlatformAssignStores([]); return; }
+    let active = true;
+    void supabase.from('stores').select('id,name').eq('organization_id',platformAssignOrganizationId)
+      .eq('status','active').is('deleted_at',null).order('name')
+      .then(({data,error:storeError}) => {
+        if (!active) return;
+        if (storeError) setPlatformError(storeError.message);
+        else setPlatformAssignAvailableStores(data || []);
+        setPlatformAssignStores([]);
+      });
+    return () => { active = false; };
+  }, [platformAssignOrganizationId]);
 
   useEffect(() => {
     if (state.status !== 'system_owner') return;
@@ -835,6 +856,34 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handlePlatformAssignAccount() {
+    const email = platformAssignEmail.trim().toLowerCase();
+    if (!platformAssignOrganizationId || !email.includes('@')) {
+      setPlatformError('Choisissez une organisation et saisissez l’e-mail du compte.');
+      return;
+    }
+    if (['manager','cashier','courier'].includes(platformAssignRole) && platformAssignStores.length===0) {
+      setPlatformError('Sélectionnez au moins une boutique pour ce rôle.');
+      return;
+    }
+    setPlatformAssignBusy(true); setPlatformError(''); setPlatformMemberMessage('');
+    try {
+      const {data,error:assignError}=await supabase.rpc('pos_assign_organization_member_by_email',{
+        p_request:{organization_id:platformAssignOrganizationId,email,role:platformAssignRole,store_ids:platformAssignStores}
+      });
+      if(assignError) throw new Error(assignError.message);
+      const saved=data as Record<string,unknown>;
+      if(saved?.ok!==true || saved.email!==email || saved.role!==platformAssignRole) {
+        throw new Error('La réponse serveur ne confirme pas l’affectation demandée.');
+      }
+      await refreshPlatformMembers();
+      setPlatformMemberMessage(`Accès attribué à ${email} et confirmé dans Supabase.`);
+      setPlatformAssignEmail(''); setPlatformAssignStores([]);
+    } catch(cause) {
+      setPlatformError(cause instanceof Error?cause.message:'Affectation impossible.');
+    } finally { setPlatformAssignBusy(false); }
+  }
+
   async function handleAssignInitialAdmin(organizationId: string) {
     setAdminAssignmentBusy(organizationId);
     setAdminAssignmentMessage('');
@@ -1139,6 +1188,41 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Une organisation est un établissement ou un périmètre opérationnel. L’attribution d’un Admin initial exige un compte Supabase existant et confirmé. L’archivage suspend les accès sans supprimer l’historique ; la restauration réactive l’organisation selon les memberships conservés.</p>
         {platformLoading ? <p className="mt-2 text-sm">Chargement…</p> : null}
         {platformError ? <p role="alert" className="mt-2 text-sm text-red-600">{platformError}</p> : null}
+        <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-3">
+          <h3 className="text-sm font-semibold">Attribuer une organisation ou une boutique à un compte</h3>
+          <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Affectation directe d’un compte Supabase existant et confirmé. Les droits sont limités au rôle et aux boutiques sélectionnés.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <label className="text-xs">Organisation
+              <select value={platformAssignOrganizationId} onChange={event=>setPlatformAssignOrganizationId(event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-2 text-sm">
+                <option value="">Choisir une organisation</option>
+                {platformOrganizations.filter(org=>!org.deleted_at && org.status==='active').map(org=><option key={org.id} value={org.id}>{org.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs">Compte utilisateur (e-mail)
+              <input type="email" value={platformAssignEmail} onChange={event=>setPlatformAssignEmail(event.target.value)}
+                placeholder="utilisateur@exemple.com" className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-2 text-sm"/>
+            </label>
+            <label className="text-xs">Rôle
+              <select value={platformAssignRole} onChange={event=>setPlatformAssignRole(event.target.value as typeof platformAssignRole)}
+                className="mt-1 min-h-11 w-full rounded-lg border bg-transparent px-2 text-sm">
+                <option value="admin">Admin</option><option value="manager">Gestionnaire</option>
+                <option value="cashier">Caissier</option><option value="courier">Livreur</option>
+              </select>
+            </label>
+            <label className="text-xs">Boutiques autorisées
+              <select multiple value={platformAssignStores} onChange={event=>setPlatformAssignStores(Array.from(event.target.selectedOptions,o=>o.value))}
+                className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-xs">
+                {platformAssignAvailableStores.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <button type="button" onClick={()=>void handlePlatformAssignAccount()}
+            disabled={platformAssignBusy || !platformAssignOrganizationId || !platformAssignEmail.trim()}
+            className="mt-3 min-h-11 w-full rounded-lg bg-[#082F56] px-4 text-sm font-semibold text-white disabled:opacity-50">
+            {platformAssignBusy?'Attribution en cours…':'Attribuer l’accès'}
+          </button>
+        </div>
         <div className="mt-3">
           <label htmlFor="initial-admin-email" className="text-xs font-medium">Compte existant confirmé à désigner Admin initial</label>
           <input id="initial-admin-email" type="email" value={initialAdminEmail}
