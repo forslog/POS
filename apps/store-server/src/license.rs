@@ -410,7 +410,11 @@ pub fn verify_signed_license(
     if claims.challenge_nonce != expected_challenge_nonce {
         bail!("La demande d'activation ne correspond pas à cette licence");
     }
-    if claims.max_servers == 0 || claims.max_terminals == 0 || claims.max_stores == 0 || claims.max_organizations == 0 {
+    if claims.max_servers == 0
+        || claims.max_terminals == 0
+        || claims.max_stores == 0
+        || claims.max_organizations == 0
+    {
         bail!("Les quotas de licence doivent être strictement positifs");
     }
     match &claims.deployment_mode {
