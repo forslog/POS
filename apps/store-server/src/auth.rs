@@ -74,8 +74,8 @@ pub async fn login(State(pool):State<PgPool>, Json(input):Json<Login>)->Response
  .bind(input.username.trim().to_lowercase()).fetch_optional(&pool).await;
  let Some((uid,hash,status,_username,must_change))= (match row {Ok(v)=>v,Err(_)=>return error(StatusCode::SERVICE_UNAVAILABLE,"auth_database_unavailable")}) else{return error(StatusCode::UNAUTHORIZED,"invalid_credentials")};
  if status!="active" || !verify_password(&hash,&input.password){return error(StatusCode::UNAUTHORIZED,"invalid_credentials");}
- let token=random_token(); let expires=chrono::Utc::now().timestamp()+SESSION_SECONDS;
- let result=sqlx::query("INSERT INTO pos_local_sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,to_timestamp($4))")
+ let token=random_token(); let expires=SESSION_SECONDS;
+ let result=sqlx::query("INSERT INTO pos_local_sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,now()+($4 * interval '1 second'))")
  .bind(Uuid::new_v4()).bind(uid).bind(digest(&token)).bind(expires).execute(&pool).await;
  if result.is_err(){return error(StatusCode::SERVICE_UNAVAILABLE,"session_create_failed");}
  (StatusCode::OK,Json(serde_json::json!({"user_id":uid,"token":token,"expires_in_seconds":SESSION_SECONDS,"must_change_password":must_change}))).into_response()
