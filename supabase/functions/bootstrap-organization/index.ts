@@ -25,7 +25,6 @@ Deno.serve(async (req: Request) => {
     Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
     Deno.env.get("SUPABASE_ANON_KEY") ??
     "";
-
   if (!supabaseUrl || !publishableKey) {
     console.error("Missing required Supabase function environment variables.");
     return json({ error: "Bootstrap service is not configured" }, 503);
@@ -37,14 +36,12 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser(token);
-
     if (authError || !authData.user) {
       return json({ error: "Invalid or expired session" }, 401);
     }
 
     const rawBody = await req.text();
     if (rawBody.length > 4096) return json({ error: "Request body too large" }, 413);
-
     let body: { organizationName?: unknown };
     try {
       body = JSON.parse(rawBody) as { organizationName?: unknown };
@@ -58,28 +55,38 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Organization name must contain 2 to 120 characters" }, 400);
     }
 
-    const metadata = authData.user.user_metadata ?? {};
-    const displayName =
-      (typeof metadata.full_name === "string" && metadata.full_name.trim()) ||
-      (typeof metadata.name === "string" && metadata.name.trim()) ||
-      authData.user.email?.split("@")[0] ||
-      "Owner";
-
-    // Keep the caller JWT on the database request. The RPC performs the
-    // server-side system-owner check; this endpoint never uses service_role.
+    // Preserve the caller JWT. The database RPC independently verifies account_owner,
+    // the active license and the one-organization constraint. No service-role key is used.
     const userClient = createClient(supabaseUrl, publishableKey, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await userClient.rpc("pos_create_organization", {
+    const { data: ownerMemberships, error: membershipError } = await userClient
+      .from("customer_account_members")
+      .select("account_id")
+      .eq("user_id", authData.user.id)
+      .eq("role", "account_owner")
+      .eq("status", "active")
+      .limit(2);
+
+    if (membershipError) {
+      console.error("Unable to resolve account owner membership:", membershipError.message);
+      return json({ error: "Unable to resolve buyer account" }, 503);
+    }
+    if (!ownerMemberships || ownerMemberships.length !== 1) {
+      return json({ error: ownerMemberships?.length ? "Multiple buyer accounts require support" : "Account Owner access required" }, 403);
+    }
+
+    const { data, error } = await userClient.rpc("pos_create_account_organization", {
+      p_account_id: ownerMemberships[0].account_id,
       p_organization_name: organizationName,
     });
-
     if (error) {
-      const denied = error.code === "42501" || error.message.includes("system_owner_required");
+      const denied = error.code === "42501" || /account_owner_required|active_account_license_required/.test(error.message);
+      const conflict = /customer_account_organization_archived_restore_required|organizations_one_per_customer_account/.test(error.message);
       return json(
-        { error: denied ? "System Owner access required" : "Organization creation failed" },
-        denied ? 403 : 400,
+        { error: denied ? "Active Account Owner and license required" : conflict ? "The single organization already exists or needs restoration" : "Organization bootstrap failed" },
+        denied ? 403 : conflict ? 409 : 400,
       );
     }
 
