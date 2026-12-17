@@ -24,263 +24,57 @@ use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::sync::Mutex;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct SignageMonitorInfo {
-    pub device_path: String,
-    pub gdi_name: String,
-    pub label: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-    pub primary: bool,
-    #[serde(default)]
-    pub observed_at_unix_seconds: u64,
-}
-
-#[derive(Clone)]
-struct AppState {
-    pool: PgPool,
-    demo: Arc<Mutex<DemoRuntime>>,
-    devices: Arc<Mutex<devices::DeviceRegistry>>,
-    installation: Arc<installation::InstallationIdentity>,
-    signage_monitors: Arc<Mutex<Vec<SignageMonitorInfo>>>,
-    admin_token: Arc<Option<String>>,
-}
-
-#[derive(Serialize)]
-struct HealthResponse {
-    status: &'static str,
-    service: &'static str,
-}
-
-#[derive(Serialize)]
-struct ReadinessResponse {
-    status: &'static str,
-    database: &'static str,
-}
-
-#[derive(Serialize)]
-struct SyncStatusResponse {
-    pending: i64,
-    in_flight: i64,
-    acked: i64,
-    conflict: i64,
-    dead_letter: i64,
-}
-
-#[derive(Debug)]
-struct Config {
-    bind: SocketAddr,
-    database_url: String,
-    demo_state_path: PathBuf,
-    device_registry_path: PathBuf,
-    installation_state_path: PathBuf,
-    admin_token: Option<String>,
-}
-
-fn default_data_dir() -> anyhow::Result<PathBuf> {
-    if let Some(path) = env::var_os("POS_STORE_DATA_DIR") {
-        return Ok(PathBuf::from(path));
-    }
-
-    if cfg!(windows) {
-        let program_data = env::var_os("PROGRAMDATA")
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                anyhow::anyhow!("PROGRAMDATA is required; set POS_STORE_DATA_DIR explicitly")
-            })?;
-        return Ok(program_data.join("Forslog").join("POS"));
-    }
-
-    if let Some(state_home) = env::var_os("XDG_STATE_HOME") {
-        return Ok(PathBuf::from(state_home).join("forslog-pos"));
-    }
-    if let Some(home) = env::var_os("HOME") {
-        return Ok(PathBuf::from(home)
-            .join(".local")
-            .join("state")
-            .join("forslog-pos"));
-    }
-
-    anyhow::bail!("No platform state directory found; set POS_STORE_DATA_DIR explicitly")
-}
-
-impl Config {
-    fn from_env() -> anyhow::Result<Self> {
-        let data_dir = default_data_dir()?;
-        let bind: SocketAddr = env::var("POS_STORE_BIND")
-            .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
-            .parse()?;
-        if !bind.ip().is_loopback() {
-            anyhow::bail!("POS_STORE_BIND must remain on loopback until LAN TLS is configured");
-        }
-        let database_url = env::var("POS_STORE_DATABASE_URL")
-            .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
-        let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| data_dir.join("pos-demo-state.json"));
-        let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| data_dir.join("pos-devices.json"));
-        let installation_state_path = env::var_os("POS_INSTALLATION_STATE_PATH")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| data_dir.join("pos-installation.json"));
-        let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
-        if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
-            anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
-        }
-        Ok(Self {
-            bind,
-            database_url: validate_database_url(&database_url)?,
-            demo_state_path,
-            device_registry_path,
-            installation_state_path,
-            admin_token,
-        })
-    }
-}
-
-fn validate_database_url(value: &str) -> anyhow::Result<String> {
-    if !(value.starts_with("postgres://") || value.starts_with("postgresql://")) {
-        anyhow::bail!("POS_STORE_DATABASE_URL must use postgres:// or postgresql://");
-    }
-    if value.contains('\n') || value.contains('\r') {
-        anyhow::bail!("POS_STORE_DATABASE_URL contains invalid line breaks");
-    }
-    Ok(value.to_string())
-}
-
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 struct PersistedDemo {
     started: bool,
-    // Retained for legacy migration and diagnostics; entitlement uses calendar time.
+    /// Cumulative seconds while the local POS service is running.
+    /// Unknown legacy calendar fields are intentionally ignored on load.
     accumulated_runtime_seconds: u64,
-    #[serde(default)]
-    started_at_unix_seconds: Option<u64>,
-    #[serde(default)]
-    last_observed_unix_seconds: Option<u64>,
 }
 
 struct DemoRuntime {
     persisted: PersistedDemo,
     session_started: Option<Instant>,
-    session_epoch_anchor: Option<u64>,
     state_path: PathBuf,
-}
-
-fn unix_now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 impl DemoRuntime {
     async fn load(path: PathBuf) -> anyhow::Result<Self> {
-        let mut persisted = match tokio::fs::read(&path).await {
+        let persisted = match tokio::fs::read(&path).await {
             Ok(bytes) => serde_json::from_slice::<PersistedDemo>(&bytes)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedDemo::default(),
             Err(error) => return Err(error.into()),
         };
-        let mut session_started = None;
-        let mut session_epoch_anchor = None;
-        let mut migrated_legacy_state = false;
-
-        if persisted.started {
-            let now = unix_now_seconds();
-            if persisted.started_at_unix_seconds.is_none() {
-                // Preserve the elapsed runtime known by the legacy format. Downtime
-                // before this migration cannot be reconstructed because it was not stored.
-                persisted.started_at_unix_seconds =
-                    Some(now.saturating_sub(persisted.accumulated_runtime_seconds));
-                migrated_legacy_state = true;
-            }
-            let anchor = now.max(persisted.last_observed_unix_seconds.unwrap_or(0));
-            persisted.last_observed_unix_seconds = Some(anchor);
-            session_started = Some(Instant::now());
-            session_epoch_anchor = Some(anchor);
-        }
-
-        let mut runtime = Self {
-            persisted,
-            session_started,
-            session_epoch_anchor,
-            state_path: path,
-        };
-        // Persist migration before startup succeeds; otherwise a failed write
-        // could repeatedly reset the inferred legacy start time on each reboot.
-        if migrated_legacy_state {
-            runtime.checkpoint().await?;
-        }
-        Ok(runtime)
-    }
-
-    fn effective_now_unix_seconds(&self) -> u64 {
-        let wall_clock =
-            unix_now_seconds().max(self.persisted.last_observed_unix_seconds.unwrap_or(0));
-        let monotonic_clock = self
-            .session_epoch_anchor
-            .map(|anchor| {
-                anchor.saturating_add(
-                    self.session_started
-                        .map(|started| started.elapsed().as_secs())
-                        .unwrap_or(0),
-                )
-            })
-            .unwrap_or(0);
-        wall_clock.max(monotonic_clock)
+        let session_started = persisted.started.then(Instant::now);
+        Ok(Self { persisted, session_started, state_path: path })
     }
 
     fn elapsed_seconds(&self) -> u64 {
-        if !self.persisted.started {
-            return 0;
-        }
-        self.effective_now_unix_seconds().saturating_sub(
-            self.persisted
-                .started_at_unix_seconds
-                .unwrap_or_else(unix_now_seconds),
+        if !self.persisted.started { return 0; }
+        self.persisted.accumulated_runtime_seconds.saturating_add(
+            self.session_started.map(|started| started.elapsed().as_secs()).unwrap_or(0)
         )
     }
 
     fn start(&mut self) -> bool {
-        if self.persisted.started {
-            return false;
-        }
-        let now = unix_now_seconds();
+        if self.persisted.started { return false; }
         self.persisted.started = true;
-        self.persisted.started_at_unix_seconds = Some(now);
-        self.persisted.last_observed_unix_seconds = Some(now);
-        self.session_epoch_anchor = Some(now);
+        self.persisted.accumulated_runtime_seconds = 0;
         self.session_started = Some(Instant::now());
         true
     }
 
     async fn checkpoint(&mut self) -> anyhow::Result<()> {
-        // Calendar time includes powered-off periods. While running, the monotonic
-        // anchor prevents a wall-clock rollback from extending the trial. Across
-        // restarts, last_observed_unix_seconds is the persisted rollback floor.
-        let effective_now = self.effective_now_unix_seconds();
-        let started_at = self.persisted.started_at_unix_seconds;
-        let elapsed = started_at
-            .map(|start| effective_now.saturating_sub(start))
-            .unwrap_or(0);
+        // The trial consumes time only while this service process is running.
+        // Instant is monotonic and is never reconstructed from the PC wall clock.
         let candidate = PersistedDemo {
             started: self.persisted.started,
-            accumulated_runtime_seconds: elapsed,
-            started_at_unix_seconds: started_at,
-            last_observed_unix_seconds: if self.persisted.started {
-                Some(effective_now)
-            } else {
-                None
-            },
+            accumulated_runtime_seconds: self.elapsed_seconds(),
         };
         let bytes = serde_json::to_vec(&candidate)?;
         let temp_path = self.state_path.with_extension("json.tmp");
         if let Some(parent) = self.state_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                tokio::fs::create_dir_all(parent).await?;
-            }
+            if !parent.as_os_str().is_empty() { tokio::fs::create_dir_all(parent).await?; }
         }
         let mut file = tokio::fs::File::create(&temp_path).await?;
         use tokio::io::AsyncWriteExt;
@@ -290,10 +84,7 @@ impl DemoRuntime {
         tokio::fs::rename(&temp_path, &self.state_path).await?;
 
         self.persisted = candidate;
-        if self.session_started.is_some() {
-            self.session_started = Some(Instant::now());
-            self.session_epoch_anchor = Some(effective_now);
-        }
+        self.session_started = self.persisted.started.then(Instant::now);
         Ok(())
     }
 
@@ -687,7 +478,6 @@ async fn start_demo(
     let mut demo = state.demo.lock().await;
     let previous_persisted = demo.persisted;
     let previous_session_started = demo.session_started;
-    let previous_session_epoch_anchor = demo.session_epoch_anchor;
     let newly_started = demo.start();
     if newly_started {
         if let Err(error) = demo.checkpoint().await {
@@ -695,7 +485,6 @@ async fn start_demo(
             // otherwise a retry could report success without persisting the start.
             demo.persisted = previous_persisted;
             demo.session_started = previous_session_started;
-            demo.session_epoch_anchor = previous_session_epoch_anchor;
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("Impossible de sauvegarder le démarrage de la Démo : {error}"),
@@ -1051,43 +840,40 @@ mod tests {
     }
 
     #[test]
-    fn calendar_time_keeps_running_while_server_is_stopped() {
-        let now = unix_now_seconds();
-        let started_at = now - (4 * 24 * 60 * 60);
-        let persisted = PersistedDemo {
-            started: true,
-            accumulated_runtime_seconds: 0,
-            started_at_unix_seconds: Some(started_at),
-            last_observed_unix_seconds: Some(now - (24 * 60 * 60)),
-        };
+    fn demo_consumes_only_monotonic_runtime_while_service_is_running() {
         let runtime = DemoRuntime {
-            persisted,
-            session_started: None,
-            session_epoch_anchor: None,
+            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 120 },
+            session_started: Some(Instant::now() - Duration::from_secs(300)),
             state_path: PathBuf::from("unused.json"),
         };
-        assert_eq!(runtime.elapsed_seconds(), 4 * 24 * 60 * 60);
-        assert_eq!(runtime.status().remaining_seconds, Some(11 * 24 * 60 * 60));
+        let elapsed = runtime.elapsed_seconds();
+        assert!((420..=421).contains(&elapsed));
+        assert_eq!(demo_policy::state(Some(elapsed)), demo_policy::DemoState::Active {
+            remaining_seconds: 15 * 24 * 60 * 60 - elapsed
+        });
     }
 
-    #[test]
-    fn persisted_time_floor_prevents_clock_rollback_from_extending_trial() {
-        let now = unix_now_seconds();
-        let started_at = now - (10 * 24 * 60 * 60);
-        let persisted = PersistedDemo {
-            started: true,
-            accumulated_runtime_seconds: 0,
-            started_at_unix_seconds: Some(started_at),
-            // Simulate a previously observed clock later than the current clock.
-            last_observed_unix_seconds: Some(now + 3600),
+    #[tokio::test]
+    async fn demo_checkpoint_persists_active_runtime_and_restart_pauses_the_trial() {
+        let path = std::env::temp_dir().join(format!(
+            "pos-demo-active-runtime-{}-{}.json",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let mut runtime = DemoRuntime {
+            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 120 },
+            session_started: Some(Instant::now() - Duration::from_secs(5)),
+            state_path: path.clone(),
         };
-        let runtime = DemoRuntime {
-            persisted,
-            session_started: None,
-            session_epoch_anchor: None,
-            state_path: PathBuf::from("unused.json"),
-        };
-        assert_eq!(runtime.elapsed_seconds(), 10 * 24 * 60 * 60 + 3600);
+        runtime.checkpoint().await.unwrap();
+        let saved = runtime.persisted.accumulated_runtime_seconds;
+        assert!(saved >= 125);
+
+        let restarted = DemoRuntime::load(path.clone()).await.unwrap();
+        let resumed = restarted.elapsed_seconds();
+        assert!(resumed >= saved);
+        assert!(resumed <= saved + 1);
+        tokio::fs::remove_file(path).await.unwrap();
     }
 
     #[test]
@@ -1343,7 +1129,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "pos-demo-start-failure-{}-{}",
             std::process::id(),
-            unix_now_seconds()
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
         ));
         let state_path = root.join("demo.json");
         tokio::fs::create_dir_all(state_path.with_extension("json.tmp"))
@@ -1352,7 +1138,6 @@ mod tests {
         let demo = Arc::new(Mutex::new(DemoRuntime {
             persisted: PersistedDemo::default(),
             session_started: None,
-            session_epoch_anchor: None,
             state_path,
         }));
         let devices = Arc::new(Mutex::new(
@@ -1399,11 +1184,8 @@ mod tests {
             persisted: PersistedDemo {
                 started: true,
                 accumulated_runtime_seconds: 42,
-                started_at_unix_seconds: Some(unix_now_seconds().saturating_sub(42)),
-                last_observed_unix_seconds: Some(unix_now_seconds()),
             },
             session_started: Some(Instant::now()),
-            session_epoch_anchor: Some(unix_now_seconds()),
             state_path: state_path.clone(),
         };
         let result = runtime.checkpoint().await;
