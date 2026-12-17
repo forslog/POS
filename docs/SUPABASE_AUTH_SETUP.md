@@ -46,20 +46,22 @@ Le workflow GitHub Pages injecte explicitement `VITE_AUTH_REDIRECT_URL=https://f
 ## 4. Authentification et bootstrap Owner
 
 1. Supabase JS utilise PKCE et `signInWithOAuth({ provider: 'google' })`.
-2. `AuthGate` lit `organization_members` en filtrant `firebase_uid = user.id`, `is_active = true` et `status = 'active'`. Les policies RLS existantes filtrent l'utilisateur courant.
-3. Si aucun membership actif n'existe, le client appelle l'Edge Function `bootstrap-organization`.
-4. La fonction est déployée sur le projet connecté avec `verify_jwt=true`. Elle vérifie le token avec `auth.getUser(token)`, ignore tout identifiant utilisateur fourni par le client, puis appelle `public.bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)` avec le client service-role côté serveur.
-5. Le RPC distant crée l'organisation, le membership Owner, les rôles, permissions et abonnement initial dans une transaction. Son exécution directe reste limitée à `service_role`.
+2. Le Founder crée le compte acheteur, attribue une licence et désigne un utilisateur Auth confirmé comme `account_owner`.
+3. `AuthGate` recherche d'abord le membership commercial `account_owner`. Si l'organisation unique n'existe pas, seul l'Owner voit le formulaire de bootstrap ; un Admin attend le provisionnement du propriétaire.
+4. Le bootstrap appelle `pos_create_account_organization(p_account_id, p_organization_name)`. Le RPC vérifie côté serveur le rôle `account_owner`, le compte actif et la licence active, crée une seule organisation, les rôles/permissions, l'abonnement et le membership organisationnel `owner` dans une transaction.
+5. Si l'organisation existe déjà, la RPC est idempotente et retourne la même organisation. L'index unique `organizations_one_per_customer_account` empêche toute deuxième organisation pour le même acheteur.
+6. Une fois l'organisation présente, `AuthGate` charge le membership Owner et ouvre le workspace. L'Owner crée plusieurs boutiques et caisses selon les quotas de licence.
 
-L'Edge Function ne retourne jamais la clé service-role. Le bootstrap est idempotent au niveau métier : un compte qui possède déjà un membership actif reçoit un conflit et ne crée pas une deuxième organisation.
+L'Edge Function `bootstrap-organization` est un wrapper de compatibilité sécurisé : elle vérifie le JWT avec `auth.getUser(token)`, retrouve l'unique membership `account_owner` avec le JWT appelant, puis appelle la même RPC. Elle n'utilise pas la clé `service_role` et ne retourne aucun secret.
 
 ## 5. État de l'Edge Function
 
 - Nom : `bootstrap-organization`
 - Statut : ACTIVE
-- Version déployée : 1
+- Version déployée : 2
 - Vérification JWT : activée
 - Source : `supabase/functions/bootstrap-organization/index.ts`
+- Contrat : un compte acheteur, une organisation unique ; Owner uniquement ; appel de `pos_create_account_organization` sous le JWT utilisateur.
 
 ## 6. Authentification native Android et Windows
 
