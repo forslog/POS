@@ -639,8 +639,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
               </button>
             ) : null}
             <button type="button" onClick={onOpenStaff}
-              className="hidden min-h-[44px] items-center rounded-xl border border-stone-300 px-3.5 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100 md:inline-flex">
-              Espace établissement
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-stone-300 px-2.5 sm:px-3.5 text-xs sm:text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100 whitespace-nowrap">
+              <span className="sm:hidden">Établissement</span>
+              <span className="hidden sm:inline">Espace établissement</span>
             </button>
           </nav>
         </div>
