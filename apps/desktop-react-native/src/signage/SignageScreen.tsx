@@ -93,6 +93,10 @@ export function SignageScreen({ visible, canManage, organizationId, storeId, ses
   );
   const canAutoLoad = Boolean(token.trim() || (sessionToken && device));
 
+  useEffect(() => {
+    if (!canManage) setTab('overview');
+  }, [canManage]);
+
   const playlist = config?.playlists.find((p) => p.id === selected);
   const queue = config?.playlists.find((p) => p.id === queueId);
   const track = queue?.items[index];
@@ -611,6 +615,9 @@ export function SignageScreen({ visible, canManage, organizationId, storeId, ses
           </View>
           )}
 
+          {!canManage && (
+            <Text style={s.muted}>Mode supervision — consultation en lecture seule.</Text>
+          )}
           <View style={s.tabsBar}>
             {TABS.filter(([key]) => canManage || key === 'overview').map(([key, label]) => (
               <Button
