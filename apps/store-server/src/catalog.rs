@@ -604,7 +604,7 @@ pub async fn create_product(
         .as_ref()
         .map(|m| m.delta)
         .unwrap_or(0.0);
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
          VALUES ($1, $2, $3, $4, 0)
          ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -614,7 +614,10 @@ pub async fn create_product(
     .bind(product_uuid)
     .bind(initial_qty)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_init_balance_failed", &format!("Création du solde initial impossible : {error}"));
+    }
 
     if let Some(mov) = &created.initial_movement {
         if let Err(error) = sqlx::query(
@@ -643,7 +646,7 @@ pub async fn create_product(
         }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -657,17 +660,25 @@ pub async fn create_product(
             "initial_stock": initial_qty,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_create_audit_failed", &format!("Journalisation de la création article impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let product_payload = match serde_json::to_value(&created.product) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "product_create_serialization_failed", &format!("Sérialisation article impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "product",
         product_uuid,
         "product.created",
-        serde_json::to_value(&created.product).unwrap_or_default(),
+        product_payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_create_outbox_failed", &format!("Mise en file de synchronisation article impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -824,9 +835,10 @@ pub async fn update_product(
         version: existing_row.14,
     };
 
-    let all_products = load_org_products(&mut *tx, scope.organization_id)
-        .await
-        .unwrap_or_default();
+    let all_products = match load_org_products(&mut *tx, scope.organization_id).await {
+        Ok(products) => products,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_catalog_unavailable", &format!("Lecture du catalogue impossible : {error}")),
+    };
 
     let updated = match update_product_record(UpdateProductInput {
         existing: existing_domain,
@@ -910,12 +922,14 @@ pub async fn update_product(
     .bind(scope.default_warehouse_id)
     .bind(product_id)
     .fetch_optional(&mut *tx)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or((0.0, 0.0));
+    .await;
+    let (on_hand, reserved) = match balance {
+        Ok(Some(balance)) => balance,
+        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_stock_balance_missing", "Solde de stock absent après mise à jour article."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_stock_balance_unavailable", &format!("Lecture du stock après mise à jour impossible : {error}")),
+    };
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -929,17 +943,25 @@ pub async fn update_product(
             "is_active": next_active,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_update_audit_failed", &format!("Journalisation de la mise à jour article impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let product_payload = match serde_json::to_value(&updated.product) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "product_update_serialization_failed", &format!("Sérialisation article impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "product",
         product_id,
         "product.updated",
-        serde_json::to_value(&updated.product).unwrap_or_default(),
+        product_payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_update_outbox_failed", &format!("Mise en file de synchronisation article impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
