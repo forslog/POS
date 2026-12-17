@@ -86,6 +86,7 @@ begin
          and m.is_active and m.status='active' and m.role='owner') then
     raise exception 'organization_invitation_admin_fixture_missing';
   end if;
+  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'email',coalesce(v_actor_email,'admin@example.invalid'),'role','authenticated')::text,true);
 
   v_invite:=public.pos_create_organization_invitation(jsonb_build_object(
@@ -166,6 +167,7 @@ begin
     raise exception 'invitation_token_reuse_by_other_user_not_rejected';
   exception when insufficient_privilege then null;
   end;
+  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   begin
     perform public.pos_revoke_organization_invitation(jsonb_build_object(
