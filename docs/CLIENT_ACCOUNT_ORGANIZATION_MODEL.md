@@ -91,7 +91,7 @@ Le mode historique `per_organization` est supprimé. Le compte est en mode `sing
 - Test rollback-only `supabase/tests/customer_account_tenancy.sql` exécuté sur le projet Supabase : PASS. Il vérifie Founder → Owner, une seule organisation, membership Owner, création de plusieurs boutiques, quota boutique, création de caisse, quota caisse, attribution Admin et isolation entre acheteurs.
 - Les migrations ont été appliquées avec succès au projet Supabase connecté.
 - Le parcours complet QR Owner → serveur local → boutique, la création du registre des serveurs, l'authentification des caisses par l'API Rust LAN et la synchronisation Online/Offline ne sont pas encore livrés. Ils restent un chantier distinct ; ne pas présenter le pairing comme opérationnel.
-- La CI Web/TypeScript et Rust doit être verte sur un SHA final unique avant de certifier le chantier comme terminé.
+- CI Rust (formatage, tests et build store-server) : PASS sur le commit des quotas locaux. CI Web/TypeScript : run final à confirmer avant certification complète.
 - La recette manuelle sur appareils Windows/Android, scanners QR, réseau LAN coupé et reconnexion Cloud reste requise.
 
 ## 7. Politique de données
