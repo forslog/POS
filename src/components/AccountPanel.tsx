@@ -280,13 +280,13 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
 
         {customerAccountIds.length > 0 ? (
           <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
-            <h3 className="text-sm font-semibold">Administrateurs et accès du compte acheteur</h3>
+            <h3 className="text-sm font-semibold">Administration déléguée du compte acheteur</h3>
             <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
-              Les administrateurs du compte sont gérés par le Propriétaire du compte. Cet écran affiche les affectations auxquelles vous avez accès.
+              L’Owner peut déléguer un Admin principal du compte. Pour ajouter plusieurs Admins, Managers, Caissiers ou Livreurs, utilisez la gestion de l’équipe dans l’organisation unique.
             </p>
             {memberships.some((membership) => membership.role === 'owner') ? (
               <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
-                <label htmlFor="account-new-admin-email" className="block text-xs font-medium">Ajouter un Admin</label>
+                <label htmlFor="account-new-admin-email" className="block text-xs font-medium">Déléguer un Admin du compte</label>
                 <input id="account-new-admin-email" type="email" value={newAccountAdminEmail}
                   onChange={(event) => setNewAccountAdminEmail(event.target.value)}
                   placeholder="admin@entreprise.dz"
@@ -294,7 +294,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                 <button type="button" onClick={() => void addAccountAdmin()}
                   disabled={accountAdminActionBusy || !newAccountAdminEmail.includes('@')}
                   className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
-                  {accountAdminActionBusy ? 'Enregistrement…' : 'Attribuer le rôle Admin'}
+                  {accountAdminActionBusy ? 'Enregistrement…' : 'Déléguer l’administration du compte'}
                 </button>
               </div>
             ) : null}
@@ -307,7 +307,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                   {admin.status === 'active' && memberships.some((membership) => membership.role === 'owner') ? (
                     <button type="button" onClick={() => void revokeAccountAdmin()} disabled={accountAdminActionBusy}
                       className="mt-2 min-h-9 rounded-lg border border-red-300 px-3 text-xs font-semibold text-red-700 disabled:opacity-50">
-                      Révoquer l’Admin
+                      Révoquer l’accès délégué
                     </button>
                   ) : null}
                 </li>
