@@ -167,6 +167,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
       if (!result?.ok || !result.store_id) throw new Error('La création de boutique n’a pas été confirmée par Supabase.');
       setFeedback(`Boutique créée : ${name} (${result.store_code || result.store_id}).`);
       setNewStoreName('');
+      setSelectedRegisterStoreId(result.store_id);
       onRefresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Création de la boutique impossible.');
