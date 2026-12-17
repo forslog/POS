@@ -88,6 +88,19 @@ function money(amountMinor: number, currency: string) {
   return new Intl.NumberFormat('fr-DZ', { style: 'currency', currency: currency || 'DZD', maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
 
+function getGuestCartScope(): string {
+  try {
+    let guestId = sessionStorage.getItem('pos.public-cart-guest-id');
+    if (!guestId) {
+      guestId = crypto.randomUUID();
+      sessionStorage.setItem('pos.public-cart-guest-id', guestId);
+    }
+    return `guest:${guestId}`;
+  } catch {
+    return `guest:${crypto.randomUUID()}`;
+  }
+}
+
 function readCart(key: string): CartLine[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '[]') as unknown;
@@ -176,16 +189,13 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [selectedStore, setSelectedStore] = useState('');
-  const cartKey = `pos.public-cart:${slug || 'directory'}`;
-  const invoiceKey = `pos.public-invoice:${slug || 'directory'}`;
-  const [cart, setCart] = useState<CartLine[]>(() => readCart(cartKey));
-  const [requiresInvoice, setRequiresInvoice] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(invoiceKey) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [cartIdentity, setCartIdentity] = useState('');
+  const cartIdentityRef = useRef('');
+  const [loadedCartKey, setLoadedCartKey] = useState('');
+  const cartKey = `pos.public-cart:${slug || 'directory'}:${cartIdentity || 'unresolved'}`;
+  const invoiceKey = `pos.public-invoice:${slug || 'directory'}:${cartIdentity || 'unresolved'}`;
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [requiresInvoice, setRequiresInvoice] = useState(false);
   const [cardAddQtyDrafts, setCardAddQtyDrafts] = useState<Record<string, string>>({});
   const [cartQtyDrafts, setCartQtyDrafts] = useState<Record<string, string>>({});
   const [email, setEmail] = useState('');
@@ -210,7 +220,19 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
 
   useEffect(() => {
     let active = true;
+    const applyCartIdentity = (userId?: string) => {
+      const nextIdentity = userId ? `user:${userId}` : getGuestCartScope();
+      if (cartIdentityRef.current !== nextIdentity) {
+        cartIdentityRef.current = nextIdentity;
+        setCartIdentity(nextIdentity);
+        setLoadedCartKey('');
+        setCart([]);
+        setRequiresInvoice(false);
+        setCartOpen(false);
+      }
+    };
     if (!supabaseConfigured) {
+      applyCartIdentity();
       setListings([]);
       setStorefront(null);
       setLoading(false);
@@ -286,11 +308,13 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     }
     void supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
+      applyCartIdentity(data.session?.user.id);
       setEmail(data.session?.user.email || '');
       setCustomerName(typeof data.session?.user.user_metadata?.full_name === 'string' ? data.session.user.user_metadata.full_name : '');
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
+      applyCartIdentity(session?.user.id);
       setEmail(session?.user.email || '');
       setCustomerName(typeof session?.user.user_metadata?.full_name === 'string' ? session?.user.user_metadata.full_name : '');
     });
@@ -298,12 +322,28 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }, [slug]);
 
   useEffect(() => {
-    if (slug) localStorage.setItem(cartKey, JSON.stringify(cart));
-  }, [cart, cartKey, slug]);
+    if (!cartIdentity) return;
+    if (slug) {
+      setCart(readCart(cartKey));
+      try {
+        setRequiresInvoice(localStorage.getItem(invoiceKey) === 'true');
+      } catch {
+        setRequiresInvoice(false);
+      }
+    } else {
+      setCart([]);
+      setRequiresInvoice(false);
+    }
+    setLoadedCartKey(cartKey);
+  }, [cartIdentity, cartKey, invoiceKey, slug]);
 
   useEffect(() => {
-    if (slug) localStorage.setItem(invoiceKey, requiresInvoice ? 'true' : 'false');
-  }, [requiresInvoice, invoiceKey, slug]);
+    if (slug && loadedCartKey === cartKey) localStorage.setItem(cartKey, JSON.stringify(cart));
+  }, [cart, cartKey, loadedCartKey, slug]);
+
+  useEffect(() => {
+    if (slug && loadedCartKey === cartKey) localStorage.setItem(invoiceKey, requiresInvoice ? 'true' : 'false');
+  }, [requiresInvoice, invoiceKey, loadedCartKey, slug]);
 
   useEffect(() => {
     if (!cartOpen) return undefined;
@@ -380,7 +420,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   function addToCart(product: PublicProduct, qtyToAdd = 1) {
-    if (isProductOrderBlocked(product)) return;
+    if (loadedCartKey !== cartKey || isProductOrderBlocked(product)) return;
     setCart((current) => addQuantityToCart(current, product.id, qtyToAdd));
     setCartQtyDrafts((prev) => {
       if (!(product.id in prev)) return prev;
@@ -392,7 +432,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   function updateQuantity(product: PublicProduct, quantity: number) {
-    if (quantity > 0 && isProductOrderBlocked(product)) return;
+    if (loadedCartKey !== cartKey || (quantity > 0 && isProductOrderBlocked(product))) return;
     setCart((current) => setCartLineQuantity(current, product.id, quantity));
     setCartQtyDrafts((prev) => {
       if (!(product.id in prev)) return prev;
@@ -403,6 +443,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   function handleCartQtyDraftChange(product: PublicProduct, rawValue: string) {
+    if (loadedCartKey !== cartKey) return;
     setCartQtyDrafts((prev) => ({ ...prev, [product.id]: rawValue }));
     const parsed = parseBulkQuantityInput(rawValue);
     if (parsed !== null && !isProductOrderBlocked(product)) {
