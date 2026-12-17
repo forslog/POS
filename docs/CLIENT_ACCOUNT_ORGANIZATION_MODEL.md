@@ -79,6 +79,8 @@ Le mode historique `per_organization` est supprimé. Le compte est en mode `sing
 - `20261217230000_backfill_owner_memberships_for_single_org.sql` : rattachement des Owners existants à leur organisation unique lorsque le membership manquait.
 - `20261217240000_allow_verified_account_owner_membership_bootstrap.sql` et `20261217250000_allow_owner_membership_bootstrap_guard.sql` : exceptions strictement bornées aux triggers de protection du rôle Owner pour le bootstrap du compte propriétaire.
 - `20261217260000_enforce_single_account_admin_scope.sql` : suppression du mode multi-organisation et normalisation de l'Admin global.
+- `20261217270000_reconcile_account_owner_org_memberships.sql` : réconciliation sûre du membership Owner.
+- `20261217280000_prevent_license_downgrade_below_register_usage.sql` : empêche la baisse du quota de caisses sous l'usage actif.
 - `AuthGate.tsx` : licences Founder par boutiques/serveurs/caisses/terminaux ; l'Owner entre dans le workspace après bootstrap de l'organisation.
 - `AccountPanel.tsx` : création de boutiques, caisses et Admin du compte.
 - `apps/store-server/src/license.rs` : capacité `max_stores` ajoutée au paquet local, avec lecture rétrocompatible des anciens paquets.
