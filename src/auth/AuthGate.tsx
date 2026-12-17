@@ -1478,10 +1478,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </div>
             <span className="shrink-0 rounded-full border border-current/20 px-2.5 py-1 text-xs font-semibold capitalize">{membership.role}</span>
           </div>
-          {!hasOperationalStore ? (
+          {!membership.storeNames.length ? (
             <p className="mt-3 text-xs leading-5">Les espaces et boutons correspondant à votre rôle sont disponibles. Les opérations de caisse resteront indisponibles jusqu’à ce qu’une boutique active et autorisée soit configurée. Vous pouvez demander un autre rôle depuis « Mon compte ».</p>
           ) : null}
-            {['owner', 'admin'].includes(membership.role) ? (
+            {!membership.storeNames.length && ['owner', 'admin'].includes(membership.role) ? (
               <div className="mt-3">
                 <p className="text-xs">Initialiser rapidement une boutique de test (facultatif).</p>
                 <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-2 min-h-10 rounded-lg border border-amber-700/40 px-3 py-2 text-xs font-semibold disabled:opacity-50">
