@@ -138,5 +138,11 @@ pub fn router(pool:PgPool)->Router { Router::new().route("/api/v1/auth/register"
 
 pub async fn session_gate(State(pool):State<PgPool>, req:Request, next:Next)->Response{
  let Some(token)=bearer(&req) else{return error(StatusCode::UNAUTHORIZED,"session_required")};
- match actor(&pool,token).await{Ok((_uid,_))=>next.run(req).await,Err(e)=>e}
+ let (uid,_)=match actor(&pool,token).await{Ok(v)=>v,Err(e)=>return e};
+ let org=req.headers().get("x-pos-organization-id").and_then(|v|v.to_str().ok()).and_then(|v|Uuid::parse_str(v).ok());
+ let Some(org)=org else{return error(StatusCode::BAD_REQUEST,"organization_scope_required")};
+ let store=req.headers().get("x-pos-store-id").and_then(|v|v.to_str().ok()).and_then(|v|Uuid::parse_str(v).ok());
+ let permitted=sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM pos_local_memberships WHERE user_id=$1 AND organization_id=$2 AND (store_id IS NULL OR store_id=$3) AND role IN ('owner','admin','manager','cashier','courier'))")
+  .bind(uid).bind(org).bind(store).fetch_one(&pool).await;
+ match permitted {Ok(true)=>next.run(req).await,Ok(false)=>error(StatusCode::FORBIDDEN,"organization_or_store_access_denied"),Err(_)=>error(StatusCode::SERVICE_UNAVAILABLE,"authorization_unavailable")}
 }
