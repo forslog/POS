@@ -42,13 +42,16 @@ Le compte éditeur n'est jamais un Owner implicite d'une organisation cliente. L
 
 ### 2.2 Environnement indépendant de chaque client
 
-Pour chaque client :
-- un identifiant immuable `tenant_id` / `organization_id` ;
-- un poste hôte Windows qui exécute PostgreSQL local et le service Rust ;
-- des postes Windows et Android qui accèdent aux données locales uniquement via l'API Rust authentifiée ;
-- un environnement cloud métier propre au client ;
-- des comptes Supabase Auth, memberships, rôles et permissions du client ;
+Pour chaque acheteur :
+- un compte commercial immuable `customer_account_id` et exactement une organisation métier `organization_id` ;
+- plusieurs boutiques `store_id` sous cette organisation unique ;
+- plusieurs serveurs locaux éventuels, chacun rattaché à une boutique, et plusieurs caisses POS par boutique ;
+- un poste hôte Windows qui exécute PostgreSQL local et le service Rust ; les autres postes Windows/Android accèdent aux données uniquement via l'API Rust authentifiée ;
+- un environnement cloud métier propre au client, connecté à la même organisation et à ses boutiques ;
+- des comptes Supabase Auth, memberships, rôles et permissions limités à l'organisation et aux boutiques autorisées ;
 - ses sauvegardes, secrets, journaux, paramètres et politique de rétention.
+
+Le mode réseau est indépendant du modèle métier : une boutique peut être Online ou Offline. Un serveur local connecté au Cloud continue d'être l'autorité opérationnelle du LAN et doit continuer à vendre lorsque l'accès Internet disparaît.
 
 Le mode monoposte utilise la même API et la même base en loopback. Le mode multiposte autorise les appareils du LAN sans changer de moteur. Aucun poste client ne reçoit de mot de passe PostgreSQL et le port SQL n'est jamais exposé aux terminaux.
 
@@ -86,11 +89,12 @@ La réplication ne doit pas être activée en production tant que les scénarios
 ### 3.1 Identité et rôles
 
 - `founder` / `system_owner` : fondateur du logiciel, identité globale unique protégée par un registre privé serveur. Il contrôle le produit, les comptes clients et les licences ; ce rôle n'est jamais attribué par un client.
-- `account_admin` : administrateur global d'une entreprise acheteuse. Son périmètre couvre exclusivement toutes les organisations rattachées à son compte commercial.
-- `admin` : administrateur local d'une seule organisation, sauf s'il possède séparément le rôle `account_admin` du compte commercial parent.
-- `manager`, `cashier`, `courier`, `customer`, `visitor` : rôles opérationnels selon permissions métier.
-- Il n'existe pas de rôle Owner client par organisation dans le modèle cible. Le rôle historique `owner` ne doit pas être supprimé ni converti sans migration de compatibilité et audit des memberships existants.
-- L'appartenance au compte commercial et l'appartenance à une organisation sont deux relations distinctes. Une autorisation account_admin doit être dérivée côté serveur depuis le compte parent, jamais d'un rôle envoyé par le frontend.
+- `account_owner` : propriétaire principal du compte acheteur, créé exclusivement par le Founder lors du provisioning ; il contrôle l'organisation unique, les boutiques, les licences déléguées et les équipes de son compte.
+- `account_admin` : administrateur de compte délégué par l'Owner ; il agit uniquement dans le même compte acheteur et la même organisation unique.
+- `owner` : rôle organisationnel historique conservé pour compatibilité ; le propriétaire commercial reste `account_owner`, sans confusion avec `system_owner`.
+- `admin` : administrateur opérationnel de l'organisation unique, avec droits limités par les permissions et les boutiques.
+- `manager`, `cashier`, `courier`, `customer`, `visitor` : rôles opérationnels selon permissions métier et périmètre boutique.
+- Le compte commercial et l'organisation sont deux niveaux distincts, mais chaque compte acheteur ne peut être lié qu'à une seule organisation. Les boutiques sont les unités multiples d'exploitation. Les droits sont dérivés côté serveur, jamais d'un rôle ou tenant envoyé librement par le frontend.
 - Toute opération vérifie côté serveur l'identité, le compte commercial, l'organisation, le magasin, le rôle, les permissions et le périmètre de ressource.
 
 ### 3.2 Frontières d'isolation obligatoires
@@ -110,7 +114,7 @@ Contrôles obligatoires :
 
 ### 3.3 Tests de non-régression sécurité
 
-Créer au minimum deux organisations A et B et tester qu'aucun utilisateur de A ne peut lire, rechercher, modifier, supprimer, exporter, suivre ou recevoir par Realtime/Storage une donnée de B. Tester aussi les RPC, fonctions Edge, vues, fonctions SECURITY DEFINER, API Rust, tâches planifiées et exports.
+Créer au minimum deux comptes acheteurs A et B, chacun avec une organisation unique et plusieurs boutiques. Tester qu'aucun utilisateur de A ne peut lire, rechercher, modifier, supprimer, exporter, suivre ou recevoir par Realtime/Storage une donnée de B, ni accéder à une boutique non autorisée de son propre compte. Tester aussi les RPC, fonctions Edge, vues, fonctions SECURITY DEFINER, API Rust, tâches planifiées et exports.
 
 Les tests doivent couvrir anon, authenticated, chaque rôle, Owner, appareil révoqué, membership suspendu et tenant supprimé/expiré. Une UI qui masque une action ne constitue pas un contrôle de sécurité.
 
@@ -119,9 +123,9 @@ Les tests doivent couvrir anon, authenticated, chaque rôle, Owner, appareil ré
 ### 4.1 Unité de licence
 
 Modèle recommandé :
-- licence attribuée à une entreprise cliente et à une installation/établissement ;
-- nombre de caisses, appareils, utilisateurs et modules inclus défini par plan ;
-- extensions et établissements supplémentaires facturés séparément ;
+- licence attribuée à un compte acheteur avec une organisation unique ;
+- quotas séparés : boutiques, serveurs locaux, caisses POS, terminaux et modules ;
+- extensions de capacité facturées selon le nombre de boutiques, serveurs, caisses et terminaux ;
 - transfert d'installation soumis à procédure de désactivation/réactivation ;
 - droits de licence vérifiés côté serveur lors des actions sensibles, avec cache local signé pour continuité hors ligne.
 
@@ -213,8 +217,9 @@ Les demandes génériques utiles à plusieurs clients peuvent être réintégré
 3. Générer un identifiant d'installation et une licence signée.
 4. Installer PostgreSQL et le service Rust sur le poste hôte.
 5. Appliquer les migrations versionnées sur une base vide.
-6. Bootstrap atomique de l'organisation et de son Owner via le serveur ; aucun Owner codé en dur.
-7. Enregistrer les appareils et vérifier les permissions.
+6. Provisionner exactement une organisation pour le compte acheteur et créer le membership Owner depuis le compte commercial ; aucun Owner codé en dur.
+7. Créer les boutiques sous cette organisation, puis associer les serveurs locaux et caisses autorisés.
+8. Enregistrer les appareils et vérifier les permissions.
 8. Exécuter les tests smoke, backup/restore et contrôle de santé.
 9. Activer les modules sous licence.
 10. Former l'équipe et signer la recette.
@@ -325,7 +330,7 @@ L'ordre est volontaire : d'abord fiabiliser l'existant, ensuite industrialiser l
 ## 8. Tests de sortie obligatoires
 
 - Isolation A/B : lecture, écriture, recherche, exports, RPC, Storage et Realtime.
-- RBAC : Owner protégé, rôles magasin/caisse/livreur, appareil révoqué.
+- RBAC : Founder/system_owner isolé, account_owner protégé, Admin/Manager/Caissier/Livreur scoppés à l'organisation unique et aux boutiques autorisées, appareil/serveur révoqué.
 - Licence : activation, renouvellement, offline, grâce, expiration, révocation et réactivation.
 - Déploiement : installation vierge, mise à jour, migration interrompue, rollback.
 - Données : backup/restore, comparaison des totaux et conservation des IDs.
