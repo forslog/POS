@@ -47,15 +47,23 @@ interface PlatformCustomerAccount {
   account_created_at: string;
   license_id: string | null;
   license_status: 'active' | 'suspended' | 'expired' | null;
-  max_organizations: number | null;
+  max_stores: number | null;
+  max_servers: number | null;
+  max_registers: number | null;
+  max_terminals: number | null;
+  organization_id: string | null;
+  organization_name: string | null;
   starts_at: string | null;
   expires_at: string | null;
-  organization_count: number;
+  store_count: number;
   admin_count: number;
 }
 
 interface CustomerAccountLicenseDraft {
-  maxOrganizations: string;
+  maxStores: string;
+  maxServers: string;
+  maxRegisters: string;
+  maxTerminals: string;
   licenseStatus: 'active' | 'suspended' | 'expired';
   accountStatus: 'active' | 'suspended' | 'cancelled';
   startsAt: string;
@@ -367,7 +375,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       supabase.from('organizations')
         .select('id, name, slug, status, created_at, deleted_at')
         .order('created_at', { ascending: false }),
-      supabase.rpc('pos_list_customer_accounts_for_founder'),
+      supabase.rpc('pos_list_customer_accounts_for_founder_v2'),
       supabase.rpc('pos_list_platform_organization_members'),
     ]).then(([organizationResult, accountResult, memberResult]) => {
       if (!active) return;
@@ -378,7 +386,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
         const accounts = (accountResult.data || []) as unknown as PlatformCustomerAccount[];
         setPlatformAccounts(accounts);
         setLicenseDrafts(Object.fromEntries(accounts.map((account) => [account.account_id, {
-          maxOrganizations: String(account.max_organizations ?? 1),
+          maxStores: String(account.max_stores ?? 1),
+          maxServers: String(account.max_servers ?? 1),
+          maxRegisters: String(account.max_registers ?? 1),
+          maxTerminals: String(account.max_terminals ?? 1),
           licenseStatus: account.license_status || 'active',
           accountStatus: account.account_status,
           startsAt: account.starts_at ? account.starts_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
@@ -610,7 +621,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     try {
       const { error: modeError } = await supabase.rpc('pos_set_customer_account_admin_mode', {
         p_account_id: state.accountId,
-        p_admin_mode: accountAdminMode,
+        p_admin_mode: 'single_admin',
       });
       if (modeError) throw new Error(modeError.message);
     } catch (cause) {
@@ -625,9 +636,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setAccountOrganizationBusy(true);
     setError('');
     try {
-      const assignment = accountAdminMode === 'single_admin'
-        ? await supabase.rpc('pos_add_customer_account_admin_by_email', { p_account_id: state.accountId, p_admin_email: accountAdminEmail })
-        : await supabase.rpc('pos_assign_customer_account_admin_to_organization', { p_account_id: state.accountId, p_organization_id: accountAdminOrganizationId, p_admin_email: accountAdminEmail });
+      const assignment = await supabase.rpc('pos_add_customer_account_admin_by_email', {
+        p_account_id: state.accountId,
+        p_admin_email: accountAdminEmail,
+      });
       if (assignment.error) throw new Error(assignment.error.message);
       setAccountAdminEmail('');
       await handleLoadAccountAdmins();
@@ -741,12 +753,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   async function refreshPlatformAccounts() {
-    const { data, error: listError } = await supabase.rpc('pos_list_customer_accounts_for_founder');
+    const { data, error: listError } = await supabase.rpc('pos_list_customer_accounts_for_founder_v2');
     if (listError) throw new Error(listError.message);
     const accounts = (data || []) as unknown as PlatformCustomerAccount[];
     setPlatformAccounts(accounts);
     setLicenseDrafts(Object.fromEntries(accounts.map((account) => [account.account_id, {
-      maxOrganizations: String(account.max_organizations ?? 1),
+      maxStores: String(account.max_stores ?? 1),
+          maxServers: String(account.max_servers ?? 1),
+          maxRegisters: String(account.max_registers ?? 1),
+          maxTerminals: String(account.max_terminals ?? 1),
       licenseStatus: account.license_status || 'active',
       accountStatus: account.account_status,
       startsAt: account.starts_at ? account.starts_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
@@ -813,9 +828,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
   async function handleUpdateCustomerAccountLicense(accountId: string) {
     const draft = licenseDrafts[accountId];
     if (!draft) return;
-    const quota = Number(draft.maxOrganizations);
-    if (!Number.isInteger(quota) || quota < 1 || quota > 10000 || !draft.startsAt) {
-      setPlatformError('Quota ou date de début de licence invalide.');
+    const quotas = { stores: Number(draft.maxStores), servers: Number(draft.maxServers), registers: Number(draft.maxRegisters), terminals: Number(draft.maxTerminals) };
+    if (Object.values(quotas).some((value) => !Number.isInteger(value) || value < 1 || value > 100000)
+        || quotas.stores > 10000 || quotas.servers > 10000 || !draft.startsAt) {
+      setPlatformError('Un quota de boutique, serveur, caisse ou terminal ou la date de début est invalide.');
       return;
     }
     const startsAt = new Date(`${draft.startsAt}T00:00:00.000Z`).toISOString();
@@ -828,9 +844,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     setPlatformError('');
     setLicenseMessage('');
     try {
-      const { error: updateError } = await supabase.rpc('pos_manage_customer_account_license', {
+      const { error: updateError } = await supabase.rpc('pos_manage_customer_account_license_v2', {
         p_account_id: accountId,
-        p_max_organizations: quota,
+        p_max_stores: quotas.stores,
+        p_max_servers: quotas.servers,
+        p_max_registers: quotas.registers,
+        p_max_terminals: quotas.terminals,
         p_license_status: draft.licenseStatus,
         p_starts_at: startsAt,
         p_expires_at: expiresAt,
@@ -838,7 +857,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       });
       if (updateError) throw new Error(updateError.message);
       await refreshPlatformAccounts();
-      setLicenseMessage('Licence et état du compte mis à jour. Le quota a été vérifié côté serveur.');
+      setLicenseMessage('Licence mise à jour : boutiques, serveurs locaux, caisses et terminaux contrôlés côté serveur.');
     } catch (cause) {
       setPlatformError(cause instanceof Error ? cause.message : 'Mise à jour de la licence impossible.');
     } finally {
@@ -865,7 +884,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         p_max_organizations: quota,
       });
       if (createError) throw new Error(createError.message);
-      setCustomerAccountMessage(`Compte acheteur créé. Propriétaire : ${email}. Quota : ${quota} organisation(s).`);
+      setCustomerAccountMessage(`Compte acheteur créé. Propriétaire : ${email}. Une organisation unique, jusqu’à ${quota} boutique(s) selon la licence.`);
       setCustomerAccountName('');
       setCustomerAccountAdminEmail('');
       setCustomerAccountQuota('1');
@@ -1050,7 +1069,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Créer un compte acheteur</div>
         <div className="mt-2 rounded-lg bg-sky-50 p-3 text-xs leading-5 text-sky-950 dark:bg-sky-950/30 dark:text-sky-100">
-          <strong>Ce que cette action crée :</strong> un compte commercial indépendant, lié à un utilisateur déjà confirmé dans Supabase Auth. Cet utilisateur reçoit le rôle <code>account_owner</code> sur le compte acheteur. Il ne reçoit ni le privilège Founder, ni automatiquement un rôle Admin dans chaque organisation.
+          <strong>Ce que cette action crée :</strong> un compte acheteur, une licence et le rôle <code>account_owner</code> pour cet utilisateur. Le compte possède une seule organisation ; l’Owner y crée plusieurs boutiques, caisses et équipes.
         </div>
         <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
           Le propriétaire du compte doit déjà exister dans Supabase Auth et avoir confirmé son adresse. Il reçoit account_owner, distinct du Founder et des administrateurs opérationnels.
@@ -1065,7 +1084,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           onChange={(event) => setCustomerAccountAdminEmail(event.target.value)}
           className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
           placeholder="proprietaire@entreprise.dz" />
-        <label htmlFor="customer-account-quota" className="mt-3 block text-xs font-medium">Quota d’organisations dans la licence</label>
+        <label htmlFor="customer-account-quota" className="mt-3 block text-xs font-medium">Nombre maximal de boutiques dans la licence</label>
         <input id="customer-account-quota" type="number" min="1" max="10000" step="1" value={customerAccountQuota}
           onChange={(event) => setCustomerAccountQuota(event.target.value)}
           className="mt-1 min-h-10 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm" />
@@ -1078,9 +1097,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
       <div className="mt-5 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
         <div className="font-medium text-sm">Comptes acheteurs et licences ({platformAccounts.length})</div>
-        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">La licence détermine la capacité du compte acheteur : nombre maximal d’organisations, période de validité et état d’accès. Une organisation archivée reste comptabilisée dans le quota afin d’éviter qu’un archivage permette de contourner la limite contractuelle.</p>
+        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">Chaque compte possède une organisation unique. La licence limite le nombre de boutiques, serveurs locaux, caisses et terminaux.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Quota</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Plafond d’organisations rattachées, actives ou archivées.</p></div>
+          <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Quota</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Boutiques, serveurs, caisses et terminaux autorisés.</p></div>
           <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut du compte</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou annulée : état commercial du compte.</p></div>
           <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut de licence</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou expirée : droit d’utilisation selon la période.</p></div>
         </div>
@@ -1095,17 +1114,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   <div className="min-w-0">
                     <div className="font-medium text-sm">{account.account_name}</div>
                     <div className="break-all text-[10px] text-[#5F6C64] dark:text-[#B6C1B9]">{account.account_id}</div>
-                    <div className="mt-1 text-xs">{account.organization_count} organisation(s) · {account.admin_count} account_admin</div>
+                    <div className="mt-1 text-xs">{account.store_count} boutique(s) · {account.admin_count} administrateur(s)</div>
                   </div>
                   <span className="text-[10px] font-semibold uppercase">{account.account_status} · {account.license_status || 'sans licence'}</span>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <label className="text-[11px]">Quota organisations
-                    <input type="number" min="1" max="10000" step="1" value={draft.maxOrganizations}
-                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxOrganizations: event.target.value } }))}
+                  <label className="text-[11px]">Boutiques
+                    <input type="number" min="1" max="10000" step="1" value={draft.maxStores}
+                      onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxStores: event.target.value } }))}
                       className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
                   </label>
-                  <label className="text-[11px]">État du compte
+                  <label className="text-[11px]">Serveurs locaux
+                     <input type="number" min="1" max="10000" step="1" value={draft.maxServers}
+                       onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxServers: event.target.value } }))}
+                       className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                   </label>
+                   <label className="text-[11px]">Caisses POS
+                     <input type="number" min="1" max="100000" step="1" value={draft.maxRegisters}
+                       onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxRegisters: event.target.value } }))}
+                       className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                   </label>
+                   <label className="text-[11px]">Terminaux
+                     <input type="number" min="1" max="100000" step="1" value={draft.maxTerminals}
+                       onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, maxTerminals: event.target.value } }))}
+                       className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs" />
+                   </label>
+                   <label className="text-[11px]">État du compte
                     <select value={draft.accountStatus}
                       onChange={(event) => setLicenseDrafts((current) => ({ ...current, [account.account_id]: { ...draft, accountStatus: event.target.value as CustomerAccountLicenseDraft['accountStatus'] } }))}
                       className="mt-1 min-h-9 w-full rounded-lg border bg-transparent px-2 text-xs">
@@ -1153,7 +1187,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             Actualiser les membres
           </button>
         </div>
-        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">Administration générale : modifiez le rôle, l’état et les magasins autorisés. Chaque modification est vérifiée par Supabase et inscrite dans le journal d’audit. Le dernier Owner actif d’une organisation est protégé.</p>
+        <p className="mt-1 text-xs leading-5 text-[#5F6C64] dark:text-[#B6C1B9]">Administration générale : modifiez le rôle, l’état et les magasins autorisés. Chaque modification est vérifiée par Supabase et inscrite dans le journal d’audit. Le Owner du compte est protégé ; les membres restent limités à leurs boutiques.</p>
         {platformMembers.length === 0 && !platformLoading ? <p className="mt-3 text-xs">Aucun membre organisationnel trouvé.</p> : null}
         <ul className="mt-3 max-h-[36rem] space-y-3 overflow-auto">
           {platformMembers.map((member) => {
@@ -1251,7 +1285,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             className="mt-1 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 bg-transparent text-sm"
             placeholder="admin@exemple.com" />
           <p className="mt-1 text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">
-            Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Aucun Owner organisationnel n’est créé.
+            Le compte doit déjà exister dans Supabase et avoir confirmé son adresse. Le rôle Owner du compte reste distinct du Founder.
           </p>
         </div>
         <ul className="mt-3 space-y-2 max-h-80 overflow-auto">
@@ -1393,7 +1427,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const isAccountOwner = state.status === 'account_owner_no_organization';
     return <Panel>
       <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Gérer le compte et ses organisations</h1>
+      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Gérer le compte et son organisation unique</h1>
       <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {isAccountOwner ? 'Votre rôle account_owner est confirmé par PostgreSQL. Vous gérez le compte commercial, sans privilèges Founder.' : 'Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur.'}
       </p>
@@ -1414,7 +1448,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <input type="email" value={accountAdminEmail} onChange={(event) => setAccountAdminEmail(event.target.value)}
             placeholder="admin@entreprise.dz" className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm" />
           <button type="button" onClick={() => void handleAssignAccountAdmin()}
-            disabled={accountOrganizationBusy || !accountAdminEmail.includes('@') || (accountAdminMode === 'per_organization' && !accountAdminOrganizationId)}
+            disabled={accountOrganizationBusy || !accountAdminEmail.includes('@')}
             className="mt-2 min-h-10 w-full rounded-lg bg-[#082F56] px-3 text-sm font-semibold text-white disabled:opacity-50">Attribuer l’administrateur</button>
         </div>
         <div className="mt-4 border-t border-[#D8D3C7] dark:border-[#082F56] pt-3">
@@ -1436,7 +1470,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </div> : null}
       {accountOrganizations.length ? <div className="mt-4 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">
-        <p className="text-xs font-semibold">Organisations du compte</p>
+        <p className="text-xs font-semibold">Organisation unique du compte</p>
         <ul className="mt-2 space-y-1 text-sm">{accountOrganizations.map((org) => <li key={org.id}>{org.name}</li>)}</ul>
       </div> : null}
       <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
