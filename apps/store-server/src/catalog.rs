@@ -1028,8 +1028,11 @@ pub async fn list_stock(
     .bind(scope.organization_id)
     .bind(scope.default_warehouse_id)
     .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false);
+    .await;
+    let count_in_progress = match count_in_progress {
+        Ok(in_progress) => in_progress,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification inventaire impossible : {error}")),
+    };
 
     let balance_rows = sqlx::query_as::<_, (Uuid, String, String, String, String, f64, f64, String)>(
         "SELECT p.id, p.sku, p.barcode, p.name, p.unit,
@@ -1102,8 +1105,11 @@ pub async fn list_stock(
     .bind(scope.organization_id)
     .bind(scope.default_warehouse_id)
     .fetch_all(&state.pool)
-    .await
-    .unwrap_or_default();
+    .await;
+    let movement_rows = match movement_rows {
+        Ok(rows) => rows,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_movements_unavailable", &format!("Historique des mouvements de stock indisponible : {error}")),
+    };
 
     let movements: Vec<StockMovementDto> = movement_rows
         .into_iter()
@@ -1584,11 +1590,14 @@ pub async fn start_stock_count(
     .bind(scope.organization_id)
     .bind(scope.default_warehouse_id)
     .fetch_all(&mut *tx)
-    .await
-    .unwrap_or_default();
+    .await;
+    let snapshot_products = match snapshot_products {
+        Ok(products) => products,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_snapshot_failed", &format!("Création du relevé initial impossible : {error}")),
+    };
 
     for (pid, sku, name, expected_qty) in snapshot_products {
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_count_lines (
                 id, organization_id, stock_count_id, product_id, snapshot_sku,
                 snapshot_name, expected_quantity
@@ -1602,10 +1611,12 @@ pub async fn start_stock_count(
         .bind(&name)
         .bind(expected_qty)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_line_persist_failed", &format!("Enregistrement d'une ligne d'inventaire impossible : {error}"));
+        }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1614,7 +1625,9 @@ pub async fn start_stock_count(
         Some(count_id),
         serde_json::json!({ "count_number": count_number }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_audit_failed", &format!("Journalisation de l'ouverture d'inventaire impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
