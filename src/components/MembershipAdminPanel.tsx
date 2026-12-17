@@ -52,6 +52,11 @@ export function MembershipAdminPanel({ organizationId, onDataChanged }: { organi
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [assignEmail, setAssignEmail] = useState('');
+  const [assignRole, setAssignRole] = useState<(typeof assignableRoles)[number]>('cashier');
+  const [assignStores, setAssignStores] = useState<string[]>([]);
+  const [availableStores, setAvailableStores] = useState<Array<{ id: string; name: string }>>([]);
+  const [assignBusy, setAssignBusy] = useState(false);
 
   const load = useCallback(async () => {
     const [requestResult, notificationResult, roleChangeResult] = await Promise.all([
@@ -72,6 +77,18 @@ export function MembershipAdminPanel({ organizationId, onDataChanged }: { organi
     if (roleChangeResult.error) setError((current) => current || roleChangeResult.error.message);
     else setRoleChangeRequests((roleChangeResult.data || []) as unknown as RoleChangeRequestRow[]);
     setLoading(false);
+  }, [organizationId]);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from('stores').select('id,name').eq('organization_id',organizationId)
+      .eq('status','active').is('deleted_at',null).order('name')
+      .then(({data,error:storeError}) => {
+        if (!active) return;
+        if (storeError) setError(storeError.message);
+        else setAvailableStores(data || []);
+      });
+    return () => { active = false; };
   }, [organizationId]);
 
   useEffect(() => {
@@ -126,6 +143,30 @@ export function MembershipAdminPanel({ organizationId, onDataChanged }: { organi
     setBusyId('');
   }
 
+  async function assignExistingAccount() {
+    const email = assignEmail.trim().toLowerCase();
+    if (!email.includes('@')) { setError('Saisissez l’e-mail du compte existant.'); return; }
+    if (['manager','cashier','courier'].includes(assignRole) && assignStores.length===0) {
+      setError('Sélectionnez au moins une boutique pour ce rôle.'); return;
+    }
+    setAssignBusy(true); setError(''); setFeedback('');
+    try {
+      const {data,error:assignError}=await supabase.rpc('pos_assign_organization_member_by_email',{
+        p_request:{organization_id:organizationId,email,role:assignRole,store_ids:assignStores}
+      });
+      if(assignError) throw new Error(assignError.message);
+      const saved=data as Record<string,unknown>;
+      if(saved?.ok!==true || saved.email!==email || saved.role!==assignRole) {
+        throw new Error('La réponse serveur ne confirme pas l’affectation demandée.');
+      }
+      setFeedback(`Accès attribué à ${email} : ${roleLabels[assignRole]}.`);
+      setAssignEmail(''); setAssignStores([]);
+      await Promise.all([load(),onDataChanged?.()]);
+    } catch(cause) {
+      setError(cause instanceof Error?cause.message:'Affectation impossible.');
+    } finally { setAssignBusy(false); }
+  }
+
   async function markRead(notificationId: string) {
     const { error: readError } = await supabase.rpc('pos_mark_notification_read', {
       p_notification_id: notificationId,
@@ -144,6 +185,35 @@ export function MembershipAdminPanel({ organizationId, onDataChanged }: { organi
           </p>
         </div>
         <span className="font-mono-tabular text-xs font-medium text-[#5F6C64] dark:text-[#94A199]">{unreadCount} non lue(s)</span>
+      </div>
+
+      <div className="rounded-xl border border-[#D7D1C3] dark:border-[#354239] p-4 space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold">Attribuer une organisation ou boutique à un compte</h3>
+          <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#94A199]">Saisissez l’e-mail d’un compte déjà inscrit et confirmé. L’accès est créé immédiatement et journalisé.</p>
+        </div>
+        <label className="block text-xs">E-mail du compte
+          <input type="email" value={assignEmail} onChange={event=>setAssignEmail(event.target.value)}
+            autoComplete="email" placeholder="utilisateur@exemple.com"
+            className="mt-1 min-h-11 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm"/>
+        </label>
+        <label className="block text-xs">Rôle
+          <select value={assignRole} onChange={event=>setAssignRole(event.target.value as (typeof assignableRoles)[number])}
+            className="mt-1 min-h-11 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm">
+            {assignableRoles.map(role=><option key={role} value={role}>{roleLabels[role]}</option>)}
+          </select>
+        </label>
+        <label className="block text-xs">Boutiques autorisées
+          <select multiple value={assignStores} onChange={event=>setAssignStores(Array.from(event.target.selectedOptions,o=>o.value))}
+            className="mt-1 min-h-24 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent p-2 text-sm">
+            {availableStores.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}
+          </select>
+          <span className="mt-1 block text-[11px] text-[#7B857E]">Sélection multiple. Obligatoire pour Gestionnaire, Caissier et Livreur.</span>
+        </label>
+        <button type="button" onClick={()=>void assignExistingAccount()} disabled={assignBusy}
+          className="min-h-11 w-full rounded-lg bg-[#082F56] px-4 text-sm font-semibold text-white disabled:opacity-50">
+          {assignBusy?'Attribution en cours…':'Attribuer l’accès'}
+        </button>
       </div>
 
       {loading ? <p className="text-sm">Chargement…</p> : null}
