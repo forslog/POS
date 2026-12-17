@@ -161,7 +161,7 @@ Les suites TypeScript/domaine (`npm test`) et l'analyse syntaxique TSX sont vér
 
 ## 12. Intégration réellement disponible et limites restantes
 
-- La console de gestion est intégrée à l'application React Native for Windows sous l'espace « Affichage ». L'accès UI tient compte des permissions `store.manage` de l'organisation et du magasin sélectionné.
+- La console de gestion est intégrée à l'application React Native for Windows sous l'espace « Affichage ». L'accès UI tient compte de `signage.view` et `signage.manage` dans l'organisation et le magasin sélectionnés ; le Gérant est limité à la supervision en lecture seule.
 - Le player natif WPF fonctionne comme processus séparé et lit uniquement le Store Server local sur loopback. Le pipeline de release assemble maintenant le player dans le ZIP Store Server ; son installateur enregistre le démarrage automatique et lance d'abord le Store Server, puis le player. La désinstallation retire les binaires et tâches du player, mais préserve les médias, le cache, l'état et les journaux.
 - La PWA Web et l'application Android Capacitor ne contiennent pas encore la console Signage. Elles ne doivent pas appeler `127.0.0.1:8765` depuis un téléphone : cette adresse désigne le téléphone lui-même. Le Store Server refuse volontairement toute écoute LAN HTTP. Le pilotage mobile nécessite d'abord une API LAN TLS authentifiée et appairée, ou un véritable plan de contrôle cloud avec réplication autoritaire côté Store Server.
 - Il n'existe pas encore de synchronisation cloud des configurations, campagnes et médias Signage. La configuration est un singleton PostgreSQL local, l'inventaire des écrans est en mémoire et les médias sont stockés localement. Ne pas présenter l'administration distante/mobile comme disponible.
