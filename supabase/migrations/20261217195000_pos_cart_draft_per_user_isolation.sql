@@ -57,7 +57,7 @@ declare
 begin
   if v_uid is null then raise exception 'authentication_required' using errcode='28000'; end if;
   if v_org is null or v_store is null or v_register is null or v_session is null
-     or jsonb_typeof(v_items)<>'array' or v_status not in ('open','parked')
+     or v_items is null or jsonb_typeof(v_items)<>'array' or v_status not in ('open','parked')
      or v_discount<0 or v_tendered<0 or v_method not in ('cash','card','mixed')
      or jsonb_array_length(v_items)>500 then
     raise exception 'invalid_cart_draft_request' using errcode='22023';
@@ -169,7 +169,7 @@ declare
   v_row public.pos_cart_drafts%rowtype;
 begin
   if v_uid is null then raise exception 'authentication_required' using errcode='28000'; end if;
-  if p_status not in ('open','parked','cancelled') then
+  if p_status is null or p_status not in ('open','parked','cancelled') then
     raise exception 'invalid_cart_draft_status' using errcode='22023';
   end if;
   select * into v_row from public.pos_cart_drafts
