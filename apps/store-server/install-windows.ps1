@@ -33,6 +33,32 @@ if (Test-Path (Join-Path $source 'README.md') -PathType Leaf) {
     Copy-Item (Join-Path $source 'README.md') (Join-Path $InstallDir 'README.md') -Force
 }
 
+# The release Store Server bundle contains the matching native signage player.
+# Keep its cache and logs outside the install directory so upgrades/uninstalls
+# never remove customer media or the last-known playback state.
+$playerSource = Join-Path $source 'signage-player'
+$playerExe = Join-Path $playerSource 'SignagePlayer.exe'
+if (Test-Path $playerExe -PathType Leaf) {
+    $playerInstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Forslog\POS\SignagePlayer'
+    New-Item -ItemType Directory -Force -Path $playerInstallDir | Out-Null
+    Get-ChildItem -LiteralPath $playerSource -File | Copy-Item -Destination $playerInstallDir -Force
+    $installedPlayerExe = Join-Path $playerInstallDir 'SignagePlayer.exe'
+    if (-not (Test-Path $installedPlayerExe -PathType Leaf)) {
+        throw "Native signage player installation failed: $installedPlayerExe is missing."
+    }
+    $playerTaskName = 'Forslog POS Signage Player'
+    & schtasks.exe /End /TN $playerTaskName 2>$null | Out-Null
+    $playerAction = '"' + $installedPlayerExe + '" --supervisor'
+    & schtasks.exe /Create /TN $playerTaskName /SC ONLOGON /TR $playerAction /F
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not register the native signage player logon task (exit code $LASTEXITCODE)."
+    }
+    Start-Process -FilePath $installedPlayerExe -ArgumentList '--supervisor'
+    Write-Host "Native signage player installed and scheduled: $playerInstallDir"
+} else {
+    Write-Warning "This Store Server package has no bundled signage-player folder; signage playback was not installed."
+}
+
 $installedExe = Join-Path $InstallDir 'pos-store-server.exe'
 $launcher = Join-Path $InstallDir 'start-store-server.ps1'
 $launcherContent = @"
