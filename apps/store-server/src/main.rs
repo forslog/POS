@@ -795,6 +795,23 @@ async fn signage_access_gate(
             )
                 .into_response();
         }
+        let organization_id = request
+            .headers()
+            .get("x-pos-organization-id")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| uuid::Uuid::parse_str(value).ok());
+        let store_id = request
+            .headers()
+            .get("x-pos-store-id")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| uuid::Uuid::parse_str(value).ok());
+        let (Some(organization_id), Some(store_id)) = (organization_id, store_id) else {
+            return (
+                StatusCode::BAD_REQUEST,
+                "Contexte organisation et magasin requis pour accéder au signage",
+            )
+                .into_response();
+        };
         let read_only_request = request.method() == axum::http::Method::GET
             || request.method() == axum::http::Method::HEAD
             || request.uri().path() == "/api/v1/signage/simulate";
@@ -803,7 +820,7 @@ async fn signage_access_gate(
         } else {
             pos_core::types::Permission::SignageManage
         };
-        if !actor.has_any_org_permission(required_permission) {
+        if !actor.has_permission(organization_id, Some(store_id), required_permission) {
             let message = if read_only_request {
                 "Permission signage.view requise pour consulter l'affichage dynamique"
             } else {
