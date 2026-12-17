@@ -1083,7 +1083,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut du compte</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou annulée : état commercial du compte.</p></div>
           <div className="rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-white/5"><strong>Statut de licence</strong><p className="mt-1 text-slate-600 dark:text-slate-300">Active, suspendue ou expirée : droit d’utilisation selon la période.</p></div>
         </div>
-        <p className="mt-2 text-[11px] leading-5 text-[#7A5A26] dark:text-amber-200">
+        <p className="mt-2 text-xs leading-5 text-[#7A5A26] dark:text-amber-200">
           Les quotas boutiques et caisses sont appliqués côté Cloud et serveur local. Les quotas serveurs et terminaux seront pleinement appliqués lorsque le pairing QR et le registre Cloud des installations seront livrés.
         </p>
         {platformAccounts.length === 0 ? <p className="mt-2 text-xs">Aucun compte acheteur enregistré.</p> : null}
