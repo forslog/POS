@@ -228,6 +228,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         setLoadedCartKey('');
         setCart([]);
         setRequiresInvoice(false);
+        idempotencyKeyRef.current = crypto.randomUUID();
+        trackingTokenRef.current = `trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
+        idempotencySignatureRef.current = '';
         setCartQtyDrafts({});
         setCustomerPhone('');
         setWilaya('');
@@ -483,6 +486,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   async function placeOrder(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    if (loadedCartKey !== cartKey || !cartIdentity) {
+      setError('Chargement du panier de ce compte en cours. Réessayez dans un instant.');
+      return;
+    }
+    const checkoutIdentity = cartIdentity;
     if (!supabaseConfigured) {
       setError('Connexion Supabase non configurée dans cet environnement.');
       return;
@@ -549,6 +557,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           items: cartItems.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
         },
       });
+      if (cartIdentityRef.current !== checkoutIdentity) return;
       if (orderError) {
         const message = orderError.message;
         setError(message.includes('insufficient_stock') ? 'Stock insuffisant pour un ou plusieurs articles.' :
@@ -583,7 +592,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         idempotencySignatureRef.current = '';
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'La commande n’a pas pu être confirmée. Vérifiez votre espace client avant de réessayer.');
+      if (cartIdentityRef.current === checkoutIdentity) {
+        setError(cause instanceof Error ? cause.message : 'La commande n’a pas pu être confirmée. Vérifiez votre espace client avant de réessayer.');
+      }
     } finally {
       setCheckoutBusy(false);
     }
