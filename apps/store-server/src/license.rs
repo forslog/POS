@@ -9,14 +9,6 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 
-fn default_max_stores() -> u32 {
-    1
-}
-
-fn default_max_registers() -> u32 {
-    1
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenseTerm {
@@ -43,10 +35,12 @@ pub struct LicenseClaims {
     pub deployment_mode: DeploymentMode,
     pub max_servers: u32,
     pub max_terminals: u32,
-    #[serde(default = "default_max_stores")]
-    pub max_stores: u32,
-    #[serde(default = "default_max_registers")]
-    pub max_registers: u32,
+    /// Optional on legacy signed licenses; fallback is the former organization quota.
+    #[serde(default)]
+    pub max_stores: Option<u32>,
+    /// Optional on legacy signed licenses; fallback is the former terminal quota.
+    #[serde(default)]
+    pub max_registers: Option<u32>,
     /// Deprecated compatibility claim. Customer accounts now own exactly one organization.
     pub max_organizations: u32,
     pub issued_at: i64,
@@ -339,8 +333,8 @@ impl LicenseRuntime {
                 deployment_mode: Some(claims.deployment_mode),
                 max_servers: Some(claims.max_servers),
                 max_terminals: Some(claims.max_terminals),
-                max_stores: Some(claims.max_stores),
-                max_registers: Some(claims.max_registers),
+                max_stores: Some(claims.max_stores.unwrap_or(claims.max_organizations)),
+                max_registers: Some(claims.max_registers.unwrap_or(claims.max_terminals)),
                 max_organizations: Some(1),
                 expires_at: claims.expires_at,
                 offline_valid_until: Some(claims.offline_valid_until),
@@ -419,10 +413,12 @@ pub fn verify_signed_license(
     if claims.challenge_nonce != expected_challenge_nonce {
         bail!("La demande d'activation ne correspond pas à cette licence");
     }
+    let max_stores = claims.max_stores.unwrap_or(claims.max_organizations);
+    let max_registers = claims.max_registers.unwrap_or(claims.max_terminals);
     if claims.max_servers == 0
         || claims.max_terminals == 0
-        || claims.max_stores == 0
-        || claims.max_registers == 0
+        || max_stores == 0
+        || max_registers == 0
         || claims.max_organizations == 0
     {
         bail!("Les quotas de licence doivent être strictement positifs");
@@ -485,8 +481,8 @@ mod tests {
             deployment_mode: DeploymentMode::MultiPost,
             max_servers: 1,
             max_terminals: 5,
-            max_stores: 3,
-            max_registers: 6,
+            max_stores: Some(3),
+            max_registers: Some(6),
             max_organizations: 1,
             issued_at: 1_800_000_000,
             not_before: 1_800_000_000,
@@ -646,8 +642,8 @@ mod tests {
             deployment_mode: DeploymentMode::SinglePost,
             max_servers: 1,
             max_terminals: 1,
-            max_stores: 1,
-            max_registers: 1,
+            max_stores: Some(1),
+            max_registers: Some(1),
             max_organizations: 1,
             issued_at: 1_900_000_000,
             not_before: 1_900_000_000,
