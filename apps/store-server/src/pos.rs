@@ -209,36 +209,22 @@ fn session_dto_to_core(dto: &RegisterSessionDto) -> RegisterSession {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct SaleDbRow {
+    id: Uuid, receipt_number: String, store_id: Uuid, register_id: Uuid, session_id: Uuid,
+    cashier_uid: String, cashier_name: String, customer_id: Option<String>,
+    customer_name: Option<String>, currency: String, payment_method: String,
+    amount_tendered_minor: i64, change_due_minor: i64, subtotal_minor: i64,
+    discount_minor: i64, tax_minor: i64, total_minor: i64, idempotency_key: String,
+    payload_hash: String, finalized_at: String,
+}
+
 async fn load_sales_for_session(
     executor: impl sqlx::Executor<'_, Database = Postgres>,
     organization_id: Uuid,
     session_id: Uuid,
 ) -> Result<Vec<Sale>, sqlx::Error> {
-    let rows = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let rows = sqlx::query_as::<_, SaleDbRow>(
         "SELECT id, receipt_number, store_id, register_id, session_id,
                 cashier_uid, cashier_name, customer_id, customer_name, currency,
                 payment_method, amount_tendered_minor, change_due_minor,
@@ -257,30 +243,30 @@ async fn load_sales_for_session(
     Ok(rows
         .into_iter()
         .map(|r| Sale {
-            id: r.0.to_string(),
-            receipt_number: r.1,
+            id: r.id.to_string(),
+            receipt_number: r.receipt_number,
             organization_id: organization_id.to_string(),
-            store_id: r.2.to_string(),
-            register_id: r.3.to_string(),
-            session_id: r.4.to_string(),
-            cashier_uid: r.5,
-            cashier_name: r.6,
-            customer_id: r.7,
-            customer_name: r.8,
-            currency: r.9,
-            payment_method: parse_payment_method(&r.10).unwrap_or(PaymentMethod::Cash),
-            amount_tendered_minor: r.11,
-            change_due_minor: r.12,
-            subtotal_minor: r.13,
-            discount_minor: r.14,
-            tax_minor: r.15,
-            total_minor: r.16,
+            store_id: r.store_id.to_string(),
+            register_id: r.register_id.to_string(),
+            session_id: r.session_id.to_string(),
+            cashier_uid: r.cashier_uid,
+            cashier_name: r.cashier_name,
+            customer_id: r.customer_id,
+            customer_name: r.customer_name,
+            currency: r.currency,
+            payment_method: parse_payment_method(&r.payment_method).unwrap_or(PaymentMethod::Cash),
+            amount_tendered_minor: r.amount_tendered_minor,
+            change_due_minor: r.change_due_minor,
+            subtotal_minor: r.subtotal_minor,
+            discount_minor: r.discount_minor,
+            tax_minor: r.tax_minor,
+            total_minor: r.total_minor,
             status: SaleStatus::Completed,
             immutable: true,
-            idempotency_key: r.17,
-            payload_hash: r.18,
+            idempotency_key: r.idempotency_key,
+            payload_hash: r.payload_hash,
             lines: Vec::new(),
-            finalized_at: r.19,
+            finalized_at: r.finalized_at,
             sync_state: SyncState::PendingServer,
         })
         .collect())
@@ -291,31 +277,7 @@ async fn load_sale_with_lines(
     organization_id: Uuid,
     sale_id: Uuid,
 ) -> Result<Option<Sale>, sqlx::Error> {
-    let row = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let row = sqlx::query_as::<_, SaleDbRow>(
         "SELECT id, receipt_number, store_id, register_id, session_id,
                 cashier_uid, cashier_name, customer_id, customer_name, currency,
                 payment_method, amount_tendered_minor, change_due_minor,
@@ -359,30 +321,30 @@ async fn load_sale_with_lines(
         .collect();
 
     Ok(Some(Sale {
-        id: r.0.to_string(),
-        receipt_number: r.1,
+        id: r.id.to_string(),
+        receipt_number: r.receipt_number,
         organization_id: organization_id.to_string(),
-        store_id: r.2.to_string(),
-        register_id: r.3.to_string(),
-        session_id: r.4.to_string(),
-        cashier_uid: r.5,
-        cashier_name: r.6,
-        customer_id: r.7,
-        customer_name: r.8,
-        currency: r.9,
-        payment_method: parse_payment_method(&r.10).unwrap_or(PaymentMethod::Cash),
-        amount_tendered_minor: r.11,
-        change_due_minor: r.12,
-        subtotal_minor: r.13,
-        discount_minor: r.14,
-        tax_minor: r.15,
-        total_minor: r.16,
+        store_id: r.store_id.to_string(),
+        register_id: r.register_id.to_string(),
+        session_id: r.session_id.to_string(),
+        cashier_uid: r.cashier_uid,
+        cashier_name: r.cashier_name,
+        customer_id: r.customer_id,
+        customer_name: r.customer_name,
+        currency: r.currency,
+        payment_method: parse_payment_method(&r.payment_method).unwrap_or(PaymentMethod::Cash),
+        amount_tendered_minor: r.amount_tendered_minor,
+        change_due_minor: r.change_due_minor,
+        subtotal_minor: r.subtotal_minor,
+        discount_minor: r.discount_minor,
+        tax_minor: r.tax_minor,
+        total_minor: r.total_minor,
         status: SaleStatus::Completed,
         immutable: true,
-        idempotency_key: r.17,
-        payload_hash: r.18,
+        idempotency_key: r.idempotency_key,
+        payload_hash: r.payload_hash,
         lines,
-        finalized_at: r.19,
+        finalized_at: r.finalized_at,
         sync_state: SyncState::PendingServer,
     }))
 }
@@ -1685,7 +1647,7 @@ pub async fn list_sales(
 
     let mut sales = Vec::with_capacity(sale_rows.len());
     for r in sale_rows {
-        if let Ok(Some(full)) = load_sale_with_lines(&state.pool, scope.organization_id, r.0).await
+        if let Ok(Some(full)) = load_sale_with_lines(&state.pool, scope.organization_id, r.id).await
         {
             sales.push(full);
         }

@@ -50,6 +50,14 @@ pub struct ProductWithStockDto {
     pub available_quantity: f64,
 }
 
+#[derive(sqlx::FromRow)]
+struct ProductStockRow {
+    id: Uuid, sku: String, barcode: String, name: String, name_ar: String,
+    category: String, description: String, unit: String, unit_price_minor: i64,
+    cost_price_minor: i64, tax_bps: i64, allow_offline_sale: bool, is_public: bool,
+    is_active: bool, version: i64, quantity_on_hand: f64, quantity_reserved: f64,
+}
+
 #[derive(Deserialize)]
 pub struct ProductSearchQuery {
     pub q: Option<String>,
@@ -297,28 +305,7 @@ async fn load_products_with_stock(
         .filter(|s| !s.is_empty())
         .map(|s| format!("%{}%", s.to_lowercase()));
 
-    let rows = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            String,
-            String,
-            String,
-            String,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            bool,
-            bool,
-            bool,
-            i64,
-            f64,
-            f64,
-        ),
-    >(
+    let rows = sqlx::query_as::<_, ProductStockRow>(
         "SELECT p.id, p.sku, p.barcode, p.name, p.name_ar, p.category, p.description, p.unit,
                 p.unit_price_minor, p.cost_price_minor, p.tax_bps,
                 p.allow_offline_sale, p.is_public, p.is_active, p.version,
@@ -347,27 +334,14 @@ async fn load_products_with_stock(
     Ok(rows
         .into_iter()
         .map(|r| {
-            let available = ((r.15 - r.16) * 1000.0).round() / 1000.0;
+            let available = ((r.quantity_on_hand - r.quantity_reserved) * 1000.0).round() / 1000.0;
             ProductWithStockDto {
-                id: r.0,
-                organization_id,
-                sku: r.1,
-                barcode: r.2,
-                name: r.3,
-                name_ar: r.4,
-                category: r.5,
-                description: r.6,
-                unit: r.7,
-                unit_price_minor: r.8,
-                cost_price_minor: r.9,
-                tax_bps: r.10,
-                allow_offline_sale: r.11,
-                is_public: r.12,
-                is_active: r.13,
-                version: r.14,
-                quantity_on_hand: r.15,
-                quantity_reserved: r.16,
-                available_quantity: available.max(0.0),
+                id: r.id, organization_id, sku: r.sku, barcode: r.barcode, name: r.name,
+                name_ar: r.name_ar, category: r.category, description: r.description,
+                unit: r.unit, unit_price_minor: r.unit_price_minor, cost_price_minor: r.cost_price_minor,
+                tax_bps: r.tax_bps, allow_offline_sale: r.allow_offline_sale, is_public: r.is_public,
+                is_active: r.is_active, version: r.version, quantity_on_hand: r.quantity_on_hand,
+                quantity_reserved: r.quantity_reserved, available_quantity: available.max(0.0),
             }
         })
         .collect())

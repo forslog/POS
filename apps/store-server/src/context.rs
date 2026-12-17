@@ -42,7 +42,7 @@ pub fn json_error(status: StatusCode, code: &str, message: &str) -> Response {
 }
 
 pub fn domain_error_response(err: DomainError) -> Response {
-    let status = match err.code {
+    let status = match err.code.as_str() {
         "ERR_FORBIDDEN"
         | "ERR_STORE_SCOPE"
         | "ERR_COURIER_SCOPE"
@@ -59,7 +59,7 @@ pub fn domain_error_response(err: DomainError) -> Response {
         | "ERR_INSUFFICIENT_STOCK" => StatusCode::CONFLICT,
         _ => StatusCode::UNPROCESSABLE_ENTITY,
     };
-    json_error(status, err.code, &err.message)
+    json_error(status, &err.code, &err.message)
 }
 
 pub fn unix_seconds_now() -> i64 {

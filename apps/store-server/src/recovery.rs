@@ -127,7 +127,7 @@ pub struct BackupRegisterSession {
     pub closed_at: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, sqlx::FromRow)]
 pub struct BackupSale {
     pub id: Uuid,
     pub receipt_number: String,
@@ -514,28 +514,7 @@ pub async fn export_backup(
     })
     .unwrap_or_default();
 
-    let sales = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let sales = sqlx::query_as::<_, BackupSale>(
         "SELECT id, receipt_number, store_id, register_id, session_id, cashier_uid, cashier_name,
                 payment_method, amount_tendered_minor, change_due_minor, subtotal_minor,
                 discount_minor, tax_minor, total_minor, idempotency_key, payload_hash,
@@ -545,29 +524,6 @@ pub async fn export_backup(
     .bind(query.organization_id)
     .fetch_all(&state.pool)
     .await
-    .map(|rows| {
-        rows.into_iter()
-            .map(|r| BackupSale {
-                id: r.0,
-                receipt_number: r.1,
-                store_id: r.2,
-                register_id: r.3,
-                session_id: r.4,
-                cashier_uid: r.5,
-                cashier_name: r.6,
-                payment_method: r.7,
-                amount_tendered_minor: r.8,
-                change_due_minor: r.9,
-                subtotal_minor: r.10,
-                discount_minor: r.11,
-                tax_minor: r.12,
-                total_minor: r.13,
-                idempotency_key: r.14,
-                payload_hash: r.15,
-                finalized_at: r.16,
-            })
-            .collect()
-    })
     .unwrap_or_default();
 
     let returns = sqlx::query_as::<

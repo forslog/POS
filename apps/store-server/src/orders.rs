@@ -135,46 +135,26 @@ async fn load_zones_for_store(
         .collect())
 }
 
+#[derive(sqlx::FromRow)]
+struct WebOrderRow {
+    id: Uuid, order_number: String, tracking_token: String, customer_uid: Option<String>,
+    customer_name: String, customer_phone: String, wilaya: String, commune: String,
+    address_line: String, landmark: Option<String>, fulfillment_mode: String,
+    payment_method: String, order_status: String, delivery_status: String, payment_status: String,
+    assigned_courier_uid: Option<String>, assigned_courier_name: Option<String>,
+    subtotal_minor: i64, discount_minor: i64, delivery_fee_minor: i64, total_minor: i64,
+    cod_collected_minor: Option<i64>, currency: String, delivery_otp: String,
+    timeline: serde_json::Value, attempts: serde_json::Value, idempotency_key: String,
+    created_at: String, updated_at: String,
+}
+
 async fn load_order_by_id(
     pool: &sqlx::PgPool,
     organization_id: Uuid,
     store_id: Uuid,
     order_id: Uuid,
 ) -> Result<Option<WebOrder>, sqlx::Error> {
-    let row = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            String,
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            String,
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            i64,
-            i64,
-            i64,
-            i64,
-            Option<i64>,
-            String,
-            String,
-            serde_json::Value,
-            serde_json::Value,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let row = sqlx::query_as::<_, WebOrderRow>(
         "SELECT id, order_number, tracking_token, customer_uid, customer_name, customer_phone,
                 wilaya, commune, address_line, landmark, fulfillment_mode, payment_method,
                 order_status, delivery_status, payment_status,
@@ -220,46 +200,46 @@ async fn load_order_by_id(
         })
         .collect();
 
-    let timeline: Vec<OrderTimelineEntry> = serde_json::from_value(r.24).unwrap_or_default();
-    let attempts: Vec<DeliveryAttempt> = serde_json::from_value(r.25).unwrap_or_default();
+    let timeline: Vec<OrderTimelineEntry> = serde_json::from_value(r.timeline).unwrap_or_default();
+    let attempts: Vec<DeliveryAttempt> = serde_json::from_value(r.attempts).unwrap_or_default();
 
     Ok(Some(WebOrder {
-        id: r.0.to_string(),
-        order_number: r.1,
-        tracking_token: r.2,
+        id: r.id.to_string(),
+        order_number: r.order_number,
+        tracking_token: r.tracking_token,
         organization_id: organization_id.to_string(),
         store_id: store_id.to_string(),
-        customer_uid: r.3,
-        customer_name: r.4,
-        customer_phone: r.5,
-        wilaya: r.6,
-        commune: r.7,
-        address_line: r.8,
-        landmark: r.9,
-        fulfillment_mode: if r.10 == "click_and_collect" {
+        customer_uid: r.customer_uid,
+        customer_name: r.customer_name,
+        customer_phone: r.customer_phone,
+        wilaya: r.wilaya,
+        commune: r.commune,
+        address_line: r.address_line,
+        landmark: r.landmark,
+        fulfillment_mode: if r.fulfillment_mode == "click_and_collect" {
             FulfillmentMode::ClickAndCollect
         } else {
             FulfillmentMode::HomeDelivery
         },
-        payment_method: r.11,
-        order_status: OrderStatus::from_str(&r.12).unwrap_or(OrderStatus::Placed),
-        delivery_status: DeliveryStatus::from_str(&r.13).unwrap_or(DeliveryStatus::Scheduled),
-        payment_status: PaymentStatus::from_str(&r.14).unwrap_or(PaymentStatus::PendingCollection),
-        assigned_courier_uid: r.15,
-        assigned_courier_name: r.16,
-        subtotal_minor: r.17,
-        discount_minor: r.18,
-        delivery_fee_minor: r.19,
-        total_minor: r.20,
-        cod_collected_minor: r.21,
-        currency: r.22,
+        payment_method: r.payment_method,
+        order_status: OrderStatus::from_str(&r.order_status).unwrap_or(OrderStatus::Placed),
+        delivery_status: DeliveryStatus::from_str(&r.delivery_status).unwrap_or(DeliveryStatus::Scheduled),
+        payment_status: PaymentStatus::from_str(&r.payment_status).unwrap_or(PaymentStatus::PendingCollection),
+        assigned_courier_uid: r.assigned_courier_uid,
+        assigned_courier_name: r.assigned_courier_name,
+        subtotal_minor: r.subtotal_minor,
+        discount_minor: r.discount_minor,
+        delivery_fee_minor: r.delivery_fee_minor,
+        total_minor: r.total_minor,
+        cod_collected_minor: r.cod_collected_minor,
+        currency: r.currency,
         lines,
         timeline,
         attempts,
-        delivery_otp: r.23,
-        idempotency_key: r.26,
-        created_at: r.27,
-        updated_at: r.28,
+        delivery_otp: r.delivery_otp,
+        idempotency_key: r.idempotency_key,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
         sync_state: SyncState::PendingServer,
     }))
 }
@@ -514,7 +494,7 @@ pub async fn create_order(
     .await
     {
         drop(tx);
-        if let Ok(Some(existing)) = load_order_by_id(
+        return match load_order_by_id(
             &state.pool,
             scope.organization_id,
             scope.store_id,
@@ -522,8 +502,13 @@ pub async fn create_order(
         )
         .await
         {
-            return (StatusCode::OK, Json(existing)).into_response();
-        }
+            Ok(Some(existing)) => (StatusCode::OK, Json(existing)).into_response(),
+            _ => json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "existing_order_unavailable",
+                "La commande existante n'a pas pu être rechargée.",
+            ),
+        };
     }
 
     let zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
