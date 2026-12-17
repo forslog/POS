@@ -151,9 +151,11 @@ Définir `POS_SIGNAGE_MEDIA_DIR`, y déposer des fichiers JPEG, PNG, WebP ou MP4
 
 ## Lecteur d'affichage natif Windows
 
-Le lecteur autonome `apps/signage-player` utilise WPF et le moteur média Windows via `MediaElement`, sans WebView. Il ouvre une fenêtre sans bordure par écran configuré, met les médias en cache après vérification SHA-256 et conserve la dernière diffusion lorsque le serveur local devient temporairement indisponible.
+Le paquet de release Store Server embarque désormais le player WPF `apps/signage-player` et son runtime .NET 8 autonome. `install-windows.ps1` installe les deux composants, enregistre leurs tâches de démarrage utilisateur et lance le player supervisé. Le player continue à interroger le serveur loopback et reprend la dernière configuration valide hors ligne. La désinstallation du Store Server arrête et retire les binaires du player, mais préserve son cache média, son état de reprise et ses journaux.
 
-Lancement PowerShell :
+Le ZIP autonome `pos-signage-player-*-win-x64.zip` reste disponible pour mettre à jour/réinstaller uniquement le player. Son installateur utilise le même dossier et la même tâche planifiée que l'installation intégrée.
+
+Lancement PowerShell depuis le dépôt :
 
 ```powershell
 dotnet run --project apps/signage-player -c Release
