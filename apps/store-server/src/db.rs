@@ -76,13 +76,13 @@ pub async fn run_migrations(
             END IF;
         END $$;"
     );
-    sqlx::raw_sql(&ensure_role_sql)
+    sqlx::raw_sql(&*ensure_role_sql)
         .execute(&pool)
         .await
         .context("Vérification du rôle runtime PostgreSQL impossible")?;
 
     let grant_schema_sql = format!("GRANT USAGE ON SCHEMA public TO {runtime_role};");
-    sqlx::raw_sql(&grant_schema_sql)
+    sqlx::raw_sql(&*grant_schema_sql)
         .execute(&pool)
         .await
         .context("Attribution USAGE sur public au rôle runtime impossible")?;
