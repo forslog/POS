@@ -1448,13 +1448,16 @@ pub async fn record_cod_handler(
         );
     }
 
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(scope.organization_id)
     .bind(order_id)
     .fetch_one(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::CONFLICT, "cod_order_lock_failed", &format!("Verrouillage de la commande COD impossible : {error}"));
+    }
 
     let existing_collections =
         match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await
@@ -1535,9 +1538,15 @@ pub async fn record_cod_handler(
         );
     }
 
-    let timeline_json = serde_json::to_value(&res.updated_order.timeline).unwrap_or_default();
-    let attempts_json = serde_json::to_value(&res.updated_order.attempts).unwrap_or_default();
-    let _ = sqlx::query(
+    let timeline_json = match serde_json::to_value(&res.updated_order.timeline) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "cod_timeline_serialization_failed", &format!("Sérialisation de l'historique COD impossible : {error}")),
+    };
+    let attempts_json = match serde_json::to_value(&res.updated_order.attempts) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "cod_attempts_serialization_failed", &format!("Sérialisation des tentatives COD impossible : {error}")),
+    };
+    if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET order_status = $3,
              delivery_status = $4,
@@ -1557,7 +1566,10 @@ pub async fn record_cod_handler(
     .bind(timeline_json)
     .bind(attempts_json)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_order_update_failed", &format!("Mise à jour de la commande après encaissement COD impossible : {error}"));
+    }
 
     if let Err(error) = append_audit_event(
         &mut tx,
@@ -1619,12 +1631,11 @@ pub async fn record_cod_handler(
         );
     }
 
-    let reloaded_order =
-        load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or(res.updated_order);
+    let reloaded_order = match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await {
+        Ok(Some(order)) => order,
+        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_order_reload_missing", "Encaissement enregistré mais commande indisponible à la relecture."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_order_reload_failed", &format!("Relecture de la commande après encaissement COD impossible : {error}")),
+    };
 
     (
         StatusCode::CREATED,
