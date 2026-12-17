@@ -18,7 +18,8 @@ declare
   v_is_founder boolean := private.is_system_owner();
 begin
   if v_actor is null then raise exception 'authentication_required' using errcode='28000'; end if;
-  if v_org is null or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+  if v_org is null or position('@' in v_email)<2
+     or position('.' in split_part(v_email,'@',2))<2
      or length(v_email)>320 or v_role not in ('owner','admin','manager','cashier','courier')
      or jsonb_typeof(v_store_ids) is distinct from 'array' then
     raise exception 'invalid_organization_assignment' using errcode='22023';
@@ -56,6 +57,7 @@ begin
   order by u.created_at limit 1;
   if v_target_id is null then raise exception 'confirmed_auth_user_not_found' using errcode='P0002'; end if;
 
+  perform pg_advisory_xact_lock(hashtextextended(v_org::text||':'||v_target_id::text,29));
   select * into v_member from public.organization_members m
   where m.organization_id=v_org and m.firebase_uid=v_target_id::text for update;
   if found then
