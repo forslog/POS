@@ -387,7 +387,7 @@ pub async fn upsert_delivery_zone_handler(
         );
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -396,7 +396,9 @@ pub async fn upsert_delivery_zone_handler(
         Some(zone_uuid),
         serde_json::json!({ "wilaya": res.zone.wilaya, "fee_minor": res.zone.fee_minor }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "zone_audit_failed", &format!("Journalisation de la zone impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -1717,15 +1719,18 @@ pub async fn reconcile_cod_handler(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
         .bind(format!("rec:{}:{}", scope.organization_id, courier_uid))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_reconciliation_lock_failed", &format!("Verrouillage du rapprochement COD impossible : {error}"));
+    }
 
-    let collections =
-        load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id)
-            .await
-            .unwrap_or_default();
+    let collections = match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+        Ok(collections) => collections,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_reconciliation_history_failed", &format!("Historique COD indisponible pour rapprochement : {error}")),
+    };
 
     let rec_id = Uuid::new_v4();
     let now_secs = unix_seconds_now();
@@ -1807,7 +1812,7 @@ pub async fn reconcile_cod_handler(
         }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1822,17 +1827,25 @@ pub async fn reconcile_cod_handler(
             "count": reconciliation.collection_ids.len(),
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_reconciliation_audit_failed", &format!("Journalisation du rapprochement COD impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let payload = match serde_json::to_value(&reconciliation) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "cod_reconciliation_serialization_failed", &format!("Sérialisation du rapprochement COD impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "cod_collection",
         rec_id,
         "cod.reconciled",
-        serde_json::to_value(&reconciliation).unwrap_or_default(),
+        payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_reconciliation_outbox_failed", &format!("Mise en file du rapprochement COD impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
