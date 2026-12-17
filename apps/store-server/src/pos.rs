@@ -558,10 +558,11 @@ pub async fn create_register(
     }
 
     let installation_id = state.installation.snapshot().installation_id;
-    let license_status = state.license.lock().await.status(
-        &installation_id,
-        crate::context::unix_seconds_now() as i64,
-    );
+    let license_status = state
+        .license
+        .lock()
+        .await
+        .status(&installation_id, crate::context::unix_seconds_now() as i64);
     let max_registers = license_status.max_registers.unwrap_or(1);
 
     let mut tx = match state.pool.begin().await {
@@ -582,7 +583,11 @@ pub async fn create_register(
         .flatten()
         .is_none()
     {
-        return json_error(StatusCode::NOT_FOUND,"ERR_ORGANIZATION_NOT_FOUND","Organisation locale introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_ORGANIZATION_NOT_FOUND",
+            "Organisation locale introuvable.",
+        );
     }
     let register_count = match sqlx::query_scalar::<_, i64>(
         "SELECT count(*) FROM pos_local_registers WHERE organization_id=$1 AND is_active=TRUE",
@@ -592,7 +597,13 @@ pub async fn create_register(
     .await
     {
         Ok(count) => count,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE,"database_unavailable",&format!("Comptage des caisses impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Comptage des caisses impossible : {error}"),
+            )
+        }
     };
     if register_count >= i64::from(max_registers) {
         return json_error(
