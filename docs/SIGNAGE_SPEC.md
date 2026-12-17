@@ -92,10 +92,21 @@ Les actions longues exposent progression et erreurs ; actions destructives deman
 
 Le superviseur redémarre un player isolé avec backoff ; il ne redémarre jamais la caisse. Le crash d'un décodeur ne doit pas fermer les autres écrans.
 
-## 8. Sécurité
+## 8. Sécurité et autorisations par rôle
 
-- Modifications réservées aux rôles Owner/Admin autorisés par le serveur.
-- Le serveur valide chaque commande ; masquer un bouton n'est pas une autorisation.
+| Rôle | Signage | Autorisation |
+|---|---|---|
+| Owner | Consultation + administration | `signage.view` + `signage.manage` |
+| Admin | Consultation + administration | `signage.view` + `signage.manage` |
+| Gérant | Vue d'ensemble en lecture seule | `signage.view` |
+| Vendeur / Caissier | Aucun accès | Aucune |
+| Livreur | Aucun accès | Aucune |
+| Client / Invité | Aucun accès | Aucune |
+
+- Chaque route est contrôlée côté serveur : GET et simulation exigent `signage.view` ; toute écriture, suppression, purge ou libération exige `signage.manage`.
+- Les sessions du personnel doivent fournir le poste appairé, l'organisation et le magasin actifs ; le serveur vérifie la permission dans ce périmètre précis.
+- Le jeton local `POS_LOCAL_ADMIN_TOKEN` reste une voie d'administration de secours, réservée à l'environnement local de confiance.
+- Masquer un bouton n'est jamais une autorisation : le serveur valide chaque commande.
 - Chemins média générés côté serveur ; pas de chemins Windows libres.
 - Origines et objets de téléchargement autorisés, limites de taille et formats validés.
 - Aucune clé service_role dans le client ; secrets cloud uniquement côté serveur.
