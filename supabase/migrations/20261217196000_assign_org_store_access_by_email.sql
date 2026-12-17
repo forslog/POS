@@ -20,7 +20,7 @@ begin
   if v_actor is null then raise exception 'authentication_required' using errcode='28000'; end if;
   if v_org is null or position('@' in v_email)<2
      or position('.' in split_part(v_email,'@',2))<2
-     or length(v_email)>320 or v_role not in ('owner','admin','manager','cashier','courier')
+     or length(v_email)>320 or v_role not in ('admin','manager','cashier','courier')
      or jsonb_typeof(v_store_ids) is distinct from 'array' then
     raise exception 'invalid_organization_assignment' using errcode='22023';
   end if;
@@ -29,9 +29,6 @@ begin
     where m.organization_id=v_org and m.firebase_uid=v_actor::text and m.role in ('owner','admin')
       and m.status='active' and m.is_active and o.status='active' and o.deleted_at is null
   ) then raise exception 'organization_admin_required' using errcode='42501'; end if;
-  if v_role='owner' and not v_is_founder then
-    raise exception 'organization_owner_assignment_founder_only' using errcode='42501';
-  end if;
   if not exists(select 1 from public.organizations o where o.id=v_org and o.status='active' and o.deleted_at is null) then
     raise exception 'organization_not_active' using errcode='P0002';
   end if;
