@@ -660,13 +660,24 @@ pub async fn create_product(
             "initial_stock": initial_qty,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_create_audit_failed", &format!("Journalisation de la création article impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product_create_audit_failed",
+            &format!("Journalisation de la création article impossible : {error}"),
+        );
     }
 
     let product_payload = match serde_json::to_value(&created.product) {
         Ok(payload) => payload,
-        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "product_create_serialization_failed", &format!("Sérialisation article impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "product_create_serialization_failed",
+                &format!("Sérialisation article impossible : {error}"),
+            )
+        }
     };
     if let Err(error) = append_outbox_event(
         &mut tx,
@@ -676,8 +687,13 @@ pub async fn create_product(
         "product.created",
         product_payload,
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_create_outbox_failed", &format!("Mise en file de synchronisation article impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product_create_outbox_failed",
+            &format!("Mise en file de synchronisation article impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -837,7 +853,13 @@ pub async fn update_product(
 
     let all_products = match load_org_products(&mut *tx, scope.organization_id).await {
         Ok(products) => products,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_catalog_unavailable", &format!("Lecture du catalogue impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "product_catalog_unavailable",
+                &format!("Lecture du catalogue impossible : {error}"),
+            )
+        }
     };
 
     let updated = match update_product_record(UpdateProductInput {
@@ -925,8 +947,20 @@ pub async fn update_product(
     .await;
     let (on_hand, reserved) = match balance {
         Ok(Some(balance)) => balance,
-        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_stock_balance_missing", "Solde de stock absent après mise à jour article."),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_stock_balance_unavailable", &format!("Lecture du stock après mise à jour impossible : {error}")),
+        Ok(None) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "product_stock_balance_missing",
+                "Solde de stock absent après mise à jour article.",
+            )
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "product_stock_balance_unavailable",
+                &format!("Lecture du stock après mise à jour impossible : {error}"),
+            )
+        }
     };
 
     if let Err(error) = append_audit_event(
@@ -943,13 +977,24 @@ pub async fn update_product(
             "is_active": next_active,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_update_audit_failed", &format!("Journalisation de la mise à jour article impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product_update_audit_failed",
+            &format!("Journalisation de la mise à jour article impossible : {error}"),
+        );
     }
 
     let product_payload = match serde_json::to_value(&updated.product) {
         Ok(payload) => payload,
-        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "product_update_serialization_failed", &format!("Sérialisation article impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "product_update_serialization_failed",
+                &format!("Sérialisation article impossible : {error}"),
+            )
+        }
     };
     if let Err(error) = append_outbox_event(
         &mut tx,
@@ -959,8 +1004,13 @@ pub async fn update_product(
         "product.updated",
         product_payload,
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_update_outbox_failed", &format!("Mise en file de synchronisation article impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "product_update_outbox_failed",
+            &format!("Mise en file de synchronisation article impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -1031,7 +1081,13 @@ pub async fn list_stock(
     .await;
     let count_in_progress = match count_in_progress {
         Ok(in_progress) => in_progress,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification inventaire impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_check_failed",
+                &format!("Vérification inventaire impossible : {error}"),
+            )
+        }
     };
 
     let balance_rows = sqlx::query_as::<_, (Uuid, String, String, String, String, f64, f64, String)>(
@@ -1108,7 +1164,13 @@ pub async fn list_stock(
     .await;
     let movement_rows = match movement_rows {
         Ok(rows) => rows,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_movements_unavailable", &format!("Historique des mouvements de stock indisponible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_movements_unavailable",
+                &format!("Historique des mouvements de stock indisponible : {error}"),
+            )
+        }
     };
 
     let movements: Vec<StockMovementDto> = movement_rows
@@ -1196,7 +1258,11 @@ pub async fn adjust_stock(
         .execute(&mut *tx)
         .await
     {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_idempotency_lock_failed", &format!("Verrou d'idempotence du stock indisponible : {error}"));
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_idempotency_lock_failed",
+            &format!("Verrou d'idempotence du stock indisponible : {error}"),
+        );
     }
 
     let existing = sqlx::query_as::<_, (Uuid, Uuid, f64)>(
@@ -1209,7 +1275,13 @@ pub async fn adjust_stock(
     .await;
     let existing = match existing {
         Ok(existing) => existing,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_idempotency_check_failed", &format!("Vérification d'idempotence du stock impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_idempotency_check_failed",
+                &format!("Vérification d'idempotence du stock impossible : {error}"),
+            )
+        }
     };
 
     if let Some((mov_id, existing_pid, existing_delta)) = existing {
@@ -1242,7 +1314,13 @@ pub async fn adjust_stock(
     .await;
     let count_in_progress = match count_in_progress {
         Ok(in_progress) => in_progress,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification de l'inventaire impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_check_failed",
+                &format!("Vérification de l'inventaire impossible : {error}"),
+            )
+        }
     };
 
     if count_in_progress {
@@ -1262,7 +1340,13 @@ pub async fn adjust_stock(
     .await;
     let product_exists = match product_exists {
         Ok(exists) => exists,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_product_check_failed", &format!("Vérification produit impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_product_check_failed",
+                &format!("Vérification produit impossible : {error}"),
+            )
+        }
     };
 
     if !product_exists {
@@ -1300,7 +1384,13 @@ pub async fn adjust_stock(
     .await
     {
         Ok(balance) => balance,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_balance_lock_failed", &format!("Lecture/verrouillage du solde impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_balance_lock_failed",
+                &format!("Lecture/verrouillage du solde impossible : {error}"),
+            )
+        }
     };
 
     let next_on_hand = ((on_hand + input.delta) * 1000.0).round() / 1000.0;
@@ -1361,9 +1451,21 @@ pub async fn adjust_stock(
     .execute(&mut *tx)
     .await;
     match balance_update {
-        Ok(result) if result.rows_affected() == 1 => {},
-        Ok(_) => return json_error(StatusCode::CONFLICT, "stock_balance_missing", "Solde de stock introuvable pendant l'ajustement."),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_balance_update_failed", &format!("Mise à jour du solde impossible : {error}")),
+        Ok(result) if result.rows_affected() == 1 => {}
+        Ok(_) => {
+            return json_error(
+                StatusCode::CONFLICT,
+                "stock_balance_missing",
+                "Solde de stock introuvable pendant l'ajustement.",
+            )
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_balance_update_failed",
+                &format!("Mise à jour du solde impossible : {error}"),
+            )
+        }
     }
 
     if let Err(error) = append_audit_event(
@@ -1380,8 +1482,13 @@ pub async fn adjust_stock(
             "reason": reason,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_audit_failed", &format!("Journalisation de l'ajustement impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_audit_failed",
+            &format!("Journalisation de l'ajustement impossible : {error}"),
+        );
     }
 
     if let Err(error) = append_outbox_event(
@@ -1399,8 +1506,13 @@ pub async fn adjust_stock(
             "idempotency_key": idempotency_key,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_outbox_failed", &format!("Mise en file de synchronisation du stock impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_outbox_failed",
+            &format!("Mise en file de synchronisation du stock impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -1593,7 +1705,13 @@ pub async fn start_stock_count(
     .await;
     let snapshot_products = match snapshot_products {
         Ok(products) => products,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_snapshot_failed", &format!("Création du relevé initial impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_snapshot_failed",
+                &format!("Création du relevé initial impossible : {error}"),
+            )
+        }
     };
 
     for (pid, sku, name, expected_qty) in snapshot_products {
@@ -1611,8 +1729,13 @@ pub async fn start_stock_count(
         .bind(&name)
         .bind(expected_qty)
         .execute(&mut *tx)
-        .await {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_line_persist_failed", &format!("Enregistrement d'une ligne d'inventaire impossible : {error}"));
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_line_persist_failed",
+                &format!("Enregistrement d'une ligne d'inventaire impossible : {error}"),
+            );
         }
     }
 
@@ -1625,8 +1748,13 @@ pub async fn start_stock_count(
         Some(count_id),
         serde_json::json!({ "count_number": count_number }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_audit_failed", &format!("Journalisation de l'ouverture d'inventaire impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_count_audit_failed",
+            &format!("Journalisation de l'ouverture d'inventaire impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -1814,7 +1942,13 @@ pub async fn finalize_stock_count(
     .await;
     let lines = match lines {
         Ok(lines) => lines,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_lines_unavailable", &format!("Lignes d'inventaire indisponibles : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_lines_unavailable",
+                &format!("Lignes d'inventaire indisponibles : {error}"),
+            )
+        }
     };
 
     let mut adjustments = 0_usize;
@@ -1848,7 +1982,13 @@ pub async fn finalize_stock_count(
         .await;
         let (current_on_hand, reserved) = match balance {
             Ok(balance) => balance,
-            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_balance_lock_failed", &format!("Lecture du solde pendant inventaire impossible : {error}")),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_count_balance_lock_failed",
+                    &format!("Lecture du solde pendant inventaire impossible : {error}"),
+                )
+            }
         };
 
         if counted < reserved {
@@ -1879,7 +2019,11 @@ pub async fn finalize_stock_count(
             .execute(&mut *tx)
             .await
             {
-                return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_movement_failed", &format!("Mouvement d'inventaire impossible : {error}"));
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_count_movement_failed",
+                    &format!("Mouvement d'inventaire impossible : {error}"),
+                );
             }
 
             if let Err(error) = sqlx::query(
@@ -1894,7 +2038,11 @@ pub async fn finalize_stock_count(
             .execute(&mut *tx)
             .await
             {
-                return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_balance_update_failed", &format!("Mise à jour du solde après inventaire impossible : {error}"));
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_count_balance_update_failed",
+                    &format!("Mise à jour du solde après inventaire impossible : {error}"),
+                );
             }
         }
     }
@@ -1909,9 +2057,21 @@ pub async fn finalize_stock_count(
     .execute(&mut *tx)
     .await;
     match count_update {
-        Ok(result) if result.rows_affected() == 1 => {},
-        Ok(_) => return json_error(StatusCode::CONFLICT, "stock_count_completion_conflict", "L'inventaire a changé avant sa finalisation."),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_completion_failed", &format!("Finalisation de l'inventaire impossible : {error}")),
+        Ok(result) if result.rows_affected() == 1 => {}
+        Ok(_) => {
+            return json_error(
+                StatusCode::CONFLICT,
+                "stock_count_completion_conflict",
+                "L'inventaire a changé avant sa finalisation.",
+            )
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_completion_failed",
+                &format!("Finalisation de l'inventaire impossible : {error}"),
+            )
+        }
     }
 
     if let Err(error) = append_audit_event(
@@ -1926,8 +2086,13 @@ pub async fn finalize_stock_count(
             "adjustments": adjustments,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_audit_failed", &format!("Journalisation de la finalisation inventaire impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_count_audit_failed",
+            &format!("Journalisation de la finalisation inventaire impossible : {error}"),
+        );
     }
 
     if let Err(error) = append_outbox_event(
@@ -1942,8 +2107,13 @@ pub async fn finalize_stock_count(
             "adjustments": adjustments,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_outbox_failed", &format!("Mise en file de synchronisation de l'inventaire impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stock_count_outbox_failed",
+            &format!("Mise en file de synchronisation de l'inventaire impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
