@@ -11,6 +11,7 @@ import {
   createReturnRequest,
   finalizePosSale,
   flushOutboxBatch,
+  hasPermission,
   placeWebOrder,
   processReturnStep,
   reconcileCourierCash,
@@ -1017,6 +1018,25 @@ test('parseValidSupabaseUrl rejects malformed or placeholder URLs and normalizes
   assert.equal(parseValidSupabaseUrl('https://mevzxtxsctuxmogywwyw.supabase.co'), 'https://mevzxtxsctuxmogywwyw.supabase.co');
 });
 
+
+test('signage permissions separate manager visibility from administration', () => {
+  const owner = TEST_MEMBERS.find((member) => member.role === 'owner')!;
+  const admin = TEST_MEMBERS.find((member) => member.role === 'admin')!;
+  const manager = TEST_MEMBERS.find((member) => member.role === 'manager')!;
+  const cashier = TEST_MEMBERS.find((member) => member.role === 'cashier')!;
+  const courier = TEST_MEMBERS.find((member) => member.role === 'courier')!;
+
+  for (const member of [owner, admin]) {
+    assert.equal(hasPermission(member, 'signage.view'), true);
+    assert.equal(hasPermission(member, 'signage.manage'), true);
+  }
+  assert.equal(hasPermission(manager, 'signage.view'), true);
+  assert.equal(hasPermission(manager, 'signage.manage'), false);
+  for (const member of [cashier, courier]) {
+    assert.equal(hasPermission(member, 'signage.view'), false);
+    assert.equal(hasPermission(member, 'signage.manage'), false);
+  }
+});
 
 test('storefront access follows the role space matrix', () => {
   for (const role of ['owner', 'admin', 'manager', 'customer', 'guest'] as const) {
