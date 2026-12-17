@@ -3,11 +3,8 @@ use std::{
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-
-#[cfg(test)]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 mod demo_policy;
 mod devices;
