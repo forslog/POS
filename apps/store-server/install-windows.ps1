@@ -53,7 +53,6 @@ if (Test-Path $playerExe -PathType Leaf) {
     if ($LASTEXITCODE -ne 0) {
         throw "Could not register the native signage player logon task (exit code $LASTEXITCODE)."
     }
-    Start-Process -FilePath $installedPlayerExe -ArgumentList '--supervisor'
     Write-Host "Native signage player installed and scheduled: $playerInstallDir"
 } else {
     Write-Warning "This Store Server package has no bundled signage-player folder; signage playback was not installed."
@@ -86,6 +85,16 @@ $action = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass
 & schtasks.exe /Create /TN $taskName /SC ONLOGON /TR $action /F
 if ($LASTEXITCODE -ne 0) {
     throw "Could not register the store-server logon task (exit code $LASTEXITCODE)."
+}
+
+# Start the local API immediately; the scheduled task keeps it running at later logons.
+& schtasks.exe /Run /TN $taskName | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not start the POS Store Server task (exit code $LASTEXITCODE)."
+}
+Start-Sleep -Seconds 2
+if ($installedPlayerExe -and (Test-Path $installedPlayerExe -PathType Leaf)) {
+    Start-Process -FilePath $installedPlayerExe -ArgumentList '--supervisor'
 }
 
 Write-Host "POS Store Server installed to: $InstallDir"
