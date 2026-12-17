@@ -2203,6 +2203,7 @@ export default function App() {
 
         {space === 'pos' && activeStaffMember && canAccessSpace(roleKey, 'pos') && (
           <PosView
+            key={activeStaffMember.authUserId}
             t={t}
             actor={activeStaffMember}
             activeStore={activeStore}
