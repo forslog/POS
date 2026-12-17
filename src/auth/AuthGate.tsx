@@ -1443,42 +1443,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setOrganizationId: setSelectedOrganizationId,
       localSessionToken: null,
     };
-    if (hasOperationalStore) {
-      return <OrganizationContext.Provider value={context}>{children}</OrganizationContext.Provider>;
-    }
-    return <OrganizationContext.Provider value={context}><Panel>
-      <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Identité vérifiée</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Compte autorisé</h1>
-      <p className="text-sm mt-3 text-[#5F6C64] dark:text-[#B6C1B9]">
-        Session Supabase authentifiée ; memberships vérifiés par RLS. Organisations actives : {state.memberships.length} organisation(s).
-      </p>
-      <p className="text-sm mt-3 text-amber-700 dark:text-amber-300">
-        Aucun magasin actif n’est configuré dans cette organisation. Créez les données d’exemple ou configurez un magasin avant d’ouvrir l’espace métier.
-      </p>
-      {['owner', 'admin'].includes(membership.role) ? (
-        <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-4">
-          <div className="font-medium text-sm">Jeu de données d’exemple (facultatif)</div>
-          <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
-            Insère dans cette organisation Supabase un magasin, un dépôt, une caisse, trois produits et une zone. Aucun client, vente ou paiement fictif n’est créé.
-          </p>
-          <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-3 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 font-medium disabled:opacity-50">
-            {seedBusy ? 'Insertion dans Supabase…' : 'Créer les données d’exemple dans Supabase'}
-          </button>
-          {seedMessage ? <p className="mt-2 text-xs text-emerald-700">{seedMessage}</p> : null}
+    return <OrganizationContext.Provider value={context}>
+      {!hasOperationalStore ? (
+        <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+          <section className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
+            <p className="font-semibold">Votre accès à l’organisation est actif.</p>
+            <p className="mt-1 text-xs leading-5">Les espaces et boutons correspondant à votre rôle sont disponibles. Aucune boutique active n’est encore configurée ; les opérations de caisse resteront indisponibles jusqu’à sa création. Vous pouvez demander un autre rôle depuis « Mon compte ».</p>
+            {['owner', 'admin'].includes(membership.role) ? (
+              <div className="mt-3">
+                <p className="text-xs">Initialiser rapidement une boutique de test (facultatif).</p>
+                <button disabled={seedBusy} onClick={() => void handleSeedDemoData()} className="mt-2 min-h-10 rounded-lg border border-amber-700/40 px-3 py-2 text-xs font-semibold disabled:opacity-50">
+                  {seedBusy ? 'Initialisation…' : 'Créer les données d’exemple'}
+                </button>
+                {seedMessage ? <p role="status" className="mt-2 text-xs">{seedMessage}</p> : null}
+              </div>
+            ) : null}
+          </section>
         </div>
       ) : null}
-      {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <button
-        type="button"
-        onClick={() => setTutorialOpen(true)}
-        className="mt-4 min-h-[44px] inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-2.5 text-xs font-semibold text-[#082F56] dark:text-[#FFD29A] hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947]"
-      >
-        <BookOpen className="h-3.5 w-3.5" />
-        <span>Guide nouvel utilisateur</span>
-      </button>
-      <button onClick={() => void handleSignOut()} className="mt-2.5 min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">Se déconnecter</button>
-    </Panel>
-    <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} initialTrack="team" />
+      {children}
     </OrganizationContext.Provider>;
   }
 
