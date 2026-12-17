@@ -732,6 +732,10 @@ export type Database = {
           expires_at: string | null
           id: string
           max_organizations: number
+          max_stores: number
+          max_servers: number
+          max_registers: number
+          max_terminals: number
           starts_at: string
           status: string
           updated_at: string
@@ -743,6 +747,10 @@ export type Database = {
           expires_at?: string | null
           id?: string
           max_organizations: number
+          max_stores?: number
+          max_servers?: number
+          max_registers?: number
+          max_terminals?: number
           starts_at?: string
           status?: string
           updated_at?: string
@@ -753,6 +761,10 @@ export type Database = {
           expires_at?: string | null
           id?: string
           max_organizations?: number
+          max_stores?: number
+          max_servers?: number
+          max_registers?: number
+          max_terminals?: number
           starts_at?: string
           status?: string
           updated_at?: string
@@ -4954,6 +4966,14 @@ export type Database = {
         Args: { p_account_id: string; p_organization_name: string }
         Returns: Json
       }
+      pos_create_account_store: {
+        Args: { p_account_id: string; p_store_name: string }
+        Returns: Json
+      }
+      pos_create_store_register: {
+        Args: { p_organization_id: string; p_store_id: string; p_register_name: string }
+        Returns: Json
+      }
       pos_create_customer_account: {
         Args: {
           p_admin_user_id: string
@@ -5047,6 +5067,27 @@ export type Database = {
           max_organizations: number
           organization_count: number
           starts_at: string
+        }[]
+      }
+      pos_list_customer_accounts_for_founder_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_created_at: string
+          account_id: string
+          account_name: string
+          account_status: string
+          admin_count: number
+          expires_at: string
+          license_id: string
+          license_status: string
+          max_stores: number
+          max_servers: number
+          max_registers: number
+          max_terminals: number
+          organization_id: string | null
+          organization_name: string | null
+          starts_at: string
+          store_count: number
         }[]
       }
       pos_list_demo_populations: {
@@ -5146,6 +5187,20 @@ export type Database = {
           p_expires_at: string | null
           p_license_status: string
           p_max_organizations: number
+          p_starts_at: string
+        }
+        Returns: Json
+      }
+      pos_manage_customer_account_license_v2: {
+        Args: {
+          p_account_id: string
+          p_account_status: string
+          p_expires_at: string | null
+          p_license_status: string
+          p_max_stores: number
+          p_max_servers: number
+          p_max_registers: number
+          p_max_terminals: number
           p_starts_at: string
         }
         Returns: Json
