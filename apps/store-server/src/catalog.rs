@@ -913,7 +913,7 @@ pub async fn update_product(
         );
     }
 
-    let (on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
+    let balance = sqlx::query_as::<_, (f64, f64)>(
         "SELECT quantity_on_hand, quantity_reserved
          FROM pos_local_stock_balances
          WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
