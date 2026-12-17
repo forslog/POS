@@ -45,6 +45,7 @@ declare
   v_register_a uuid;
   v_result jsonb;
   v_count integer;
+  v_store_limit integer;
   v_blocked boolean := false;
 begin
   perform set_config('request.jwt.claim.sub',v_founder::text,true);
@@ -59,9 +60,9 @@ begin
   select count(*) into v_count from public.customer_account_members
   where account_id=v_account_a and user_id=v_owner_a and role='account_owner' and status='active';
   if v_count<>1 then raise exception 'FOUNDER_DID_NOT_PROVISION_ACCOUNT_OWNER'; end if;
-  select max_organizations,max_stores into v_count, v_blocked
+  select max_organizations,max_stores into v_count,v_store_limit
   from public.customer_account_licenses where account_id=v_account_a;
-  if v_count<>1 then raise exception 'BUYER_LICENSE_MUST_HAVE_ONE_ORGANIZATION'; end if;
+  if v_count<>1 or v_store_limit<>2 then raise exception 'BUYER_LICENSE_QUOTAS_NOT_ALIGNED'; end if;
 
   -- Owner bootstraps exactly one organization and receives its protected organization Owner membership.
   perform set_config('request.jwt.claim.sub',v_owner_a::text,true);
@@ -125,10 +126,12 @@ begin
   exception when insufficient_privilege then v_blocked := true;
   end;
   if not v_blocked then raise exception 'ACCOUNT_ADMIN_CREATED_OWNER_ONLY_STORE'; end if;
-  v_result := public.pos_create_account_organization(v_account_a,'Attempted admin organization');
-  if (v_result->>'organization_id')::uuid <> v_org_a then
-    raise exception 'ADMIN_CREATED_SECOND_ORGANIZATION';
-  end if;
+  v_blocked := false;
+  begin
+    perform public.pos_create_account_organization(v_account_a,'Attempted admin organization');
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then raise exception 'ADMIN_CREATED_SECOND_ORGANIZATION'; end if;
 
   -- A second buyer has its own single organization and no cross-tenant access.
   perform set_config('request.jwt.claim.sub',v_owner_b::text,true);
