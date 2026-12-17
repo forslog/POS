@@ -1585,7 +1585,15 @@ pub async fn list_stock_counts(
         .bind(scope.organization_id)
         .bind(r.0)
         .fetch_all(&state.pool)
-        .await?;
+        .await;
+        let lines = match lines {
+            Ok(lines) => lines,
+            Err(error) => return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_lines_unavailable",
+                &format!("Détails de l'inventaire indisponibles : {error}"),
+            ),
+        };
         let lines = lines
             .into_iter()
             .map(|l| StockCountLineDto {
