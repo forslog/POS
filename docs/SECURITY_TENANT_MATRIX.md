@@ -1,4 +1,6 @@
-# Matrice de sécurité multi-organisation — état courant 14/12/2026
+# Matrice de sécurité multi-tenant — audit historique 14/12/2026
+
+> **Mise à jour métier du 17/12/2026 :** chaque compte acheteur possède désormais une organisation unique avec plusieurs boutiques. Les tests A/B ci-dessous restent pertinents comme tests de deux acheteurs distincts, chacun avec sa propre organisation ; les nombres et snapshots sont des observations historiques du 14/12/2026, pas l'état courant.
 
 > Source active de suivi : [docs/WORKLOG.md](WORKLOG.md), section P0.
 > Projet contrôlé par le connecteur Supabase POS. Aucun reset, aucun repair de migration et aucune suppression de données métier.
