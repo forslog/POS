@@ -264,7 +264,7 @@ jobs:
 
   build-store-server:
     name: Build Windows Store Server (Rust + migrations + installer)
-    needs: build-web
+    needs: [build-web, build-signage-player]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -273,6 +273,11 @@ jobs:
         env:
           APP_VERSION: ${{ needs.build-web.outputs.version }}
         run: node scripts/set-release-version.mjs
+      - name: Download the native signage player
+        uses: actions/download-artifact@v4
+        with:
+          name: signage-player-win-x64
+          path: signage-player-artifact
       - name: Test and build release store-server
         shell: pwsh
         run: |
@@ -287,6 +292,14 @@ jobs:
           Copy-Item apps/store-server/install-windows.ps1 "$outDir/install-windows.ps1"
           Copy-Item apps/store-server/uninstall-windows.ps1 "$outDir/uninstall-windows.ps1"
           Copy-Item apps/store-server/README.md "$outDir/README.md"
+          $playerArchive = Get-ChildItem 'signage-player-artifact' -Filter 'pos-signage-player-*.zip' | Select-Object -First 1
+          if (-not $playerArchive) { throw "The native signage player release artifact is missing." }
+          $playerOut = Join-Path $outDir 'signage-player'
+          New-Item -ItemType Directory -Force -Path $playerOut | Out-Null
+          Expand-Archive -LiteralPath $playerArchive.FullName -DestinationPath $playerOut -Force
+          if (-not (Test-Path (Join-Path $playerOut 'SignagePlayer.exe') -PathType Leaf)) {
+            throw "The bundled native signage player executable is missing."
+          }
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
           Compress-Archive -Path "$outDir/*" -DestinationPath "release-artifacts/pos-store-server-${{ needs.build-web.outputs.version }}-win-x64.zip"
       - uses: actions/upload-artifact@v4
