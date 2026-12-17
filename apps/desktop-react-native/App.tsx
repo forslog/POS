@@ -276,6 +276,8 @@ export default function App() {
             (actorHasPermission(actor, activeOrgId, activeStoreId, 'signage.manage') ||
               actorHasPermission(actor, activeOrgId, null, 'signage.manage'))
           )}
+          organizationId={activeOrgId}
+          storeId={activeStoreId}
           sessionToken={sessionToken}
           device={deviceCredentials}
         />
