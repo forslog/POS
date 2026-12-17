@@ -1453,10 +1453,11 @@ pub async fn create_store(
 
     let store_id = Uuid::new_v4();
     let installation_id = state.installation.snapshot().installation_id;
-    let license_status = state.license.lock().await.status(
-        &installation_id,
-        crate::context::unix_seconds_now() as i64,
-    );
+    let license_status = state
+        .license
+        .lock()
+        .await
+        .status(&installation_id, crate::context::unix_seconds_now() as i64);
     let max_stores = license_status.max_stores.unwrap_or(1);
     let max_registers = license_status.max_registers.unwrap_or(1);
 
@@ -1492,7 +1493,13 @@ pub async fn create_store(
     .await
     {
         Ok(count) => count,
-        Err(_) => return api_error(StatusCode::SERVICE_UNAVAILABLE,"auth_database_unavailable","Comptage des boutiques impossible."),
+        Err(_) => {
+            return api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "auth_database_unavailable",
+                "Comptage des boutiques impossible.",
+            )
+        }
     };
     if store_count >= i64::from(max_stores) {
         return api_error(
@@ -1509,7 +1516,13 @@ pub async fn create_store(
     .await
     {
         Ok(count) => count,
-        Err(_) => return api_error(StatusCode::SERVICE_UNAVAILABLE,"auth_database_unavailable","Comptage des caisses impossible."),
+        Err(_) => {
+            return api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "auth_database_unavailable",
+                "Comptage des caisses impossible.",
+            )
+        }
     };
     if register_count >= i64::from(max_registers) {
         return api_error(
