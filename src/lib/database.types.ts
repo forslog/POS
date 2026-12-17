@@ -5164,6 +5164,10 @@ export type Database = {
         Returns: Json
       }
       pos_populate_demo_data: { Args: { p_request: Json }; Returns: Json }
+      pos_assign_organization_member_by_email: {
+        Args: { p_request: Json }
+        Returns: Json
+      }
       pos_platform_update_organization_member: {
         Args: { p_request: Json }
         Returns: Json
