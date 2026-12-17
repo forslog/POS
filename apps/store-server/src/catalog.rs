@@ -2497,14 +2497,6 @@ pub async fn create_purchase_order(
         Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "supplier_lookup_failed", &format!("Lecture du fournisseur impossible : {error}")),
     };
 
-    let Some(supplier_name) = Some(supplier_name) else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "supplier_not_found",
-            "Fournisseur introuvable ou inactif.",
-        );
-    };
-
     let mut resolved_lines = Vec::with_capacity(input.lines.len());
     let mut total_cost_minor = 0_i64;
     for line in &input.lines {
@@ -2526,13 +2518,6 @@ pub async fn create_purchase_order(
             Ok(Some(product)) => product,
             Ok(None) => return json_error(StatusCode::NOT_FOUND, "ERR_PRODUCT_NOT_FOUND", "Article introuvable."),
             Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_lookup_failed", &format!("Lecture de l'article impossible : {error}")),
-        };
-        let Some((name, sku)) = Some((name, sku)) else {
-            return json_error(
-                StatusCode::NOT_FOUND,
-                "ERR_PRODUCT_NOT_FOUND",
-                "Article introuvable.",
-            );
         };
         let line_cost = (line.unit_cost_minor as f64 * line.quantity).round();
         if !line_cost.is_finite() || line_cost < 0.0 || line_cost > i64::MAX as f64 {
