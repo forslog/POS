@@ -795,17 +795,13 @@ pub async fn record_cash_movement(
     Path(raw_store_id): Path<String>,
     Json(input): Json<RecordCashMovementInput>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     let movement_type = input.movement_type.trim().to_ascii_lowercase();
     if movement_type != "pay_in" && movement_type != "pay_out" {
@@ -2814,7 +2810,12 @@ pub async fn list_returns(
                 );
             }
         };
-        out.push(map_return_record(scope.organization_id, scope.store_id, r, lines));
+        out.push(map_return_record(
+            scope.organization_id,
+            scope.store_id,
+            r,
+            lines,
+        ));
     }
 
     (StatusCode::OK, Json(out)).into_response()
@@ -2873,7 +2874,9 @@ fn is_valid_return_transition(from: ReturnStatus, to: ReturnStatus) -> bool {
                 | ReturnStatus::Refunded
                 | ReturnStatus::Cancelled
         ),
-        ReturnStatus::AwaitingItem => matches!(to, ReturnStatus::Received | ReturnStatus::Cancelled),
+        ReturnStatus::AwaitingItem => {
+            matches!(to, ReturnStatus::Received | ReturnStatus::Cancelled)
+        }
         ReturnStatus::Received => matches!(to, ReturnStatus::Inspected | ReturnStatus::Cancelled),
         ReturnStatus::Inspected => matches!(
             to,
@@ -3039,23 +3042,24 @@ pub async fn create_pos_return(
 
     let (source_sale, source_order, source_reference) = match source_type {
         ReturnSourceType::PosSale => {
-            let sale = match load_sale_with_lines_tx(&mut *tx, scope.organization_id, source_id).await {
-                Ok(Some(s)) => s,
-                Ok(None) => {
-                    return json_error(
-                        StatusCode::NOT_FOUND,
-                        "ERR_NOT_FOUND",
-                        "Vente d'origine introuvable.",
-                    );
-                }
-                Err(error) => {
-                    return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "database_unavailable",
-                        &format!("Lecture vente d'origine impossible : {error}"),
-                    );
-                }
-            };
+            let sale =
+                match load_sale_with_lines_tx(&mut *tx, scope.organization_id, source_id).await {
+                    Ok(Some(s)) => s,
+                    Ok(None) => {
+                        return json_error(
+                            StatusCode::NOT_FOUND,
+                            "ERR_NOT_FOUND",
+                            "Vente d'origine introuvable.",
+                        );
+                    }
+                    Err(error) => {
+                        return json_error(
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            "database_unavailable",
+                            &format!("Lecture vente d'origine impossible : {error}"),
+                        );
+                    }
+                };
             if sale.store_id != scope.store_id.to_string() {
                 return json_error(
                     StatusCode::FORBIDDEN,
@@ -3181,7 +3185,8 @@ pub async fn create_pos_return(
     };
 
     let can_refund = has_permission(Some(&scope.member), Permission::SalesRefund);
-    let needs_approval = ret.requires_approval && scope.member.max_refund_minor < ret.refund_amount_minor;
+    let needs_approval =
+        ret.requires_approval && scope.member.max_refund_minor < ret.refund_amount_minor;
     let should_auto_process = input.auto_process.unwrap_or(true) && can_refund && !needs_approval;
 
     let mut restock_movements = Vec::new();
@@ -3510,7 +3515,11 @@ pub async fn transition_return_handler(
         &state.pool,
         &actor,
         &raw_store_id,
-        &[Permission::PosAccess, Permission::SalesRefund, Permission::StockAdjust],
+        &[
+            Permission::PosAccess,
+            Permission::SalesRefund,
+            Permission::StockAdjust,
+        ],
     )
     .await
     {
@@ -3908,7 +3917,8 @@ mod tests {
     #[test]
     fn cash_movements_adjust_z_report_expected_and_variance() {
         // Opening 10_000 + cash sales 5_000 + pay_in 2_500 - pay_out 1_000 = 16_500
-        let (expected, variance) = apply_cash_movements_to_expected(15_000, 2_500, 1_000, Some(16_200));
+        let (expected, variance) =
+            apply_cash_movements_to_expected(15_000, 2_500, 1_000, Some(16_200));
         assert_eq!(expected, 16_500);
         assert_eq!(variance, -300);
 
