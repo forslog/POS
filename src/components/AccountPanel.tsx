@@ -59,6 +59,14 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const [customerAccountAdmins, setCustomerAccountAdmins] = useState<AccountAdminRow[]>([]);
   const [newStoreName, setNewStoreName] = useState('');
   const [createStoreBusy, setCreateStoreBusy] = useState(false);
+  const [newRegisterName, setNewRegisterName] = useState('');
+  const [selectedRegisterStoreId, setSelectedRegisterStoreId] = useState('');
+  const [createRegisterBusy, setCreateRegisterBusy] = useState(false);
+  const ownerMembership = memberships.find((item) => item.role === 'owner');
+  const ownerMembershipStoreOptions = ownerMembership
+    ? ownerMembership.storeIds.map((id, index) => ({ id, name: ownerMembership.storeNames[index] || id }))
+    : [];
+  const ownerMembershipStoreDefault = ownerMembershipStoreOptions[0]?.id || '';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,6 +126,31 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
     }
   }
 
+
+  async function createStoreRegister() {
+    const ownerMembership = memberships.find((item) => item.role === 'owner');
+    const name = newRegisterName.trim();
+    if (!ownerMembership || !selectedRegisterStoreId || name.length < 2 || name.length > 80) return;
+    setCreateRegisterBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const { data, error: createError } = await supabase.rpc('pos_create_store_register', {
+        p_organization_id: ownerMembership.organizationId,
+        p_store_id: selectedRegisterStoreId,
+        p_register_name: name,
+      });
+      if (createError) throw new Error(createError.message);
+      const result = data as { ok?: boolean; register_id?: string; register_code?: string } | null;
+      if (!result?.ok || !result.register_id) throw new Error('La création de la caisse n’a pas été confirmée par Supabase.');
+      setFeedback(`Caisse créée : ${name} (${result.register_code || result.register_id}).`);
+      setNewRegisterName('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Création de la caisse impossible.');
+    } finally {
+      setCreateRegisterBusy(false);
+    }
+  }
 
   async function submit(organizationId: string) {
     const membership = memberships.find((item) => item.organizationId === organizationId);
@@ -229,6 +262,26 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                   disabled={createStoreBusy || newStoreName.trim().length < 2}
                   className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
                   {createStoreBusy ? 'Création…' : 'Créer la boutique'}
+                </button>
+              </div>
+              <div className="mt-3 border-t border-[#D7D1C3] pt-3 dark:border-[#354239]">
+                <p className="text-xs font-semibold">Ajouter une caisse POS</p>
+                <label htmlFor="account-register-store" className="mt-2 block text-xs font-medium">Boutique</label>
+                <select id="account-register-store" value={selectedRegisterStoreId || ownerMembershipStoreDefault}
+                  onChange={(event) => setSelectedRegisterStoreId(event.target.value)}
+                  className="mt-1 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm">
+                  <option value="">Choisir une boutique</option>
+                  {ownerMembershipStoreOptions.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                </select>
+                <label htmlFor="account-register-name" className="mt-2 block text-xs font-medium">Nom de la caisse</label>
+                <input id="account-register-name" value={newRegisterName} maxLength={80}
+                  onChange={(event) => setNewRegisterName(event.target.value)}
+                  placeholder="Ex. Caisse 01"
+                  className="mt-1 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
+                <button type="button" onClick={() => void createStoreRegister()}
+                  disabled={createRegisterBusy || !selectedRegisterStoreId && !ownerMembershipStoreDefault || newRegisterName.trim().length < 2}
+                  className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                  {createRegisterBusy ? 'Création…' : 'Créer la caisse POS'}
                 </button>
               </div>
             ) : null}
