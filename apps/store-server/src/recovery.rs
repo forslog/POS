@@ -2160,20 +2160,22 @@ mod tests {
             recorded_by_uid: "cour-1".to_string(),
             collected_at: "2026-12-17T00:00:00Z".to_string(),
         });
-        payload.register_cash_movements.push(BackupRegisterCashMovement {
-            id: Uuid::new_v4(),
-            store_id,
-            register_id: reg_id,
-            session_id: sess_id,
-            movement_type: "pay_in".to_string(),
-            amount_minor: 20000,
-            reason: "Fond de caisse".to_string(),
-            actor_user_id: Uuid::new_v4(),
-            actor_uid: "u1".to_string(),
-            actor_name: "Admin".to_string(),
-            idempotency_key: "cash-in-001".to_string(),
-            created_at: "2026-12-17T00:00:00Z".to_string(),
-        });
+        payload
+            .register_cash_movements
+            .push(BackupRegisterCashMovement {
+                id: Uuid::new_v4(),
+                store_id,
+                register_id: reg_id,
+                session_id: sess_id,
+                movement_type: "pay_in".to_string(),
+                amount_minor: 20000,
+                reason: "Fond de caisse".to_string(),
+                actor_user_id: Uuid::new_v4(),
+                actor_uid: "u1".to_string(),
+                actor_name: "Admin".to_string(),
+                idempotency_key: "cash-in-001".to_string(),
+                created_at: "2026-12-17T00:00:00Z".to_string(),
+            });
 
         let checksum_sha256 = compute_payload_checksum(&payload).expect("checksum");
         let envelope = BackupEnvelope {
