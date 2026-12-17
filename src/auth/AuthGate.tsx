@@ -1445,17 +1445,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <p className="text-xs font-semibold">Organisation unique du compte</p>
         <ul className="mt-2 space-y-1 text-sm">{accountOrganizations.map((org) => <li key={org.id}>{org.name}</li>)}</ul>
       </div> : null}
-      <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation</label>
-      <input id="account-organization-name" value={accountOrganizationName}
-        onChange={(event) => setAccountOrganizationName(event.target.value)}
-        maxLength={120} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
-        placeholder="Nom du magasin ou établissement" />
-      {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <button type="button" onClick={() => void handleCreateAccountOrganization()}
-        disabled={accountOrganizationBusy || accountOrganizationName.trim().length < 2}
-        className="mt-4 min-h-11 w-full rounded-lg bg-[#082F56] px-4 text-sm font-semibold text-white disabled:opacity-50">
-        {accountOrganizationBusy ? 'Création transactionnelle…' : 'Créer l’organisation'}
-      </button>
+      {isAccountOwner ? (
+        <>
+          <label htmlFor="account-organization-name" className="mt-5 block text-xs font-medium">Nom de l’organisation unique</label>
+          <input id="account-organization-name" value={accountOrganizationName}
+            onChange={(event) => setAccountOrganizationName(event.target.value)}
+            maxLength={120} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] bg-transparent px-3 text-sm"
+            placeholder="Nom de l’entreprise ou de l’organisation" />
+          {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
+          <button type="button" onClick={() => void handleCreateAccountOrganization()}
+            disabled={accountOrganizationBusy || accountOrganizationName.trim().length < 2}
+            className="mt-4 min-h-11 w-full rounded-lg bg-[#082F56] px-4 text-sm font-semibold text-white disabled:opacity-50">
+            {accountOrganizationBusy ? 'Création transactionnelle…' : 'Créer mon organisation unique'}
+          </button>
+        </>
+      ) : (
+        <p className="mt-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-700 dark:bg-white/5 dark:text-slate-200">
+          L’organisation unique du compte doit être créée par son Owner. Votre accès sera disponible dès que le propriétaire aura terminé cette étape.
+        </p>
+      )}
       <button onClick={() => void handleSignOut()} className="mt-3 min-h-11 w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3">Se déconnecter</button>
     </Panel>;
   }
