@@ -228,6 +228,14 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
         setLoadedCartKey('');
         setCart([]);
         setRequiresInvoice(false);
+        setCartQtyDrafts({});
+        setCustomerPhone('');
+        setWilaya('');
+        setCommune('');
+        setAddressLine('');
+        setLandmark('');
+        setConfirmation(null);
+        setError('');
         setCartOpen(false);
       }
     };
