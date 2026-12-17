@@ -1585,19 +1585,19 @@ pub async fn list_stock_counts(
         .bind(scope.organization_id)
         .bind(r.0)
         .fetch_all(&state.pool)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .map(|l| StockCountLineDto {
+        .await?;
+        let lines = lines
+            .into_iter()
+            .map(|l| StockCountLineDto {
             id: l.0,
             product_id: l.1,
             snapshot_sku: l.2,
             snapshot_name: l.3,
             expected_quantity: l.4,
             counted_quantity: l.5,
-            note: l.6,
-        })
-        .collect();
+                note: l.6,
+            })
+            .collect();
 
         result.push(StockCountDto {
             id: r.0,
