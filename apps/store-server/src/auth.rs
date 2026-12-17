@@ -1452,6 +1452,14 @@ pub async fn create_store(
     }
 
     let store_id = Uuid::new_v4();
+    let installation_id = state.installation.snapshot().installation_id;
+    let license_status = state.license.lock().await.status(
+        &installation_id,
+        crate::context::unix_seconds_now() as i64,
+    );
+    let max_stores = license_status.max_stores.unwrap_or(1);
+    let max_registers = license_status.max_registers.unwrap_or(1);
+
     let mut tx = match state.pool.begin().await {
         Ok(tx) => tx,
         Err(_) => {
@@ -1462,6 +1470,54 @@ pub async fn create_store(
             );
         }
     };
+    if sqlx::query("SELECT id FROM pos_local_organizations WHERE id=$1 FOR UPDATE")
+        .bind(input.organization_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "organization_not_found",
+            "Organisation locale introuvable.",
+        );
+    }
+    let store_count = match sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM pos_local_stores WHERE organization_id=$1 AND is_active=TRUE",
+    )
+    .bind(input.organization_id)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(count) => count,
+        Err(_) => return api_error(StatusCode::SERVICE_UNAVAILABLE,"auth_database_unavailable","Comptage des boutiques impossible."),
+    };
+    if store_count >= i64::from(max_stores) {
+        return api_error(
+            StatusCode::CONFLICT,
+            "store_quota_exceeded",
+            "La licence a atteint son nombre maximal de boutiques.",
+        );
+    }
+    let register_count = match sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM pos_local_registers WHERE organization_id=$1 AND is_active=TRUE",
+    )
+    .bind(input.organization_id)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(count) => count,
+        Err(_) => return api_error(StatusCode::SERVICE_UNAVAILABLE,"auth_database_unavailable","Comptage des caisses impossible."),
+    };
+    if register_count >= i64::from(max_registers) {
+        return api_error(
+            StatusCode::CONFLICT,
+            "register_quota_exceeded",
+            "La licence ne permet pas d'ajouter la caisse par défaut de cette boutique.",
+        );
+    }
     if sqlx::query(
         "INSERT INTO pos_local_stores (id, organization_id, name) VALUES ($1, $2, $3)",
     )
