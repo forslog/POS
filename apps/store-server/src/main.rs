@@ -826,7 +826,8 @@ fn app(state: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.demo),
             demo_business_gate,
-        ));
+        ))
+        .route_layer(middleware::from_fn_with_state(state.pool.clone(), auth::session_gate));
 
     let signage_admin_routes = Router::new()
         .route(
@@ -856,6 +857,7 @@ fn app(state: AppState) -> Router {
         ));
 
     Router::new()
+        .merge(auth::router(state.pool.clone()))
         .route("/health", get(health))
         .route("/ready", get(readiness))
         .route("/api/v1/installation/status", get(installation_status))
