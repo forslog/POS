@@ -57,8 +57,8 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const [customerAccountIds, setCustomerAccountIds] = useState<string[]>([]);
   const [selectedCustomerAccountId, setSelectedCustomerAccountId] = useState('');
   const [customerAccountAdmins, setCustomerAccountAdmins] = useState<AccountAdminRow[]>([]);
-  const [newOrganizationName, setNewOrganizationName] = useState('');
-  const [createOrganizationBusy, setCreateOrganizationBusy] = useState(false);
+  const [newStoreName, setNewStoreName] = useState('');
+  const [createStoreBusy, setCreateStoreBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,23 +93,29 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
 
   useEffect(() => { void load(); }, [load]);
 
-  async function createAccountOrganization() {
-    const name = newOrganizationName.trim();
-    if (!selectedCustomerAccountId || name.length < 2 || name.length > 120) return;
-    setCreateOrganizationBusy(true);
+  async function createAccountStore() {
+    const name = newStoreName.trim();
+    const ownerMembership = memberships.find((item) => item.role === 'owner');
+    if (!selectedCustomerAccountId || !ownerMembership || name.length < 2 || name.length > 120) return;
+    setCreateStoreBusy(true);
     setError('');
     setFeedback('');
-    const { error: createError } = await supabase.rpc('pos_create_account_organization', {
-      p_account_id: selectedCustomerAccountId,
-      p_organization_name: name,
-    });
-    if (createError) setError(createError.message);
-    else {
-      setFeedback('Organisation créée. Le quota de licence a été contrôlé côté serveur.');
-      setNewOrganizationName('');
+    try {
+      const { data, error: createError } = await supabase.rpc('pos_create_account_store', {
+        p_account_id: selectedCustomerAccountId,
+        p_store_name: name,
+      });
+      if (createError) throw new Error(createError.message);
+      const result = data as { ok?: boolean; store_id?: string; store_code?: string } | null;
+      if (!result?.ok || !result.store_id) throw new Error('La création de boutique n’a pas été confirmée par Supabase.');
+      setFeedback(`Boutique créée : ${name} (${result.store_code || result.store_id}).`);
+      setNewStoreName('');
       onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Création de la boutique impossible.');
+    } finally {
+      setCreateStoreBusy(false);
     }
-    setCreateOrganizationBusy(false);
   }
 
 
@@ -191,7 +197,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
 
         {customerAccountIds.length > 0 ? (
           <section className="mt-5 border-t border-[#E2DDD0] pt-4 dark:border-[#354239]">
-            <h3 className="text-sm font-semibold">Administrateurs du compte acheteur</h3>
+            <h3 className="text-sm font-semibold">Administrateurs et accès du compte acheteur</h3>
             <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
               Les administrateurs du compte sont gérés par le Propriétaire du compte. Cet écran affiche les affectations auxquelles vous avez accès.
             </p>
@@ -210,18 +216,22 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                 {customerAccountIds.map((id) => <option key={id} value={id}>Compte {id.slice(0, 8)}</option>)}
               </select>
             ) : null}
-            <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
-              <label htmlFor="account-new-organization" className="block text-xs font-medium">Nouvelle organisation</label>
-              <input id="account-new-organization" value={newOrganizationName} maxLength={120}
-                onChange={(event) => setNewOrganizationName(event.target.value)}
-                placeholder="Nom du nouvel établissement"
-                className="mt-2 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
-              <button type="button" onClick={() => void createAccountOrganization()}
-                disabled={createOrganizationBusy || newOrganizationName.trim().length < 2}
-                className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
-                {createOrganizationBusy ? 'Création…' : 'Créer une organisation'}
-              </button>
-            </div>
+            {memberships.some((membership) => membership.role === 'owner') ? (
+              <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
+                <p className="text-xs font-semibold">Organisation unique · ajouter une boutique</p>
+                <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Toutes les boutiques restent dans la même organisation et partagent le même compte Owner.</p>
+                <label htmlFor="account-new-store" className="mt-2 block text-xs font-medium">Nom de la boutique</label>
+                <input id="account-new-store" value={newStoreName} maxLength={120}
+                  onChange={(event) => setNewStoreName(event.target.value)}
+                  placeholder="Ex. Boutique centre-ville"
+                  className="mt-1 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
+                <button type="button" onClick={() => void createAccountStore()}
+                  disabled={createStoreBusy || newStoreName.trim().length < 2}
+                  className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                  {createStoreBusy ? 'Création…' : 'Créer la boutique'}
+                </button>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
