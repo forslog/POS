@@ -408,8 +408,8 @@ jobs:
           if (!(Test-Path $msbuild)) { throw "MSBuild not found: $msbuild" }
           $outZipDir = Join-Path $env:GITHUB_WORKSPACE 'release-rnw-artifacts'
           New-Item -ItemType Directory -Force -Path $outZipDir | Out-Null
-          $appProject = Join-Path $PWD 'windows/ForslogPOSWindows/ForslogPOSWindows.vcxproj'
-          if (!(Test-Path $appProject)) { throw "RNW application project not found: $appProject" }
+          $solution = Join-Path $PWD 'windows/ForslogPOSWindows.sln'
+          if (!(Test-Path $solution)) { throw "RNW solution not found: $solution" }
           $unpackagedDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-unpackaged'
           if (Test-Path $unpackagedDir) { Remove-Item $unpackagedDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $unpackagedDir | Out-Null
@@ -424,7 +424,7 @@ jobs:
             '/p:GenerateAppxPackageOnBuild=false',
             ("/p:OutDir=" + $unpackagedDir + [IO.Path]::DirectorySeparatorChar)
           )
-          & $msbuild $appProject @unpackagedArgs
+          & $msbuild $solution /t:ForslogPOSWindows @unpackagedArgs
           if ($LASTEXITCODE -ne 0) { throw "Unpackaged RNW build failed ($LASTEXITCODE)" }
           $appExe = Join-Path $unpackagedDir 'ForslogPOSWindows.exe'
           if (!(Test-Path $appExe)) {
