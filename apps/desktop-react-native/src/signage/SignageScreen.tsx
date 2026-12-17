@@ -706,7 +706,7 @@ export function SignageScreen({ visible, canManage, organizationId, storeId, ses
                     <Text style={[s.heading, { marginTop: 0, flex: 1 }]}>
                       Derniers événements ({auditEntries.slice(0, 5).length})
                     </Text>
-                    <Button label="Voir tout le journal" onPress={() => setTab('settings')} />
+                    {canManage && <Button label="Voir tout le journal" onPress={() => setTab('settings')} />}
                   </View>
                   {auditEntries.slice(0, 5).map((entry) => (
                     <Text key={entry.id} style={s.muted}>
