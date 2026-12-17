@@ -2449,3 +2449,12 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Test transactionnel live : affectation d'un compte existant à une boutique confirmée par la RPC ; transaction annulée par `ROLLBACK`, aucune modification de données conservée.
 - Validation de build frontend encore en attente de la CI du SHA courant. Le test SQL d'affectation avec un nouvel utilisateur non membre n'a pas trouvé de fixture libre dans l'organisation actuelle ; le parcours d'affectation sur un compte existant a, lui, été exercé dans une transaction annulée.
 - **Statut : CART_IDENTITY_ISOLATION_IMPLEMENTED / ACCESS_ASSIGNMENT_IMPLEMENTED_AND_MIGRATED / CI_PENDING.**
+
+
+## Intégration du player Signage au déploiement POS — 17/12/2026
+
+- Le paquet Windows Store Server inclut désormais l'archive autonome du player WPF .NET 8 produite par le job `build-signage-player`. Le job Store Server dépend explicitement du succès de ce build et échoue si l'archive ou `SignagePlayer.exe` manque.
+- `install-windows.ps1` installe les binaires player dans le dossier utilisateur POS, crée la tâche de démarrage automatique, démarre le Store Server puis lance le player supervisé. `uninstall-windows.ps1` retire les tâches et binaires player ; le cache, les médias, l'état hors ligne et les logs restent préservés.
+- L'espace « Affichage » de la console Windows est aussi visible aux administrateurs dont le droit `store.manage` est limité au magasin sélectionné, et pas uniquement aux memberships d'organisation.
+- **Limites non masquées :** la PWA/Android n'a toujours pas de console Signage. Le serveur local reste loopback-only ; aucun pilotage mobile LAN ou cloud, aucune synchronisation cloud des campagnes/médias n'est livré. Le câblage de la release Windows doit être validé par le job de release (non déclenché pendant cette modification) et la recette multi-écrans reste à faire sur matériel réel.
+- **Statut : WINDOWS_PLAYER_BUNDLED / STORE_SCOPED_NAVIGATION_FIXED / MOBILE_AND_CLOUD_SIGNAGE_OPEN / HARDWARE_E2E_BLOCKED_EXTERNAL.**
