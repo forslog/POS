@@ -191,7 +191,7 @@ Travail déjà décrit comme partiellement réalisé dans le registre :
 - [ ] connexion réelle du compte Owner système ;
 - [ ] vérification de l'identité Auth et du mécanisme d'identification Owner ;
 - [ ] tests positifs et négatifs du parcours Owner ;
-- [ ] tests d'accès à plusieurs organisations et de refus cross-tenant ;
+- [ ] tests d'accès à l'organisation unique et aux boutiques autorisées, de refus cross-boutique et de refus cross-tenant ;
 - [ ] tests de changement, révocation et perte de privilèges ;
 - [ ] vérifier qu'aucun utilisateur ne peut se promouvoir Owner par API, RPC, client modifié ou appel direct.
 
