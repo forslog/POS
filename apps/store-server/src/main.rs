@@ -3,8 +3,11 @@ use std::{
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
+
+#[cfg(test)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 mod demo_policy;
 mod devices;
@@ -46,18 +49,28 @@ impl DemoRuntime {
             Err(error) => return Err(error.into()),
         };
         let session_started = persisted.started.then(Instant::now);
-        Ok(Self { persisted, session_started, state_path: path })
+        Ok(Self {
+            persisted,
+            session_started,
+            state_path: path,
+        })
     }
 
     fn elapsed_seconds(&self) -> u64 {
-        if !self.persisted.started { return 0; }
+        if !self.persisted.started {
+            return 0;
+        }
         self.persisted.accumulated_runtime_seconds.saturating_add(
-            self.session_started.map(|started| started.elapsed().as_secs()).unwrap_or(0)
+            self.session_started
+                .map(|started| started.elapsed().as_secs())
+                .unwrap_or(0),
         )
     }
 
     fn start(&mut self) -> bool {
-        if self.persisted.started { return false; }
+        if self.persisted.started {
+            return false;
+        }
         self.persisted.started = true;
         self.persisted.accumulated_runtime_seconds = 0;
         self.session_started = Some(Instant::now());
@@ -74,7 +87,9 @@ impl DemoRuntime {
         let bytes = serde_json::to_vec(&candidate)?;
         let temp_path = self.state_path.with_extension("json.tmp");
         if let Some(parent) = self.state_path.parent() {
-            if !parent.as_os_str().is_empty() { tokio::fs::create_dir_all(parent).await?; }
+            if !parent.as_os_str().is_empty() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
         }
         let mut file = tokio::fs::File::create(&temp_path).await?;
         use tokio::io::AsyncWriteExt;
@@ -842,15 +857,21 @@ mod tests {
     #[test]
     fn demo_consumes_only_monotonic_runtime_while_service_is_running() {
         let runtime = DemoRuntime {
-            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 120 },
+            persisted: PersistedDemo {
+                started: true,
+                accumulated_runtime_seconds: 120,
+            },
             session_started: Some(Instant::now() - Duration::from_secs(300)),
             state_path: PathBuf::from("unused.json"),
         };
         let elapsed = runtime.elapsed_seconds();
         assert!((420..=421).contains(&elapsed));
-        assert_eq!(demo_policy::state(Some(elapsed)), demo_policy::DemoState::Active {
-            remaining_seconds: 15 * 24 * 60 * 60 - elapsed
-        });
+        assert_eq!(
+            demo_policy::state(Some(elapsed)),
+            demo_policy::DemoState::Active {
+                remaining_seconds: 15 * 24 * 60 * 60 - elapsed
+            }
+        );
     }
 
     #[tokio::test]
@@ -858,10 +879,16 @@ mod tests {
         let path = std::env::temp_dir().join(format!(
             "pos-demo-active-runtime-{}-{}.json",
             std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         let mut runtime = DemoRuntime {
-            persisted: PersistedDemo { started: true, accumulated_runtime_seconds: 120 },
+            persisted: PersistedDemo {
+                started: true,
+                accumulated_runtime_seconds: 120,
+            },
             session_started: Some(Instant::now() - Duration::from_secs(5)),
             state_path: path.clone(),
         };
@@ -1129,7 +1156,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "pos-demo-start-failure-{}-{}",
             std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         let state_path = root.join("demo.json");
         tokio::fs::create_dir_all(state_path.with_extension("json.tmp"))
