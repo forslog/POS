@@ -30,6 +30,8 @@ declare
   v_org uuid;
   v_store1 uuid;
   v_store2 uuid;
+  v_register1 uuid;
+  v_register2 uuid;
   v_count integer;
   v_blocked boolean;
 begin
@@ -63,9 +65,27 @@ begin
 
   perform set_config('request.jwt.claim.sub',v_founder::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
+  perform public.pos_manage_customer_account_license_v2(
+    v_account,2,1,2,1,'active',now()-interval '1 day',now()+interval '30 days','active');
+
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_owner::text,'role','authenticated')::text,true);
+  v_register1:=(public.pos_create_store_register(v_org,v_store1,'License register one')->>'register_id')::uuid;
+  v_register2:=(public.pos_create_store_register(v_org,v_store2,'License register two')->>'register_id')::uuid;
+  if v_register1 is null or v_register2 is null then raise exception 'LICENSE_TEST_REGISTER_CREATE_FAILED'; end if;
+
+  perform set_config('request.jwt.claim.sub',v_founder::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_founder::text,'role','authenticated')::text,true);
   select count(*) into v_count from public.pos_list_customer_accounts_for_founder_v2()
-  where account_id=v_account and max_stores=2 and store_count=2;
+  where account_id=v_account and max_stores=2 and max_registers=2 and store_count=2;
   if v_count<>1 then raise exception 'FOUNDER_ACCOUNT_STORE_DIRECTORY_INCOMPLETE'; end if;
+  v_blocked:=false;
+  begin
+    perform public.pos_manage_customer_account_license_v2(
+      v_account,2,1,1,1,'active',now()-interval '1 day',now()+interval '30 days','active');
+  exception when check_violation then v_blocked:=true;
+  end;
+  if not v_blocked then raise exception 'LICENSE_REGISTER_QUOTA_REDUCED_BELOW_CURRENT_USAGE'; end if;
 
   v_result:=public.pos_manage_customer_account_license_v2(
     v_account,2,1,1,1,'suspended',now()-interval '1 day',now()+interval '30 days','active');
@@ -114,7 +134,7 @@ declare
 begin
   select count(*) into v_count from private.customer_account_audit_events
   where account_id=v_account and actor_uid=v_founder and action='customer_account.license_updated';
-  if v_count<>3 then raise exception 'LICENSE_AUDIT_EVENTS_MISSING:%',v_count; end if;
+  if v_count<>4 then raise exception 'LICENSE_AUDIT_EVENTS_MISSING:%',v_count; end if;
 end;
 $audit$;
 
