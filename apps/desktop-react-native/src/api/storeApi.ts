@@ -283,7 +283,7 @@ export type SignageAuditEntry = {
 };
 export type SignageAuth =
   | string
-  | { adminToken?: string; sessionToken?: string; device?: DeviceCredentials | null };
+  | { adminToken?: string; sessionToken?: string; device?: DeviceCredentials | null; organizationId?: string | null; storeId?: string | null };
 
 export type PrinterTarget =
   | { kind: 'tcp'; host: string; port: number }
@@ -919,7 +919,10 @@ export class StoreApi {
       return { 'x-pos-admin-token': auth.adminToken.trim(), ...extra };
     }
     if (auth.sessionToken && auth.device) {
-      return this.businessHeaders(auth.sessionToken, auth.device, extra);
+      const scopeHeaders: Record<string, string> = {};
+      if (auth.organizationId) scopeHeaders['x-pos-organization-id'] = auth.organizationId;
+      if (auth.storeId) scopeHeaders['x-pos-store-id'] = auth.storeId;
+      return this.businessHeaders(auth.sessionToken, auth.device, { ...scopeHeaders, ...extra });
     }
     return { ...extra };
   }
