@@ -2721,8 +2721,11 @@ pub async fn receive_purchase_order_handler(
     .bind(scope.organization_id)
     .bind(po_id)
     .fetch_all(&mut *tx)
-    .await
-    .unwrap_or_default();
+    .await;
+    let line_rows = match line_rows {
+        Ok(lines) => lines,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_lines_unavailable", &format!("Lignes du bon de commande indisponibles : {error}")),
+    };
 
     let count_in_progress = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
@@ -2733,8 +2736,11 @@ pub async fn receive_purchase_order_handler(
     .bind(scope.organization_id)
     .bind(r.3)
     .fetch_one(&mut *tx)
-    .await
-    .unwrap_or(false);
+    .await;
+    let count_in_progress = match count_in_progress {
+        Ok(in_progress) => in_progress,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification inventaire avant réception impossible : {error}")),
+    };
     if count_in_progress {
         return json_error(
             StatusCode::CONFLICT,
@@ -2822,7 +2828,7 @@ pub async fn receive_purchase_order_handler(
         }
         movement_counter += 1;
 
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "UPDATE pos_local_purchase_order_lines
              SET received_quantity = $3
              WHERE organization_id = $1 AND id = $2",
@@ -2831,9 +2837,11 @@ pub async fn receive_purchase_order_handler(
         .bind(*line_id)
         .bind(new_received)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_line_update_failed", &format!("Mise à jour de la quantité réceptionnée impossible : {error}"));
+        }
 
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
              VALUES ($1, $2, $3, 0, 0)
              ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -2842,9 +2850,11 @@ pub async fn receive_purchase_order_handler(
         .bind(r.3)
         .bind(*pid)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_balance_prepare_failed", &format!("Préparation du stock à réceptionner impossible : {error}"));
+        }
 
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_movements (
                 id, organization_id, warehouse_id, product_id, delta, reason,
                 reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -2862,9 +2872,11 @@ pub async fn receive_purchase_order_handler(
             "po-rcpt-{po_id}-{pid}-{now_secs}-{movement_counter}"
         ))
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_movement_failed", &format!("Mouvement de réception impossible : {error}"));
+        }
 
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "UPDATE pos_local_stock_balances
              SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
              WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -2874,7 +2886,9 @@ pub async fn receive_purchase_order_handler(
         .bind(*pid)
         .bind(delta)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_stock_update_failed", &format!("Mise à jour du stock après réception impossible : {error}"));
+        }
     }
 
     if movement_counter == 0 {
@@ -2891,7 +2905,7 @@ pub async fn receive_purchase_order_handler(
         "partially_received"
     };
 
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "UPDATE pos_local_purchase_orders
          SET status = $3,
              received_at = CASE WHEN $3 = 'received' THEN now() ELSE received_at END,
@@ -2902,9 +2916,11 @@ pub async fn receive_purchase_order_handler(
     .bind(po_id)
     .bind(next_status)
     .execute(&mut *tx)
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_status_update_failed", &format!("Mise à jour du statut du bon de commande impossible : {error}"));
+    }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -2917,9 +2933,11 @@ pub async fn receive_purchase_order_handler(
             "movements": movement_counter,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_audit_failed", &format!("Journalisation de la réception impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "stock_movement",
@@ -2932,7 +2950,9 @@ pub async fn receive_purchase_order_handler(
             "payload_hash": core_res.outbox_event.payload_hash,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_outbox_failed", &format!("Mise en file de synchronisation de la réception impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -2942,10 +2962,13 @@ pub async fn receive_purchase_order_handler(
         );
     }
 
-    let refreshed = load_purchase_orders(&state.pool, scope.organization_id, scope.store_id)
-        .await
-        .ok()
-        .and_then(|list| list.into_iter().find(|po| po.id == po_id.to_string()));
+    let refreshed = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_failed", &format!("Relecture du bon de commande après réception impossible : {error}")),
+    };
+    let Some(refreshed) = refreshed else {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_missing", "Bon de commande réceptionné mais indisponible à la relecture.");
+    };
 
     (StatusCode::OK, Json(refreshed)).into_response()
 }
