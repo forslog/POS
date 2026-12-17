@@ -45,6 +45,7 @@ declare
   v_accept_replay jsonb;
   v_pending_invite jsonb;
   v_owner_invite jsonb;
+  v_admin_invite jsonb;
   v_revoked jsonb;
   v_revoke_replay jsonb;
   v_create_key text:=gen_random_uuid()::text;
@@ -115,6 +116,11 @@ begin
   ));
   v_owner_invite:=public.pos_create_organization_invitation(jsonb_build_object(
     'organization_id',v_org,'email',v_owner_invite_email,'role','owner',
+    'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
+    'idempotency_key',gen_random_uuid()::text
+  ));
+  v_admin_invite:=public.pos_create_organization_invitation(jsonb_build_object(
+    'organization_id',v_org,'email',v_admin_email,'role','admin',
     'store_ids','[]'::jsonb,'max_discount_bps',0,'max_refund_minor',0,
     'idempotency_key',gen_random_uuid()::text
   ));
@@ -210,13 +216,11 @@ begin
   end;
 
   -- An Admin cannot revoke an Owner invitation.
-  perform set_config('request.jwt.claim.sub',v_actor_uid,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
-  insert into public.organization_members(
-    organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
-  ) values(v_org,v_admin_uid::text,v_admin_email,'Admin invitation test','admin','active',true,0,0);
   perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object(
+    'sub',v_admin_uid::text,'email',v_admin_email,'role','authenticated'
+  )::text,true);
+  perform public.pos_accept_organization_invitation(v_admin_invite->>'token');
   begin
     perform public.pos_revoke_organization_invitation(jsonb_build_object(
       'organization_id',v_org,'invitation_id',v_owner_invite->>'invitation_id',
@@ -230,7 +234,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
   if (select count(*) from public.audit_logs where organization_id=v_org
       and entity_type='organization_invitation'
-      and action in ('organization_invitation.created','organization_invitation.revoked'))<4
+      and action in ('organization_invitation.created','organization_invitation.revoked'))<5
      or (select count(*) from public.audit_logs where organization_id=v_org
       and entity_type='organization_member' and action='organization_invitation.accepted')<>1 then
     raise exception 'organization_invitation_audit_missing';
