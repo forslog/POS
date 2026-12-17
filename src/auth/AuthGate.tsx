@@ -20,6 +20,7 @@ export interface Membership {
   maxRefundMinor: number;
   isActive: boolean;
   storeIds: string[];
+  storeNames: string[];
 }
 
 export interface OrganizationContextValue {
@@ -117,15 +118,35 @@ async function requestSession(user: User): Promise<Membership[]> {
     maxDiscountBps: membership.max_discount_bps,
     maxRefundMinor: membership.max_refund_minor,
     isActive: membership.is_active,
-    storeIds: [],
+    storeIds: [] as string[],
+    storeNames: [] as string[],
   }));
   const organizationIds = [...new Set(memberships.map((item) => item.organizationId))];
   if (!organizationIds.length) return memberships;
-  const { data: organizations, error: organizationsError } = await supabase
-    .from('organizations').select('id,name').in('id', organizationIds);
+  const [{ data: organizations, error: organizationsError }, { data: stores, error: storesError }] = await Promise.all([
+    supabase.from('organizations').select('id,name').in('id', organizationIds),
+    // RLS on stores applies the member's organization/store scope; never show unassigned stores.
+    supabase.from('stores').select('id,organization_id,name').in('organization_id', organizationIds)
+      .eq('status', 'active').is('deleted_at', null).order('name'),
+  ]);
   if (organizationsError) throw new Error(`Impossible de charger les organisations du compte : ${organizationsError.message}`);
+  if (storesError) throw new Error(`Impossible de charger les boutiques autorisées : ${storesError.message}`);
   const names = new Map((organizations || []).map((item) => [item.id, item.name]));
-  return memberships.map((item) => ({ ...item, organizationName: names.get(item.organizationId) || item.organizationId }));
+  const storesByOrganization = new Map<string, Array<{id:string;name:string}>>();
+  for (const store of stores || []) {
+    const list = storesByOrganization.get(store.organization_id) || [];
+    list.push({id:store.id,name:store.name});
+    storesByOrganization.set(store.organization_id,list);
+  }
+  return memberships.map((item) => {
+    const authorizedStores = storesByOrganization.get(item.organizationId) || [];
+    return {
+      ...item,
+      organizationName: names.get(item.organizationId) || item.organizationId,
+      storeIds: authorizedStores.map((store) => store.id),
+      storeNames: authorizedStores.map((store) => store.name),
+    };
+  });
 }
 
 function Panel({ children }: { children: ReactNode }) {
@@ -1444,11 +1465,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
       localSessionToken: null,
     };
     return <OrganizationContext.Provider value={context}>
-      {!hasOperationalStore ? (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-3">
-          <section className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-            <p className="font-semibold">Votre accès à l’organisation est actif.</p>
-            <p className="mt-1 text-xs leading-5">Les espaces et boutons correspondant à votre rôle sont disponibles. Aucune boutique active n’est encore configurée ; les opérations de caisse resteront indisponibles jusqu’à sa création. Vous pouvez demander un autre rôle depuis « Mon compte ».</p>
+      <div className="mx-auto w-full max-w-6xl px-4 pt-3">
+        <section className={`rounded-xl border p-3 text-sm ${membership.storeNames.length ? 'border-[#D8D3C7] bg-white text-[#1D2420] dark:border-[#082F56] dark:bg-[#061F3A] dark:text-[#EEF1EE]' : 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100'}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider opacity-70">Organisation active</p>
+              <p className="mt-1 truncate text-base font-semibold">{membership.organizationName}</p>
+              <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider opacity-70">Boutique(s) autorisée(s)</p>
+              {membership.storeNames.length ? (
+                <ul className="mt-1 flex flex-wrap gap-2">{membership.storeNames.map((name) => <li key={name} className="rounded-full border border-current/20 px-2.5 py-1 text-xs">{name}</li>)}</ul>
+              ) : <p className="mt-1 text-xs">Aucune boutique active ou autorisée pour ce compte.</p>}
+            </div>
+            <span className="shrink-0 rounded-full border border-current/20 px-2.5 py-1 text-xs font-semibold capitalize">{membership.role}</span>
+          </div>
+          {!hasOperationalStore ? (
+            <p className="mt-3 text-xs leading-5">Les espaces et boutons correspondant à votre rôle sont disponibles. Les opérations de caisse resteront indisponibles jusqu’à ce qu’une boutique active et autorisée soit configurée. Vous pouvez demander un autre rôle depuis « Mon compte ».</p>
+          ) : null}
             {['owner', 'admin'].includes(membership.role) ? (
               <div className="mt-3">
                 <p className="text-xs">Initialiser rapidement une boutique de test (facultatif).</p>
@@ -1458,9 +1490,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 {seedMessage ? <p role="status" className="mt-2 text-xs">{seedMessage}</p> : null}
               </div>
             ) : null}
-          </section>
-        </div>
-      ) : null}
+        </section>
+      </div>
       {children}
     </OrganizationContext.Provider>;
   }
