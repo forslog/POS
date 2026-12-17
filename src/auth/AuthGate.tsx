@@ -277,16 +277,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (accountMembershipError) throw new Error('Impossible de vérifier le compte acheteur : ' + accountMembershipError.message);
       const ownerMembership = (accountMemberships || []).find((membership) => membership.role === 'account_owner');
       if (ownerMembership?.account_id) {
-        const { data: accountConfig, error: accountConfigError } = await supabase.from('customer_accounts')
-          .select('admin_mode').eq('id', ownerMembership.account_id).maybeSingle();
-        if (accountConfigError) throw new Error('Impossible de charger le mode d’administration : ' + accountConfigError.message);
         const { data: ownedOrganizations, error: ownedOrganizationsError } = await supabase.from('organizations')
           .select('id,name').eq('customer_account_id', ownerMembership.account_id).is('deleted_at', null).order('name');
-        if (ownedOrganizationsError) throw new Error('Impossible de charger les organisations : ' + ownedOrganizationsError.message);
+        if (ownedOrganizationsError) throw new Error('Impossible de charger l’organisation unique : ' + ownedOrganizationsError.message);
         setAccountOrganizations(ownedOrganizations || []);
-        setHasOperationalStore(false);
-        setState({ status: 'account_owner_no_organization', user, accountId: ownerMembership.account_id });
-        return;
+        if (!ownedOrganizations?.length) {
+          setHasOperationalStore(false);
+          setState({ status: 'account_owner_no_organization', user, accountId: ownerMembership.account_id });
+          return;
+        }
+        // The account owner enters the normal organization workspace after the one organization exists.
       }
       const memberships = await requestSession(user);
       if (memberships.length) {
