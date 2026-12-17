@@ -2437,3 +2437,15 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - Correctif : `.github/workflows/ci.yml` — découverte du `.sln` RNW et passage de `/p:SolutionPath=<sln>` à l'invocation msbuild du packaging.
 - Validation : relecture du log du run `49894566691` (erreur exacte RequireSolution.targets) ; vérification CI sur le SHA final après push.
 - Prochaine action unique : CI verte sur le SHA final.
+
+
+## Sécurité des paniers et attribution des accès — 17/12/2026
+
+- **Isolation POS par utilisateur :** le chargement des tickets brouillons, leur création, mise à jour et transition sont déjà filtrés côté RPC par `created_by = auth.uid()`. Le client réinitialise désormais le panier et les tickets en mémoire lorsque l'identité staff ou la session de caisse change ; le composant POS est remonté avec une clé d'identité staff pour éviter la réutilisation d'état React entre comptes.
+- **Isolation storefront :** les clés localStorage du panier et de la demande de facture sont désormais indexées par identité Auth Supabase ; les invités utilisent un identifiant de session distinct. Le chargement est bloqué tant que le bon espace de stockage n'est pas chargé, et les données transitoires de checkout sont réinitialisées au changement de compte.
+- **Accès organisation/boutique :** ajout de la RPC `pos_assign_organization_member_by_email(jsonb)`, exécutée en `SECURITY DEFINER` avec `search_path = ''`. Founder peut affecter dans toute organisation active ; un Owner/Admin local ne peut affecter que dans sa propre organisation. Les rôles opérationnels exigent au moins une boutique autorisée ; l'Owner reste réservé au Founder. Les comptes cibles doivent exister dans Supabase Auth et avoir confirmé leur e-mail.
+- La RPC vérifie l'appartenance à l'organisation, les boutiques actives du bon tenant, sérialise les affectations concurrentes, protège les memberships Owner, écrit audit et notification, et refuse anon. Vérification ACL live : anon = refusé, authenticated = autorisé.
+- UI ajoutée dans la console Founder et le panneau d'administration des membres. Type Supabase généré mis à jour. Migration appliquée au projet `mevzxtxsctuxmogywwyw`.
+- Test transactionnel live : affectation d'un compte existant à une boutique confirmée par la RPC ; transaction annulée par `ROLLBACK`, aucune modification de données conservée.
+- Validation de build frontend encore en attente de la CI du SHA courant. Le test SQL d'affectation avec un nouvel utilisateur non membre n'a pas trouvé de fixture libre dans l'organisation actuelle ; le parcours d'affectation sur un compte existant a, lui, été exercé dans une transaction annulée.
+- **Statut : CART_IDENTITY_ISOLATION_IMPLEMENTED / ACCESS_ASSIGNMENT_IMPLEMENTED_AND_MIGRATED / CI_PENDING.**
