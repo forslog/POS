@@ -27,19 +27,19 @@ alter table public.customer_account_licenses
   drop constraint if exists customer_account_licenses_max_terminals_check,
   drop constraint if exists customer_account_licenses_max_organizations_check;
 
-alter table public.customer_account_licenses
-  add constraint customer_account_licenses_max_stores_check check (max_stores between 1 and 10000),
-  add constraint customer_account_licenses_max_servers_check check (max_servers between 1 and 10000),
-  add constraint customer_account_licenses_max_registers_check check (max_registers between 1 and 100000),
-  add constraint customer_account_licenses_max_terminals_check check (max_terminals between 1 and 100000),
-  add constraint customer_account_licenses_single_organization_check check (max_organizations = 1);
-
 update public.customer_account_licenses
 set max_organizations = 1,
     max_stores = greatest(max_stores, 1),
     max_servers = greatest(max_servers, 1),
     max_registers = greatest(max_registers, 1),
     max_terminals = greatest(max_terminals, 1);
+
+alter table public.customer_account_licenses
+  add constraint customer_account_licenses_max_stores_check check (max_stores between 1 and 10000),
+  add constraint customer_account_licenses_max_servers_check check (max_servers between 1 and 10000),
+  add constraint customer_account_licenses_max_registers_check check (max_registers between 1 and 100000),
+  add constraint customer_account_licenses_max_terminals_check check (max_terminals between 1 and 100000),
+  add constraint customer_account_licenses_single_organization_check check (max_organizations = 1);
 
 create unique index if not exists organizations_one_per_customer_account
   on public.organizations(customer_account_id)
