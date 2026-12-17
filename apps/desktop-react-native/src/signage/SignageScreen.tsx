@@ -51,11 +51,12 @@ const TABS: [SignageTab, string][] = [
 
 type SignageProps = {
   visible: boolean;
+  canManage: boolean;
   sessionToken?: string | null;
   device?: DeviceCredentials | null;
 };
 
-export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
+export function SignageScreen({ visible, canManage, sessionToken, device }: SignageProps) {
   const [token, setToken] = useState('');
   const [tab, setTab] = useState<SignageTab>('overview');
   const [config, setConfig] = useState<SignageConfig | null>(null);
@@ -531,12 +532,14 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
       <View style={s.columns}>
         <ScrollView style={s.library}>
           <Text style={[s.heading, { marginTop: 0 }]}>Playlists ({config.playlists.length})</Text>
-          <View style={{ gap: 6, marginBottom: 10 }}>
-            <Button label="+ Nouvelle playlist" active onPress={createPlaylist} />
-            {playlist && (
-              <Button label="Dupliquer la sélection" onPress={duplicateActivePlaylist} />
-            )}
-          </View>
+          {canManage && (
+            <View style={{ gap: 6, marginBottom: 10 }}>
+              <Button label="+ Nouvelle playlist" active onPress={createPlaylist} />
+              {playlist && (
+                <Button label="Dupliquer la sélection" onPress={duplicateActivePlaylist} />
+              )}
+            </View>
+          )}
           {config.playlists.map((p) => (
             <Pressable
               key={p.id}
@@ -566,6 +569,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
         </ScrollView>
 
         <ScrollView style={s.grow} contentContainerStyle={s.main}>
+          {canManage && (
           <View style={s.toolbar}>
             <Button
               label={config.enabled ? 'Diffusion : Active' : 'Diffusion : Coupée'}
@@ -599,9 +603,10 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
               r{revision} · {config.timezone}
             </Text>
           </View>
+          )}
 
           <View style={s.tabsBar}>
-            {TABS.map(([key, label]) => (
+            {TABS.filter(([key]) => canManage || key === 'overview').map(([key, label]) => (
               <Button
                 key={key}
                 label={label}
@@ -653,7 +658,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
                   <Text style={[s.heading, { marginTop: 0, flex: 1 }]}>
                     Supervision temps réel par écran
                   </Text>
-                  <Button label="Gérer les écrans" onPress={() => setTab('displays')} />
+                  {canManage && <Button label="Gérer les écrans" onPress={() => setTab('displays')} />}
                 </View>
                 {config.displays.length === 0 ? (
                   <Text style={s.muted}>Aucun écran configuré.</Text>
@@ -700,7 +705,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             </View>
           )}
 
-          {tab === 'playlists' && (
+          {canManage && tab === 'playlists' && (
             <>
               {!playlist ? (
                 <View style={s.card}>
@@ -860,7 +865,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             </>
           )}
 
-          {tab === 'displays' && (
+          {canManage && tab === 'displays' && (
             <SignageDisplaysPanel
               config={config}
               activePlaylist={playlist}
@@ -873,7 +878,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             />
           )}
 
-          {tab === 'media' && (
+          {canManage && tab === 'media' && (
             <SignageMediaPanel
               config={config}
               activePlaylist={playlist}
@@ -900,7 +905,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             />
           )}
 
-          {tab === 'campaigns' && (
+          {canManage && tab === 'campaigns' && (
             <SignageCampaignsPanel
               config={config}
               activePlaylist={playlist}
@@ -912,7 +917,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             />
           )}
 
-          {tab === 'cache' && (
+          {canManage && tab === 'cache' && (
             <SignageCachePanel
               config={config}
               cacheStats={cacheStats}
@@ -925,7 +930,7 @@ export function SignageScreen({ visible, sessionToken, device }: SignageProps) {
             />
           )}
 
-          {tab === 'settings' && (
+          {canManage && tab === 'settings' && (
             <SignageSettingsPanel
               config={config}
               auditEntries={auditEntries}
