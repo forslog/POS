@@ -2293,7 +2293,7 @@ pub async fn create_pos_return(
         .execute(&mut *tx)
         .await;
         match updated {
-            Ok(result) if result.rows_affected() == 1 => {},
+            Ok(result) if result.rows_affected() == 1 => {}
             Ok(_) => {
                 return json_error(
                     StatusCode::CONFLICT,
