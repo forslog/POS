@@ -9,6 +9,10 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 
+fn default_max_stores() -> u32 {
+    1
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenseTerm {
@@ -35,6 +39,9 @@ pub struct LicenseClaims {
     pub deployment_mode: DeploymentMode,
     pub max_servers: u32,
     pub max_terminals: u32,
+    #[serde(default = "default_max_stores")]
+    pub max_stores: u32,
+    /// Deprecated compatibility claim. Customer accounts now own exactly one organization.
     pub max_organizations: u32,
     pub issued_at: i64,
     pub not_before: i64,
@@ -88,6 +95,7 @@ pub struct LicenseStatusSnapshot {
     pub deployment_mode: Option<DeploymentMode>,
     pub max_servers: Option<u32>,
     pub max_terminals: Option<u32>,
+    pub max_stores: Option<u32>,
     pub max_organizations: Option<u32>,
     pub expires_at: Option<i64>,
     pub offline_valid_until: Option<i64>,
@@ -273,6 +281,7 @@ impl LicenseRuntime {
             deployment_mode: None,
             max_servers: None,
             max_terminals: None,
+            max_stores: None,
             max_organizations: None,
             expires_at: None,
             offline_valid_until: None,
@@ -322,7 +331,8 @@ impl LicenseRuntime {
                 deployment_mode: Some(claims.deployment_mode),
                 max_servers: Some(claims.max_servers),
                 max_terminals: Some(claims.max_terminals),
-                max_organizations: Some(claims.max_organizations),
+                max_stores: Some(claims.max_stores),
+                max_organizations: Some(1),
                 expires_at: claims.expires_at,
                 offline_valid_until: Some(claims.offline_valid_until),
                 modules: claims.modules,
@@ -400,7 +410,7 @@ pub fn verify_signed_license(
     if claims.challenge_nonce != expected_challenge_nonce {
         bail!("La demande d'activation ne correspond pas à cette licence");
     }
-    if claims.max_servers == 0 || claims.max_terminals == 0 || claims.max_organizations == 0 {
+    if claims.max_servers == 0 || claims.max_terminals == 0 || claims.max_stores == 0 || claims.max_organizations == 0 {
         bail!("Les quotas de licence doivent être strictement positifs");
     }
     match &claims.deployment_mode {
@@ -461,7 +471,8 @@ mod tests {
             deployment_mode: DeploymentMode::MultiPost,
             max_servers: 1,
             max_terminals: 5,
-            max_organizations: 3,
+            max_stores: 3,
+            max_organizations: 1,
             issued_at: 1_800_000_000,
             not_before: 1_800_000_000,
             expires_at: None,
@@ -620,6 +631,7 @@ mod tests {
             deployment_mode: DeploymentMode::SinglePost,
             max_servers: 1,
             max_terminals: 1,
+            max_stores: 1,
             max_organizations: 1,
             issued_at: 1_900_000_000,
             not_before: 1_900_000_000,
