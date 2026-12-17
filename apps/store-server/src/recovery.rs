@@ -202,7 +202,9 @@ pub fn compute_payload_checksum(payload: &BackupPayload) -> anyhow::Result<Strin
 
 pub fn verify_backup_envelope(envelope: &BackupEnvelope) -> Result<BackupVerifySummary, String> {
     if envelope.payload.schema_version != 1 {
-        return Err("Version de sauvegarde non prise en charge (schema_version = 1 requis).".into());
+        return Err(
+            "Version de sauvegarde non prise en charge (schema_version = 1 requis).".into(),
+        );
     }
     let expected = compute_payload_checksum(&envelope.payload)
         .map_err(|e| format!("Sérialisation de vérification impossible : {e}"))?;
@@ -284,13 +286,15 @@ pub async fn export_backup(
     .await
     .map(|rows| {
         rows.into_iter()
-            .map(|(id, store_id, name, is_default, is_active)| BackupWarehouse {
-                id,
-                store_id,
-                name,
-                is_default,
-                is_active,
-            })
+            .map(
+                |(id, store_id, name, is_default, is_active)| BackupWarehouse {
+                    id,
+                    store_id,
+                    name,
+                    is_default,
+                    is_active,
+                },
+            )
             .collect()
     })
     .unwrap_or_default();
@@ -304,13 +308,15 @@ pub async fn export_backup(
     .await
     .map(|rows| {
         rows.into_iter()
-            .map(|(id, store_id, name, is_default, is_active)| BackupRegister {
-                id,
-                store_id,
-                name,
-                is_default,
-                is_active,
-            })
+            .map(
+                |(id, store_id, name, is_default, is_active)| BackupRegister {
+                    id,
+                    store_id,
+                    name,
+                    is_default,
+                    is_active,
+                },
+            )
             .collect()
     })
     .unwrap_or_default();
@@ -366,7 +372,19 @@ pub async fn export_backup(
     })
     .unwrap_or_default();
 
-    let suppliers = sqlx::query_as::<_, (Uuid, String, String, String, String, String, Option<String>, bool)>(
+    let suppliers = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            bool,
+        ),
+    >(
         "SELECT id, name, contact_name, phone, email, wilaya, nif, is_active
          FROM pos_local_suppliers WHERE organization_id = $1 ORDER BY name",
     )
@@ -391,7 +409,18 @@ pub async fn export_backup(
 
     let stock_movements = sqlx::query_as::<
         _,
-        (Uuid, Uuid, Uuid, f64, String, String, String, String, String, String),
+        (
+            Uuid,
+            Uuid,
+            Uuid,
+            f64,
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+        ),
     >(
         "SELECT id, warehouse_id, product_id, delta, reason, reference_type, reference_id,
                 actor_uid, idempotency_key,

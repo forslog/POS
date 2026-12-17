@@ -1,7 +1,10 @@
 use std::{collections::BTreeMap, env, path::PathBuf};
 
 use anyhow::{bail, Context, Result};
-use base64::{engine::general_purpose::{STANDARD as BASE64, URL_SAFE_NO_PAD}, Engine as _};
+use base64::{
+    engine::general_purpose::{STANDARD as BASE64, URL_SAFE_NO_PAD},
+    Engine as _,
+};
 use ed25519_dalek::{Signature, VerifyingKey};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -149,7 +152,11 @@ impl LicenseRuntime {
                 if saved.device_key_fingerprint.len() != 64 {
                     bail!("Empreinte matérielle de licence invalide");
                 }
-                if saved.pending_challenge.as_ref().is_some_and(|c| c.nonce.trim().is_empty()) {
+                if saved
+                    .pending_challenge
+                    .as_ref()
+                    .is_some_and(|c| c.nonce.trim().is_empty())
+                {
                     saved.pending_challenge = None;
                 }
                 saved
@@ -271,7 +278,10 @@ impl LicenseRuntime {
             offline_valid_until: None,
             modules: Vec::new(),
             message: if self.public_keys.is_empty() {
-                Some("Aucune clé publique d'éditeur configurée (POS_LICENSE_PUBLIC_KEYS).".to_string())
+                Some(
+                    "Aucune clé publique d'éditeur configurée (POS_LICENSE_PUBLIC_KEYS)."
+                        .to_string(),
+                )
             } else {
                 None
             },
@@ -575,7 +585,8 @@ mod tests {
 
     #[tokio::test]
     async fn license_runtime_persists_challenge_activates_signed_envelope_and_survives_reload() {
-        let path = std::env::temp_dir().join(format!("pos-license-runtime-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("pos-license-runtime-{}.json", std::process::id()));
         let signing_key = SigningKey::generate(&mut OsRng);
         let key_id = "founder-key-1".to_string();
         let keys = BTreeMap::from([(
@@ -643,4 +654,3 @@ mod tests {
         let _ = tokio::fs::remove_file(path).await;
     }
 }
-

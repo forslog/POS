@@ -252,7 +252,10 @@ pub async fn ack_outbox_event(
     }
 
     let action = input.result.trim().to_ascii_lowercase();
-    if !matches!(action.as_str(), "acked" | "conflict" | "retry" | "dead_letter") {
+    if !matches!(
+        action.as_str(),
+        "acked" | "conflict" | "retry" | "dead_letter"
+    ) {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_ack_result",

@@ -472,8 +472,11 @@ pub async fn scan_product(
         })
         .collect();
 
-    let matched = resolve_product_from_scan(&domain_products, &query.code)
-        .and_then(|found| all_with_stock.into_iter().find(|p| p.id.to_string() == found.id));
+    let matched = resolve_product_from_scan(&domain_products, &query.code).and_then(|found| {
+        all_with_stock
+            .into_iter()
+            .find(|p| p.id.to_string() == found.id)
+    });
 
     (
         StatusCode::OK,
@@ -780,7 +783,11 @@ pub async fn update_product(
             );
         }
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Article introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Article introuvable.",
+        );
     };
 
     if let Some(expected_version) = input.expected_version {
@@ -1046,7 +1053,19 @@ pub async fn list_stock(
 
     let movement_rows = sqlx::query_as::<
         _,
-        (Uuid, Uuid, String, String, f64, String, String, String, String, String, String),
+        (
+            Uuid,
+            Uuid,
+            String,
+            String,
+            f64,
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+        ),
     >(
         "SELECT m.id, m.product_id, p.sku, p.name, m.delta, m.reason, m.reference_type,
                 m.reference_id, m.actor_uid, m.idempotency_key,
@@ -1473,7 +1492,13 @@ pub async fn start_stock_count(
     .bind(scope.organization_id)
     .bind(scope.store_id)
     .bind(scope.default_warehouse_id)
-    .bind(input.notes.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        input
+            .notes
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(actor.user_id)
     .bind(actor.user_id.to_string())
     .execute(&mut *tx)
@@ -1578,10 +1603,18 @@ pub async fn record_stock_count_line(
         Err(resp) => return resp,
     };
     let Ok(count_id) = Uuid::from_str(&raw_count_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_count_id", "Identifiant inventaire invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_count_id",
+            "Identifiant inventaire invalide.",
+        );
     };
     if !input.counted_quantity.is_finite() || input.counted_quantity < 0.0 {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_quantity", "Quantité comptée invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_quantity",
+            "Quantité comptée invalide.",
+        );
     }
 
     let updated = sqlx::query(
@@ -1600,7 +1633,13 @@ pub async fn record_stock_count_line(
     .bind(scope.store_id)
     .bind(count_id)
     .bind(input.counted_quantity)
-    .bind(input.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        input
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(input.product_id)
     .execute(&state.pool)
     .await;
@@ -1645,7 +1684,11 @@ pub async fn finalize_stock_count(
         Err(resp) => return resp,
     };
     let Ok(count_id) = Uuid::from_str(&raw_count_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_count_id", "Identifiant inventaire invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_count_id",
+            "Identifiant inventaire invalide.",
+        );
     };
 
     let mut tx = match state.pool.begin().await {
@@ -1681,7 +1724,11 @@ pub async fn finalize_stock_count(
             );
         }
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Inventaire introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Inventaire introuvable.",
+        );
     };
 
     if status != "in_progress" {
@@ -1849,7 +1896,11 @@ pub async fn cancel_stock_count(
         Err(resp) => return resp,
     };
     let Ok(count_id) = Uuid::from_str(&raw_count_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_count_id", "Identifiant inventaire invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_count_id",
+            "Identifiant inventaire invalide.",
+        );
     };
 
     let res = sqlx::query(
@@ -1864,10 +1915,16 @@ pub async fn cancel_stock_count(
     .await;
 
     match res {
-        Ok(done) if done.rows_affected() > 0 => {
-            (StatusCode::OK, Json(serde_json::json!({ "status": "cancelled" }))).into_response()
-        }
-        Ok(_) => json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Inventaire actif introuvable."),
+        Ok(done) if done.rows_affected() > 0 => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "status": "cancelled" })),
+        )
+            .into_response(),
+        Ok(_) => json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Inventaire actif introuvable.",
+        ),
         Err(error) => json_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "database_unavailable",
@@ -1897,7 +1954,19 @@ pub async fn list_suppliers(
         Err(resp) => return resp,
     };
 
-    let rows = sqlx::query_as::<_, (Uuid, String, String, String, String, String, Option<String>, bool)>(
+    let rows = sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            bool,
+        ),
+    >(
         "SELECT id, name, contact_name, phone, email, wilaya, nif, is_active
          FROM pos_local_suppliers
          WHERE organization_id = $1
@@ -2197,10 +2266,20 @@ pub async fn create_purchase_order(
         .ok()
         .flatten();
         let Some((name, sku)) = prod else {
-            return json_error(StatusCode::NOT_FOUND, "ERR_PRODUCT_NOT_FOUND", "Article introuvable.");
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_PRODUCT_NOT_FOUND",
+                "Article introuvable.",
+            );
         };
         total_cost_minor += (line.unit_cost_minor as f64 * line.quantity).round() as i64;
-        resolved_lines.push((line.product_id, name, sku, line.quantity, line.unit_cost_minor));
+        resolved_lines.push((
+            line.product_id,
+            name,
+            sku,
+            line.quantity,
+            line.unit_cost_minor,
+        ));
     }
 
     let po_id = Uuid::new_v4();
@@ -2306,7 +2385,11 @@ pub async fn receive_purchase_order_handler(
         Err(resp) => return resp,
     };
     let Ok(po_id) = Uuid::from_str(&raw_po_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_po_id", "Identifiant bon d'achat invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_po_id",
+            "Identifiant bon d'achat invalide.",
+        );
     };
 
     let device_id = headers
@@ -2330,7 +2413,18 @@ pub async fn receive_purchase_order_handler(
 
     let po_row = sqlx::query_as::<
         _,
-        (Uuid, String, Uuid, Uuid, Uuid, String, String, i64, String, String),
+        (
+            Uuid,
+            String,
+            Uuid,
+            Uuid,
+            Uuid,
+            String,
+            String,
+            i64,
+            String,
+            String,
+        ),
     >(
         "SELECT id, po_number, store_id, warehouse_id, supplier_id, supplier_name, status,
                 total_cost_minor, created_by_uid,
@@ -2355,7 +2449,11 @@ pub async fn receive_purchase_order_handler(
             );
         }
     }) else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Bon de commande introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Bon de commande introuvable.",
+        );
     };
 
     let line_rows = sqlx::query_as::<_, (Uuid, Uuid, String, String, f64, f64, i64)>(
@@ -2434,7 +2532,9 @@ pub async fn receive_purchase_order_handler(
         Err(domain_err) => return domain_error_response(domain_err),
     };
 
-    let partial_lines = body.and_then(|Json(req)| req.lines).filter(|v| !v.is_empty());
+    let partial_lines = body
+        .and_then(|Json(req)| req.lines)
+        .filter(|v| !v.is_empty());
     let mut movement_counter = 0_usize;
     let mut all_fully_received = true;
 
@@ -2502,7 +2602,9 @@ pub async fn receive_purchase_order_handler(
         .bind(&r.1)
         .bind(actor.user_id)
         .bind(actor.user_id.to_string())
-        .bind(format!("po-rcpt-{po_id}-{pid}-{now_secs}-{movement_counter}"))
+        .bind(format!(
+            "po-rcpt-{po_id}-{pid}-{now_secs}-{movement_counter}"
+        ))
         .execute(&mut *tx)
         .await;
 

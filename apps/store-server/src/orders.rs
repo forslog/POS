@@ -106,10 +106,7 @@ async fn load_zones_for_store(
     organization_id: Uuid,
     store_id: Uuid,
 ) -> Result<Vec<DeliveryZone>, sqlx::Error> {
-    let rows = sqlx::query_as::<
-        _,
-        (Uuid, String, String, i64, Option<i64>, i64, String, bool),
-    >(
+    let rows = sqlx::query_as::<_, (Uuid, String, String, i64, Option<i64>, i64, String, bool)>(
         "SELECT id, wilaya, commune, fee_minor, free_threshold_minor, min_order_minor,
                 estimated_delay_label, is_active
          FROM pos_local_delivery_zones
@@ -327,10 +324,9 @@ pub async fn upsert_delivery_zone_handler(
         }
     };
 
-    let existing_zones =
-        load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
-            .await
-            .unwrap_or_default();
+    let existing_zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
+        .await
+        .unwrap_or_default();
 
     let now_secs = unix_seconds_now();
     let res = match upsert_delivery_zone(UpsertDeliveryZoneInput {
@@ -429,8 +425,7 @@ pub async fn list_orders(
         Err(resp) => return resp,
     };
 
-    let can_view_orders =
-        has_permission(Some(&scope.member), Permission::OrdersView);
+    let can_view_orders = has_permission(Some(&scope.member), Permission::OrdersView);
     let actor_uid = actor.user_id.to_string();
 
     let ids = sqlx::query_scalar::<_, Uuid>(
@@ -519,8 +514,13 @@ pub async fn create_order(
     .await
     {
         drop(tx);
-        if let Ok(Some(existing)) =
-            load_order_by_id(&state.pool, scope.organization_id, scope.store_id, existing_id).await
+        if let Ok(Some(existing)) = load_order_by_id(
+            &state.pool,
+            scope.organization_id,
+            scope.store_id,
+            existing_id,
+        )
+        .await
         {
             return (StatusCode::OK, Json(existing)).into_response();
         }
@@ -534,7 +534,22 @@ pub async fn create_order(
     for item in &input.items {
         let row = sqlx::query_as::<
             _,
-            (Uuid, String, String, String, String, String, String, String, i64, i64, i64, bool, bool, i64),
+            (
+                Uuid,
+                String,
+                String,
+                String,
+                String,
+                String,
+                String,
+                String,
+                i64,
+                i64,
+                i64,
+                bool,
+                bool,
+                i64,
+            ),
         >(
             "SELECT id, sku, barcode, name, name_ar, category, description, unit,
                     unit_price_minor, cost_price_minor, tax_bps, allow_offline_sale,
@@ -754,19 +769,27 @@ pub async fn transition_order_handler(
         _ => Permission::OrdersView,
     };
 
-    let scope = match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[required_perm]).await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[required_perm]).await {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
     let Ok(order_id) = Uuid::from_str(&raw_order_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_order_id", "Identifiant commande invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_order_id",
+            "Identifiant commande invalide.",
+        );
     };
 
     let Ok(Some(order)) =
         load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Commande introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Commande introuvable.",
+        );
     };
 
     let prev_status = order.order_status;
@@ -868,12 +891,18 @@ pub async fn transition_order_handler(
                 return json_error(
                     StatusCode::CONFLICT,
                     "ERR_INSUFFICIENT_STOCK",
-                    &format!("Stock insuffisant pour réserver la commande (disponible : {available})."),
+                    &format!(
+                        "Stock insuffisant pour réserver la commande (disponible : {available})."
+                    ),
                 );
             }
 
             let (delta, reason, mov_key) = if should_reserve {
-                (-*qty, "web_reservation", format!("ord-res-{order_id}-{pid}"))
+                (
+                    -*qty,
+                    "web_reservation",
+                    format!("ord-res-{order_id}-{pid}"),
+                )
             } else {
                 (*qty, "web_release", format!("ord-rel-{order_id}-{pid}"))
             };
@@ -912,13 +941,14 @@ pub async fn transition_order_handler(
         }
     }
 
-    let next_payment_status = if matches!(next_status, OrderStatus::Cancelled | OrderStatus::Rejected)
-        && order.payment_status == PaymentStatus::PendingCollection
-    {
-        "cancelled"
-    } else {
-        order.payment_status.as_str()
-    };
+    let next_payment_status =
+        if matches!(next_status, OrderStatus::Cancelled | OrderStatus::Rejected)
+            && order.payment_status == PaymentStatus::PendingCollection
+        {
+            "cancelled"
+        } else {
+            order.payment_status.as_str()
+        };
 
     let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
     let _ = sqlx::query(
@@ -998,19 +1028,27 @@ pub async fn transition_delivery_handler(
     } else {
         Permission::DeliveriesUpdateStatus
     };
-    let scope = match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[required_perm]).await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[required_perm]).await {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
     let Ok(order_id) = Uuid::from_str(&raw_order_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_order_id", "Identifiant commande invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_order_id",
+            "Identifiant commande invalide.",
+        );
     };
 
     let Ok(Some(mut order)) =
         load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Commande introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Commande introuvable.",
+        );
     };
 
     if next_status == DeliveryStatus::Assigned {
@@ -1227,7 +1265,11 @@ pub async fn record_cod_handler(
         Err(resp) => return resp,
     };
     let Ok(order_id) = Uuid::from_str(&raw_order_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_order_id", "Identifiant commande invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_order_id",
+            "Identifiant commande invalide.",
+        );
     };
 
     let idempotency_key = input.idempotency_key.trim().to_string();
@@ -1250,7 +1292,11 @@ pub async fn record_cod_handler(
     let Ok(Some(order)) =
         load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "ERR_NOT_FOUND", "Commande introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "ERR_NOT_FOUND",
+            "Commande introuvable.",
+        );
     };
 
     let mut tx = match state.pool.begin().await {

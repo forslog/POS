@@ -12,7 +12,9 @@ use pos_core::{
         ProcessReturnStepInput, ReturnRequestItem,
     },
     reports::compute_session_z_report,
-    rules::{attempt_mutate_finalized_sale, finalize_pos_sale, FinalizePosSaleInput, FinalizePosSaleItem},
+    rules::{
+        attempt_mutate_finalized_sale, finalize_pos_sale, FinalizePosSaleInput, FinalizePosSaleItem,
+    },
     types::{
         InspectionCondition, PaymentMethod, Permission, Product, RegisterSession,
         RegisterSessionStatus, ReturnLine, ReturnRecord, ReturnSourceType, ReturnStatus, Sale,
@@ -390,17 +392,13 @@ pub async fn get_current_register(
     Extension(actor): Extension<AuthenticatedActor>,
     Path(raw_store_id): Path<String>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     let register_name = sqlx::query_scalar::<_, String>(
         "SELECT name FROM pos_local_registers WHERE organization_id = $1 AND id = $2",
@@ -479,17 +477,13 @@ pub async fn open_register(
     Path(raw_store_id): Path<String>,
     Json(input): Json<OpenRegisterInput>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     if input.opening_cash_minor < 0 {
         return json_error(
@@ -634,17 +628,13 @@ pub async fn close_register(
     Path(raw_store_id): Path<String>,
     Json(input): Json<CloseRegisterInput>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     if input.closing_cash_minor < 0 {
         return json_error(
@@ -1039,8 +1029,7 @@ pub async fn get_session_z_report(
     };
 
     let dto = map_session_row(row);
-    let sales = match load_sales_for_session(&state.pool, scope.organization_id, session_id).await
-    {
+    let sales = match load_sales_for_session(&state.pool, scope.organization_id, session_id).await {
         Ok(sales) => sales,
         Err(error) => {
             return json_error(
@@ -1384,10 +1373,12 @@ pub async fn finalize_sale(
         .items
         .iter()
         .filter_map(|item| {
-            product_map.get(&item.product_id).map(|product| FinalizePosSaleItem {
-                product: product.clone(),
-                quantity: item.quantity,
-            })
+            product_map
+                .get(&item.product_id)
+                .map(|product| FinalizePosSaleItem {
+                    product: product.clone(),
+                    quantity: item.quantity,
+                })
         })
         .collect();
 
@@ -1625,8 +1616,12 @@ pub async fn list_sales(
         Err(resp) => return resp,
     };
 
-    let can_view_all =
-        has_any_store_permission(&actor, scope.organization_id, scope.store_id, &[Permission::SalesViewAll]);
+    let can_view_all = has_any_store_permission(
+        &actor,
+        scope.organization_id,
+        scope.store_id,
+        &[Permission::SalesViewAll],
+    );
     let limit = query.limit.unwrap_or(40).clamp(1, 200);
 
     let rows = sqlx::query_as::<
@@ -1725,11 +1720,19 @@ pub async fn get_sale_receipt(
 
     let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, sale_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "sale_not_found",
+            "Vente introuvable.",
+        );
     };
 
-    let can_view_all =
-        has_any_store_permission(&actor, scope.organization_id, scope.store_id, &[Permission::SalesViewAll]);
+    let can_view_all = has_any_store_permission(
+        &actor,
+        scope.organization_id,
+        scope.store_id,
+        &[Permission::SalesViewAll],
+    );
     if !can_view_all && sale.cashier_uid != actor.user_id.to_string() {
         return json_error(
             StatusCode::FORBIDDEN,
@@ -1767,7 +1770,11 @@ pub async fn reject_sale_mutation(
     };
     let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, sale_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "sale_not_found",
+            "Vente introuvable.",
+        );
     };
 
     match attempt_mutate_finalized_sale(&sale, &scope.member) {
@@ -1937,7 +1944,8 @@ pub async fn create_pos_return(
         Err(resp) => return resp,
     };
 
-    let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, input.source_sale_id).await
+    let Ok(Some(sale)) =
+        load_sale_with_lines(&state.pool, scope.organization_id, input.source_sale_id).await
     else {
         return json_error(
             StatusCode::NOT_FOUND,
@@ -1966,7 +1974,10 @@ pub async fn create_pos_return(
 
     // Serialize concurrent return requests against the same sale
     let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 2))")
-        .bind(format!("ret:{}:{}", scope.organization_id, input.source_sale_id))
+        .bind(format!(
+            "ret:{}:{}",
+            scope.organization_id, input.source_sale_id
+        ))
         .execute(&mut *tx)
         .await;
 
@@ -2080,7 +2091,9 @@ pub async fn create_pos_return(
     };
 
     let mut restock_movements = Vec::new();
-    if input.restock.unwrap_or(condition == InspectionCondition::Resellable)
+    if input
+        .restock
+        .unwrap_or(condition == InspectionCondition::Resellable)
         && condition == InspectionCondition::Resellable
     {
         match process_return_step(ProcessReturnStepInput {

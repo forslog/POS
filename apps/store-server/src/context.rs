@@ -43,11 +43,19 @@ pub fn json_error(status: StatusCode, code: &str, message: &str) -> Response {
 
 pub fn domain_error_response(err: DomainError) -> Response {
     let status = match err.code {
-        "ERR_FORBIDDEN" | "ERR_STORE_SCOPE" | "ERR_COURIER_SCOPE" | "ERR_DISCOUNT_FORBIDDEN"
-        | "ERR_SALE_IMMUTABLE" | "ERR_APPROVAL_REQUIRED" => StatusCode::FORBIDDEN,
+        "ERR_FORBIDDEN"
+        | "ERR_STORE_SCOPE"
+        | "ERR_COURIER_SCOPE"
+        | "ERR_DISCOUNT_FORBIDDEN"
+        | "ERR_SALE_IMMUTABLE"
+        | "ERR_APPROVAL_REQUIRED" => StatusCode::FORBIDDEN,
         "ERR_NOT_FOUND" | "ERR_LINE_NOT_FOUND" | "ERR_NO_OPEN_SESSION" => StatusCode::NOT_FOUND,
-        "ERR_IDEMPOTENCY_CONFLICT" | "ERR_DUPLICATE_SKU" | "ERR_DUPLICATE_BARCODE"
-        | "ERR_DUPLICATE_ZONE" | "ERR_PO_ALREADY_RECEIVED" | "ERR_PO_CANCELLED"
+        "ERR_IDEMPOTENCY_CONFLICT"
+        | "ERR_DUPLICATE_SKU"
+        | "ERR_DUPLICATE_BARCODE"
+        | "ERR_DUPLICATE_ZONE"
+        | "ERR_PO_ALREADY_RECEIVED"
+        | "ERR_PO_CANCELLED"
         | "ERR_INSUFFICIENT_STOCK" => StatusCode::CONFLICT,
         _ => StatusCode::UNPROCESSABLE_ENTITY,
     };
@@ -174,7 +182,9 @@ pub async fn resolve_store_scope(
         ));
     }
 
-    if !required_any.is_empty() && !has_any_store_permission(actor, organization_id, store_id, required_any) {
+    if !required_any.is_empty()
+        && !has_any_store_permission(actor, organization_id, store_id, required_any)
+    {
         return Err(json_error(
             StatusCode::FORBIDDEN,
             "ERR_FORBIDDEN",

@@ -905,7 +905,11 @@ pub async fn logout(
     )
     .await;
 
-    (StatusCode::OK, Json(serde_json::json!({ "status": "logged_out" }))).into_response()
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "status": "logged_out" })),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -1397,12 +1401,14 @@ pub async fn list_organizations(
                 .filter(|(store_id, s_org_id, _, _)| {
                     *s_org_id == org_id && actor.can_access_store(org_id, *store_id)
                 })
-                .map(|(store_id, s_org_id, store_name, is_active)| LocalStoreSummary {
-                    id: *store_id,
-                    organization_id: *s_org_id,
-                    name: store_name.clone(),
-                    is_active: *is_active,
-                })
+                .map(
+                    |(store_id, s_org_id, store_name, is_active)| LocalStoreSummary {
+                        id: *store_id,
+                        organization_id: *s_org_id,
+                        name: store_name.clone(),
+                        is_active: *is_active,
+                    },
+                )
                 .collect();
             LocalOrganizationSummary {
                 id: org_id,
@@ -1664,11 +1670,7 @@ pub async fn create_user(
     }
 
     let Some(role) = parse_role(&input.role) else {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_role",
-            "Rôle inconnu.",
-        );
+        return api_error(StatusCode::BAD_REQUEST, "invalid_role", "Rôle inconnu.");
     };
 
     if !can_assign_role(actor.is_org_owner(input.organization_id), role) {
@@ -2557,7 +2559,10 @@ mod tests {
         assert!(hash.starts_with("$argon2id$"));
         assert!(verify_password(&hash, "SecurePos2026!"));
         assert!(!verify_password(&hash, "WrongPassword2026!"));
-        assert!(!verify_password("$argon2i$v=19$m=19456,t=2,p=1$abc$def", "SecurePos2026!"));
+        assert!(!verify_password(
+            "$argon2i$v=19$m=19456,t=2,p=1$abc$def",
+            "SecurePos2026!"
+        ));
     }
 
     #[test]

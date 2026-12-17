@@ -320,7 +320,11 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Readiness
         status,
         Json(ReadinessResponse {
             status: if ready { "ready" } else { "not_ready" },
-            database: if db_connected { "connected" } else { "unavailable" },
+            database: if db_connected {
+                "connected"
+            } else {
+                "unavailable"
+            },
             migrations,
         }),
     )
@@ -329,7 +333,13 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Readiness
 async fn license_status(State(state): State<AppState>) -> Json<license::LicenseStatusSnapshot> {
     let installation_id = state.installation.snapshot().installation_id;
     let now_unix = context::unix_seconds_now() as i64;
-    Json(state.license.lock().await.status(&installation_id, now_unix))
+    Json(
+        state
+            .license
+            .lock()
+            .await
+            .status(&installation_id, now_unix),
+    )
 }
 
 async fn issue_license_challenge(
@@ -367,11 +377,11 @@ async fn activate_license(
     {
         return Err((
             StatusCode::FORBIDDEN,
-            "Permission store.manage ou users.manage requise pour activer une licence."
-                .to_string(),
+            "Permission store.manage ou users.manage requise pour activer une licence.".to_string(),
         ));
     }
-    let envelope_bytes = if let Some(raw_str) = input.get("envelope_json").and_then(|v| v.as_str()) {
+    let envelope_bytes = if let Some(raw_str) = input.get("envelope_json").and_then(|v| v.as_str())
+    {
         raw_str.as_bytes().to_vec()
     } else if let Some(obj) = input.get("envelope") {
         serde_json::to_vec(obj).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
@@ -962,10 +972,7 @@ fn app(state: AppState) -> Router {
             post(auth::revoke_user_sessions),
         )
         .route("/api/v1/auth/memberships", post(auth::upsert_membership))
-        .route(
-            "/api/v1/auth/password/reset/issue",
-            post(auth::issue_reset),
-        )
+        .route("/api/v1/auth/password/reset/issue", post(auth::issue_reset))
         .route("/api/v1/auth/audit", get(auth::list_auth_audit))
         .route("/api/v1/license/challenge", post(issue_license_challenge))
         .route("/api/v1/license/activate", post(activate_license))
@@ -1001,9 +1008,18 @@ fn app(state: AppState) -> Router {
             get(auth::check_store_access),
         )
         // POS Register & Sales & Returns
-        .route("/api/v1/stores/{store_id}/register", get(pos::get_current_register))
-        .route("/api/v1/stores/{store_id}/register/open", post(pos::open_register))
-        .route("/api/v1/stores/{store_id}/register/close", post(pos::close_register))
+        .route(
+            "/api/v1/stores/{store_id}/register",
+            get(pos::get_current_register),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/register/open",
+            post(pos::open_register),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/register/close",
+            post(pos::close_register),
+        )
         .route(
             "/api/v1/stores/{store_id}/register/sessions",
             get(pos::list_register_sessions),
@@ -1031,13 +1047,19 @@ fn app(state: AppState) -> Router {
             "/api/v1/stores/{store_id}/products",
             get(catalog::list_products).post(catalog::create_product),
         )
-        .route("/api/v1/stores/{store_id}/products/scan", get(catalog::scan_product))
+        .route(
+            "/api/v1/stores/{store_id}/products/scan",
+            get(catalog::scan_product),
+        )
         .route(
             "/api/v1/stores/{store_id}/products/{product_id}",
             patch(catalog::update_product),
         )
         .route("/api/v1/stores/{store_id}/stock", get(catalog::list_stock))
-        .route("/api/v1/stores/{store_id}/stock/adjust", post(catalog::adjust_stock))
+        .route(
+            "/api/v1/stores/{store_id}/stock/adjust",
+            post(catalog::adjust_stock),
+        )
         .route(
             "/api/v1/stores/{store_id}/stock-counts",
             get(catalog::list_stock_counts).post(catalog::start_stock_count),
@@ -1143,10 +1165,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/license/status", get(license_status))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
-        .route(
-            "/api/v1/auth/bootstrap-status",
-            get(auth::bootstrap_status),
-        )
+        .route("/api/v1/auth/bootstrap-status", get(auth::bootstrap_status))
         .route("/api/v1/auth/bootstrap", post(auth::bootstrap_owner))
         .route("/api/v1/auth/login", post(auth::login))
         .route(
@@ -1195,7 +1214,10 @@ async fn main() -> anyhow::Result<()> {
         };
         db::validate_migration_and_runtime_separation(migration_url, &config.database_url)?;
         let count = db::run_migrations(migration_url, &config.app_role).await?;
-        eprintln!("Applied/verified {count} local PostgreSQL migrations (runtime role: {}).", config.app_role);
+        eprintln!(
+            "Applied/verified {count} local PostgreSQL migrations (runtime role: {}).",
+            config.app_role
+        );
         if migrate_only {
             return Ok(());
         }
@@ -1648,9 +1670,12 @@ mod tests {
                 .expect("installation identity"),
         );
         let license = Arc::new(Mutex::new(
-            license::LicenseRuntime::load(root.join("license.json"), std::collections::BTreeMap::new())
-                .await
-                .expect("license runtime"),
+            license::LicenseRuntime::load(
+                root.join("license.json"),
+                std::collections::BTreeMap::new(),
+            )
+            .await
+            .expect("license runtime"),
         ));
         let state = AppState {
             pool,
@@ -1709,13 +1734,19 @@ mod tests {
             ("POST", "/api/v1/auth/logout"),
             ("POST", "/api/v1/auth/password/change"),
             ("GET", "/api/v1/auth/organizations"),
-            ("GET", "/api/v1/auth/users?organization_id=00000000-0000-0000-0000-000000000000"),
+            (
+                "GET",
+                "/api/v1/auth/users?organization_id=00000000-0000-0000-0000-000000000000",
+            ),
             ("POST", "/api/v1/auth/users"),
             ("POST", "/api/v1/auth/users/status"),
             ("POST", "/api/v1/auth/users/revoke-sessions"),
             ("POST", "/api/v1/auth/memberships"),
             ("POST", "/api/v1/auth/password/reset/issue"),
-            ("GET", "/api/v1/auth/audit?organization_id=00000000-0000-0000-0000-000000000000"),
+            (
+                "GET",
+                "/api/v1/auth/audit?organization_id=00000000-0000-0000-0000-000000000000",
+            ),
         ] {
             let response = router
                 .clone()
@@ -1770,7 +1801,10 @@ mod tests {
             .unwrap();
         // Recovery routes skip entitlement_business_gate so owners can export/restore even after demo expires,
         // reaching device_gate (401) rather than 423 LOCKED.
-        assert_eq!(recovery_requires_device_auth.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            recovery_requires_device_auth.status(),
+            StatusCode::UNAUTHORIZED
+        );
 
         let license_status_resp = router
             .oneshot(
