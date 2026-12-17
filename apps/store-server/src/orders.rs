@@ -1016,25 +1016,24 @@ pub async fn transition_order_handler(
         }
     }
 
-    let order = match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id)
-        .await
-    {
-        Ok(Some(ord)) => ord,
-        Ok(None) => {
-            return json_error(
-                StatusCode::NOT_FOUND,
-                "ERR_NOT_FOUND",
-                "Commande introuvable.",
-            );
-        }
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "database_unavailable",
-                &format!("Chargement commande impossible : {error}"),
-            );
-        }
-    };
+    let order =
+        match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id).await {
+            Ok(Some(ord)) => ord,
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_NOT_FOUND",
+                    "Commande introuvable.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Chargement commande impossible : {error}"),
+                );
+            }
+        };
 
     let prev_status = order.order_status;
     let now_secs = unix_seconds_now();
@@ -2558,30 +2557,17 @@ mod tests {
 
     #[test]
     fn courier_scope_rejects_unassigned_orders_for_courier_role() {
-        assert!(ensure_courier_order_scope(
-            StaffRole::Courier,
-            Some("courier-a"),
-            "courier-a",
-        )
-        .is_ok());
-        assert!(ensure_courier_order_scope(
-            StaffRole::Courier,
-            Some("courier-a"),
-            "courier-b",
-        )
-        .is_err());
-        assert!(ensure_courier_order_scope(
-            StaffRole::Courier,
-            None,
-            "courier-a",
-        )
-        .is_err());
-        assert!(ensure_courier_order_scope(
-            StaffRole::Manager,
-            Some("courier-a"),
-            "manager-1",
-        )
-        .is_ok());
+        assert!(
+            ensure_courier_order_scope(StaffRole::Courier, Some("courier-a"), "courier-a",).is_ok()
+        );
+        assert!(
+            ensure_courier_order_scope(StaffRole::Courier, Some("courier-a"), "courier-b",)
+                .is_err()
+        );
+        assert!(ensure_courier_order_scope(StaffRole::Courier, None, "courier-a",).is_err());
+        assert!(
+            ensure_courier_order_scope(StaffRole::Manager, Some("courier-a"), "manager-1",).is_ok()
+        );
     }
 
     #[test]
@@ -2598,4 +2584,3 @@ mod tests {
         );
     }
 }
-
