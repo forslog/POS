@@ -172,6 +172,16 @@ fn permissions_and_spaces_match_ts_table() {
     let owner = owner();
     assert!(has_permission(Some(&owner), Permission::SyncManage));
     assert!(has_permission(Some(&owner), Permission::SalesRefund));
+    assert!(has_permission(Some(&owner), Permission::SignageView));
+    assert!(has_permission(Some(&owner), Permission::SignageManage));
+
+    let admin = member("mem-admin", StaffRole::Admin, 3000, &["store-alger"]);
+    assert!(has_permission(Some(&admin), Permission::SignageView));
+    assert!(has_permission(Some(&admin), Permission::SignageManage));
+
+    let manager = member("mem-manager", StaffRole::Manager, 1000, &["store-alger"]);
+    assert!(has_permission(Some(&manager), Permission::SignageView));
+    assert!(!has_permission(Some(&manager), Permission::SignageManage));
 
     let cash = cashier();
     assert!(has_permission(Some(&cash), Permission::SalesCreate));
