@@ -49,7 +49,14 @@ Le produit est une plateforme commerciale unifiée dédiée au commerce de quinc
 
 ---
 
-## 4. Architecture Sécurité, Supabase Auth & multi-plateforme
+## 4. Modèle commercial, sécurité et architecture Supabase Auth
+
+- **Hiérarchie client** : le Founder crée un compte acheteur et attribue une licence ; ce compte a un seul `account_owner`, une seule organisation, plusieurs boutiques, plusieurs caisses et plusieurs serveurs locaux autorisés.
+- **Rôles** : l'Owner peut déléguer un Admin et inviter Admin/Manager/Caissier/Livreur dans l'organisation unique, avec permissions et périmètres boutique contrôlés côté serveur.
+- **Quotas** : les licences contrôlent le nombre de boutiques, serveurs locaux, caisses POS et terminaux. Les quotas boutiques et caisses sont appliqués côté Cloud et serveur local ; les quotas multi-serveurs/terminaux restent liés au chantier de pairing Cloud.
+- **Connectivité** : Online/Offline est un état de connexion de chaque boutique/serveur local. La perte d'Internet ne doit pas arrêter les opérations des caisses sur le LAN.
+
+
 
 - **Identité** : Supabase Auth est le fournisseur d'identité de référence, avec Google comme fournisseur OAuth. Firebase Authentication n'est pas requis pour le fonctionnement métier et ne doit pas être présenté comme une dépendance active.
 - **Web/PWA** : React + Vite utilise Supabase Auth PKCE/OAuth et la clé publishable/anon côté client. La clé `service_role` ne doit jamais être exposée dans le bundle, le navigateur ou l'application cliente.
