@@ -27,6 +27,133 @@ use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use tokio::sync::Mutex;
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct SignageMonitorInfo {
+    pub device_path: String,
+    pub gdi_name: String,
+    pub label: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub primary: bool,
+    #[serde(default)]
+    pub observed_at_unix_seconds: u64,
+}
+
+#[derive(Clone)]
+struct AppState {
+    pool: PgPool,
+    demo: Arc<Mutex<DemoRuntime>>,
+    devices: Arc<Mutex<devices::DeviceRegistry>>,
+    installation: Arc<installation::InstallationIdentity>,
+    signage_monitors: Arc<Mutex<Vec<SignageMonitorInfo>>>,
+    admin_token: Arc<Option<String>>,
+}
+
+#[derive(Serialize)]
+struct HealthResponse {
+    status: &'static str,
+    service: &'static str,
+}
+
+#[derive(Serialize)]
+struct ReadinessResponse {
+    status: &'static str,
+    database: &'static str,
+}
+
+#[derive(Serialize)]
+struct SyncStatusResponse {
+    pending: i64,
+    in_flight: i64,
+    acked: i64,
+    conflict: i64,
+    dead_letter: i64,
+}
+
+#[derive(Debug)]
+struct Config {
+    bind: SocketAddr,
+    database_url: String,
+    demo_state_path: PathBuf,
+    device_registry_path: PathBuf,
+    installation_state_path: PathBuf,
+    admin_token: Option<String>,
+}
+
+fn default_data_dir() -> anyhow::Result<PathBuf> {
+    if let Some(path) = env::var_os("POS_STORE_DATA_DIR") {
+        return Ok(PathBuf::from(path));
+    }
+
+    if cfg!(windows) {
+        let program_data = env::var_os("PROGRAMDATA")
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                anyhow::anyhow!("PROGRAMDATA is required; set POS_STORE_DATA_DIR explicitly")
+            })?;
+        return Ok(program_data.join("Forslog").join("POS"));
+    }
+
+    if let Some(state_home) = env::var_os("XDG_STATE_HOME") {
+        return Ok(PathBuf::from(state_home).join("forslog-pos"));
+    }
+    if let Some(home) = env::var_os("HOME") {
+        return Ok(PathBuf::from(home)
+            .join(".local")
+            .join("state")
+            .join("forslog-pos"));
+    }
+
+    anyhow::bail!("No platform state directory found; set POS_STORE_DATA_DIR explicitly")
+}
+
+impl Config {
+    fn from_env() -> anyhow::Result<Self> {
+        let data_dir = default_data_dir()?;
+        let bind: SocketAddr = env::var("POS_STORE_BIND")
+            .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
+            .parse()?;
+        if !bind.ip().is_loopback() {
+            anyhow::bail!("POS_STORE_BIND must remain on loopback until LAN TLS is configured");
+        }
+        let database_url = env::var("POS_STORE_DATABASE_URL")
+            .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
+        let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("pos-demo-state.json"));
+        let device_registry_path = env::var_os("POS_DEVICE_REGISTRY_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("pos-devices.json"));
+        let installation_state_path = env::var_os("POS_INSTALLATION_STATE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("pos-installation.json"));
+        let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
+        if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
+            anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
+        }
+        Ok(Self {
+            bind,
+            database_url: validate_database_url(&database_url)?,
+            demo_state_path,
+            device_registry_path,
+            installation_state_path,
+            admin_token,
+        })
+    }
+}
+
+fn validate_database_url(value: &str) -> anyhow::Result<String> {
+    if !(value.starts_with("postgres://") || value.starts_with("postgresql://")) {
+        anyhow::bail!("POS_STORE_DATABASE_URL must use postgres:// or postgresql://");
+    }
+    if value.contains('\n') || value.contains('\r') {
+        anyhow::bail!("POS_STORE_DATABASE_URL contains invalid line breaks");
+    }
+    Ok(value.to_string())
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 struct PersistedDemo {
     started: bool,
