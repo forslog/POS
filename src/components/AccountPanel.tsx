@@ -114,7 +114,9 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
 
 
   async function submit(organizationId: string) {
-    const role = selectedRoles[organizationId] || 'cashier';
+    const membership = memberships.find((item) => item.organizationId === organizationId);
+    const availableRoles = roles.filter((role) => role !== membership?.role);
+    const role = selectedRoles[organizationId] || availableRoles[0] || 'cashier';
     setBusyId(organizationId);
     setError('');
     setFeedback('');
@@ -166,7 +168,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                 ) : (
                   <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
                     <label className="sr-only" htmlFor={`role-request-${membership.id}`}>Rôle demandé</label>
-                    <select id={`role-request-${membership.id}`} value={selectedRoles[membership.organizationId] || 'cashier'}
+                    <select id={`role-request-${membership.id}`} value={selectedRoles[membership.organizationId] || roles.filter((role) => role !== membership.role)[0] || 'cashier'}
                       onChange={(event) => setSelectedRoles((current) => ({ ...current, [membership.organizationId]: event.target.value }))}
                       className="min-w-0 min-h-[40px] rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-2.5 py-2 text-xs" disabled={pending || busyId === membership.organizationId}>
                       {roles.filter((role) => role !== membership.role).map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
