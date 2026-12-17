@@ -1,99 +1,97 @@
-# POS — Modèle de comptes acheteurs, rôles et organisations
+# POS — Compte acheteur, organisation unique, boutiques et rôles
 
-**Statut :** modèle validé ; première implémentation SQL et AuthGate déployée sur `main`.  
-**Date de mise à jour :** 14 décembre 2026.  
+**Statut :** modèle cible aligné sur `main`; migrations SQL appliquées au projet Supabase connecté.  
+**Date de mise à jour :** 17 décembre 2026.  
 **Branche :** `main`.
 
 ## 1. Hiérarchie métier
 
 ```text
-FOUNDER / system_owner (éditeur de POS)
-  └── Compte commercial acheteur
-        ├── account_owner (un propriétaire du compte)
-        ├── Mode single_admin
-        │     └── account_admin (administration de toutes les organisations)
-        ├── OU mode per_organization
-        │     ├── Organisation A → account_admin A
-        │     └── Organisation B → account_admin B
-        └── Organisations
-              ├── owner (rôle local, distinct de account_owner)
-              ├── admin (administrateur local)
-              ├── manager
-              ├── cashier
-              └── courier
+FOUNDER / system_owner (éditeur POS)
+  └── Compte acheteur + licence
+        └── account_owner (propriétaire principal)
+              └── ORGANISATION UNIQUE
+                    ├── BOUTIQUE A
+                    │     ├── Serveur local A (Online / Offline)
+                    │     ├── Caisse POS 1
+                    │     └── Caisse POS 2
+                    ├── BOUTIQUE B
+                    │     ├── Serveur local B (Online / Offline)
+                    │     └── Caisse POS 3
+                    └── Membres et rôles
+                          ├── account_admin / admin
+                          ├── manager
+                          ├── cashier
+                          └── courier
 ```
 
-Le Founder possède la plateforme. Le Account Owner possède le compte commercial client. Un Account Owner n'est ni Founder ni automatiquement Owner local d'une organisation. Un Account Admin est un rôle opérationnel délégué, global au compte ou limité à une organisation selon le mode choisi par le Account Owner.
+Le Founder crée le compte acheteur, désigne un utilisateur Auth confirmé comme `account_owner` et attribue la licence. L'Owner est propriétaire du compte et reçoit également le membership `owner` de l'organisation unique lors de son bootstrap. Il ne reçoit jamais le rôle Founder.
 
-## 2. Dénominations et périmètres
+Chaque compte acheteur possède exactement une organisation. Les unités multiples d'exploitation sont les boutiques, les caisses POS et les serveurs locaux. Une boutique peut être Online ou Offline ; un serveur local Online continue de servir son réseau de caisses si Internet tombe.
 
-| Rôle technique | Dénomination affichée | Périmètre |
+## 2. Rôles et périmètres
+
+| Rôle technique | Dénomination | Périmètre |
 |---|---|---|
-| `system_owner` | Founder | Plateforme entière : provisionnement des comptes, licences et interventions globales |
-| `account_owner` | Propriétaire du compte | Un compte commercial : choix du mode admin, création d'organisations et attribution des administrateurs |
-| `account_admin` en mode `single_admin` | Administrateur du compte | Toutes les organisations du compte ; création d'organisations dans la limite de licence |
-| `account_admin` en mode `per_organization` | Administrateur d'organisation | Une seule organisation affectée ; aucun accès implicite aux autres organisations |
-| `owner` | Responsable de l'organisation | Une organisation ; rôle local existant |
-| `admin` | Administrateur d'organisation | Une organisation |
-| `manager` | Gestionnaire | Une organisation et permissions opérationnelles |
+| `system_owner` | Founder | Plateforme POS : comptes acheteurs, licences et administration globale |
+| `account_owner` | Owner | Compte acheteur, organisation unique, boutiques, équipes et délégation des Admins |
+| `account_admin` | Admin du compte | Administration déléguée dans l'unique organisation et toutes les boutiques |
+| `owner` | Owner organisationnel | Rôle local protégé, lié à l'Owner du compte pour le bootstrap |
+| `admin` | Admin | Administration opérationnelle selon permissions et boutiques affectées |
+| `manager` | Manager | Gestion opérationnelle limitée aux permissions et boutiques affectées |
 | `cashier` | Caissier | Opérations de caisse autorisées |
 | `courier` | Livreur | Opérations de livraison autorisées |
 
-Les rôles compte et les rôles organisation sont deux relations séparées. Un admin local ne reçoit jamais les droits d'un Account Owner. Le Founder reste enregistré dans `private.system_owners`.
+L'Owner peut déléguer l'administration du compte. Les membres Admin, Manager, Caissier et Livreur sont affectés à l'organisation unique et aux boutiques autorisées. Les contrôles sont appliqués côté serveur, via RPC/RLS/API, et non uniquement par l'interface.
 
-## 3. Modèle de données
+## 3. Modèle de données et quotas
 
-- `customer_accounts.admin_mode` : `single_admin` ou `per_organization`.
-- `customer_account_members` : membres de compte avec rôles `account_owner` et `account_admin`; `organization_id IS NULL` pour un rôle de compte entier et non nul pour un admin limité à une organisation.
-- Un seul `account_owner` par compte.
-- Un seul admin global par compte en mode `single_admin`.
-- Un seul Account Admin par organisation en mode `per_organization`.
-- `organizations.customer_account_id` rattache chaque organisation cliente à un seul compte.
-- `organization_members` conserve les rôles locaux `owner`, `admin`, `manager`, `cashier`, `courier`.
+- `customer_accounts` : un compte commercial acheteur.
+- `customer_account_members` : rôles `account_owner` et `account_admin`.
+- `organizations.customer_account_id` : relation vers le compte acheteur ; index unique garantissant au plus une organisation par compte.
+- `customer_account_licenses.max_organizations` : champ historique conservé pour compatibilité, valeur imposée à `1`.
+- `customer_account_licenses.max_stores` : nombre maximal de boutiques actives.
+- `customer_account_licenses.max_servers` : nombre maximal de serveurs locaux autorisés.
+- `customer_account_licenses.max_registers` : nombre maximal de caisses POS.
+- `customer_account_licenses.max_terminals` : nombre maximal de terminaux enrôlés.
+- `stores` : boutiques appartenant à l'organisation unique.
+- `registers` : caisses rattachées à une boutique et à l'organisation.
+- `devices` : terminaux enrôlés dans le périmètre organisation/boutique/caisse.
+
+Les quotas sont contrôlés dans les RPC transactionnels. Le Founder peut modifier les quotas et la validité de la licence. Le compte acheteur ne peut pas augmenter lui-même ses quotas.
 
 ## 4. Provisionnement et administration
 
-1. Founder crée le compte commercial et désigne un utilisateur Auth confirmé comme `account_owner`.
-2. Founder attribue la licence et le quota d'organisations.
-3. Account Owner choisit `single_admin` ou `per_organization`.
-4. Account Owner crée les organisations dans la limite de la licence.
-5. En mode `single_admin`, il attribue un admin global ; celui-ci reçoit un membership admin local dans chaque organisation existante et future.
-6. En mode `per_organization`, il attribue un admin distinct à chaque organisation. Cet admin ne reçoit qu'un membership local dans l'organisation choisie.
-7. Les RPC serveur vérifient les rôles, le mode et le périmètre ; le frontend ne constitue jamais une barrière d'autorisation.
+1. Le Founder crée le compte acheteur pour un utilisateur Auth confirmé.
+2. Le compte reçoit automatiquement `account_owner` et une licence avec une organisation, des boutiques, serveurs, caisses et terminaux autorisés.
+3. L'Owner crée l'organisation unique. La RPC crée aussi le membership organisationnel `owner` ; l'opération est idempotente et ne crée jamais une deuxième organisation.
+4. L'Owner crée plusieurs boutiques via `pos_create_account_store`, sous le quota `max_stores`.
+5. L'Owner crée les caisses POS via `pos_create_store_register`, sous le quota `max_registers`.
+6. L'Owner peut attribuer ou révoquer l'Admin du compte. Les invitations de rôles opérationnels passent par les RPC d'invitation organisationnelle existants et restent limitées aux boutiques autorisées.
+7. Les changements sont audités ; le rôle Owner et les limites de licence sont protégés côté base.
 
-Un changement de mode est refusé tant que des admins actifs sont attribués. Le propriétaire doit d'abord révoquer ou réattribuer ces admins. L'attribution d'un admin à une organisation en mode `per_organization` remplace l'admin désigné pour cette organisation.
+Le mode historique `per_organization` est supprimé. Le compte est en mode `single_admin` uniquement, puisque son organisation est unique.
 
-## 5. Sécurité et isolation
+## 5. Migrations livrées sur main et appliquées
 
-- Founder est vérifié exclusivement par `private.system_owners` et `private.is_system_owner()`.
-- `private.has_customer_account_role` reconnaît uniquement le propriétaire et l'admin global du compte.
-- `private.has_customer_account_organization_role` applique le périmètre organisationnel : propriétaire du compte, admin global, ou admin affecté à l'organisation demandée.
-- Les policies RLS des organisations et de leurs memberships appliquent ce périmètre.
-- Les données Auth utilisateur (`raw_user_meta_data`) ne sont jamais une source d'autorisation.
-- Les RPC `SECURITY DEFINER` utilisent un `search_path` vide, des ACL explicites et vérifient le rôle dans leur corps.
-- Les données métier et financières ne sont pas supprimées par un changement de rôle ou une révocation de membership.
+- `20261217210000_single_organization_store_quotas_and_provisioning.sql` : organisation unique, quotas de boutiques/serveurs/caisses/terminaux, RPC Founder v2, création des boutiques et caisses.
+- `20261217220000_bootstrap_single_org_owner_membership.sql` : bootstrap idempotent de l'organisation et création du membership Owner.
+- `20261217230000_backfill_owner_memberships_for_single_org.sql` : rattachement des Owners existants à leur organisation unique lorsque le membership manquait.
+- `20261217240000_allow_verified_account_owner_membership_bootstrap.sql` et `20261217250000_allow_owner_membership_bootstrap_guard.sql` : exceptions strictement bornées aux triggers de protection du rôle Owner pour le bootstrap du compte propriétaire.
+- `20261217260000_enforce_single_account_admin_scope.sql` : suppression du mode multi-organisation et normalisation de l'Admin global.
+- `AuthGate.tsx` : licences Founder par boutiques/serveurs/caisses/terminaux ; l'Owner entre dans le workspace après bootstrap de l'organisation.
+- `AccountPanel.tsx` : création de boutiques, caisses et Admin du compte.
+- `apps/store-server/src/license.rs` : capacité `max_stores` ajoutée au paquet local, avec lecture rétrocompatible des anciens paquets.
+- `database.types.ts` : types des nouvelles colonnes et RPC.
 
-## 6. Implémentation déjà déployée
+## 6. Vérifications
 
-- Migration `20261214120000_customer_account_owner_and_admin_scope.sql` : rôle propriétaire, rôle admin et modes d'administration.
-- Migration `20261214150000_align_customer_account_roles_and_admin_modes.sql` : provisioning Founder → Account Owner, création d'organisation, choix du mode et attribution des admins.
-- Migration `20261214153000_scope_account_admin_rls_by_organization.sql` : séparation des contrôles de compte entier et de périmètre organisationnel.
-- Migration `20261214160000_revoke_replaced_scoped_account_admin.sql` : révocation du membership local de l'ancien admin lors d'un remplacement.
-- Migration `20261214163000_customer_account_admin_lifecycle.sql` : liste des admins et révocation contrôlée par le propriétaire.
-- Migration `20261214164000_use_suspended_status_for_revoked_account_admins.sql` : utilise le statut `suspended` accepté par la contrainte SQL des membres de compte.
-- Migration `20261214161000_preserve_archived_org_account_quota.sql` : les organisations archivées continuent de consommer le quota.
-- `src/auth/AuthGate.tsx` : détection du Account Owner, espace de gestion du compte, choix du mode, attribution, consultation et révocation des administrateurs.
-- `src/lib/database.types.ts` : colonnes et RPC ajoutées au typage.
-- `MembershipAdminPanel.tsx` : libellés français des rôles locaux.
+- Test rollback-only `supabase/tests/customer_account_tenancy.sql` exécuté sur le projet Supabase : PASS. Il vérifie Founder → Owner, une seule organisation, membership Owner, création de plusieurs boutiques, quota boutique, création de caisse, quota caisse, attribution Admin et isolation entre acheteurs.
+- Les migrations ont été appliquées avec succès au projet Supabase connecté.
+- Le parcours complet QR Owner → serveur local → boutique, la création du registre des serveurs, l'authentification des caisses par l'API Rust LAN et la synchronisation Online/Offline ne sont pas encore livrés. Ils restent un chantier distinct ; ne pas présenter le pairing comme opérationnel.
+- La CI Web/TypeScript et Rust doit être verte sur un SHA final unique avant de certifier le chantier comme terminé.
+- La recette manuelle sur appareils Windows/Android, scanners QR, réseau LAN coupé et reconnexion Cloud reste requise.
 
-## 7. Vérifications et travail restant
+## 7. Politique de données
 
-- Le test SQL rollback-only `supabase/tests/customer_account_tenancy.sql` couvre Founder → Account Owner, admin global, admins par organisation, isolation inter-organisations, refus de création par admin scoped et révocation lors d'un remplacement. Il a été exécuté sur le projet Supabase et les fixtures Auth/comptes ont bien été annulées.
-- Vérifier le résultat final de CI TypeScript, tests domaine et build Web pour le dernier commit.
-- La liste, la révocation globale et la révocation par organisation sont implémentées ; le test rollback-only vérifie qu'un changement de mode devient possible après révocation de tous les admins actifs.
-- Vérifier les écrans de gestion de membres, les permissions par rôle et les parcours d'invitation avec les deux modes.
-- Revoir les libellés restants dans les écrans et notifications pour que `Founder`, `Propriétaire du compte`, `Administrateur du compte`, `Administrateur d'organisation`, `Gestionnaire`, `Caissier` et `Livreur` ne soient jamais confondus.
-
-## 8. Politique de données
-
-Le Founder existant doit être conservé dans `private.system_owners`. Ne pas restaurer les anciennes données métier après le reset demandé. Ne pas supprimer ou recréer le compte Founder sans instruction explicite. Les changements de rôles et d'administrateurs doivent être additifs, audités et ne doivent pas supprimer les données des organisations.
+Ne pas supprimer les données métier historiques ni convertir arbitrairement les organisations qui ne sont pas rattachées à un compte acheteur. La migration bloque explicitement si un compte acheteur possède déjà plusieurs organisations : ce cas doit être réconcilié avant migration, sans fusion automatique des données.
