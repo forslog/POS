@@ -13,6 +13,10 @@ fn default_max_stores() -> u32 {
     1
 }
 
+fn default_max_registers() -> u32 {
+    1
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LicenseTerm {
@@ -41,6 +45,8 @@ pub struct LicenseClaims {
     pub max_terminals: u32,
     #[serde(default = "default_max_stores")]
     pub max_stores: u32,
+    #[serde(default = "default_max_registers")]
+    pub max_registers: u32,
     /// Deprecated compatibility claim. Customer accounts now own exactly one organization.
     pub max_organizations: u32,
     pub issued_at: i64,
@@ -96,6 +102,7 @@ pub struct LicenseStatusSnapshot {
     pub max_servers: Option<u32>,
     pub max_terminals: Option<u32>,
     pub max_stores: Option<u32>,
+    pub max_registers: Option<u32>,
     pub max_organizations: Option<u32>,
     pub expires_at: Option<i64>,
     pub offline_valid_until: Option<i64>,
@@ -282,6 +289,7 @@ impl LicenseRuntime {
             max_servers: None,
             max_terminals: None,
             max_stores: None,
+            max_registers: None,
             max_organizations: None,
             expires_at: None,
             offline_valid_until: None,
@@ -332,6 +340,7 @@ impl LicenseRuntime {
                 max_servers: Some(claims.max_servers),
                 max_terminals: Some(claims.max_terminals),
                 max_stores: Some(claims.max_stores),
+                max_registers: Some(claims.max_registers),
                 max_organizations: Some(1),
                 expires_at: claims.expires_at,
                 offline_valid_until: Some(claims.offline_valid_until),
@@ -413,6 +422,7 @@ pub fn verify_signed_license(
     if claims.max_servers == 0
         || claims.max_terminals == 0
         || claims.max_stores == 0
+        || claims.max_registers == 0
         || claims.max_organizations == 0
     {
         bail!("Les quotas de licence doivent être strictement positifs");
@@ -476,6 +486,7 @@ mod tests {
             max_servers: 1,
             max_terminals: 5,
             max_stores: 3,
+            max_registers: 6,
             max_organizations: 1,
             issued_at: 1_800_000_000,
             not_before: 1_800_000_000,
@@ -636,6 +647,7 @@ mod tests {
             max_servers: 1,
             max_terminals: 1,
             max_stores: 1,
+            max_registers: 1,
             max_organizations: 1,
             issued_at: 1_900_000_000,
             not_before: 1_900_000_000,
