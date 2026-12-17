@@ -116,7 +116,10 @@ impl MediaCache {
     }
 
     /// Removes cached files whose 64-hex SHA-256 digests are not in `active_digests`.
-    pub fn purge_unreferenced(&self, active_digests: &HashSet<String>) -> Result<usize, CacheError> {
+    pub fn purge_unreferenced(
+        &self,
+        active_digests: &HashSet<String>,
+    ) -> Result<usize, CacheError> {
         let sha_root = self.root.join("sha256");
         if !sha_root.exists() {
             return Ok(0);
@@ -336,8 +339,14 @@ mod tests {
     fn rejects_path_traversal_and_invalid_digest() {
         let root = temp_root();
         let cache = MediaCache::new(&root, 1024).unwrap();
-        assert!(matches!(cache.resolve("../../outside"), Err(CacheError::InvalidDigest)));
-        assert!(matches!(cache.resolve(&"g".repeat(64)), Err(CacheError::InvalidDigest)));
+        assert!(matches!(
+            cache.resolve("../../outside"),
+            Err(CacheError::InvalidDigest)
+        ));
+        assert!(matches!(
+            cache.resolve(&"g".repeat(64)),
+            Err(CacheError::InvalidDigest)
+        ));
         let _ = fs::remove_dir_all(root);
     }
 
