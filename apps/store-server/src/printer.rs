@@ -20,6 +20,7 @@ use crate::{
     auth::AuthenticatedActor,
     context::{append_audit_event, has_any_store_permission, json_error, resolve_store_scope},
     pos::load_sale_with_lines,
+    reports::StoreSettingsDto,
     AppState,
 };
 
@@ -154,16 +155,57 @@ fn pad_pair(left: &str, right: &str, width: usize) -> String {
 }
 
 pub fn format_sale_receipt_text(store_name: &str, sale: &Sale, width: usize) -> String {
+    format_sale_receipt_text_with_settings(store_name, sale, None, width)
+}
+
+pub fn format_sale_receipt_text_with_settings(
+    store_name: &str,
+    sale: &Sale,
+    settings: Option<&StoreSettingsDto>,
+    width: usize,
+) -> String {
     let w = width.clamp(24, 64);
     let sep = "-".repeat(w);
     let mut lines = vec![
         "FORSLOG POS".to_string(),
         fold_accents(store_name),
-        sep.clone(),
-        format!("Ticket : {}", sale.receipt_number),
-        format!("Date   : {}", sale.finalized_at),
-        format!("Caissier: {}", fold_accents(&sale.cashier_name)),
     ];
+    if let Some(cfg) = settings {
+        if let Some(header) = cfg.receipt_header.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            for hline in header.lines() {
+                let folded = fold_accents(hline.trim());
+                if !folded.is_empty() {
+                    lines.push(folded);
+                }
+            }
+        }
+        if let Some(addr) = cfg.address.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            lines.push(fold_accents(addr));
+        }
+        if let Some(phone) = cfg.phone.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            lines.push(format!("Tel: {}", fold_accents(phone)));
+        }
+        let mut fiscal_parts = Vec::new();
+        if let Some(nif) = cfg.nif.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            fiscal_parts.push(format!("NIF {}", fold_accents(nif)));
+        }
+        if let Some(rc) = cfg.rc.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            fiscal_parts.push(format!("RC {}", fold_accents(rc)));
+        }
+        if let Some(nis) = cfg.nis.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            fiscal_parts.push(format!("NIS {}", fold_accents(nis)));
+        }
+        if let Some(art) = cfg.art.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            fiscal_parts.push(format!("ART {}", fold_accents(art)));
+        }
+        if !fiscal_parts.is_empty() {
+            lines.push(fiscal_parts.join(" | "));
+        }
+    }
+    lines.push(sep.clone());
+    lines.push(format!("Ticket : {}", sale.receipt_number));
+    lines.push(format!("Date   : {}", sale.finalized_at));
+    lines.push(format!("Caissier: {}", fold_accents(&sale.cashier_name)));
     if let Some(cust) = &sale.customer_name {
         if !cust.trim().is_empty() {
             lines.push(format!("Client : {}", fold_accents(cust)));
@@ -221,7 +263,20 @@ pub fn format_sale_receipt_text(store_name: &str, sale: &Sale, width: usize) -> 
         w,
     ));
     lines.push(sep);
-    lines.push("Merci de votre visite !".to_string());
+    let custom_footer = settings
+        .and_then(|cfg| cfg.receipt_footer.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(footer) = custom_footer {
+        for fline in footer.lines() {
+            let folded = fold_accents(fline.trim());
+            if !folded.is_empty() {
+                lines.push(folded);
+            }
+        }
+    } else {
+        lines.push("Merci de votre visite !".to_string());
+    }
     lines.join("\n")
 }
 
@@ -254,11 +309,10 @@ async fn send_payload(target: &PrinterTarget, payload: &[u8]) -> Result<(), Stri
     match target {
         PrinterTarget::Tcp { host, port } => {
             let addr = format!("{}:{}", host.trim(), port);
-            let mut stream =
-                tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
-                    .await
-                    .map_err(|_| format!("Delai depasse pour joindre l'imprimante {addr}."))?
-                    .map_err(|e| format!("Imprimante {addr} injoignable : {e}"))?;
+            let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
+                .await
+                .map_err(|_| format!("Delai depasse pour joindre l'imprimante {addr}."))?
+                .map_err(|e| format!("Imprimante {addr} injoignable : {e}"))?;
             stream
                 .write_all(payload)
                 .await
@@ -297,7 +351,11 @@ fn print_windows_raw(printer_name: &str, payload: &[u8]) -> Result<(), String> {
             pDefault: *const c_void,
         ) -> i32;
         fn ClosePrinter(hPrinter: *mut c_void) -> i32;
-        fn StartDocPrinterW(hPrinter: *mut c_void, Level: u32, pDocInfo: *const DocInfo1W) -> u32;
+        fn StartDocPrinterW(
+            hPrinter: *mut c_void,
+            Level: u32,
+            pDocInfo: *const DocInfo1W,
+        ) -> u32;
         fn EndDocPrinter(hPrinter: *mut c_void) -> i32;
         fn StartPagePrinter(hPrinter: *mut c_void) -> i32;
         fn EndPagePrinter(hPrinter: *mut c_void) -> i32;
@@ -397,35 +455,39 @@ pub async fn get_sale_receipt_preview(
         Err(resp) => return resp,
     };
     let Ok(sale_id) = Uuid::from_str(&raw_sale_id) else {
-        return json_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_sale_id",
-            "Identifiant de vente invalide.",
-        );
+        return json_error(StatusCode::BAD_REQUEST, "invalid_sale_id", "Identifiant de vente invalide.");
     };
     let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, sale_id).await
     else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "sale_not_found",
-            "Vente introuvable.",
-        );
+        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
     };
-    let can_view_all = has_any_store_permission(
-        &actor,
-        scope.organization_id,
-        scope.store_id,
-        &[Permission::SalesViewAll],
-    );
-    if !can_view_all && sale.cashier_uid != actor.user_id.to_string() {
+    if sale.store_id != scope.store_id.to_string() {
         return json_error(
             StatusCode::FORBIDDEN,
-            "ERR_FORBIDDEN",
-            "Accès refusé à ce ticket.",
+            "ERR_STORE_SCOPE",
+            "Cette vente appartient à un autre magasin.",
         );
     }
+    let can_view_all =
+        has_any_store_permission(&actor, scope.organization_id, scope.store_id, &[Permission::SalesViewAll]);
+    if !can_view_all && sale.cashier_uid != actor.user_id.to_string() {
+        return json_error(StatusCode::FORBIDDEN, "ERR_FORBIDDEN", "Accès refusé à ce ticket.");
+    }
+    let settings = crate::reports::load_store_settings(
+        &state.pool,
+        scope.organization_id,
+        scope.store_id,
+        &scope.store_name,
+    )
+    .await
+    .ok();
     let width = query.width.unwrap_or(42).clamp(24, 64);
-    let receipt_text = format_sale_receipt_text(&scope.store_name, &sale, width);
+    let receipt_text = format_sale_receipt_text_with_settings(
+        &scope.store_name,
+        &sale,
+        settings.as_ref(),
+        width,
+    );
     let escpos_base64 = BASE64.encode(build_escpos(&receipt_text, width, false));
     (
         StatusCode::OK,
@@ -445,33 +507,41 @@ pub async fn print_sale_receipt(
     Path(raw_store_id): Path<String>,
     Json(input): Json<PrintSaleRequest>,
 ) -> Response {
-    let scope =
-        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
-            .await
-        {
-            Ok(scope) => scope,
-            Err(resp) => return resp,
-        };
+    let scope = match resolve_store_scope(
+        &state.pool,
+        &actor,
+        &raw_store_id,
+        &[Permission::PosAccess],
+    )
+    .await
+    {
+        Ok(scope) => scope,
+        Err(resp) => return resp,
+    };
 
-    let Ok(Some(sale)) =
-        load_sale_with_lines(&state.pool, scope.organization_id, input.sale_id).await
+    let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, input.sale_id).await
     else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "sale_not_found",
-            "Vente introuvable.",
-        );
+        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
     };
     if sale.store_id != scope.store_id.to_string() {
-        return json_error(
-            StatusCode::FORBIDDEN,
-            "ERR_STORE_SCOPE",
-            "Vente hors magasin.",
-        );
+        return json_error(StatusCode::FORBIDDEN, "ERR_STORE_SCOPE", "Vente hors magasin.");
     }
 
+    let settings = crate::reports::load_store_settings(
+        &state.pool,
+        scope.organization_id,
+        scope.store_id,
+        &scope.store_name,
+    )
+    .await
+    .ok();
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
-    let receipt_text = format_sale_receipt_text(&scope.store_name, &sale, width);
+    let receipt_text = format_sale_receipt_text_with_settings(
+        &scope.store_name,
+        &sale,
+        settings.as_ref(),
+        width,
+    );
     let escpos = build_escpos(&receipt_text, width, input.open_drawer);
 
     if let Err(err) = send_payload(&input.target, &escpos).await {
@@ -560,11 +630,7 @@ pub async fn print_z_report(
     .await;
 
     let Ok(Some(r)) = row else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "session_not_found",
-            "Session introuvable.",
-        );
+        return json_error(StatusCode::NOT_FOUND, "session_not_found", "Session introuvable.");
     };
 
     let session = RegisterSession {
@@ -588,23 +654,23 @@ pub async fn print_z_report(
         closed_at: r.13,
     };
 
-    let sales = match crate::pos::load_sales_for_session(
+    let sales = crate::pos::load_sales_for_session(&state.pool, scope.organization_id, input.session_id)
+        .await
+        .unwrap_or_default();
+    let report = compute_session_z_report(&session, &sales);
+    let (pay_in_minor, pay_out_minor) = crate::pos::load_session_cash_totals(
         &state.pool,
         scope.organization_id,
         input.session_id,
     )
     .await
-    {
-        Ok(sales) => sales,
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "session_sales_unavailable",
-                &format!("Chargement des ventes de la session impossible : {error}"),
-            );
-        }
-    };
-    let report = compute_session_z_report(&session, &sales);
+    .unwrap_or((0, 0));
+    let (expected_cash_minor, variance_minor) = crate::pos::apply_cash_movements_to_expected(
+        report.expected_cash_minor,
+        pay_in_minor,
+        pay_out_minor,
+        report.counted_cash_minor,
+    );
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
     let sep = "-".repeat(width);
@@ -616,51 +682,22 @@ pub async fn print_z_report(
         format!("Caissier : {}", fold_accents(&report.opened_by_name)),
         format!("Statut   : {}", report.status),
         format!("Ouverture: {}", report.opened_at),
-        format!(
-            "Cloture  : {}",
-            report.closed_at.as_deref().unwrap_or("en cours")
-        ),
+        format!("Cloture  : {}", report.closed_at.as_deref().unwrap_or("en cours")),
         sep.clone(),
         pad_pair("Tickets", &report.ticket_count.to_string(), width),
-        pad_pair(
-            "Fond initial",
-            &format_minor(report.opening_cash_minor, "DZD"),
-            width,
-        ),
-        pad_pair(
-            "CA TTC",
-            &format_minor(report.gross_ttc_minor, "DZD"),
-            width,
-        ),
-        pad_pair(
-            "Remises",
-            &format_minor(report.discount_minor, "DZD"),
-            width,
-        ),
+        pad_pair("Fond initial", &format_minor(report.opening_cash_minor, "DZD"), width),
+        pad_pair("CA TTC", &format_minor(report.gross_ttc_minor, "DZD"), width),
+        pad_pair("Remises", &format_minor(report.discount_minor, "DZD"), width),
         pad_pair("TVA", &format_minor(report.vat_minor, "DZD"), width),
         pad_pair("Net HT", &format_minor(report.net_ht_minor, "DZD"), width),
         sep.clone(),
-        pad_pair(
-            "Ventes Especes",
-            &format_minor(report.cash_sales_minor, "DZD"),
-            width,
-        ),
-        pad_pair(
-            "Ventes Carte",
-            &format_minor(report.card_sales_minor, "DZD"),
-            width,
-        ),
-        pad_pair(
-            "Ventes Mixtes",
-            &format_minor(report.mixed_sales_minor, "DZD"),
-            width,
-        ),
+        pad_pair("Ventes Especes", &format_minor(report.cash_sales_minor, "DZD"), width),
+        pad_pair("Ventes Carte", &format_minor(report.card_sales_minor, "DZD"), width),
+        pad_pair("Ventes Mixtes", &format_minor(report.mixed_sales_minor, "DZD"), width),
+        pad_pair("Entrees caisse", &format_minor(pay_in_minor, "DZD"), width),
+        pad_pair("Sorties caisse", &format_minor(pay_out_minor, "DZD"), width),
         sep.clone(),
-        pad_pair(
-            "Especes attendues",
-            &format_minor(report.expected_cash_minor, "DZD"),
-            width,
-        ),
+        pad_pair("Especes attendues", &format_minor(expected_cash_minor, "DZD"), width),
         pad_pair(
             "Especes comptees",
             &report
@@ -669,7 +706,7 @@ pub async fn print_z_report(
                 .unwrap_or_else(|| "-".to_string()),
             width,
         ),
-        pad_pair("Ecart", &format_minor(report.variance_minor, "DZD"), width),
+        pad_pair("Ecart", &format_minor(variance_minor, "DZD"), width),
         sep,
     ]
     .join("\n");
@@ -696,13 +733,17 @@ pub async fn print_test_ticket(
     Path(raw_store_id): Path<String>,
     Json(input): Json<PrintTestRequest>,
 ) -> Response {
-    let scope =
-        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
-            .await
-        {
-            Ok(scope) => scope,
-            Err(resp) => return resp,
-        };
+    let scope = match resolve_store_scope(
+        &state.pool,
+        &actor,
+        &raw_store_id,
+        &[Permission::PosAccess],
+    )
+    .await
+    {
+        Ok(scope) => scope,
+        Err(resp) => return resp,
+    };
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
     let sep = "-".repeat(width);
@@ -715,11 +756,7 @@ pub async fn print_test_ticket(
         &format!("Largeur : {} colonnes", width),
         &format!(
             "Tiroir  : {}",
-            if input.open_drawer {
-                "Impulsion envoyee"
-            } else {
-                "Non demande"
-            }
+            if input.open_drawer { "Impulsion envoyee" } else { "Non demande" }
         ),
         &sep,
         "Impression locale operationnelle.",
@@ -838,5 +875,56 @@ mod tests {
             printer_name: "Printer\nInject".into(),
         })
         .is_err());
+    }
+
+    #[test]
+    fn sale_receipt_includes_store_settings_header_fiscal_and_footer() {
+        let sale = Sale {
+            id: "sale-1".into(),
+            receipt_number: "POS-2026-0002".into(),
+            organization_id: "org-1".into(),
+            store_id: "store-1".into(),
+            register_id: "reg-1".into(),
+            session_id: "sess-1".into(),
+            cashier_uid: "u-1".into(),
+            cashier_name: "Amine".into(),
+            customer_id: None,
+            customer_name: None,
+            currency: "DZD".into(),
+            payment_method: PaymentMethod::Card,
+            amount_tendered_minor: 150000,
+            change_due_minor: 0,
+            subtotal_minor: 150000,
+            discount_minor: 0,
+            tax_minor: 23950,
+            total_minor: 150000,
+            status: SaleStatus::Completed,
+            immutable: true,
+            idempotency_key: "k-2".into(),
+            payload_hash: "h-2".into(),
+            lines: vec![],
+            finalized_at: "2026-12-17T10:00:00Z".into(),
+            sync_state: SyncState::PendingServer,
+        };
+        let settings = StoreSettingsDto {
+            organization_id: Uuid::nil(),
+            store_id: Uuid::nil(),
+            store_name: "Brico Alger".into(),
+            receipt_header: Some("Quincaillerie Pro".into()),
+            receipt_footer: Some("A bientot chez Brico !".into()),
+            nif: Some("001234567890123".into()),
+            rc: Some("16/00-123456B24".into()),
+            nis: None,
+            art: None,
+            phone: Some("0550000000".into()),
+            address: Some("Rue Didouche".into()),
+            default_tax_bps: 1900,
+            updated_at: None,
+        };
+        let text = format_sale_receipt_text_with_settings("Brico Alger", &sale, Some(&settings), 42);
+        assert!(text.contains("Quincaillerie Pro"));
+        assert!(text.contains("NIF 001234567890123"));
+        assert!(text.contains("RC 16/00-123456B24"));
+        assert!(text.contains("A bientot chez Brico !"));
     }
 }

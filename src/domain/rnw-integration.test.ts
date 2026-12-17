@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 
-import type { ProductWithStockDto, SignageConfig } from '../../apps/desktop-react-native/src/api/storeApi';
+import {
+  StoreApi,
+  StoreApiError,
+  type ProductWithStockDto,
+  type SignageConfig,
+} from '../../apps/desktop-react-native/src/api/storeApi';
 import {
   extractScanIdentifiers,
   resolveScannedProduct,
@@ -277,5 +282,153 @@ test('Release version targets exist and legacy src-tauri references stay absent'
     'apps/signage-player/SignagePlayer.csproj',
   ]) {
     assert.equal(fs.existsSync(manifest), true, `Missing release manifest: ${manifest}`);
+  }
+});
+
+test('StoreApi business workflow methods build expected HTTP requests and parse replies', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: { url: string; method: string; headers: Record<string, string>; body: string | null }[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const method = init?.method ?? 'GET';
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const body = typeof init?.body === 'string' ? init.body : null;
+    calls.push({ url, method, headers, body });
+
+    if (url.endsWith('/reports/sales.csv?from=2026-12-01&to=2026-12-17')) {
+      return new Response('Ticket,Date\nT-1,2026-12-17T10:00:00Z\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+      });
+    }
+    if (url.endsWith('/reports/sales.csv?session_id=bad')) {
+      return new Response(JSON.stringify({ code: 'ERR_FORBIDDEN', message: 'Accès refusé' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const api = new StoreApi('http://127.0.0.1:8765');
+    const device = { deviceId: 'dev-1', deviceToken: 'tok-1' };
+    const storeId = 'store-1';
+
+    await api.listRegisters('sess-1', device, storeId);
+    await api.createRegister('sess-1', device, storeId, { name: 'Caisse 2', is_default: false });
+    await api.listCashMovements('sess-1', device, storeId, 'reg-sess-1');
+    await api.recordCashMovement('sess-1', device, storeId, {
+      session_id: 'reg-sess-1',
+      movement_type: 'pay_in',
+      amount_minor: 50000,
+      reason: 'Appoint',
+      idempotency_key: 'cm-100',
+    });
+    await api.transitionReturn('sess-1', device, storeId, 'ret-1', {
+      next_status: 'refunded',
+      condition: 'resellable',
+      restock: true,
+    });
+    await api.updateSupplier('sess-1', device, storeId, 'sup-1', { phone: '0550000000', is_active: true });
+    await api.cancelPurchaseOrder('sess-1', device, storeId, 'po-1', 'Rupture');
+    await api.receivePurchaseOrder('sess-1', device, storeId, 'po-1', {
+      idempotency_key: 'rcpt-1',
+      update_product_cost: true,
+      lines: [{ product_id: 'prod-1', quantity: 5 }],
+    });
+    await api.getOrder('sess-1', device, storeId, 'ord-1');
+    await api.recordDeliveryAttempt('sess-1', device, storeId, 'ord-1', {
+      outcome: 'failed',
+      reason: 'Absent',
+    });
+    await api.listCodReconciliations('sess-1', device, storeId);
+    await api.getMarginReport('sess-1', device, storeId, { from: '2026-12-01', to: '2026-12-17' });
+    await api.getDemandProfitAnalytics('sess-1', device, storeId);
+    const csv = await api.exportSalesCsv('sess-1', device, storeId, { from: '2026-12-01', to: '2026-12-17' });
+    assert.equal(csv.includes('Ticket,Date'), true);
+    await api.listStoreAudit('sess-1', device, storeId, { limit: 25, action: 'sale.finalized' });
+    await api.getStoreSettings('sess-1', device, storeId);
+    await api.updateStoreSettings('sess-1', device, storeId, { default_tax_bps: 1900, nif: '123456' });
+
+    await assert.rejects(
+      () => api.exportSalesCsv('sess-1', device, storeId, { session_id: 'bad' }),
+      (err: unknown) => err instanceof StoreApiError && err.status === 403 && err.code === 'ERR_FORBIDDEN',
+    );
+
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url.replace('http://127.0.0.1:8765', '')}`),
+      [
+        'GET /api/v1/stores/store-1/registers',
+        'POST /api/v1/stores/store-1/registers',
+        'GET /api/v1/stores/store-1/register/sessions/reg-sess-1/cash-movements',
+        'POST /api/v1/stores/store-1/register/cash-movements',
+        'POST /api/v1/stores/store-1/returns/ret-1/transition',
+        'PATCH /api/v1/stores/store-1/suppliers/sup-1',
+        'POST /api/v1/stores/store-1/purchase-orders/po-1/cancel',
+        'POST /api/v1/stores/store-1/purchase-orders/po-1/receive',
+        'GET /api/v1/stores/store-1/orders/ord-1',
+        'POST /api/v1/stores/store-1/orders/ord-1/delivery-attempt',
+        'GET /api/v1/stores/store-1/cod/reconciliations',
+        'GET /api/v1/stores/store-1/reports/margins?from=2026-12-01&to=2026-12-17',
+        'GET /api/v1/stores/store-1/reports/analytics',
+        'GET /api/v1/stores/store-1/reports/sales.csv?from=2026-12-01&to=2026-12-17',
+        'GET /api/v1/stores/store-1/audit?limit=25&action=sale.finalized',
+        'GET /api/v1/stores/store-1/settings',
+        'PUT /api/v1/stores/store-1/settings',
+        'GET /api/v1/stores/store-1/reports/sales.csv?session_id=bad',
+      ],
+    );
+    assert.equal(calls[0].headers['x-pos-device-id'], 'dev-1');
+    assert.equal(calls[0].headers['x-pos-session-token'], 'sess-1');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Rust store-server registers all business routes and aliases SQL to_char expressions for FromRow structs', () => {
+  const mainRs = fs.readFileSync('apps/store-server/src/main.rs', 'utf8');
+  assert.equal(mainRs.includes('mod reports;'), true);
+
+  const expectedRoutes = [
+    '/api/v1/stores/{store_id}/registers',
+    '/api/v1/stores/{store_id}/register/cash-movements',
+    '/api/v1/stores/{store_id}/register/sessions/{session_id}/cash-movements',
+    '/api/v1/stores/{store_id}/returns/{return_id}/transition',
+    '/api/v1/stores/{store_id}/suppliers/{supplier_id}',
+    '/api/v1/stores/{store_id}/purchase-orders/{po_id}/cancel',
+    '/api/v1/stores/{store_id}/orders/{order_id}',
+    '/api/v1/stores/{store_id}/orders/{order_id}/delivery-attempt',
+    '/api/v1/stores/{store_id}/cod/reconciliations',
+    '/api/v1/stores/{store_id}/reports/margins',
+    '/api/v1/stores/{store_id}/reports/analytics',
+    '/api/v1/stores/{store_id}/reports/sales.csv',
+    '/api/v1/stores/{store_id}/audit',
+    '/api/v1/stores/{store_id}/settings',
+  ];
+  for (const route of expectedRoutes) {
+    assert.equal(mainRs.includes(`"${route}"`), true, `Missing route in main.rs: ${route}`);
+  }
+
+  for (const fileName of fs.readdirSync('apps/store-server/src')) {
+    if (!fileName.endsWith('.rs')) continue;
+    const src = fs.readFileSync(`apps/store-server/src/${fileName}`, 'utf8');
+    const matches = src.matchAll(/query_as::<_,\s*([A-Z][A-Za-z0-9_]*)>\(\s*"([\s\S]*?)"\s*,?\s*\)/g);
+    for (const m of matches) {
+      const structName = m[1];
+      const sql = m[2];
+      const toCharCalls = sql.match(/to_char\([^;]+?\)(?:\s+END)?(?:\s+AS\s+[a-z_]+)?/gi) ?? [];
+      for (const expr of toCharCalls) {
+        assert.equal(
+          /(?:\s+END)?\s+AS\s+[a-z_]+$/i.test(expr),
+          true,
+          `Missing column alias on to_char expression for FromRow struct ${structName} in ${fileName}: ${expr}`,
+        );
+      }
+    }
   }
 });

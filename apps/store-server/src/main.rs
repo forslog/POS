@@ -18,6 +18,7 @@ mod orders;
 mod pos;
 mod printer;
 mod recovery;
+mod reports;
 mod signage_media;
 mod sync;
 
@@ -26,7 +27,7 @@ use axum::{
     http::StatusCode,
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Extension, Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -1185,6 +1186,10 @@ fn app(state: AppState) -> Router {
             get(pos::get_current_register),
         )
         .route(
+            "/api/v1/stores/{store_id}/registers",
+            get(pos::list_registers).post(pos::create_register),
+        )
+        .route(
             "/api/v1/stores/{store_id}/register/open",
             post(pos::open_register),
         )
@@ -1193,8 +1198,16 @@ fn app(state: AppState) -> Router {
             post(pos::close_register),
         )
         .route(
+            "/api/v1/stores/{store_id}/register/cash-movements",
+            post(pos::record_cash_movement),
+        )
+        .route(
             "/api/v1/stores/{store_id}/register/sessions",
             get(pos::list_register_sessions),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/register/sessions/{session_id}/cash-movements",
+            get(pos::list_cash_movements),
         )
         .route(
             "/api/v1/stores/{store_id}/register/sessions/{session_id}/z-report",
@@ -1229,6 +1242,10 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/stores/{store_id}/returns",
             get(pos::list_returns).post(pos::create_pos_return),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/returns/{return_id}/transition",
+            post(pos::transition_return_handler),
         )
         // Catalog, Stock, Inventory Counts, Suppliers, Purchase Orders
         .route(
@@ -1269,8 +1286,16 @@ fn app(state: AppState) -> Router {
             get(catalog::list_suppliers).post(catalog::create_supplier),
         )
         .route(
+            "/api/v1/stores/{store_id}/suppliers/{supplier_id}",
+            patch(catalog::update_supplier),
+        )
+        .route(
             "/api/v1/stores/{store_id}/purchase-orders",
             get(catalog::list_purchase_orders).post(catalog::create_purchase_order),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/purchase-orders/{po_id}/cancel",
+            post(catalog::cancel_purchase_order),
         )
         .route(
             "/api/v1/stores/{store_id}/purchase-orders/{po_id}/receive",
@@ -1286,12 +1311,20 @@ fn app(state: AppState) -> Router {
             get(orders::list_orders).post(orders::create_order),
         )
         .route(
+            "/api/v1/stores/{store_id}/orders/{order_id}",
+            get(orders::get_order),
+        )
+        .route(
             "/api/v1/stores/{store_id}/orders/{order_id}/transition",
             post(orders::transition_order_handler),
         )
         .route(
             "/api/v1/stores/{store_id}/orders/{order_id}/delivery-transition",
             post(orders::transition_delivery_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/orders/{order_id}/delivery-attempt",
+            post(orders::record_delivery_attempt_handler),
         )
         .route(
             "/api/v1/stores/{store_id}/orders/{order_id}/cod",
@@ -1304,6 +1337,31 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/stores/{store_id}/cod/reconcile",
             post(orders::reconcile_cod_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/cod/reconciliations",
+            get(orders::list_cod_reconciliations),
+        )
+        // Reports, CSV Export, Audit & Store Settings
+        .route(
+            "/api/v1/stores/{store_id}/reports/margins",
+            get(reports::get_margin_report),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/reports/analytics",
+            get(reports::get_demand_profit_analytics),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/reports/sales.csv",
+            get(reports::export_sales_csv),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/audit",
+            get(reports::list_store_audit),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/settings",
+            get(reports::get_store_settings).put(reports::update_store_settings),
         )
         .route_layer(middleware::from_fn(auth::require_password_updated))
         .route_layer(middleware::from_fn_with_state(
@@ -2236,6 +2294,7 @@ mod tests {
 
         let store_id = "00000000-0000-0000-0000-000000000001";
         let sale_id = "00000000-0000-0000-0000-000000000002";
+        let entity_id = "00000000-0000-0000-0000-000000000003";
         for (method, uri, body) in [
             (
                 "GET",
@@ -2268,7 +2327,75 @@ mod tests {
                 "/api/v1/sync/outbox/ack".to_string(),
                 r#"{"organization_id":"00000000-0000-0000-0000-000000000001","event_id":"00000000-0000-0000-0000-000000000004","result":"acked","remote_receipt_id":"rcp-1"}"#,
             ),
+            ("GET", format!("/api/v1/stores/{store_id}/registers"), ""),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/registers"),
+                r#"{"name":"Caisse 2"}"#,
+            ),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/register/sessions/{entity_id}/cash-movements"),
+                "",
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/register/cash-movements"),
+                r#"{"movement_type":"pay_in","amount_minor":1000,"reason":"Fond","idempotency_key":"cm-1"}"#,
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/returns/{entity_id}/transition"),
+                r#"{"next_status":"approved"}"#,
+            ),
+            (
+                "PATCH",
+                format!("/api/v1/stores/{store_id}/suppliers/{entity_id}"),
+                r#"{"name":"Fournisseur Maj"}"#,
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/purchase-orders/{entity_id}/cancel"),
+                r#"{"reason":"Erreur"}"#,
+            ),
             ("GET", format!("/api/v1/stores/{store_id}/orders"), ""),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/orders/{entity_id}"),
+                "",
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/orders/{entity_id}/delivery-attempt"),
+                r#"{"reason":"Client absent"}"#,
+            ),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/cod/reconciliations"),
+                "",
+            ),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/reports/margins"),
+                "",
+            ),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/reports/analytics"),
+                "",
+            ),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/reports/sales.csv"),
+                "",
+            ),
+            ("GET", format!("/api/v1/stores/{store_id}/audit"), ""),
+            ("GET", format!("/api/v1/stores/{store_id}/settings"), ""),
+            (
+                "PUT",
+                format!("/api/v1/stores/{store_id}/settings"),
+                r#"{"default_tax_bps":1900}"#,
+            ),
         ] {
             let mut req = Request::builder().method(method).uri(uri.as_str());
             if !body.is_empty() {

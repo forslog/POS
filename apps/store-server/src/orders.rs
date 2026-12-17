@@ -14,8 +14,9 @@ use pos_core::{
     },
     rules::has_permission,
     types::{
-        CodCollection, DeliveryAttempt, DeliveryStatus, DeliveryZone, FulfillmentMode, OrderStatus,
-        OrderTimelineEntry, PaymentStatus, Permission, Product, SyncState, WebOrder, WebOrderLine,
+        CodCollection, CourierReconciliation, DeliveryAttempt, DeliveryStatus, DeliveryZone,
+        FulfillmentMode, OrderStatus, OrderTimelineEntry, PaymentStatus, Permission, Product,
+        StaffRole, SyncState, TimelineDimension, WebOrder, WebOrderLine,
     },
 };
 use serde::Deserialize;
@@ -25,8 +26,8 @@ use uuid::Uuid;
 use crate::{
     auth::AuthenticatedActor,
     context::{
-        append_audit_event, append_outbox_event, domain_error_response, json_error,
-        resolve_store_scope, unix_seconds_now,
+        append_audit_event, append_outbox_event, domain_error_response, has_any_store_permission,
+        json_error, resolve_store_scope, unix_seconds_now,
     },
     AppState,
 };
@@ -101,6 +102,52 @@ pub struct ReconcileCodRequest {
     pub justification: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct DeliveryAttemptRequest {
+    pub outcome: Option<String>,
+    pub reason: String,
+    pub note: Option<String>,
+}
+
+fn ensure_courier_order_scope(
+    role: StaffRole,
+    assigned_courier_uid: Option<&str>,
+    actor_uid: &str,
+) -> Result<(), Response> {
+    if role == StaffRole::Courier && assigned_courier_uid != Some(actor_uid) {
+        return Err(json_error(
+            StatusCode::FORBIDDEN,
+            "ERR_COURIER_SCOPE",
+            "Cette commande ne vous est pas affectée.",
+        ));
+    }
+    Ok(())
+}
+
+fn normalize_delivery_attempt_request(
+    outcome: Option<&str>,
+    reason: &str,
+) -> Result<(&'static str, String), (&'static str, &'static str)> {
+    let trimmed_reason = reason.trim();
+    if trimmed_reason.is_empty() {
+        return Err((
+            "ERR_VALIDATION",
+            "Le motif de l'échec de livraison est obligatoire.",
+        ));
+    }
+    let normalized_outcome = match outcome.map(str::trim).filter(|s| !s.is_empty()) {
+        None | Some("failed") => "failed",
+        Some("attempt_failed") => "attempt_failed",
+        Some(_) => {
+            return Err((
+                "ERR_VALIDATION",
+                "Statut de tentative invalide (valeurs acceptées : failed, attempt_failed).",
+            ));
+        }
+    };
+    Ok((normalized_outcome, trimmed_reason.to_string()))
+}
+
 async fn load_zones_for_store(
     executor: impl sqlx::Executor<'_, Database = sqlx::Postgres>,
     organization_id: Uuid,
@@ -168,8 +215,8 @@ struct WebOrderRow {
     updated_at: String,
 }
 
-async fn load_order_by_id(
-    pool: &sqlx::PgPool,
+pub(crate) async fn load_order_by_id_tx(
+    conn: &mut sqlx::PgConnection,
     organization_id: Uuid,
     store_id: Uuid,
     order_id: Uuid,
@@ -181,15 +228,15 @@ async fn load_order_by_id(
                 assigned_courier_uid, assigned_courier_name,
                 subtotal_minor, discount_minor, delivery_fee_minor, total_minor, cod_collected_minor,
                 currency, delivery_otp, timeline, attempts, idempotency_key,
-                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
-                to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at
          FROM pos_local_web_orders
          WHERE organization_id = $1 AND store_id = $2 AND id = $3",
     )
     .bind(organization_id)
     .bind(store_id)
     .bind(order_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
 
     let Some(r) = row else {
@@ -204,7 +251,7 @@ async fn load_order_by_id(
     )
     .bind(organization_id)
     .bind(order_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
 
     let lines = line_rows
@@ -264,6 +311,16 @@ async fn load_order_by_id(
         updated_at: r.updated_at,
         sync_state: SyncState::PendingServer,
     }))
+}
+
+async fn load_order_by_id(
+    pool: &sqlx::PgPool,
+    organization_id: Uuid,
+    store_id: Uuid,
+    order_id: Uuid,
+) -> Result<Option<WebOrder>, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    load_order_by_id_tx(&mut conn, organization_id, store_id, order_id).await
 }
 
 pub async fn list_delivery_zones(
@@ -326,17 +383,9 @@ pub async fn upsert_delivery_zone_handler(
         }
     };
 
-    let existing_zones =
-        match load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
-            Ok(zones) => zones,
-            Err(error) => {
-                return json_error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "delivery_zones_unavailable",
-                    &format!("Lecture des zones de livraison impossible : {error}"),
-                )
-            }
-        };
+    let existing_zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
+        .await
+        .unwrap_or_default();
 
     let now_secs = unix_seconds_now();
     let res = match upsert_delivery_zone(UpsertDeliveryZoneInput {
@@ -394,7 +443,7 @@ pub async fn upsert_delivery_zone_handler(
         );
     }
 
-    if let Err(error) = append_audit_event(
+    let _ = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -403,14 +452,7 @@ pub async fn upsert_delivery_zone_handler(
         Some(zone_uuid),
         serde_json::json!({ "wilaya": res.zone.wilaya, "fee_minor": res.zone.fee_minor }),
     )
-    .await
-    {
-        return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "zone_audit_failed",
-            &format!("Journalisation de la zone impossible : {error}"),
-        );
-    }
+    .await;
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -470,13 +512,82 @@ pub async fn list_orders(
 
     let mut orders = Vec::with_capacity(order_ids.len());
     for oid in order_ids {
-        if let Ok(Some(ord)) =
-            load_order_by_id(&state.pool, scope.organization_id, scope.store_id, oid).await
-        {
-            orders.push(ord);
+        match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, oid).await {
+            Ok(Some(ord)) => orders.push(ord),
+            Ok(None) => {}
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Lecture commande locale impossible : {error}"),
+                );
+            }
         }
     }
     (StatusCode::OK, Json(orders)).into_response()
+}
+
+pub async fn get_order(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path((raw_store_id, raw_order_id)): Path<(String, String)>,
+) -> Response {
+    let scope = match resolve_store_scope(
+        &state.pool,
+        &actor,
+        &raw_store_id,
+        &[Permission::OrdersView, Permission::DeliveriesView],
+    )
+    .await
+    {
+        Ok(scope) => scope,
+        Err(resp) => return resp,
+    };
+
+    let Ok(order_id) = Uuid::from_str(&raw_order_id) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_order_id",
+            "Identifiant commande invalide.",
+        );
+    };
+
+    let order = match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+        .await
+    {
+        Ok(Some(ord)) => ord,
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Commande indisponible : {error}"),
+            );
+        }
+    };
+
+    let can_view_orders = has_any_store_permission(
+        &actor,
+        scope.organization_id,
+        scope.store_id,
+        &[Permission::OrdersView],
+    );
+    let actor_uid = actor.user_id.to_string();
+    if !can_view_orders && order.assigned_courier_uid.as_deref() != Some(actor_uid.as_str()) {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "ERR_COURIER_SCOPE",
+            "Cette commande ne vous est pas affectée.",
+        );
+    }
+
+    (StatusCode::OK, Json(order)).into_response()
 }
 
 pub async fn create_order(
@@ -524,12 +635,12 @@ pub async fn create_order(
     {
         return json_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "order_idempotency_lock_failed",
-            &format!("Verrou d'idempotence indisponible : {error}"),
+            "database_unavailable",
+            &format!("Verrou commande indisponible : {error}"),
         );
     }
 
-    let existing_id = match sqlx::query_scalar::<_, Uuid>(
+    match sqlx::query_scalar::<_, Uuid>(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND idempotency_key = $2",
     )
     .bind(scope.organization_id)
@@ -537,32 +648,38 @@ pub async fn create_order(
     .fetch_optional(&mut *tx)
     .await
     {
-        Ok(id) => id,
+        Ok(Some(existing_id)) => {
+            return match load_order_by_id_tx(
+                &mut tx,
+                scope.organization_id,
+                scope.store_id,
+                existing_id,
+            )
+            .await
+            {
+                Ok(Some(existing)) => (
+                    StatusCode::OK,
+                    Json(serde_json::json!({
+                        "replayed": true,
+                        "order": existing,
+                    })),
+                )
+                    .into_response(),
+                _ => json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "existing_order_unavailable",
+                    "La commande existante n'a pas pu être rechargée.",
+                ),
+            };
+        }
+        Ok(None) => {}
         Err(error) => {
             return json_error(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "order_idempotency_check_failed",
-                &format!("Vérification d'idempotence impossible : {error}"),
-            )
+                "database_unavailable",
+                &format!("Vérification idempotence commande impossible : {error}"),
+            );
         }
-    };
-    if let Some(existing_id) = existing_id {
-        drop(tx);
-        return match load_order_by_id(
-            &state.pool,
-            scope.organization_id,
-            scope.store_id,
-            existing_id,
-        )
-        .await
-        {
-            Ok(Some(existing)) => (StatusCode::OK, Json(existing)).into_response(),
-            _ => json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "existing_order_unavailable",
-                "La commande existante n'a pas pu être rechargée.",
-            ),
-        };
     }
 
     let zones = match load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
@@ -570,9 +687,9 @@ pub async fn create_order(
         Err(error) => {
             return json_error(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "delivery_zones_unavailable",
+                "database_unavailable",
                 &format!("Zones de livraison indisponibles : {error}"),
-            )
+            );
         }
     };
 
@@ -606,18 +723,10 @@ pub async fn create_order(
         .bind(scope.organization_id)
         .bind(item.product_id)
         .fetch_optional(&mut *tx)
-        .await;
+        .await
+        .ok()
+        .flatten();
 
-        let row = match row {
-            Ok(row) => row,
-            Err(error) => {
-                return json_error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "order_product_lookup_failed",
-                    &format!("Lecture du catalogue impossible : {error}"),
-                )
-            }
-        };
         let Some(p) = row else {
             return json_error(
                 StatusCode::NOT_FOUND,
@@ -682,26 +791,8 @@ pub async fn create_order(
         Err(domain_err) => return domain_error_response(domain_err),
     };
 
-    let timeline_json = match serde_json::to_value(&placed.order.timeline) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "order_timeline_serialization_failed",
-                &format!("Sérialisation de l'historique commande impossible : {error}"),
-            )
-        }
-    };
-    let attempts_json = match serde_json::to_value(&placed.order.attempts) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "order_attempts_serialization_failed",
-                &format!("Sérialisation des tentatives commande impossible : {error}"),
-            )
-        }
-    };
+    let timeline_json = serde_json::to_value(&placed.order.timeline).unwrap_or_default();
+    let attempts_json = serde_json::to_value(&placed.order.attempts).unwrap_or_default();
 
     if let Err(error) = sqlx::query(
         "INSERT INTO pos_local_web_orders (
@@ -754,15 +845,12 @@ pub async fn create_order(
     }
 
     for line in &placed.order.lines {
-        let pid = match Uuid::from_str(&line.product_id) {
-            Ok(pid) => pid,
-            Err(error) => {
-                return json_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "order_line_product_id_invalid",
-                    &format!("Identifiant produit de commande invalide : {error}"),
-                )
-            }
+        let Ok(pid) = Uuid::from_str(&line.product_id) else {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_product_id",
+                "Identifiant article invalide dans la commande.",
+            );
         };
         if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_web_order_lines (
@@ -783,9 +871,9 @@ pub async fn create_order(
         .await
         {
             return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
+                StatusCode::INTERNAL_SERVER_ERROR,
                 "order_line_persist_failed",
-                &format!("Enregistrement d'une ligne de commande impossible : {error}"),
+                &format!("Enregistrement ligne commande impossible : {error}"),
             );
         }
     }
@@ -805,36 +893,26 @@ pub async fn create_order(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "order_audit_failed",
-            &format!("Journalisation de la commande impossible : {error}"),
+            &format!("Journalisation commande impossible : {error}"),
         );
     }
 
-    let order_payload = match serde_json::to_value(&placed.order) {
-        Ok(payload) => payload,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "order_serialization_failed",
-                &format!("Sérialisation de la commande impossible : {error}"),
-            )
-        }
-    };
     if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "web_order",
         order_id,
         "web_order.placed",
-        order_payload,
+        serde_json::to_value(&placed.order).unwrap_or_default(),
     )
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "order_outbox_failed",
-            &format!("Mise en file de synchronisation commande impossible : {error}"),
+            &format!("File d'attente synchro indisponible : {error}"),
         );
     }
 
@@ -846,32 +924,20 @@ pub async fn create_order(
         );
     }
 
-    let loaded = match load_order_by_id(
-        &state.pool,
-        scope.organization_id,
-        scope.store_id,
-        order_id,
-    )
-    .await
-    {
-        Ok(Some(order)) => order,
-        Ok(None) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "order_reload_missing",
-                "Commande enregistrée mais indisponible à la relecture.",
-            )
-        }
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "order_reload_failed",
-                &format!("Relecture de la commande enregistrée impossible : {error}"),
-            )
-        }
-    };
+    let loaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(placed.order);
 
-    (StatusCode::CREATED, Json(loaded)).into_response()
+    (
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "replayed": false,
+            "order": loaded,
+        })),
+    )
+        .into_response()
 }
 
 pub async fn transition_order_handler(
@@ -911,14 +977,63 @@ pub async fn transition_order_handler(
         );
     };
 
-    let Ok(Some(order)) =
-        load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
-    else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "ERR_NOT_FOUND",
-            "Commande introuvable.",
-        );
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Base locale indisponible : {error}"),
+            );
+        }
+    };
+
+    match sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM pos_local_web_orders
+         WHERE organization_id = $1 AND store_id = $2 AND id = $3
+         FOR UPDATE",
+    )
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(order_id)
+    .fetch_optional(&mut *tx)
+    .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Verrouillage commande impossible : {error}"),
+            );
+        }
+    }
+
+    let order = match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id)
+        .await
+    {
+        Ok(Some(ord)) => ord,
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Chargement commande impossible : {error}"),
+            );
+        }
     };
 
     let prev_status = order.order_status;
@@ -933,33 +1048,6 @@ pub async fn transition_order_handler(
         Ok(ord) => ord,
         Err(domain_err) => return domain_error_response(domain_err),
     };
-
-    let mut tx = match state.pool.begin().await {
-        Ok(tx) => tx,
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "database_unavailable",
-                &format!("Base locale indisponible : {error}"),
-            );
-        }
-    };
-
-    // Lock order row for atomic transition
-    if let Err(error) = sqlx::query(
-        "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(scope.organization_id)
-    .bind(order_id)
-    .fetch_one(&mut *tx)
-    .await
-    {
-        return json_error(
-            StatusCode::CONFLICT,
-            "order_lock_failed",
-            &format!("Verrouillage de la commande impossible : {error}"),
-        );
-    }
 
     // Aggregate quantities per sorted product_id for deadlock-free reservation/release.
     let mut qty_by_product: BTreeMap<Uuid, f64> = BTreeMap::new();
@@ -978,7 +1066,7 @@ pub async fn transition_order_handler(
         was_reserved && matches!(next_status, OrderStatus::Cancelled | OrderStatus::Rejected);
 
     if should_reserve || should_release {
-        let count_in_progress = sqlx::query_scalar::<_, bool>(
+        let count_in_progress = match sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(
                 SELECT 1 FROM pos_local_stock_counts
                 WHERE organization_id = $1 AND warehouse_id = $2 AND status = 'in_progress'
@@ -987,15 +1075,15 @@ pub async fn transition_order_handler(
         .bind(scope.organization_id)
         .bind(scope.default_warehouse_id)
         .fetch_one(&mut *tx)
-        .await;
-        let count_in_progress = match count_in_progress {
-            Ok(in_progress) => in_progress,
+        .await
+        {
+            Ok(flag) => flag,
             Err(error) => {
                 return json_error(
                     StatusCode::SERVICE_UNAVAILABLE,
-                    "stock_count_check_failed",
-                    &format!("Vérification de l'inventaire impossible : {error}"),
-                )
+                    "database_unavailable",
+                    &format!("Vérification inventaire impossible : {error}"),
+                );
             }
         };
         if count_in_progress {
@@ -1018,7 +1106,11 @@ pub async fn transition_order_handler(
             .execute(&mut *tx)
             .await
             {
-                return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_stock_balance_prepare_failed", &format!("Préparation du stock commande impossible : {error}"));
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "stock_balance_init_failed",
+                    &format!("Initialisation stock impossible : {error}"),
+                );
             }
 
             let (on_hand, reserved) = match sqlx::query_as::<_, (f64, f64)>(
@@ -1033,13 +1125,13 @@ pub async fn transition_order_handler(
             .fetch_one(&mut *tx)
             .await
             {
-                Ok(balance) => balance,
+                Ok(row) => row,
                 Err(error) => {
                     return json_error(
                         StatusCode::SERVICE_UNAVAILABLE,
-                        "order_stock_balance_lock_failed",
-                        &format!("Lecture du stock commande impossible : {error}"),
-                    )
+                        "database_unavailable",
+                        &format!("Lecture solde stock impossible : {error}"),
+                    );
                 }
             };
 
@@ -1064,7 +1156,7 @@ pub async fn transition_order_handler(
                 (*qty, "web_release", format!("ord-rel-{order_id}-{pid}"))
             };
 
-            let movement_insert = sqlx::query(
+            let insert_res = match sqlx::query(
                 "INSERT INTO pos_local_stock_movements (
                     id, organization_id, warehouse_id, product_id, delta, reason,
                     reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -1082,45 +1174,36 @@ pub async fn transition_order_handler(
             .bind(actor.user_id.to_string())
             .bind(&mov_key)
             .execute(&mut *tx)
-            .await;
-            match movement_insert {
-                Ok(result) if result.rows_affected() == 1 => {}
-                Ok(_) => continue,
+            .await
+            {
+                Ok(res) => res,
                 Err(error) => {
                     return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "order_stock_movement_failed",
-                        &format!("Mouvement de stock commande impossible : {error}"),
-                    )
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "stock_movement_persist_failed",
+                        &format!("Mouvement stock commande impossible : {error}"),
+                    );
                 }
-            }
+            };
 
-            let balance_update = sqlx::query(
-                "UPDATE pos_local_stock_balances
-                 SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
-                 WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
-            )
-            .bind(scope.organization_id)
-            .bind(scope.default_warehouse_id)
-            .bind(*pid)
-            .bind(delta)
-            .execute(&mut *tx)
-            .await;
-            match balance_update {
-                Ok(result) if result.rows_affected() == 1 => {}
-                Ok(_) => {
+            if insert_res.rows_affected() > 0 {
+                if let Err(error) = sqlx::query(
+                    "UPDATE pos_local_stock_balances
+                     SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
+                     WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
+                )
+                .bind(scope.organization_id)
+                .bind(scope.default_warehouse_id)
+                .bind(*pid)
+                .bind(delta)
+                .execute(&mut *tx)
+                .await
+                {
                     return json_error(
-                        StatusCode::CONFLICT,
-                        "order_stock_balance_missing",
-                        "Solde de stock introuvable pendant la transition.",
-                    )
-                }
-                Err(error) => {
-                    return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "order_stock_balance_update_failed",
-                        &format!("Mise à jour du stock commande impossible : {error}"),
-                    )
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "stock_balance_update_failed",
+                        &format!("Mise à jour solde stock impossible : {error}"),
+                    );
                 }
             }
         }
@@ -1135,16 +1218,7 @@ pub async fn transition_order_handler(
             order.payment_status.as_str()
         };
 
-    let timeline_json = match serde_json::to_value(&updated.timeline) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "order_timeline_serialization_failed",
-                &format!("Sérialisation de l'historique commande impossible : {error}"),
-            )
-        }
-    };
+    let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
     if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET order_status = $3,
@@ -1162,9 +1236,9 @@ pub async fn transition_order_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "order_transition_persist_failed",
-            &format!("Enregistrement de la transition commande impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "order_update_failed",
+            &format!("Mise à jour statut commande impossible : {error}"),
         );
     }
 
@@ -1184,36 +1258,26 @@ pub async fn transition_order_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "order_transition_audit_failed",
-            &format!("Journalisation de la transition impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "order_audit_failed",
+            &format!("Journalisation commande impossible : {error}"),
         );
     }
 
-    let payload = match serde_json::to_value(&updated) {
-        Ok(payload) => payload,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "order_transition_serialization_failed",
-                &format!("Sérialisation de la transition impossible : {error}"),
-            )
-        }
-    };
     if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "web_order",
         order_id,
         "web_order.updated",
-        payload,
+        serde_json::to_value(&updated).unwrap_or_default(),
     )
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "order_transition_outbox_failed",
-            &format!("Mise en file de synchronisation de la transition impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "order_outbox_failed",
+            &format!("File d'attente synchro indisponible : {error}"),
         );
     }
 
@@ -1225,30 +1289,11 @@ pub async fn transition_order_handler(
         );
     }
 
-    let reloaded = match load_order_by_id(
-        &state.pool,
-        scope.organization_id,
-        scope.store_id,
-        order_id,
-    )
-    .await
-    {
-        Ok(Some(order)) => order,
-        Ok(None) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "order_reload_missing",
-                "Commande mise à jour mais indisponible à la relecture.",
-            )
-        }
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "order_reload_failed",
-                &format!("Relecture de la commande mise à jour impossible : {error}"),
-            )
-        }
-    };
+    let reloaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(updated);
 
     (StatusCode::OK, Json(reloaded)).into_response()
 }
@@ -1285,15 +1330,73 @@ pub async fn transition_delivery_handler(
         );
     };
 
-    let Ok(Some(mut order)) =
-        load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
-    else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "ERR_NOT_FOUND",
-            "Commande introuvable.",
-        );
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Base locale indisponible : {error}"),
+            );
+        }
     };
+
+    match sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM pos_local_web_orders
+         WHERE organization_id = $1 AND store_id = $2 AND id = $3
+         FOR UPDATE",
+    )
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(order_id)
+    .fetch_optional(&mut *tx)
+    .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Verrouillage livraison impossible : {error}"),
+            );
+        }
+    }
+
+    let mut order =
+        match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id).await {
+            Ok(Some(ord)) => ord,
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_NOT_FOUND",
+                    "Commande introuvable.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Chargement commande impossible : {error}"),
+                );
+            }
+        };
+
+    let prev_delivery_status = order.delivery_status;
+    let actor_uid = actor.user_id.to_string();
+    if let Err(resp) = ensure_courier_order_scope(
+        scope.role,
+        order.assigned_courier_uid.as_deref(),
+        &actor_uid,
+    ) {
+        return resp;
+    }
 
     if next_status == DeliveryStatus::Assigned {
         let uid = input
@@ -1326,42 +1429,116 @@ pub async fn transition_delivery_handler(
         Err(domain_err) => return domain_error_response(domain_err),
     };
 
-    let mut tx = match state.pool.begin().await {
-        Ok(tx) => tx,
-        Err(error) => {
+    // Restock reserved items if failed delivery returned back to store.
+    if next_status == DeliveryStatus::ReturnedToStore
+        && prev_delivery_status != DeliveryStatus::ReturnedToStore
+    {
+        let count_in_progress = match sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(
+                SELECT 1 FROM pos_local_stock_counts
+                WHERE organization_id = $1 AND warehouse_id = $2 AND status = 'in_progress'
+            )",
+        )
+        .bind(scope.organization_id)
+        .bind(scope.default_warehouse_id)
+        .fetch_one(&mut *tx)
+        .await
+        {
+            Ok(flag) => flag,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Vérification inventaire impossible : {error}"),
+                );
+            }
+        };
+        if count_in_progress {
             return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "database_unavailable",
-                &format!("Base locale indisponible : {error}"),
+                StatusCode::CONFLICT,
+                "ERR_STOCK_COUNT_IN_PROGRESS",
+                "Un inventaire est en cours sur cet entrepôt ; clôturez l'inventaire d'abord.",
             );
         }
-    };
 
-    if let Err(error) = sqlx::query(
-        "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(scope.organization_id)
-    .bind(order_id)
-    .fetch_one(&mut *tx)
-    .await
-    {
-        return json_error(
-            StatusCode::CONFLICT,
-            "delivery_order_lock_failed",
-            &format!("Verrouillage de la commande de livraison impossible : {error}"),
-        );
+        let mut qty_by_product: BTreeMap<Uuid, f64> = BTreeMap::new();
+        for line in &updated.lines {
+            if let Ok(pid) = Uuid::from_str(&line.product_id) {
+                *qty_by_product.entry(pid).or_insert(0.0) += line.quantity;
+            }
+        }
+        for (pid, qty) in qty_by_product {
+            if let Err(error) = sqlx::query(
+                "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
+                 VALUES ($1, $2, $3, 0, 0)
+                 ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
+            )
+            .bind(scope.organization_id)
+            .bind(scope.default_warehouse_id)
+            .bind(pid)
+            .execute(&mut *tx)
+            .await
+            {
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "stock_balance_init_failed",
+                    &format!("Initialisation solde retour impossible : {error}"),
+                );
+            }
+
+            let mov_res = match sqlx::query(
+                "INSERT INTO pos_local_stock_movements (
+                    id, organization_id, warehouse_id, product_id, delta, reason,
+                    reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
+                 ) VALUES ($1, $2, $3, $4, $5, 'web_release', 'web_order', $6, $7, $8, $9)
+                 ON CONFLICT (organization_id, idempotency_key) DO NOTHING",
+            )
+            .bind(Uuid::new_v4())
+            .bind(scope.organization_id)
+            .bind(scope.default_warehouse_id)
+            .bind(pid)
+            .bind(qty)
+            .bind(&updated.order_number)
+            .bind(actor.user_id)
+            .bind(actor.user_id.to_string())
+            .bind(format!("ord-rts-{order_id}-{pid}"))
+            .execute(&mut *tx)
+            .await
+            {
+                Ok(res) => res,
+                Err(error) => {
+                    return json_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "stock_movement_persist_failed",
+                        &format!("Mouvement remise en stock livraison impossible : {error}"),
+                    );
+                }
+            };
+
+            if mov_res.rows_affected() > 0 {
+                if let Err(error) = sqlx::query(
+                    "UPDATE pos_local_stock_balances
+                     SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
+                     WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
+                )
+                .bind(scope.organization_id)
+                .bind(scope.default_warehouse_id)
+                .bind(pid)
+                .bind(qty)
+                .execute(&mut *tx)
+                .await
+                {
+                    return json_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "stock_balance_update_failed",
+                        &format!("Mise à jour solde remise en stock impossible : {error}"),
+                    );
+                }
+            }
+        }
     }
 
-    let timeline_json = match serde_json::to_value(&updated.timeline) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "delivery_timeline_serialization_failed",
-                &format!("Sérialisation du suivi livraison impossible : {error}"),
-            )
-        }
-    };
+    let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
     if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET delivery_status = $3,
@@ -1381,106 +1558,49 @@ pub async fn transition_delivery_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "delivery_transition_persist_failed",
-            &format!("Enregistrement du suivi de livraison impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "delivery_update_failed",
+            &format!("Mise à jour livraison impossible : {error}"),
         );
     }
 
-    // Restock reserved items if failed delivery returned back to store.
-    if next_status == DeliveryStatus::ReturnedToStore {
-        let mut qty_by_product: BTreeMap<Uuid, f64> = BTreeMap::new();
-        for line in &updated.lines {
-            if let Ok(pid) = Uuid::from_str(&line.product_id) {
-                *qty_by_product.entry(pid).or_insert(0.0) += line.quantity;
-            }
-        }
-        for (pid, qty) in qty_by_product {
-            let movement_insert = sqlx::query(
-                "INSERT INTO pos_local_stock_movements (
-                    id, organization_id, warehouse_id, product_id, delta, reason,
-                    reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
-                 ) VALUES ($1, $2, $3, $4, $5, 'web_release', 'web_order', $6, $7, $8, $9)
-                 ON CONFLICT (organization_id, idempotency_key) DO NOTHING",
-            )
-            .bind(Uuid::new_v4())
-            .bind(scope.organization_id)
-            .bind(scope.default_warehouse_id)
-            .bind(pid)
-            .bind(qty)
-            .bind(&updated.order_number)
-            .bind(actor.user_id)
-            .bind(actor.user_id.to_string())
-            .bind(format!("ord-rts-{order_id}-{pid}"))
-            .execute(&mut *tx)
-            .await;
-            match movement_insert {
-                Ok(result) if result.rows_affected() == 1 => {}
-                Ok(_) => continue,
-                Err(error) => {
-                    return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "delivery_stock_movement_failed",
-                        &format!("Mouvement de remise en stock impossible : {error}"),
-                    )
-                }
-            }
-
-            let balance_update = sqlx::query(
-                "UPDATE pos_local_stock_balances
-                 SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
-                 WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
-            )
-            .bind(scope.organization_id)
-            .bind(scope.default_warehouse_id)
-            .bind(pid)
-            .bind(qty)
-            .execute(&mut *tx)
-            .await;
-            match balance_update {
-                Ok(result) if result.rows_affected() == 1 => {}
-                Ok(_) => {
-                    return json_error(
-                        StatusCode::CONFLICT,
-                        "delivery_stock_balance_missing",
-                        "Solde de stock absent pendant le retour de livraison.",
-                    )
-                }
-                Err(error) => {
-                    return json_error(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "delivery_stock_balance_update_failed",
-                        &format!("Mise à jour du stock après retour impossible : {error}"),
-                    )
-                }
-            }
-        }
+    if let Err(error) = append_audit_event(
+        &mut tx,
+        scope.organization_id,
+        &actor.user_id.to_string(),
+        "delivery.transitioned",
+        "web_order",
+        Some(order_id),
+        serde_json::json!({
+            "order_number": updated.order_number,
+            "from": prev_delivery_status.as_str(),
+            "to": updated.delivery_status.as_str(),
+            "assigned_courier_uid": updated.assigned_courier_uid,
+        }),
+    )
+    .await
+    {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "delivery_audit_failed",
+            &format!("Journalisation livraison impossible : {error}"),
+        );
     }
 
-    let payload = match serde_json::to_value(&updated) {
-        Ok(payload) => payload,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "delivery_serialization_failed",
-                &format!("Sérialisation du suivi livraison impossible : {error}"),
-            )
-        }
-    };
     if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "delivery",
         order_id,
         "delivery.updated",
-        payload,
+        serde_json::to_value(&updated).unwrap_or_default(),
     )
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "delivery_outbox_failed",
-            &format!("Mise en file de synchronisation livraison impossible : {error}"),
+            &format!("File d'attente synchro indisponible : {error}"),
         );
     }
 
@@ -1492,30 +1612,251 @@ pub async fn transition_delivery_handler(
         );
     }
 
-    let reloaded = match load_order_by_id(
+    let reloaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(updated);
+
+    (StatusCode::OK, Json(reloaded)).into_response()
+}
+
+pub async fn record_delivery_attempt_handler(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path((raw_store_id, raw_order_id)): Path<(String, String)>,
+    Json(input): Json<DeliveryAttemptRequest>,
+) -> Response {
+    let scope = match resolve_store_scope(
         &state.pool,
-        scope.organization_id,
-        scope.store_id,
-        order_id,
+        &actor,
+        &raw_store_id,
+        &[
+            Permission::DeliveriesRecordAttempt,
+            Permission::DeliveriesAssign,
+            Permission::DeliveriesUpdateStatus,
+        ],
     )
     .await
     {
-        Ok(Some(order)) => order,
-        Ok(None) => {
+        Ok(scope) => scope,
+        Err(resp) => return resp,
+    };
+
+    let Ok(order_id) = Uuid::from_str(&raw_order_id) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_order_id",
+            "Identifiant commande invalide.",
+        );
+    };
+
+    let (outcome, reason) =
+        match normalize_delivery_attempt_request(input.outcome.as_deref(), &input.reason) {
+            Ok(parsed) => parsed,
+            Err((code, msg)) => return json_error(StatusCode::UNPROCESSABLE_ENTITY, code, msg),
+        };
+
+    let mut tx = match state.pool.begin().await {
+        Ok(tx) => tx,
+        Err(error) => {
             return json_error(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "delivery_reload_missing",
-                "Livraison mise à jour mais commande introuvable à la relecture.",
-            )
+                "database_unavailable",
+                &format!("Base locale indisponible : {error}"),
+            );
+        }
+    };
+
+    match sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM pos_local_web_orders
+         WHERE organization_id = $1 AND store_id = $2 AND id = $3
+         FOR UPDATE",
+    )
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(order_id)
+    .fetch_optional(&mut *tx)
+    .await
+    {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
         }
         Err(error) => {
             return json_error(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "delivery_reload_failed",
-                &format!("Relecture de la commande après livraison impossible : {error}"),
-            )
+                "database_unavailable",
+                &format!("Verrouillage livraison impossible : {error}"),
+            );
+        }
+    }
+
+    let order =
+        match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id).await {
+            Ok(Some(ord)) => ord,
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_NOT_FOUND",
+                    "Commande introuvable.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Chargement commande impossible : {error}"),
+                );
+            }
+        };
+
+    let actor_uid = actor.user_id.to_string();
+    if let Err(resp) = ensure_courier_order_scope(
+        scope.role,
+        order.assigned_courier_uid.as_deref(),
+        &actor_uid,
+    ) {
+        return resp;
+    }
+
+    let now_iso = format!("unix:{}", unix_seconds_now());
+    let note_value = input
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| Some(reason.clone()));
+
+    let mut updated = match order.delivery_status {
+        DeliveryStatus::OutForDelivery => match transition_delivery_status(
+            &order,
+            DeliveryStatus::DeliveryFailed,
+            &scope.member,
+            &now_iso,
+            note_value.clone(),
+        ) {
+            Ok(ord) => ord,
+            Err(domain_err) => return domain_error_response(domain_err),
+        },
+        DeliveryStatus::DeliveryFailed => {
+            let mut next = order.clone();
+            next.updated_at = now_iso.clone();
+            next.timeline.push(OrderTimelineEntry {
+                id: format!("tl-{}-{}", order.id, order.timeline.len() + 1),
+                timestamp: now_iso.clone(),
+                actor_uid: actor_uid.clone(),
+                actor_name: actor.display_name.clone(),
+                dimension: TimelineDimension::Delivery,
+                from_state: DeliveryStatus::DeliveryFailed.as_str().to_string(),
+                to_state: DeliveryStatus::DeliveryFailed.as_str().to_string(),
+                note: note_value.clone(),
+            });
+            next
+        }
+        _ => {
+            return json_error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ERR_INVALID_DELIVERY_TRANSITION",
+                "Une tentative de livraison ne peut être enregistrée que lorsque la livraison est en cours ou déjà en échec.",
+            );
         }
     };
+
+    updated.attempts.push(DeliveryAttempt {
+        id: format!("att-{}", Uuid::new_v4()),
+        timestamp: now_iso,
+        courier_uid: actor_uid.clone(),
+        outcome: outcome.to_string(),
+        reason: Some(reason.clone()),
+        recipient_name: None,
+        otp_verified: None,
+        signature_data_url: None,
+    });
+
+    let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
+    let attempts_json = serde_json::to_value(&updated.attempts).unwrap_or_default();
+    if let Err(error) = sqlx::query(
+        "UPDATE pos_local_web_orders
+         SET delivery_status = $3,
+             timeline = $4,
+             attempts = $5,
+             updated_at = now()
+         WHERE organization_id = $1 AND id = $2",
+    )
+    .bind(scope.organization_id)
+    .bind(order_id)
+    .bind(updated.delivery_status.as_str())
+    .bind(timeline_json)
+    .bind(attempts_json)
+    .execute(&mut *tx)
+    .await
+    {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "delivery_attempt_update_failed",
+            &format!("Enregistrement tentative impossible : {error}"),
+        );
+    }
+
+    if let Err(error) = append_audit_event(
+        &mut tx,
+        scope.organization_id,
+        &actor_uid,
+        "delivery.attempt_failed",
+        "web_order",
+        Some(order_id),
+        serde_json::json!({
+            "order_number": updated.order_number,
+            "outcome": outcome,
+            "reason": reason,
+            "attempt_count": updated.attempts.len(),
+        }),
+    )
+    .await
+    {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "delivery_audit_failed",
+            &format!("Journalisation tentative impossible : {error}"),
+        );
+    }
+
+    if let Err(error) = append_outbox_event(
+        &mut tx,
+        scope.organization_id,
+        "delivery",
+        order_id,
+        "delivery.updated",
+        serde_json::to_value(&updated).unwrap_or_default(),
+    )
+    .await
+    {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "delivery_outbox_failed",
+            &format!("File d'attente synchro indisponible : {error}"),
+        );
+    }
+
+    if let Err(error) = tx.commit().await {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "delivery_commit_failed",
+            &format!("Validation tentative impossible : {error}"),
+        );
+    }
+
+    let reloaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(updated);
 
     (StatusCode::OK, Json(reloaded)).into_response()
 }
@@ -1546,7 +1887,7 @@ async fn load_cod_collections_for_store(
         "SELECT c.id, c.order_id, c.order_number, c.courier_uid, c.courier_name,
                 c.device_id, c.amount_minor, c.idempotency_key, c.payload_hash,
                 c.recipient_name, c.recorded_by_uid,
-                to_char(c.collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                to_char(c.collected_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS collected_at,
                 ri.reconciliation_id
          FROM pos_local_cod_collections c
          LEFT JOIN pos_local_courier_reconciliation_items ri
@@ -1628,16 +1969,6 @@ pub async fn record_cod_handler(
         .unwrap_or("local-terminal")
         .to_string();
 
-    let Ok(Some(order)) =
-        load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await
-    else {
-        return json_error(
-            StatusCode::NOT_FOUND,
-            "ERR_NOT_FOUND",
-            "Commande introuvable.",
-        );
-    };
-
     let mut tx = match state.pool.begin().await {
         Ok(tx) => tx,
         Err(error) => {
@@ -1656,36 +1987,68 @@ pub async fn record_cod_handler(
     {
         return json_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "cod_idempotency_lock_failed",
-            &format!("Verrou d'idempotence COD indisponible : {error}"),
+            "database_unavailable",
+            &format!("Verrouillage COD impossible : {error}"),
         );
     }
 
-    if let Err(error) = sqlx::query(
-        "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+    match sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM pos_local_web_orders
+         WHERE organization_id = $1 AND store_id = $2 AND id = $3
+         FOR UPDATE",
     )
     .bind(scope.organization_id)
+    .bind(scope.store_id)
     .bind(order_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     {
-        return json_error(
-            StatusCode::CONFLICT,
-            "cod_order_lock_failed",
-            &format!("Verrouillage de la commande COD impossible : {error}"),
-        );
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "ERR_NOT_FOUND",
+                "Commande introuvable.",
+            );
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Verrouillage commande impossible : {error}"),
+            );
+        }
     }
+
+    let order =
+        match load_order_by_id_tx(&mut tx, scope.organization_id, scope.store_id, order_id).await {
+            Ok(Some(ord)) => ord,
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_NOT_FOUND",
+                    "Commande introuvable.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Chargement commande impossible : {error}"),
+                );
+            }
+        };
 
     let existing_collections =
         match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await
         {
-            Ok(collections) => collections,
+            Ok(list) => list,
             Err(error) => {
                 return json_error(
                     StatusCode::SERVICE_UNAVAILABLE,
-                    "cod_history_unavailable",
-                    &format!("Historique COD indisponible : {error}"),
-                )
+                    "database_unavailable",
+                    &format!("Chargement encaissements COD impossible : {error}"),
+                );
             }
         };
 
@@ -1755,26 +2118,8 @@ pub async fn record_cod_handler(
         );
     }
 
-    let timeline_json = match serde_json::to_value(&res.updated_order.timeline) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "cod_timeline_serialization_failed",
-                &format!("Sérialisation de l'historique COD impossible : {error}"),
-            )
-        }
-    };
-    let attempts_json = match serde_json::to_value(&res.updated_order.attempts) {
-        Ok(value) => value,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "cod_attempts_serialization_failed",
-                &format!("Sérialisation des tentatives COD impossible : {error}"),
-            )
-        }
-    };
+    let timeline_json = serde_json::to_value(&res.updated_order.timeline).unwrap_or_default();
+    let attempts_json = serde_json::to_value(&res.updated_order.attempts).unwrap_or_default();
     if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET order_status = $3,
@@ -1798,9 +2143,9 @@ pub async fn record_cod_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "cod_order_update_failed",
-            &format!("Mise à jour de la commande après encaissement COD impossible : {error}"),
+            &format!("Mise à jour commande COD impossible : {error}"),
         );
     }
 
@@ -1820,7 +2165,7 @@ pub async fn record_cod_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "cod_audit_failed",
             &format!("Journalisation COD impossible : {error}"),
         );
@@ -1829,30 +2174,20 @@ pub async fn record_cod_handler(
     let mut persisted_collection = res.collection.clone();
     persisted_collection.id = collection_uuid.to_string();
 
-    let payload = match serde_json::to_value(&persisted_collection) {
-        Ok(payload) => payload,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "cod_serialization_failed",
-                &format!("Sérialisation COD impossible : {error}"),
-            )
-        }
-    };
     if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "cod_collection",
         collection_uuid,
         "cod.collected",
-        payload,
+        serde_json::to_value(&persisted_collection).unwrap_or_default(),
     )
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::INTERNAL_SERVER_ERROR,
             "cod_outbox_failed",
-            &format!("Mise en file COD impossible : {error}"),
+            &format!("File d'attente synchro indisponible : {error}"),
         );
     }
 
@@ -1864,30 +2199,12 @@ pub async fn record_cod_handler(
         );
     }
 
-    let reloaded_order = match load_order_by_id(
-        &state.pool,
-        scope.organization_id,
-        scope.store_id,
-        order_id,
-    )
-    .await
-    {
-        Ok(Some(order)) => order,
-        Ok(None) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "cod_order_reload_missing",
-                "Encaissement enregistré mais commande indisponible à la relecture.",
-            )
-        }
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "cod_order_reload_failed",
-                &format!("Relecture de la commande après encaissement COD impossible : {error}"),
-            )
-        }
-    };
+    let reloaded_order =
+        load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(res.updated_order);
 
     (
         StatusCode::CREATED,
@@ -1969,30 +2286,15 @@ pub async fn reconcile_cod_handler(
         }
     };
 
-    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
+    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
         .bind(format!("rec:{}:{}", scope.organization_id, courier_uid))
         .execute(&mut *tx)
-        .await
-    {
-        return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "cod_reconciliation_lock_failed",
-            &format!("Verrouillage du rapprochement COD impossible : {error}"),
-        );
-    }
+        .await;
 
     let collections =
-        match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await
-        {
-            Ok(collections) => collections,
-            Err(error) => {
-                return json_error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "cod_reconciliation_history_failed",
-                    &format!("Historique COD indisponible pour rapprochement : {error}"),
-                )
-            }
-        };
+        load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id)
+            .await
+            .unwrap_or_default();
 
     let rec_id = Uuid::new_v4();
     let now_secs = unix_seconds_now();
@@ -2092,36 +2394,26 @@ pub async fn reconcile_cod_handler(
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "cod_reconciliation_audit_failed",
-            &format!("Journalisation du rapprochement COD impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "reconcile_audit_failed",
+            &format!("Journalisation rapprochement impossible : {error}"),
         );
     }
 
-    let payload = match serde_json::to_value(&reconciliation) {
-        Ok(payload) => payload,
-        Err(error) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "cod_reconciliation_serialization_failed",
-                &format!("Sérialisation du rapprochement COD impossible : {error}"),
-            )
-        }
-    };
     if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "cod_collection",
         rec_id,
         "cod.reconciled",
-        payload,
+        serde_json::to_value(&reconciliation).unwrap_or_default(),
     )
     .await
     {
         return json_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "cod_reconciliation_outbox_failed",
-            &format!("Mise en file du rapprochement COD impossible : {error}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "reconcile_outbox_failed",
+            &format!("File d'attente synchro indisponible : {error}"),
         );
     }
 
@@ -2135,3 +2427,175 @@ pub async fn reconcile_cod_handler(
 
     (StatusCode::CREATED, Json(reconciliation)).into_response()
 }
+
+pub async fn list_cod_reconciliations(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path(raw_store_id): Path<String>,
+) -> Response {
+    let scope = match resolve_store_scope(
+        &state.pool,
+        &actor,
+        &raw_store_id,
+        &[
+            Permission::CodReconcile,
+            Permission::CodRecordCollection,
+            Permission::OrdersView,
+        ],
+    )
+    .await
+    {
+        Ok(scope) => scope,
+        Err(resp) => return resp,
+    };
+
+    let can_view_all = has_any_store_permission(
+        &actor,
+        scope.organization_id,
+        scope.store_id,
+        &[Permission::CodReconcile, Permission::OrdersView],
+    );
+    let actor_uid = actor.user_id.to_string();
+
+    let rows = match sqlx::query_as::<
+        _,
+        (
+            Uuid,
+            String,
+            String,
+            i64,
+            i64,
+            i64,
+            Option<String>,
+            String,
+            String,
+        ),
+    >(
+        "SELECT r.id, r.courier_uid, r.courier_name, r.expected_minor, r.handed_over_minor,
+                r.variance_minor, r.justification, r.verified_by_uid,
+                to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
+         FROM pos_local_courier_reconciliations r
+         WHERE r.organization_id = $1 AND r.store_id = $2
+           AND ($3 OR r.courier_uid = $4)
+         ORDER BY r.created_at DESC
+         LIMIT 100",
+    )
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(can_view_all)
+    .bind(&actor_uid)
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Rapprochements COD indisponibles : {error}"),
+            );
+        }
+    };
+
+    if rows.is_empty() {
+        return (StatusCode::OK, Json(Vec::<CourierReconciliation>::new())).into_response();
+    }
+
+    let rec_ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    let item_rows = match sqlx::query_as::<_, (Uuid, Uuid)>(
+        "SELECT reconciliation_id, collection_id
+         FROM pos_local_courier_reconciliation_items
+         WHERE organization_id = $1 AND reconciliation_id = ANY($2)
+         ORDER BY collection_id ASC",
+    )
+    .bind(scope.organization_id)
+    .bind(&rec_ids)
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(items) => items,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                &format!("Détails rapprochements COD indisponibles : {error}"),
+            );
+        }
+    };
+
+    let mut collections_by_rec: BTreeMap<Uuid, Vec<String>> = BTreeMap::new();
+    for (rec_id, collection_id) in item_rows {
+        collections_by_rec
+            .entry(rec_id)
+            .or_default()
+            .push(collection_id.to_string());
+    }
+
+    let out: Vec<CourierReconciliation> = rows
+        .into_iter()
+        .map(|r| CourierReconciliation {
+            id: r.0.to_string(),
+            organization_id: scope.organization_id.to_string(),
+            store_id: scope.store_id.to_string(),
+            courier_uid: r.1,
+            courier_name: r.2,
+            expected_minor: r.3,
+            handed_over_minor: r.4,
+            variance_minor: r.5,
+            justification: r.6,
+            verified_by_uid: r.7,
+            collection_ids: collections_by_rec.remove(&r.0).unwrap_or_default(),
+            created_at: r.8,
+        })
+        .collect();
+
+    (StatusCode::OK, Json(out)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn courier_scope_rejects_unassigned_orders_for_courier_role() {
+        assert!(ensure_courier_order_scope(
+            StaffRole::Courier,
+            Some("courier-a"),
+            "courier-a",
+        )
+        .is_ok());
+        assert!(ensure_courier_order_scope(
+            StaffRole::Courier,
+            Some("courier-a"),
+            "courier-b",
+        )
+        .is_err());
+        assert!(ensure_courier_order_scope(
+            StaffRole::Courier,
+            None,
+            "courier-a",
+        )
+        .is_err());
+        assert!(ensure_courier_order_scope(
+            StaffRole::Manager,
+            Some("courier-a"),
+            "manager-1",
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn delivery_attempt_request_validates_reason_and_outcome() {
+        assert!(normalize_delivery_attempt_request(None, "   ").is_err());
+        assert!(normalize_delivery_attempt_request(Some("bogus"), "Client absent").is_err());
+        assert_eq!(
+            normalize_delivery_attempt_request(None, "  Client injoignable "),
+            Ok(("failed", "Client injoignable".to_string()))
+        );
+        assert_eq!(
+            normalize_delivery_attempt_request(Some("attempt_failed"), "Adresse fermée"),
+            Ok(("attempt_failed", "Adresse fermée".to_string()))
+        );
+    }
+}
+

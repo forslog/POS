@@ -72,6 +72,20 @@ export type BackupEnvelope = {
     register_sessions: unknown[];
     sales: unknown[];
     returns: unknown[];
+    sale_lines?: unknown[];
+    return_lines?: unknown[];
+    purchase_orders?: unknown[];
+    purchase_order_lines?: unknown[];
+    stock_counts?: unknown[];
+    stock_count_lines?: unknown[];
+    delivery_zones?: unknown[];
+    web_orders?: unknown[];
+    web_order_lines?: unknown[];
+    cod_collections?: unknown[];
+    courier_reconciliations?: unknown[];
+    reconciliation_items?: unknown[];
+    register_cash_movements?: unknown[];
+    store_settings?: unknown[];
   };
 };
 
@@ -84,6 +98,10 @@ export type BackupVerifySummary = {
   stock_movements: number;
   sales: number;
   returns: number;
+  purchase_orders?: number;
+  web_orders?: number;
+  cod_collections?: number;
+  register_cash_movements?: number;
 };
 
 export type CampaignStatus = 'draft' | 'published' | 'archived';
@@ -415,6 +433,32 @@ export type RegisterOverviewReply = {
   open_session: RegisterSessionDto | null;
 };
 
+export type RegisterDto = {
+  id: string;
+  organization_id: string;
+  store_id: string;
+  name: string;
+  is_default: boolean;
+  is_active: boolean;
+  open_session_id: string | null;
+  created_at: string;
+};
+
+export type CashMovementDto = {
+  id: string;
+  organization_id: string;
+  store_id: string;
+  register_id: string;
+  session_id: string;
+  movement_type: 'pay_in' | 'pay_out';
+  amount_minor: number;
+  reason: string;
+  actor_uid: string;
+  actor_name: string;
+  idempotency_key: string;
+  created_at: string;
+};
+
 export type ZReportDto = {
   session_id: string;
   register_id: string;
@@ -431,6 +475,8 @@ export type ZReportDto = {
   cash_sales_minor: number;
   card_sales_minor: number;
   mixed_sales_minor: number;
+  pay_in_minor?: number;
+  pay_out_minor?: number;
   expected_cash_minor: number;
   counted_cash_minor: number | null;
   variance_minor: number;
@@ -707,6 +753,104 @@ export type OutboxEventDto = {
   last_error: string | null;
   occurred_at: string;
   available_at: string;
+};
+
+export type MarginReportDto = {
+  store_id: string;
+  from: string | null;
+  to: string | null;
+  session_id: string | null;
+  ticket_count: number;
+  revenue_ttc_minor: number;
+  vat_minor: number;
+  revenue_ht_minor: number;
+  cogs_minor: number;
+  gross_margin_minor: number;
+  margin_percent: number;
+  cost_data_complete: boolean;
+  cost_missing_products: number;
+  by_method: {
+    cash_minor: number;
+    card_minor: number;
+    mixed_minor: number;
+  };
+  returns_count: number;
+  refunded_total_minor: number;
+  net_revenue_ttc_minor: number;
+};
+
+export type ProductAnalyticsRowDto = {
+  product_id: string;
+  sku: string;
+  name: string;
+  category: string;
+  available_stock: number;
+  active_order_units: number;
+  pos_order_frequency: number;
+  web_order_frequency: number;
+  total_order_frequency: number;
+  units_purchased: number;
+  revenue_ttc_minor: number;
+  revenue_ht_minor: number;
+  cogs_minor: number;
+  profit_minor: number;
+  margin_percent: number;
+  cost_data_complete: boolean;
+  stock_cover_ratio: number;
+};
+
+export type AnalyticsRecommendationDto = {
+  product_id: string;
+  sku: string;
+  name: string;
+  kind: string;
+  priority: string;
+  available_stock: number;
+  active_order_units: number;
+  total_order_frequency: number;
+  units_purchased: number;
+  profit_minor: number;
+  margin_percent: number;
+  recommended_increase_units: number;
+  reason: string;
+};
+
+export type AnalyticsReportDto = {
+  store_id: string;
+  warehouse_id: string;
+  total_profit_minor: number;
+  cost_missing_products: number;
+  total_revenue_ht_minor: number;
+  total_units_purchased: number;
+  total_orders_count: number;
+  rows: ProductAnalyticsRowDto[];
+  recommendations: AnalyticsRecommendationDto[];
+};
+
+export type StoreAuditEventDto = {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  details: Record<string, unknown>;
+  occurred_at: string;
+};
+
+export type StoreSettingsDto = {
+  organization_id: string;
+  store_id: string;
+  store_name: string;
+  receipt_header: string | null;
+  receipt_footer: string | null;
+  nif: string | null;
+  rc: string | null;
+  nis: string | null;
+  art: string | null;
+  phone: string | null;
+  address: string | null;
+  default_tax_bps: number;
+  updated_at: string | null;
 };
 
 export class StoreApiError extends Error {
@@ -1019,6 +1163,25 @@ export class StoreApi {
     });
   }
 
+  listRegisters(sessionToken: string, device: DeviceCredentials, storeId: string): Promise<RegisterDto[]> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/registers`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  createRegister(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: { name: string; is_default?: boolean },
+  ): Promise<RegisterDto> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/registers`, {
+      method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
   openRegister(
     sessionToken: string,
     device: DeviceCredentials,
@@ -1039,6 +1202,38 @@ export class StoreApi {
     payload: { session_id?: string; closing_cash_minor: number; variance_note?: string },
   ): Promise<{ session: RegisterSessionDto; z_report: ZReportDto }> {
     return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/register/close`, {
+      method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listCashMovements(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    sessionId: string,
+  ): Promise<CashMovementDto[]> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/register/sessions/${encodeURIComponent(sessionId)}/cash-movements`,
+      { headers: this.businessHeaders(sessionToken, device) },
+    );
+  }
+
+  recordCashMovement(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: {
+      session_id?: string;
+      register_id?: string;
+      movement_type: 'pay_in' | 'pay_out';
+      amount_minor: number;
+      reason: string;
+      idempotency_key: string;
+    },
+  ): Promise<{ replayed: boolean; movement: CashMovementDto }> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/register/cash-movements`, {
       method: 'POST',
       headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -1095,10 +1290,14 @@ export class StoreApi {
     device: DeviceCredentials,
     storeId: string,
     payload: {
-      source_sale_id: string;
+      source_type?: 'pos_sale' | 'web_order';
+      source_id?: string;
+      source_sale_id?: string;
+      idempotency_key?: string;
       reason: string;
       condition?: 'resellable' | 'damaged' | 'incomplete';
       restock?: boolean;
+      auto_process?: boolean;
       items: { product_id: string; quantity: number }[];
     },
   ): Promise<ReturnRecordDto> {
@@ -1107,6 +1306,28 @@ export class StoreApi {
       headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
+  }
+
+  transitionReturn(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    returnId: string,
+    payload: {
+      next_status: 'approved' | 'rejected' | 'refunded' | 'restocked' | 'closed';
+      condition?: 'resellable' | 'damaged' | 'incomplete';
+      restock?: boolean;
+      note?: string;
+    },
+  ): Promise<ReturnRecordDto> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/returns/${encodeURIComponent(returnId)}/transition`,
+      {
+        method: 'POST',
+        headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   getSaleReceiptPreview(
@@ -1324,13 +1545,38 @@ export class StoreApi {
     sessionToken: string,
     device: DeviceCredentials,
     storeId: string,
-    payload: { name: string; contact_name?: string; phone?: string; wilaya?: string; nif?: string },
+    payload: { name: string; contact_name?: string; phone?: string; email?: string; wilaya?: string; nif?: string },
   ): Promise<SupplierDto> {
     return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/suppliers`, {
       method: 'POST',
       headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
+  }
+
+  updateSupplier(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    supplierId: string,
+    payload: {
+      name?: string;
+      contact_name?: string;
+      phone?: string;
+      email?: string;
+      wilaya?: string;
+      nif?: string;
+      is_active?: boolean;
+    },
+  ): Promise<SupplierDto> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/suppliers/${encodeURIComponent(supplierId)}`,
+      {
+        method: 'PATCH',
+        headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+    );
   }
 
   listPurchaseOrders(sessionToken: string, device: DeviceCredentials, storeId: string): Promise<PurchaseOrderDto[]> {
@@ -1352,15 +1598,43 @@ export class StoreApi {
     });
   }
 
+  cancelPurchaseOrder(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    poId: string,
+    reason?: string,
+  ): Promise<PurchaseOrderDto> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/purchase-orders/${encodeURIComponent(poId)}/cancel`,
+      {
+        method: 'POST',
+        headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(reason ? { reason } : {}),
+      },
+    );
+  }
+
   receivePurchaseOrder(
     sessionToken: string,
     device: DeviceCredentials,
     storeId: string,
     poId: string,
+    options?: {
+      idempotency_key?: string;
+      update_product_cost?: boolean;
+      lines?: { product_id: string; quantity: number }[];
+    },
   ): Promise<PurchaseOrderDto> {
     return this.request(
       `/api/v1/stores/${encodeURIComponent(storeId)}/purchase-orders/${encodeURIComponent(poId)}/receive`,
-      { method: 'POST', headers: this.businessHeaders(sessionToken, device) },
+      {
+        method: 'POST',
+        headers: options
+          ? this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' })
+          : this.businessHeaders(sessionToken, device),
+        ...(options ? { body: JSON.stringify(options) } : {}),
+      },
     );
   }
 
@@ -1392,6 +1666,12 @@ export class StoreApi {
 
   listOrders(sessionToken: string, device: DeviceCredentials, storeId: string): Promise<WebOrderDto[]> {
     return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/orders`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  getOrder(sessionToken: string, device: DeviceCredentials, storeId: string, orderId: string): Promise<WebOrderDto> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/orders/${encodeURIComponent(orderId)}`, {
       headers: this.businessHeaders(sessionToken, device),
     });
   }
@@ -1453,6 +1733,23 @@ export class StoreApi {
     );
   }
 
+  recordDeliveryAttempt(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    orderId: string,
+    payload: { outcome?: 'failed' | 'attempt_failed'; reason: string; note?: string },
+  ): Promise<WebOrderDto> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/orders/${encodeURIComponent(orderId)}/delivery-attempt`,
+      {
+        method: 'POST',
+        headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+    );
+  }
+
   recordCodCollection(
     sessionToken: string,
     device: DeviceCredentials,
@@ -1490,6 +1787,124 @@ export class StoreApi {
   ): Promise<CourierReconciliationDto> {
     return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/cod/reconcile`, {
       method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listCodReconciliations(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+  ): Promise<CourierReconciliationDto[]> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/cod/reconciliations`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  // Reports, CSV Export, Audit & Store Settings
+  getMarginReport(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    filters?: { from?: string; to?: string; session_id?: string },
+  ): Promise<MarginReportDto> {
+    const params = new URLSearchParams();
+    if (filters?.from?.trim()) params.set('from', filters.from.trim());
+    if (filters?.to?.trim()) params.set('to', filters.to.trim());
+    if (filters?.session_id?.trim()) params.set('session_id', filters.session_id.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/reports/margins${qs}`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  getDemandProfitAnalytics(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+  ): Promise<AnalyticsReportDto> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/reports/analytics`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  async exportSalesCsv(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    filters?: { from?: string; to?: string; session_id?: string },
+  ): Promise<string> {
+    const params = new URLSearchParams();
+    if (filters?.from?.trim()) params.set('from', filters.from.trim());
+    if (filters?.to?.trim()) params.set('to', filters.to.trim());
+    if (filters?.session_id?.trim()) params.set('session_id', filters.session_id.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    let response: Response;
+    try {
+      response = await fetch(
+        `${this.baseUrl}/api/v1/stores/${encodeURIComponent(storeId)}/reports/sales.csv${qs}`,
+        {
+          headers: this.businessHeaders(sessionToken, device, { Accept: 'text/csv, application/json' }),
+        },
+      );
+    } catch {
+      throw new StoreApiError('Serveur magasin inaccessible. Vérifiez que le service POS est démarré.');
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      const message =
+        body && typeof body.message === 'string'
+          ? body.message
+          : `Le serveur a répondu HTTP ${response.status}.`;
+      throw new StoreApiError(message, response.status, body?.code);
+    }
+    return response.text();
+  }
+
+  listStoreAudit(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    filters?: { limit?: number; action?: string },
+  ): Promise<StoreAuditEventDto[]> {
+    const params = new URLSearchParams();
+    if (filters?.limit !== undefined) params.set('limit', String(filters.limit));
+    if (filters?.action?.trim()) params.set('action', filters.action.trim());
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/audit${qs}`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  getStoreSettings(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+  ): Promise<StoreSettingsDto> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/settings`, {
+      headers: this.businessHeaders(sessionToken, device),
+    });
+  }
+
+  updateStoreSettings(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: {
+      receipt_header?: string;
+      receipt_footer?: string;
+      nif?: string;
+      rc?: string;
+      nis?: string;
+      art?: string;
+      phone?: string;
+      address?: string;
+      default_tax_bps?: number;
+    },
+  ): Promise<StoreSettingsDto> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/settings`, {
+      method: 'PUT',
       headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
