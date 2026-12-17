@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase, supabaseConfigured } from './auth/supabase';
+import { OAUTH_BROADCAST_CHANNEL, reconcileOAuthCallback, startGoogleSignIn } from './auth/googleOAuth';
 
 interface OrderLine {
   name: string;
@@ -28,6 +29,7 @@ interface CustomerOrder {
   shipping_minor: number;
   discount_minor: number;
   tax_minor: number;
+  requires_invoice?: boolean;
   total_minor: number;
   created_at: string;
   shipping_snapshot: Record<string, unknown>;
@@ -48,9 +50,11 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [popupFallbackUrl, setPopupFallbackUrl] = useState('');
   const [orderActionBusy, setOrderActionBusy] = useState('');
   const [confirmCancelId, setConfirmCancelId] = useState('');
   const [error, setError] = useState('');
+  const popupWatchTimerRef = useRef<number | null>(null);
 
   const loadOrders = useCallback(async () => {
     if (!supabaseConfigured) {
@@ -72,23 +76,93 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
       setLoading(false);
       return () => { active = false; };
     }
-    void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
+
+    const syncSession = async (showCallbackError = false) => {
+      const outcome = await reconcileOAuthCallback();
       if (!active) return;
-      if (sessionError) setError(sessionError.message);
-      const user = data.session?.user;
+      if (outcome.error && showCallbackError) {
+        setError(outcome.error);
+      }
+      const user = outcome.session?.user;
       setEmail(user?.email || '');
       setUserId(user?.id || '');
-      if (user) await loadOrders();
-      else setLoading(false);
-    });
+      if (user) {
+        setPopupFallbackUrl('');
+        setBusy(false);
+        await loadOrders();
+      } else {
+        setLoading(false);
+        if (outcome.error) setBusy(false);
+      }
+    };
+
+    void syncSession(true);
+
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setEmail(session?.user.email || '');
       setUserId(session?.user.id || '');
-      if (session?.user) window.setTimeout(() => { if (active) void loadOrders(); }, 0);
-      else { setOrders([]); setLoading(false); }
+      if (session?.user) {
+        setPopupFallbackUrl('');
+        setBusy(false);
+        window.setTimeout(() => { if (active) void loadOrders(); }, 0);
+      } else {
+        setOrders([]);
+        setLoading(false);
+      }
     });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+
+    const onOAuthSyncPayload = (payload: unknown) => {
+      if (!active || !payload || typeof payload !== 'object') return;
+      const msg = payload as { type?: string; ok?: boolean; error?: string };
+      if (msg.type !== 'pos-oauth-complete') return;
+      if (msg.ok) {
+        void syncSession(false);
+      } else if (msg.error) {
+        setError(msg.error);
+        setBusy(false);
+      }
+    };
+    const onWindowMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      onOAuthSyncPayload(event.data);
+    };
+    const onStorageChange = (event: StorageEvent) => {
+      if (!event.key || !event.key.includes('auth-token')) return;
+      void syncSession(false);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSession(false);
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      try {
+        channel = new BroadcastChannel(OAUTH_BROADCAST_CHANNEL);
+        channel.onmessage = (event) => onOAuthSyncPayload(event.data);
+      } catch {
+        channel = null;
+      }
+    }
+
+    window.addEventListener('message', onWindowMessage);
+    window.addEventListener('storage', onStorageChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+      channel?.close();
+      window.removeEventListener('message', onWindowMessage);
+      window.removeEventListener('storage', onStorageChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (popupWatchTimerRef.current !== null) {
+        window.clearInterval(popupWatchTimerRef.current);
+        popupWatchTimerRef.current = null;
+      }
+    };
   }, [loadOrders]);
 
   useEffect(() => {
@@ -111,14 +185,49 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
     }
     setBusy(true);
     setError('');
-    const redirect = new URL(window.location.href);
-    redirect.hash = window.location.hash.startsWith('#/account') ? window.location.hash : '#/account';
-    const { error: signInError } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: redirect.toString(), queryParams: { prompt: 'select_account' } },
-    });
-    if (signInError) {
-      setError(signInError.message);
+    setPopupFallbackUrl('');
+    try {
+      const targetHash = window.location.hash.startsWith('#/account') ? window.location.hash : '#/account';
+      const outcome = await startGoogleSignIn({ targetHash });
+      if (outcome.status === 'native_signed_in') {
+        const { data } = await supabase.auth.getSession();
+        setEmail(data.session?.user.email || '');
+        setUserId(data.session?.user.id || '');
+        if (data.session?.user) await loadOrders();
+        setBusy(false);
+        return;
+      }
+      if (outcome.status === 'popup_blocked') {
+        setPopupFallbackUrl(outcome.authUrl || '');
+        setError('La fenêtre de connexion Google a été bloquée par le navigateur. Utilisez le lien ci-dessous.');
+        setBusy(false);
+        return;
+      }
+      if (outcome.status === 'popup_opened') {
+        if (outcome.authUrl) setPopupFallbackUrl(outcome.authUrl);
+        if (popupWatchTimerRef.current !== null) {
+          window.clearInterval(popupWatchTimerRef.current);
+        }
+        popupWatchTimerRef.current = window.setInterval(() => {
+          if (!outcome.popup || outcome.popup.closed) {
+            if (popupWatchTimerRef.current !== null) {
+              window.clearInterval(popupWatchTimerRef.current);
+              popupWatchTimerRef.current = null;
+            }
+            void supabase.auth.getSession().then(async ({ data }) => {
+              if (data.session?.user) {
+                setEmail(data.session.user.email || '');
+                setUserId(data.session.user.id || '');
+                setPopupFallbackUrl('');
+                await loadOrders();
+              }
+              setBusy(false);
+            });
+          }
+        }, 500);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Connexion Google impossible.');
       setBusy(false);
     }
   }
@@ -136,7 +245,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setError('');
     setMagicLinkSent(false);
-    const redirect = new URL(window.location.href);
+    const redirect = new URL(window.location.href.split(/[?#]/, 1)[0]);
     redirect.hash = '#/account';
     const { error: otpError } = await supabase.auth.signInWithOtp({
       email: address,
@@ -184,7 +293,7 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
             <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               Configuration Supabase requise (<code className="font-mono">VITE_SUPABASE_URL</code> et <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code>) pour accéder au compte client.
             </div>
-          ) : !email ? (
+          ) : !userId ? (
             <>
             <form onSubmit={(event) => { event.preventDefault(); void signInWithEmail(); }} className="mt-6 space-y-3">
               <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-600">Adresse e-mail</label>
@@ -197,15 +306,27 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
             </form>
             {magicLinkSent ? <p role="status" className="mt-3 text-sm text-emerald-700">Lien envoyé. Consultez votre boîte e-mail pour ouvrir votre compte.</p> : null}
             <div className="my-4 flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />ou<span className="h-px flex-1 bg-slate-200" /></div>
-            <button type="button" onClick={() => void signIn()} disabled={busy}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#082F56] disabled:opacity-50">
-              {busy ? 'Redirection…' : 'Continuer avec Google'}
-            </button>
+            <div className="space-y-2">
+              <button type="button" onClick={() => void signIn()} disabled={busy}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#082F56] disabled:opacity-50">
+                {busy ? 'Connexion à Google…' : 'Continuer avec Google'}
+              </button>
+              {popupFallbackUrl ? (
+                <a
+                  href={popupFallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#082F56] px-4 py-2.5 text-sm font-semibold text-[#082F56]"
+                >
+                  Ouvrir la fenêtre Google dans un nouvel onglet
+                </a>
+              ) : null}
+            </div>
             </>
           ) : (
             <>
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5">
-                <span className="min-w-0 break-all text-sm">{email}</span>
+                <span className="min-w-0 break-all text-sm">{email || userId}</span>
                 <button type="button" onClick={() => void signOut()} disabled={busy} className="min-h-[38px] px-2 text-xs font-semibold text-red-700 whitespace-nowrap shrink-0">Se déconnecter</button>
               </div>
               <div className="mt-7 flex items-center justify-between gap-2">
@@ -244,15 +365,30 @@ export function CustomerAccountPage({ onBack }: { onBack: () => void }) {
                           )
                         ) : null}
                       </div>
-                      <ul className="mt-3 space-y-1.5 text-sm text-slate-600">
+                      <ul className="mt-3 space-y-2 text-sm text-slate-600">
                         {order.lines.map((line, index) => (
-                          <li key={`${order.id}-${index}`} className="flex justify-between gap-3">
-                            <span className="min-w-0">{line.name} × {line.quantity}</span>
-                            <span className="shrink-0 tabular-nums">{formatMoney(line.line_total_minor, order.currency)}</span>
+                          <li key={`${order.id}-${index}`} className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-800">{line.name}</p>
+                              <p className="text-xs text-slate-500 tabular-nums">
+                                Prix unitaire : {formatMoney(line.unit_price_minor, order.currency)} × {line.quantity}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-medium tabular-nums">{formatMoney(line.line_total_minor, order.currency)}</span>
                           </li>
                         ))}
                       </ul>
-                      <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-sm font-bold tabular-nums"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
+                      <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600 tabular-nums">
+                        <div className="flex justify-between"><span>Sous-total</span><span>{formatMoney(order.subtotal_minor, order.currency)}</span></div>
+                        {(order.requires_invoice || order.tax_minor > 0) ? (
+                          <div className="flex justify-between font-medium text-[#082F56]">
+                            <span>TVA (Facture demandée)</span>
+                            <span>{formatMoney(order.tax_minor, order.currency)}</span>
+                          </div>
+                        ) : null}
+                        <div className="flex justify-between"><span>Livraison</span><span>{order.shipping_minor > 0 ? formatMoney(order.shipping_minor, order.currency) : 'Gratuite'}</span></div>
+                        <div className="flex justify-between pt-1 text-sm font-bold text-slate-900"><span>Total</span><span>{formatMoney(order.total_minor, order.currency)}</span></div>
+                      </div>
                       <div className="mt-4 border-t border-slate-100 pt-3">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Suivi de livraison</p>
                         {order.events?.length ? <ol className="mt-3 space-y-3 border-l border-slate-200 pl-4">

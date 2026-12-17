@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Check, Minus, Plus, Search, ShoppingBag, Truck, X } from 'lucide-react';
+import { Check, Minus, Plus, Search, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
 import { calculateDeliveryFee, formatMoneyDzd, resolveAssetUrl } from '../domain/rules';
+import {
+  MAX_CART_QUANTITY,
+  computeStorefrontCartPricing,
+  formatTaxRatePercent,
+  parseBulkQuantityInput,
+} from '../domain/cart';
 import { computeStorefrontProductStats } from '../domain/reports';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { Translations } from '../domain/i18n';
@@ -36,6 +42,7 @@ interface StorefrontViewProps {
     addressLine: string;
     landmark?: string;
     fulfillmentMode: 'home_delivery';
+    requiresInvoice?: boolean;
     idempotencyKey: string;
     trackingToken: string;
   }) => Promise<WebOrder>;
@@ -76,6 +83,10 @@ export function StorefrontView({
   const [commune, setCommune] = useState(activeStore.commune);
   const [addressLine, setAddressLine] = useState('');
   const [landmark, setLandmark] = useState('');
+  const [requiresInvoice, setRequiresInvoice] = useState(false);
+  const [cardAddQtyDrafts, setCardAddQtyDrafts] = useState<Record<string, string>>({});
+  const [detailQtyDraft, setDetailQtyDraft] = useState('1');
+  const [cartQtyDrafts, setCartQtyDrafts] = useState<Record<string, string>>({});
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<WebOrder | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -140,11 +151,52 @@ export function StorefrontView({
     }
   }, [cart.length, zones, activeStore.id, wilaya, commune, subtotalMinor, fulfillmentMode]);
 
-  const totalMinor = subtotalMinor + deliveryPreview.feeMinor;
+  const pricing = useMemo(
+    () =>
+      computeStorefrontCartPricing({
+        items: cart.map((item) => ({
+          productId: item.product.id,
+          unitPriceMinor: item.product.unitPriceMinor,
+          quantity: item.quantity,
+          taxBps: item.product.taxBps,
+        })),
+        shippingMinor: deliveryPreview.feeMinor,
+        requiresInvoice,
+      }),
+    [cart, deliveryPreview.feeMinor, requiresInvoice],
+  );
+  const totalMinor = pricing.totalMinor;
 
   const availableWilayas = useMemo(() => {
     return [...new Set(zones.filter((z) => z.storeId === activeStore.id && z.isActive).map((z) => z.wilaya))];
   }, [zones, activeStore.id]);
+
+  function handleCartQtyInputChange(productId: string, rawValue: string) {
+    setCartQtyDrafts((prev) => ({ ...prev, [productId]: rawValue }));
+    const parsed = parseBulkQuantityInput(rawValue);
+    if (parsed !== null) {
+      onUpdateCartQty(productId, parsed);
+    }
+  }
+
+  function commitCartQtyInput(productId: string) {
+    const rawValue = cartQtyDrafts[productId];
+    if (rawValue === undefined) return;
+    const trimmed = rawValue.trim();
+    if (trimmed === '0') {
+      onUpdateCartQty(productId, 0);
+    } else {
+      const parsed = parseBulkQuantityInput(trimmed);
+      if (parsed !== null) {
+        onUpdateCartQty(productId, parsed);
+      }
+    }
+    setCartQtyDrafts((prev) => {
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
+  }
 
   async function handleConfirmOrder(e: React.FormEvent) {
     e.preventDefault();
@@ -168,10 +220,12 @@ export function StorefrontView({
         addressLine,
         landmark,
         fulfillmentMode,
+        requiresInvoice,
         ...checkoutAttemptRef.current,
       });
       setConfirmedOrder(created);
       checkoutAttemptRef.current = null;
+      setCartQtyDrafts({});
       onClearCart();
     } catch (err) {
       // Keep the same idempotency key and token so a retry after a network timeout
@@ -356,23 +410,45 @@ export function StorefrontView({
                     </div>
                   </div>
 
-                  <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-3 border-t border-[#F0ECE2] dark:border-[#222B26]">
+                  <div className="px-5 pb-5 pt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#F0ECE2] dark:border-[#222B26]">
                     <div>
                       <div className="font-mono-tabular text-base font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
                         {formatMoneyDzd(product.unitPriceMinor)}
                       </div>
                       <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                        {product.isExactPhoto ? 'Photo réelle' : 'Schéma technique'}
+                        {product.isExactPhoto ? 'Photo réelle' : 'Schéma technique'} · {product.unit}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={stock <= 0}
-                      onClick={() => onAddToCart(product, 1)}
-                      className="min-h-[40px] rounded-xl bg-[#FF8500] px-4 py-2 text-xs font-semibold text-[#061F3A] hover:bg-[#E97800] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-                    >
-                      {stock <= 0 ? 'Indisponible' : t.addToCart}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <input
+                        type="number"
+                        min={1}
+                        max={MAX_CART_QUANTITY}
+                        step={1}
+                        inputMode="numeric"
+                        disabled={stock <= 0}
+                        aria-label={`Quantité à ajouter pour ${product.name}`}
+                        value={cardAddQtyDrafts[product.id] ?? '1'}
+                        onChange={(e) => setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: e.target.value }))}
+                        onBlur={() => {
+                          const parsed = parseBulkQuantityInput(cardAddQtyDrafts[product.id] ?? '1');
+                          setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: String(parsed ?? 1) }));
+                        }}
+                        className="min-h-[40px] w-16 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2 text-center font-mono-tabular text-xs font-semibold text-[#1D2420] dark:text-[#EEF1EE] disabled:opacity-40"
+                      />
+                      <button
+                        type="button"
+                        disabled={stock <= 0}
+                        onClick={() => {
+                          const parsed = parseBulkQuantityInput(cardAddQtyDrafts[product.id] ?? '1') ?? 1;
+                          onAddToCart(product, parsed);
+                          setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: '1' }));
+                        }}
+                        className="min-h-[40px] rounded-xl bg-[#FF8500] px-3.5 py-2 text-xs font-semibold text-[#061F3A] hover:bg-[#E97800] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                      >
+                        {stock <= 0 ? 'Indisponible' : t.addToCart}
+                      </button>
+                    </div>
                   </div>
                 </article>
               );
@@ -450,18 +526,34 @@ export function StorefrontView({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={detailStats.availableStock <= 0}
-                    onClick={() => {
-                      onAddToCart(detailProduct, 1);
-                      setDetailProduct(null);
-                      onSetCartOpen(true);
-                    }}
-                    className="w-full rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {detailStats.availableStock <= 0 ? t.outOfStock : t.addToCart}
-                  </button>
+                  <div className="flex items-stretch gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={MAX_CART_QUANTITY}
+                      step={1}
+                      inputMode="numeric"
+                      disabled={detailStats.availableStock <= 0}
+                      aria-label={`Quantité pour ${detailProduct.name}`}
+                      value={detailQtyDraft}
+                      onChange={(e) => setDetailQtyDraft(e.target.value)}
+                      className="w-24 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-3 text-center font-mono-tabular text-sm font-semibold"
+                    />
+                    <button
+                      type="button"
+                      disabled={detailStats.availableStock <= 0}
+                      onClick={() => {
+                        const parsed = parseBulkQuantityInput(detailQtyDraft) ?? 1;
+                        onAddToCart(detailProduct, parsed);
+                        setDetailQtyDraft('1');
+                        setDetailProduct(null);
+                        onSetCartOpen(true);
+                      }}
+                      className="flex-1 rounded-xl bg-[#082F56] px-4 py-3 text-sm font-semibold text-white hover:bg-[#061F3A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      {detailStats.availableStock <= 0 ? t.outOfStock : t.addToCart}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -546,35 +638,74 @@ export function StorefrontView({
                 <>
                   {/* Items */}
                   <ul className="divide-y divide-[#E2DDD0] dark:divide-[#26302B] rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C]">
-                    {cart.map((item) => (
-                      <li key={item.product.id} className="flex items-center justify-between gap-3 p-4">
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium truncate">{item.product.name}</div>
-                          <div className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
-                            {formatMoneyDzd(item.product.unitPriceMinor)} × {item.quantity}
+                    {cart.map((item) => {
+                      const linePricing = pricing.lines.find((l) => l.productId === item.product.id);
+                      const lineSubtotalMinor = linePricing?.lineSubtotalMinor ?? Math.round(item.product.unitPriceMinor * item.quantity);
+                      return (
+                        <li key={item.product.id} className="space-y-2 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium truncate">{item.product.name}</div>
+                              <div className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
+                                Prix unitaire : <span className="font-semibold text-[#1D2420] dark:text-[#EEF1EE]">{formatMoneyDzd(item.product.unitPriceMinor)}</span>
+                                {item.product.unit ? ` / ${item.product.unit}` : ''}
+                                {requiresInvoice && item.product.taxBps > 0 ? ` · TVA ${formatTaxRatePercent(item.product.taxBps)}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Retirer ${item.product.name}`}
+                              onClick={() => onUpdateCartQty(item.product.id, 0)}
+                              className="rounded-lg p-1.5 text-[#6B7870] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Diminuer ${item.product.name}`}
-                            onClick={() => onUpdateCartQty(item.product.id, item.quantity - 1)}
-                            className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <span className="font-mono-tabular w-6 text-center text-sm">{item.quantity}</span>
-                          <button
-                            type="button"
-                            aria-label={`Augmenter ${item.product.name}`}
-                            onClick={() => onUpdateCartQty(item.product.id, item.quantity + 1)}
-                            className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={`Diminuer ${item.product.name}`}
+                                onClick={() => onUpdateCartQty(item.product.id, item.quantity - 1)}
+                                className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <input
+                                type="number"
+                                min={0}
+                                max={MAX_CART_QUANTITY}
+                                step={1}
+                                inputMode="numeric"
+                                aria-label={`Quantité panier pour ${item.product.name}`}
+                                value={cartQtyDrafts[item.product.id] ?? String(item.quantity)}
+                                onChange={(e) => handleCartQtyInputChange(item.product.id, e.target.value)}
+                                onBlur={() => commitCartQtyInput(item.product.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    commitCartQtyInput(item.product.id);
+                                    (e.currentTarget as HTMLInputElement).blur();
+                                  }
+                                }}
+                                className="h-9 w-16 rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-1 text-center font-mono-tabular text-sm font-semibold"
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Augmenter ${item.product.name}`}
+                                onClick={() => onUpdateCartQty(item.product.id, item.quantity + 1)}
+                                className="h-9 w-9 flex items-center justify-center rounded-lg border border-[#D7D1C3] dark:border-[#2C3731]"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <span className="font-mono-tabular text-sm font-semibold text-[#082F56] dark:text-[#FFD29A]">
+                              {formatMoneyDzd(lineSubtotalMinor)}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
 
                   {/* Checkout Form */}
@@ -709,21 +840,56 @@ export function StorefrontView({
                       </div>
                     )}
 
+                    <label htmlFor="storefront-requires-invoice" className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] p-3.5">
+                      <input
+                        id="storefront-requires-invoice"
+                        type="checkbox"
+                        checked={requiresInvoice}
+                        onChange={(e) => setRequiresInvoice(e.target.checked)}
+                        className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#D7D1C3] text-[#082F56] focus:ring-[#082F56]"
+                      />
+                      <span className="text-xs leading-relaxed">
+                        <span className="block text-sm font-semibold text-[#1D2420] dark:text-[#EEF1EE]">
+                          Demander une facture <span className="font-normal text-[#5F6C64] dark:text-[#94A199]">(ajouter la TVA)</span>
+                        </span>
+                        <span className="block text-[#5F6C64] dark:text-[#94A199] font-mono-tabular">
+                          {requiresInvoice
+                            ? `TVA ajoutée : + ${formatMoneyDzd(pricing.taxMinor)}`
+                            : `Facultatif — sans facture, pas de TVA (${formatMoneyDzd(pricing.estimatedTaxMinor)} si facturé)`}
+                        </span>
+                      </span>
+                    </label>
+
                     <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-white dark:bg-[#18201C] p-4 space-y-2 text-sm">
                       <div className="flex items-center gap-2 font-medium text-[#082F56] dark:text-[#FFD29A]">
                         <Truck className="h-4 w-4" />
                         <span>{t.codLabel}</span>
                       </div>
                       <div className="flex justify-between text-xs text-[#5F6C64] dark:text-[#94A199]">
-                        <span>Sous-total articles</span>
-                        <span className="font-mono-tabular">{formatMoneyDzd(subtotalMinor)}</span>
+                        <span>Sous-total articles{requiresInvoice ? ' HT' : ''}</span>
+                        <span className="font-mono-tabular">{formatMoneyDzd(pricing.subtotalMinor)}</span>
                       </div>
+                      {requiresInvoice ? (
+                        pricing.vatBreakdown.length > 0 ? (
+                          pricing.vatBreakdown.map((vat) => (
+                            <div key={vat.taxBps} className="flex justify-between text-xs text-[#082F56] dark:text-[#FFD29A]">
+                              <span>TVA ({vat.rateLabel})</span>
+                              <span className="font-mono-tabular font-semibold">+ {formatMoneyDzd(vat.taxMinor)}</span>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="flex justify-between text-xs text-[#5F6C64] dark:text-[#94A199]">
+                            <span>TVA (Facture)</span>
+                            <span className="font-mono-tabular">{formatMoneyDzd(pricing.taxMinor)}</span>
+                          </div>
+                        )
+                      ) : null}
                       <div className="flex justify-between text-xs text-[#5F6C64] dark:text-[#94A199]">
                         <span>Frais de livraison ({deliveryPreview.delay || '—'})</span>
                         <span className="font-mono-tabular">{formatMoneyDzd(deliveryPreview.feeMinor)}</span>
                       </div>
                       <div className="flex justify-between border-t border-[#E2DDD0] dark:border-[#26302B] pt-2 font-semibold">
-                        <span>Total à payer à la livraison</span>
+                        <span>Total{requiresInvoice ? ' TTC' : ''} à payer à la livraison</span>
                         <span className="font-mono-tabular">{formatMoneyDzd(totalMinor)}</span>
                       </div>
                     </div>

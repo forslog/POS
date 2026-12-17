@@ -173,13 +173,18 @@ export function ClientTrackingView({
                       : 'Retrait en magasin'}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right space-y-0.5">
                   <div className="font-mono-tabular text-lg font-semibold">
                     {formatMoneyDzd(trackedOrder.totalMinor)}
                   </div>
                   <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    Livraison : {formatMoneyDzd(trackedOrder.deliveryFeeMinor)}
+                    Sous-total : {formatMoneyDzd(trackedOrder.subtotalMinor)} · Livraison : {formatMoneyDzd(trackedOrder.deliveryFeeMinor)}
                   </div>
+                  {(trackedOrder.requiresInvoice || (trackedOrder.taxMinor ?? 0) > 0) && (
+                    <div className="text-xs font-medium text-[#082F56] dark:text-[#93C5FD]">
+                      Facture · TVA : {formatMoneyDzd(trackedOrder.taxMinor ?? 0)}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -212,7 +217,7 @@ export function ClientTrackingView({
                     <div>
                       <div className="font-medium">{line.snapshotName}</div>
                       <div className="font-mono-tabular text-xs text-[#5F6C64] dark:text-[#94A199]">
-                        {line.snapshotSku} · Qté : {line.quantity}
+                        {line.snapshotSku} · PU : {formatMoneyDzd(line.unitPriceMinor)} × {line.quantity}
                       </div>
                     </div>
                     <div className="flex items-center gap-3">

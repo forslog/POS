@@ -3,7 +3,8 @@ import type { User } from '@supabase/supabase-js';
 import { BookOpen } from 'lucide-react';
 import { saveSupabaseRuntimeConfig, supabase, supabaseConfigured } from './supabase';
 import { Capacitor } from '@capacitor/core';
-import { initializeGoogleNative, signInWithGoogleNative } from './googleNative';
+import { initializeGoogleNative } from './googleNative';
+import { OAUTH_BROADCAST_CHANNEL, reconcileOAuthCallback, startGoogleSignIn } from './googleOAuth';
 import { MembershipRequestPanel } from './MembershipRequestPanel';
 import { OnboardingTutorialModal } from '../components/OnboardingTutorialModal';
 
@@ -192,6 +193,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [supabaseUrlDraft, setSupabaseUrlDraft] = useState('');
   const [supabaseKeyDraft, setSupabaseKeyDraft] = useState('');
   const [supabaseConfigError, setSupabaseConfigError] = useState('');
+  const [popupFallbackUrl, setPopupFallbackUrl] = useState('');
+  const popupWatchTimerRef = useRef<number | null>(null);
 
   const refreshSession = useCallback(async (user: User, force = false) => {
     // Supabase may emit SIGNED_IN again when a background tab becomes active.
@@ -360,22 +363,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [state.status]);
 
   useEffect(() => {
-    // Supabase can return OAuth failures in either the query string or hash.
-    // Surface them in the sign-in screen instead of silently showing "signed out".
-    const query = new URLSearchParams(window.location.search);
-    const hashText = window.location.hash.replace(/^#/, '');
-    const hash = new URLSearchParams(hashText);
-    const errorCode = query.get('error_code') || hash.get('error_code') || query.get('error') || hash.get('error');
-    const description = query.get('error_description') || hash.get('error_description');
-    if (!errorCode && !description) return;
-
-    const readable = errorCode === 'server_error' && /invalid_client|client secret/i.test(description || '')
-      ? 'Connexion Google impossible : le Client Secret Google enregistré dans Supabase est invalide. L’administrateur doit le remplacer dans Authentication → Sign In / Providers → Google.'
-      : description || errorCode || 'La connexion Google a échoué. Réessayez.';
-    setError(readable);
-  }, []);
-
-  useEffect(() => {
     if (!supabaseConfigured || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
     void initializeGoogleNative().catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : 'Initialisation Google Android impossible.');
@@ -385,83 +372,164 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabaseConfigured) return;
     let active = true;
-    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+
+    const syncSessionFromClient = async (showCallbackError = false) => {
+      const outcome = await reconcileOAuthCallback();
       if (!active) return;
-      if (sessionError) {
-        setState({ status: 'error', message: sessionError.message });
-      } else if (data.session?.user) {
-        void refreshSession(data.session.user);
-      } else {
+      if (outcome.error) {
+        if (showCallbackError) setError(outcome.error);
+        setBusy(false);
+        if (!verifiedUserIdRef.current) {
+          stateRef.current = { status: 'signed_out' };
+          setState({ status: 'signed_out' });
+        }
+        return;
+      }
+      if (outcome.session?.user) {
+        setPopupFallbackUrl('');
+        setBusy(false);
+        void refreshSession(outcome.session.user);
+      } else if (!verifiedUserIdRef.current && stateRef.current.status === 'loading') {
+        stateRef.current = { status: 'signed_out' };
         setState({ status: 'signed_out' });
       }
-    });
+    };
+
+    void syncSessionFromClient(true);
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
         verifiedUserIdRef.current = null;
         stateRef.current = { status: 'signed_out' };
         setState({ status: 'signed_out' });
-      } else if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        return;
+      }
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        setPopupFallbackUrl('');
+        setBusy(false);
         const current = stateRef.current;
         const sameIdentity = 'user' in current && current.user?.id === session.user.id;
-        if (sameIdentity && current.status !== 'error' && event === 'SIGNED_IN') {
-          // Supabase can re-emit SIGNED_IN after tab focus/visibility changes.
-          // Do not reload memberships or replace the active POS screen.
+        if (sameIdentity && current.status !== 'error') {
+          if (event === 'USER_UPDATED') {
+            const updatedState = { ...current, user: session.user } as AuthState;
+            stateRef.current = updatedState;
+            setState(updatedState);
+          }
           return;
         }
-        if (sameIdentity && current.status !== 'error' && event === 'USER_UPDATED') {
-          const updatedState = { ...current, user: session.user } as AuthState;
-          stateRef.current = updatedState;
-          setState(updatedState);
-          return;
-        }
-        // A different identity or a real sign-in still gets full server-side
-        // membership verification. TOKEN_REFRESHED only renews the bearer token;
-        // RLS still validates every database request.
         queueMicrotask(() => {
           if (active) void refreshSession(session.user);
         });
       }
     });
+
+    const onOAuthSyncPayload = (payload: unknown) => {
+      if (!active || !payload || typeof payload !== 'object') return;
+      const msg = payload as { type?: string; ok?: boolean; error?: string };
+      if (msg.type !== 'pos-oauth-complete') return;
+      if (msg.ok) {
+        void syncSessionFromClient(false);
+      } else if (msg.error) {
+        setError(msg.error);
+        setBusy(false);
+      }
+    };
+
+    const onWindowMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      onOAuthSyncPayload(event.data);
+    };
+    const onStorageChange = (event: StorageEvent) => {
+      if (!event.key || !event.key.includes('auth-token')) return;
+      void syncSessionFromClient(false);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSessionFromClient(false);
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      try {
+        channel = new BroadcastChannel(OAUTH_BROADCAST_CHANNEL);
+        channel.onmessage = (event) => onOAuthSyncPayload(event.data);
+      } catch {
+        channel = null;
+      }
+    }
+
+    window.addEventListener('message', onWindowMessage);
+    window.addEventListener('storage', onStorageChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       active = false;
       subscription.unsubscribe();
+      channel?.close();
+      window.removeEventListener('message', onWindowMessage);
+      window.removeEventListener('storage', onStorageChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (popupWatchTimerRef.current !== null) {
+        window.clearInterval(popupWatchTimerRef.current);
+        popupWatchTimerRef.current = null;
+      }
     };
   }, [refreshSession]);
 
   async function handleGoogleSignIn() {
     setBusy(true);
     setError('');
+    setPopupFallbackUrl('');
     try {
       const invitationToken = new URLSearchParams(window.location.search).get('invite');
       if (invitationToken) {
         try { localStorage.setItem('pos.pending-organization-invitation.v1', invitationToken); } catch { /* storage optional */ }
       }
-      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-        await signInWithGoogleNative();
-        // Do not rely only on the auth-state event emitted by the native plugin.
-        // Read the persisted Supabase session and advance the gate explicitly;
-        // this also covers WebView/plugin timing where the event can be missed.
+      const outcome = await startGoogleSignIn({
+        targetHash: '#/staff',
+        invitationToken,
+      });
+      if (outcome.status === 'native_signed_in') {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
         if (!sessionData.session?.user) {
           throw new Error('Google a authentifié le compte, mais aucune session POS persistante n’a été créée. Réessayez.');
         }
         await refreshSession(sessionData.session.user);
-      } else {
-        const redirectUrl = new URL(import.meta.env.VITE_AUTH_REDIRECT_URL || window.location.href.split(/[?#]/, 1)[0]);
-        if (invitationToken) redirectUrl.searchParams.set('invite', invitationToken);
-        redirectUrl.hash = '#/staff';
-        const redirectTo = redirectUrl.toString();
-        const { error: authError } = await supabase.auth.signInWithOAuth({
-          provider: 'google',
-          options: { redirectTo, queryParams: { prompt: 'select_account' } },
-        });
-        if (authError) throw authError;
+        setBusy(false);
+        return;
+      }
+      if (outcome.status === 'popup_blocked') {
+        setPopupFallbackUrl(outcome.authUrl || '');
+        setError('La fenêtre de connexion Google a été bloquée par le navigateur. Utilisez le bouton ci-dessous pour l’ouvrir.');
+        setBusy(false);
+        return;
+      }
+      if (outcome.status === 'popup_opened') {
+        if (outcome.authUrl) setPopupFallbackUrl(outcome.authUrl);
+        if (popupWatchTimerRef.current !== null) {
+          window.clearInterval(popupWatchTimerRef.current);
+        }
+        popupWatchTimerRef.current = window.setInterval(() => {
+          if (!outcome.popup || outcome.popup.closed) {
+            if (popupWatchTimerRef.current !== null) {
+              window.clearInterval(popupWatchTimerRef.current);
+              popupWatchTimerRef.current = null;
+            }
+            void supabase.auth.getSession().then(({ data }) => {
+              if (data.session?.user) {
+                setPopupFallbackUrl('');
+                void refreshSession(data.session.user);
+              }
+              setBusy(false);
+            });
+          }
+        }, 500);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Connexion Google impossible.');
-    } finally {
       setBusy(false);
     }
   }
@@ -1425,10 +1493,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
     {state.status === 'no_membership' ? (
       <button onClick={() => void handleSignOut()} className="min-h-[44px] w-full p-2 text-sm underline">Changer de compte</button>
     ) : (
-      <button onClick={() => void handleGoogleSignIn()} disabled={busy}
-        className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947] disabled:opacity-50">
-        {busy ? 'Connexion à Google…' : 'Continuer avec Google'}
-      </button>
+      <div className="mt-3 space-y-2">
+        <button onClick={() => void handleGoogleSignIn()} disabled={busy}
+          className="min-h-[44px] w-full rounded-lg border border-[#D8D3C7] dark:border-[#082F56] p-3 font-medium hover:bg-[#F3EFE5] dark:hover:bg-[#0B2947] disabled:opacity-50">
+          {busy ? 'Connexion à Google…' : 'Continuer avec Google'}
+        </button>
+        {popupFallbackUrl ? (
+          <a
+            href={popupFallbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#082F56] px-4 py-2 text-sm font-semibold text-[#082F56] dark:border-[#93C5FD] dark:text-[#93C5FD]"
+          >
+            Ouvrir la fenêtre Google dans un nouvel onglet
+          </a>
+        ) : null}
+      </div>
     )}
     {(state.status === 'error' ? state.message : error) && (
       <p role="alert" className="mt-4 text-sm text-red-600">{state.status === 'error' ? state.message : error}</p>

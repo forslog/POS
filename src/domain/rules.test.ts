@@ -305,6 +305,34 @@ test('E-commerce COD order delivery, idempotent collection, reconciliation varia
   });
   assert.equal(onlinePlaced.order.syncState, 'pending_cloud');
   assert.equal(onlinePlaced.outboxEvent.status, 'pending');
+  assert.equal(onlinePlaced.order.requiresInvoice, false);
+  assert.equal(onlinePlaced.order.taxMinor, 0);
+  assert.equal(onlinePlaced.order.totalMinor, product.unitPriceMinor + 50_000);
+
+  const invoicePlaced = placeWebOrder({
+    orderId: 'ord-test-invoice-bulk',
+    orderNumber: 'CMD-7003',
+    organizationId: 'org-selsebil',
+    storeId: store.id,
+    customerName: 'Amine Khelifi',
+    customerPhone: '0550123456',
+    wilaya: 'Alger',
+    commune: 'Hydra',
+    addressLine: '14 Rue Paradou',
+    fulfillmentMode: 'home_delivery',
+    items: [{ product, quantity: 250 }],
+    requiresInvoice: true,
+    zones: TEST_ZONES,
+    isOnline: true,
+    idempotencyKey: 'idem-ord-invoice-bulk',
+    nowIso: '2026-12-11T12:02:00Z',
+  });
+  const expectedBulkSubtotal = product.unitPriceMinor * 250;
+  const expectedBulkTax = Math.round((expectedBulkSubtotal * product.taxBps) / 10_000);
+  assert.equal(invoicePlaced.order.requiresInvoice, true);
+  assert.equal(invoicePlaced.order.subtotalMinor, expectedBulkSubtotal);
+  assert.equal(invoicePlaced.order.taxMinor, expectedBulkTax);
+  assert.equal(invoicePlaced.order.totalMinor, expectedBulkSubtotal + expectedBulkTax);
 
   const assignedOrder = {
     ...placed.order,

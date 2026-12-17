@@ -37,16 +37,45 @@ export default defineConfig(() => {
         workbox: {
           // Keep the installation precache focused on the application shell.
           // Product/marketing images are cached lazily as users browse the catalogue.
-          globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/rest\//, /^\/storage\//],
           runtimeCaching: [
             {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              // Never cache OAuth callbacks, auth endpoints, RPCs, Edge Functions, or signed private media.
+              urlPattern: ({ request, url }) =>
+                request.method !== 'GET' ||
+                request.headers.has('Authorization') ||
+                (url.hostname.endsWith('.supabase.co') && !url.pathname.includes('/storage/v1/object/public/')),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.origin === self.location.origin && /\/assets\/.+\.(?:js|css|woff2?)$/i.test(url.pathname),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-cache',
+                cacheName: 'pos-immutable-assets-v1',
                 expiration: {
-                  maxEntries: 10,
+                  maxEntries: 100,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                  purgeOnQuotaError: true,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'google-fonts-stylesheets-v1',
+                expiration: {
+                  maxEntries: 12,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -57,10 +86,11 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'gstatic-fonts-cache',
+                cacheName: 'gstatic-fonts-webfonts-v1',
                 expiration: {
-                  maxEntries: 10,
+                  maxEntries: 16,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -77,10 +107,11 @@ export default defineConfig(() => {
                     url.pathname.includes('/storage/v1/object/public/'))),
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'pos-image-cache',
+                cacheName: 'pos-public-images-v1',
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],

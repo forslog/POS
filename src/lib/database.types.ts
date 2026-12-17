@@ -4765,6 +4765,7 @@ export type Database = {
           order_number: string
           organization_id: string
           payment_status: string
+          requires_invoice: boolean
           shipping_minor: number
           shipping_snapshot: NonNullable<Json>
           status: string
@@ -4796,6 +4797,7 @@ export type Database = {
           order_number: string
           organization_id: string
           payment_status?: string
+          requires_invoice?: boolean
           shipping_minor?: number
           shipping_snapshot?: NonNullable<Json>
           status?: string
@@ -4826,6 +4828,7 @@ export type Database = {
           order_number?: string
           organization_id?: string
           payment_status?: string
+          requires_invoice?: boolean
           shipping_minor?: number
           shipping_snapshot?: NonNullable<Json>
           status?: string

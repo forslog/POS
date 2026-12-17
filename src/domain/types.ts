@@ -289,6 +289,8 @@ export interface WebOrder {
   assignedCourierName?: string;
   subtotalMinor: number;
   discountMinor: number;
+  taxMinor?: number;
+  requiresInvoice?: boolean;
   deliveryFeeMinor: number;
   totalMinor: number;
   codCollectedMinor?: number;

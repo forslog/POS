@@ -25,6 +25,7 @@ import type {
   WebOrder,
   WebOrderLine,
 } from './types';
+import { computeExclusiveLineTaxMinor } from './cart';
 
 export class DomainError extends Error {
   readonly code: string;
@@ -685,6 +686,7 @@ export interface PlaceWebOrderInput {
   landmark?: string;
   fulfillmentMode: 'home_delivery' | 'click_and_collect';
   items: { product: Product; quantity: number }[];
+  requiresInvoice?: boolean;
   zones: DeliveryZone[];
   isOnline: boolean;
   idempotencyKey: string;
@@ -710,13 +712,17 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
     throw new DomainError('ERR_EMPTY_CART', 'Votre panier est vide.');
   }
 
+  const requiresInvoice = Boolean(input.requiresInvoice);
   let subtotalMinor = 0;
+  let taxMinor = 0;
   const lines: WebOrderLine[] = input.items.map((item, idx) => {
     if (item.quantity <= 0) {
       throw new DomainError('ERR_INVALID_QTY', 'Quantité invalide.');
     }
     const lineTotalMinor = Math.round(item.product.unitPriceMinor * item.quantity);
+    const lineTaxMinor = computeExclusiveLineTaxMinor(lineTotalMinor, item.product.taxBps, requiresInvoice);
     subtotalMinor += lineTotalMinor;
+    taxMinor += lineTaxMinor;
     return {
       id: `${input.orderId}-wl-${idx + 1}`,
       productId: item.product.id,
@@ -739,7 +745,7 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
 
   const trackingToken = generateTrackingToken();
   const deliveryOtp = String(1000 + Math.floor(Math.random() * 9000));
-  const totalMinor = subtotalMinor + feeMinor;
+  const totalMinor = subtotalMinor + taxMinor + feeMinor;
 
   const order: WebOrder = {
     id: input.orderId,
@@ -764,6 +770,8 @@ export function placeWebOrder(input: PlaceWebOrderInput): {
     paymentStatus: 'pending_collection',
     subtotalMinor,
     discountMinor: 0,
+    taxMinor,
+    requiresInvoice,
     deliveryFeeMinor: feeMinor,
     totalMinor,
     currency: 'DZD',

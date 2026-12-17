@@ -4,6 +4,20 @@ import { supabase, supabaseConfigured } from './auth/supabase';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { BrandLogo } from './components/BrandLogo';
 import { resolveAssetUrl } from './domain/rules';
+import {
+  MAX_CART_QUANTITY,
+  addQuantityToCart,
+  computeStorefrontCartPricing,
+  formatTaxRatePercent,
+  parseBulkQuantityInput,
+  setCartLineQuantity,
+} from './domain/cart';
+import {
+  fetchWithSwr,
+  invalidateCacheKey,
+  prefetchImageAsset,
+  shouldPrefetchOnNetwork,
+} from './lib/storefrontCache';
 import coastalBackdrop from './assets/images/pos-coastal-watercolor.svg';
 
 interface PublicStore {
@@ -87,6 +101,23 @@ function readCart(key: string): CartLine[] {
 }
 
 
+function prefetchStorefrontPayload(slug: string, previewImages?: string[]) {
+  if (!supabaseConfigured || !shouldPrefetchOnNetwork()) return;
+  for (const url of (previewImages || []).slice(0, 2)) {
+    prefetchImageAsset(url);
+  }
+  void fetchWithSwr<StorefrontPayload | null>(
+    `storefront:${slug}`,
+    async () => {
+      const { data, error: rpcError } = await supabase.rpc('pos_get_public_storefront', { p_slug: slug });
+      if (rpcError) throw new Error(rpcError.message);
+      return (data || null) as unknown as StorefrontPayload | null;
+    },
+    undefined,
+    { freshTtlMs: 30_000 },
+  ).catch(() => undefined);
+}
+
 function PublicStoreCard({ listing }: { listing: PublicListing }) {
   const images = (listing.preview_images || []).filter((url): url is string => typeof url === 'string' && /^https:\/\//i.test(url));
   const [activeImage, setActiveImage] = useState(0);
@@ -97,7 +128,11 @@ function PublicStoreCard({ listing }: { listing: PublicListing }) {
   };
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10">
+    <article
+      onMouseEnter={() => prefetchStorefrontPayload(listing.slug, images)}
+      onFocus={() => prefetchStorefrontPayload(listing.slug, images)}
+      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10"
+    >
       <div className="relative aspect-[5/3] overflow-hidden bg-[#E8E0D2]">
         {hasImages ? (
           <img src={images[activeImage]} alt={`Aperçu des produits de ${listing.organization_name}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
@@ -142,7 +177,17 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [selectedStore, setSelectedStore] = useState('');
   const cartKey = `pos.public-cart:${slug || 'directory'}`;
+  const invoiceKey = `pos.public-invoice:${slug || 'directory'}`;
   const [cart, setCart] = useState<CartLine[]>(() => readCart(cartKey));
+  const [requiresInvoice, setRequiresInvoice] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(invoiceKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [cardAddQtyDrafts, setCardAddQtyDrafts] = useState<Record<string, string>>({});
+  const [cartQtyDrafts, setCartQtyDrafts] = useState<Record<string, string>>({});
   const [email, setEmail] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -158,7 +203,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   const [copied, setCopied] = useState(false);
   const [sort, setSort] = useState<'default' | 'price-asc' | 'price-desc' | 'name'>('default');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
-  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; currency: string; trackingToken: string; deliveryOtp: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ orderNumber: string; totalMinor: number; taxMinor: number; requiresInvoice: boolean; currency: string; trackingToken: string; deliveryOtp: string } | null>(null);
   const idempotencyKeyRef = useRef(crypto.randomUUID());
   const trackingTokenRef = useRef(`trk_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`);
   const idempotencySignatureRef = useRef('');
@@ -174,24 +219,68 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     }
     setLoading(true);
     setError('');
-    if (slug) {
-      void supabase.rpc('pos_get_public_storefront', { p_slug: slug }).then(({ data, error: rpcError }) => {
-        if (!active) return;
-        if (rpcError) setError(rpcError.message);
-        else if (!data) setError('Cette boutique est introuvable ou indisponible.');
-        else {
-          const result = data as unknown as StorefrontPayload;
-          setStorefront(result);
-          setSelectedStore(result.stores[0]?.id || '');
-          setWilaya(result.delivery_zones[0]?.regions[0] || '');
+
+    const applyStorefrontPayload = (result: StorefrontPayload | null) => {
+      if (!active) return;
+      if (!result) {
+        setError('Cette boutique est introuvable ou indisponible.');
+      } else {
+        setStorefront(result);
+        setSelectedStore((current) =>
+          current && result.stores.some((store) => store.id === current)
+            ? current
+            : (result.stores[0]?.id || ''),
+        );
+        setWilaya((current) => current || result.delivery_zones[0]?.regions[0] || '');
+        if (result.organization.shop_brand?.logo_url) {
+          prefetchImageAsset(resolveAssetUrl(result.organization.shop_brand.logo_url));
         }
+      }
+      setLoading(false);
+    };
+
+    if (slug) {
+      void fetchWithSwr<StorefrontPayload | null>(
+        `storefront:${slug}`,
+        async () => {
+          const { data, error: rpcError } = await supabase.rpc('pos_get_public_storefront', { p_slug: slug });
+          if (rpcError) throw new Error(rpcError.message);
+          return (data || null) as unknown as StorefrontPayload | null;
+        },
+        {
+          onCached: (cachedResult) => applyStorefrontPayload(cachedResult),
+          onFresh: (freshResult) => applyStorefrontPayload(freshResult),
+        },
+        { freshTtlMs: 30_000 },
+      ).catch((cause) => {
+        if (!active) return;
+        setError(cause instanceof Error ? cause.message : 'Chargement de la boutique impossible.');
         setLoading(false);
       });
     } else {
-      void supabase.rpc('pos_list_public_storefronts').then(({ data, error: rpcError }) => {
+      void fetchWithSwr<PublicListing[]>(
+        'directory',
+        async () => {
+          const { data, error: rpcError } = await supabase.rpc('pos_list_public_storefronts');
+          if (rpcError) throw new Error(rpcError.message);
+          return (data || []) as unknown as PublicListing[];
+        },
+        {
+          onCached: (cachedListings) => {
+            if (!active) return;
+            setListings(cachedListings);
+            setLoading(false);
+          },
+          onFresh: (freshListings) => {
+            if (!active) return;
+            setListings(freshListings);
+            setLoading(false);
+          },
+        },
+        { freshTtlMs: 30_000 },
+      ).catch((cause) => {
         if (!active) return;
-        if (rpcError) setError(rpcError.message);
-        else setListings((data || []) as unknown as PublicListing[]);
+        setError(cause instanceof Error ? cause.message : 'Chargement des boutiques impossible.');
         setLoading(false);
       });
     }
@@ -211,6 +300,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   useEffect(() => {
     if (slug) localStorage.setItem(cartKey, JSON.stringify(cart));
   }, [cart, cartKey, slug]);
+
+  useEffect(() => {
+    if (slug) localStorage.setItem(invoiceKey, requiresInvoice ? 'true' : 'false');
+  }, [requiresInvoice, invoiceKey, slug]);
 
   useEffect(() => {
     if (!cartOpen) return undefined;
@@ -259,7 +352,21 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       ? 0
       : deliveryZone.price_minor
     : 0;
-  const totalMinor = subtotalMinor + shippingMinor;
+  const pricing = useMemo(
+    () =>
+      computeStorefrontCartPricing({
+        items: cartItems.map((line) => ({
+          productId: line.product.id,
+          unitPriceMinor: line.product.unit_price_minor,
+          quantity: line.quantity,
+          taxBps: line.product.tax_bps,
+        })),
+        shippingMinor,
+        requiresInvoice,
+      }),
+    [cartItems, shippingMinor, requiresInvoice],
+  );
+  const totalMinor = pricing.totalMinor;
 
   function isProductAvailable(product: PublicProduct): boolean {
     if (selectedStore && product.availability_by_store) {
@@ -272,24 +379,56 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
     return !isProductAvailable(product);
   }
 
-  function addToCart(product: PublicProduct) {
-    setCart((current) => {
-      const existing = current.find((line) => line.productId === product.id);
-      const nextQty = (existing?.quantity ?? 0) + 1;
-      if (isProductOrderBlocked(product)) return current;
-      return existing
-        ? current.map((line) => line.productId === product.id ? { ...line, quantity: nextQty } : line)
-        : [...current, { productId: product.id, quantity: 1 }];
+  function addToCart(product: PublicProduct, qtyToAdd = 1) {
+    if (isProductOrderBlocked(product)) return;
+    setCart((current) => addQuantityToCart(current, product.id, qtyToAdd));
+    setCartQtyDrafts((prev) => {
+      if (!(product.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[product.id];
+      return next;
     });
     setConfirmation(null);
   }
 
   function updateQuantity(product: PublicProduct, quantity: number) {
-    setCart((current) => {
-      if (quantity <= 0) return current.filter((line) => line.productId !== product.id);
-      if (isProductOrderBlocked(product)) return current;
-      return current.map((line) => line.productId === product.id ? { ...line, quantity } : line);
+    if (quantity > 0 && isProductOrderBlocked(product)) return;
+    setCart((current) => setCartLineQuantity(current, product.id, quantity));
+    setCartQtyDrafts((prev) => {
+      if (!(product.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[product.id];
+      return next;
     });
+  }
+
+  function handleCartQtyDraftChange(product: PublicProduct, rawValue: string) {
+    setCartQtyDrafts((prev) => ({ ...prev, [product.id]: rawValue }));
+    const parsed = parseBulkQuantityInput(rawValue);
+    if (parsed !== null && !isProductOrderBlocked(product)) {
+      setCart((current) => setCartLineQuantity(current, product.id, parsed));
+    }
+  }
+
+  function commitCartQtyDraft(product: PublicProduct, currentQty: number) {
+    const rawValue = cartQtyDrafts[product.id];
+    if (rawValue === undefined) return;
+    const trimmed = rawValue.trim();
+    if (trimmed === '0') {
+      updateQuantity(product, 0);
+      return;
+    }
+    const parsed = parseBulkQuantityInput(trimmed);
+    if (parsed !== null) {
+      updateQuantity(product, parsed);
+      return;
+    }
+    setCartQtyDrafts((prev) => {
+      const next = { ...prev };
+      delete next[product.id];
+      return next;
+    });
+    if (currentQty <= 0) updateQuantity(product, 0);
   }
 
   async function placeOrder(event: React.FormEvent) {
@@ -330,6 +469,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       commune: commune.trim(),
       addressLine: addressLine.trim(),
       landmark: landmark.trim(),
+      requiresInvoice,
       items: cartItems.map((line) => [line.product.id, line.quantity]),
     });
     if (idempotencySignatureRef.current !== requestSignature) {
@@ -356,6 +496,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           address_line: addressLine,
           landmark: landmark || null,
           fulfillment_mode: 'home_delivery',
+          requires_invoice: requiresInvoice,
           items: cartItems.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
         },
       });
@@ -369,12 +510,23 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           message.includes('demo_population_batch_unavailable') ? 'Ce lot de démonstration n’est plus actif. Actualisez le catalogue.' :
           message.includes('demo_products_must_belong_to_one_active_batch') ? 'Le panier doit contenir des produits d’un seul lot Populate.' : message);
       } else {
-        const result = data as unknown as { order_number: string; total_minor: number; currency: string; tracking_token: string; delivery_otp: string };
+        const result = data as unknown as { order_number: string; total_minor: number; tax_minor?: number; requires_invoice?: boolean; currency: string; tracking_token: string; delivery_otp: string };
         if (result.tracking_token !== trackingTokenRef.current || !/^\d{4}$/.test(result.delivery_otp || '')) {
           throw new Error('Le jeton de suivi sécurisé n’a pas été retourné. La commande peut avoir été enregistrée ; consultez votre espace client avant toute nouvelle tentative.');
         }
-        setConfirmation({ orderNumber: result.order_number, totalMinor: result.total_minor, currency: result.currency, trackingToken: result.tracking_token, deliveryOtp: result.delivery_otp });
+        setConfirmation({
+          orderNumber: result.order_number,
+          totalMinor: result.total_minor,
+          taxMinor: Number(result.tax_minor ?? 0),
+          requiresInvoice: Boolean(result.requires_invoice ?? requiresInvoice),
+          currency: result.currency,
+          trackingToken: result.tracking_token,
+          deliveryOtp: result.delivery_otp,
+        });
+        if (slug) invalidateCacheKey(`storefront:${slug}`);
+        invalidateCacheKey('directory');
         setCart([]);
+        setCartQtyDrafts({});
         setCartOpen(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         idempotencyKeyRef.current = crypto.randomUUID();
@@ -512,6 +664,11 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                   <div className="rounded-xl border border-stone-200 p-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">À régler à la livraison</p>
                     <p className="font-display mt-1 text-3xl font-semibold tabular-nums text-[#082F56]">{money(confirmation.totalMinor, confirmation.currency)}</p>
+                    {confirmation.requiresInvoice ? (
+                      <p className="mt-1 text-xs text-stone-600 tabular-nums">
+                        Facture demandée · TVA incluse : {money(confirmation.taxMinor, confirmation.currency)}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="rounded-xl border border-[#FF8500]/40 bg-[#FFF6EA] p-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-[#B85D00]">Code OTP pour le livreur</p>
@@ -621,15 +778,63 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                           <div className="mt-2">
                             {inCartQty > 0 && !outOfStock ? (
                               <div className="flex min-h-[44px] items-center justify-between rounded-xl border border-[#082F56] bg-white">
-                                <button type="button" aria-label={`Diminuer ${product.name}`} onClick={() => updateQuantity(product, inCartQty - 1)} className="flex h-11 w-11 items-center justify-center rounded-l-xl text-[#082F56] hover:bg-stone-100"><Minus className="h-4 w-4" aria-hidden="true" /></button>
-                                <span className="text-sm font-bold tabular-nums" aria-live="polite">{inCartQty}</span>
-                                <button type="button" aria-label={`Ajouter un ${product.name}`} onClick={() => addToCart(product)} className="flex h-11 w-11 items-center justify-center rounded-r-xl text-[#082F56] hover:bg-stone-100"><Plus className="h-4 w-4" aria-hidden="true" /></button>
+                                <button type="button" aria-label={`Diminuer ${product.name}`} onClick={() => updateQuantity(product, inCartQty - 1)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-l-xl text-[#082F56] hover:bg-stone-100"><Minus className="h-4 w-4" aria-hidden="true" /></button>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_CART_QUANTITY}
+                                  step={1}
+                                  inputMode="numeric"
+                                  aria-label={`Quantité dans le panier pour ${product.name}`}
+                                  value={cartQtyDrafts[product.id] ?? String(inCartQty)}
+                                  onChange={(event) => handleCartQtyDraftChange(product, event.target.value)}
+                                  onBlur={() => commitCartQtyDraft(product, inCartQty)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault();
+                                      commitCartQtyDraft(product, inCartQty);
+                                      (event.currentTarget as HTMLInputElement).blur();
+                                    }
+                                  }}
+                                  className="h-10 w-full min-w-0 bg-transparent px-1 text-center text-sm font-bold tabular-nums text-[#1D2420] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                                <button type="button" aria-label={`Ajouter un ${product.name}`} onClick={() => addToCart(product, 1)} className="flex h-11 w-10 shrink-0 items-center justify-center rounded-r-xl text-[#082F56] hover:bg-stone-100"><Plus className="h-4 w-4" aria-hidden="true" /></button>
                               </div>
-                            ) : (
-                              <button type="button" disabled={outOfStock} onClick={() => addToCart(product)}
-                                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#FF8500] px-2 text-xs font-bold text-[#061F3A] transition-colors hover:bg-[#E97800] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500 sm:text-sm">
-                                {outOfStock ? 'Indisponible' : <><ShoppingBag className="h-4 w-4" aria-hidden="true" />Ajouter</>}
+                            ) : outOfStock ? (
+                              <button type="button" disabled
+                                className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-stone-200 px-2 text-xs font-bold text-stone-500 cursor-not-allowed sm:text-sm">
+                                Indisponible
                               </button>
+                            ) : (
+                              <div className="flex items-stretch gap-1.5">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={MAX_CART_QUANTITY}
+                                  step={1}
+                                  inputMode="numeric"
+                                  aria-label={`Quantité à ajouter pour ${product.name}`}
+                                  value={cardAddQtyDrafts[product.id] ?? '1'}
+                                  onChange={(event) => setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: event.target.value }))}
+                                  onBlur={() => {
+                                    const parsed = parseBulkQuantityInput(cardAddQtyDrafts[product.id] ?? '1');
+                                    setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: String(parsed ?? 1) }));
+                                  }}
+                                  className="min-h-[40px] w-16 shrink-0 rounded-lg border border-stone-300 bg-white px-1.5 text-center text-xs font-semibold tabular-nums text-[#1D2420] focus:border-[#082F56] focus:outline-none focus:ring-2 focus:ring-[#082F56]/20 sm:w-[70px] sm:text-sm"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const parsed = parseBulkQuantityInput(cardAddQtyDrafts[product.id] ?? '1') ?? 1;
+                                    addToCart(product, parsed);
+                                    setCardAddQtyDrafts((prev) => ({ ...prev, [product.id]: '1' }));
+                                  }}
+                                  className="inline-flex min-h-[40px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#FF8500] px-2 text-xs font-bold text-[#061F3A] transition-colors hover:bg-[#E97800] sm:text-sm"
+                                >
+                                  <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">Ajouter</span>
+                                </button>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -666,6 +871,9 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                       {cartItems.map((line) => {
                         const canIncrement = !isProductOrderBlocked(line.product);
                         const thumb = line.product.metadata?.image_url && !brokenImages[line.product.id] ? line.product.metadata.image_url : '';
+                        const linePricing = pricing.lines.find((item) => item.productId === line.product.id);
+                        const lineSubtotalMinor = linePricing?.lineSubtotalMinor ?? Math.round(line.product.unit_price_minor * line.quantity);
+                        const lineTaxMinor = linePricing?.lineTaxMinor ?? 0;
                         return (
                           <li key={line.product.id} className="flex gap-3 py-3 first:pt-0">
                             <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#EFECE4]">
@@ -673,16 +881,46 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start justify-between gap-2">
-                                <p className="line-clamp-2 text-sm font-semibold leading-snug">{line.product.name}</p>
+                                <div className="min-w-0">
+                                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{line.product.name}</p>
+                                  <p className="mt-0.5 text-xs text-stone-600 tabular-nums">
+                                    Prix unitaire : <span className="font-semibold text-[#1D2420]">{money(line.product.unit_price_minor, currency)}</span>
+                                    {line.product.unit ? ` / ${line.product.unit}` : ''}
+                                    {requiresInvoice && line.product.tax_bps > 0 ? ` · TVA ${formatTaxRatePercent(line.product.tax_bps)}` : ''}
+                                  </p>
+                                </div>
                                 <button type="button" aria-label={`Retirer ${line.product.name}`} onClick={() => updateQuantity(line.product, 0)} className="-mr-1.5 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                               </div>
-                              <div className="mt-1 flex items-center justify-between">
-                                <div className="inline-flex items-center rounded-lg border border-stone-300">
-                                  <button type="button" aria-label={`Diminuer ${line.product.name}`} onClick={() => updateQuantity(line.product, line.quantity - 1)} className="flex h-9 w-9 items-center justify-center hover:bg-stone-100"><Minus className="h-3.5 w-3.5" aria-hidden="true" /></button>
-                                  <span className="min-w-8 text-center text-sm font-semibold tabular-nums">{line.quantity}</span>
-                                  <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="flex h-9 w-9 items-center justify-center hover:bg-stone-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                              <div className="mt-2 flex items-center justify-between gap-2">
+                                <div className="inline-flex items-center rounded-lg border border-stone-300 bg-white">
+                                  <button type="button" aria-label={`Diminuer ${line.product.name}`} onClick={() => updateQuantity(line.product, line.quantity - 1)} className="flex h-9 w-8 items-center justify-center hover:bg-stone-100"><Minus className="h-3.5 w-3.5" aria-hidden="true" /></button>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={MAX_CART_QUANTITY}
+                                    step={1}
+                                    inputMode="numeric"
+                                    aria-label={`Quantité panier pour ${line.product.name}`}
+                                    value={cartQtyDrafts[line.product.id] ?? String(line.quantity)}
+                                    onChange={(event) => handleCartQtyDraftChange(line.product, event.target.value)}
+                                    onBlur={() => commitCartQtyDraft(line.product, line.quantity)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        commitCartQtyDraft(line.product, line.quantity);
+                                        (event.currentTarget as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    className="h-9 w-16 border-x border-stone-200 bg-transparent px-1 text-center text-sm font-semibold tabular-nums text-[#1D2420] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                  />
+                                  <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={!canIncrement} onClick={() => updateQuantity(line.product, line.quantity + 1)} className="flex h-9 w-8 items-center justify-center hover:bg-stone-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" aria-hidden="true" /></button>
                                 </div>
-                                <span className="text-sm font-bold tabular-nums">{money(line.product.unit_price_minor * line.quantity, currency)}</span>
+                                <div className="text-right tabular-nums">
+                                  <span className="block text-sm font-bold text-[#082F56]">{money(lineSubtotalMinor, currency)}</span>
+                                  {requiresInvoice && lineTaxMinor > 0 ? (
+                                    <span className="block text-[11px] text-stone-500">+ TVA {money(lineTaxMinor, currency)}</span>
+                                  ) : null}
+                                </div>
                               </div>
                             </div>
                           </li>
@@ -718,8 +956,46 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                       <label className="block"><span className="mb-1 block text-xs font-semibold text-stone-600">Repère <span className="font-normal text-stone-400">(facultatif)</span></span>
                         <input value={landmark} onChange={(event) => setLandmark(event.target.value)} placeholder="Près de la pharmacie…" className={inputClass} /></label>
 
+                      <label htmlFor="public-requires-invoice" className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-[#F9F7F2] p-3.5 transition-colors hover:border-[#082F56]/40">
+                        <input
+                          id="public-requires-invoice"
+                          type="checkbox"
+                          checked={requiresInvoice}
+                          onChange={(event) => setRequiresInvoice(event.target.checked)}
+                          className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-300 text-[#082F56] focus:ring-[#082F56]"
+                        />
+                        <span className="min-w-0 flex-1 text-xs leading-relaxed">
+                          <span className="block text-sm font-semibold text-[#1D2420]">
+                            Demander une facture <span className="font-normal text-stone-500">(ajouter la TVA)</span>
+                          </span>
+                          <span className="mt-0.5 block text-stone-600 tabular-nums">
+                            {requiresInvoice
+                              ? `TVA ajoutée au total : + ${money(pricing.taxMinor, currency)}`
+                              : `Facultatif — sans facture, aucune TVA n’est ajoutée (${money(pricing.estimatedTaxMinor, currency)} si facturé)`}
+                          </span>
+                        </span>
+                      </label>
+
                       <div className="space-y-2 rounded-2xl bg-[#F9F7F2] p-4 text-sm tabular-nums">
-                        <div className="flex justify-between"><span className="text-stone-600">Sous-total</span><span className="font-medium">{money(subtotalMinor, currency)}</span></div>
+                        <div className="flex justify-between">
+                          <span className="text-stone-600">Sous-total{requiresInvoice ? ' HT' : ''}</span>
+                          <span className="font-medium">{money(pricing.subtotalMinor, currency)}</span>
+                        </div>
+                        {requiresInvoice ? (
+                          pricing.vatBreakdown.length > 0 ? (
+                            pricing.vatBreakdown.map((vat) => (
+                              <div key={vat.taxBps} className="flex justify-between text-[#082F56]">
+                                <span>TVA ({vat.rateLabel})</span>
+                                <span className="font-semibold">+ {money(vat.taxMinor, currency)}</span>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="flex justify-between text-stone-600">
+                              <span>TVA (Facture)</span>
+                              <span className="font-medium">{money(pricing.taxMinor, currency)}</span>
+                            </div>
+                          )
+                        ) : null}
                         <div className="flex justify-between"><span className="text-stone-600">Livraison{deliveryZone ? ` · ${deliveryZone.name}` : ''}</span><span className="font-medium">{deliveryZone ? (shippingMinor === 0 ? 'Gratuite' : money(shippingMinor, currency)) : 'Indisponible'}</span></div>
                         {deliveryZone?.estimated_delay_label ? <p className="text-xs text-stone-500">Délai estimé : {deliveryZone.estimated_delay_label}</p> : null}
                         {freeThreshold !== null && shippingMinor > 0 ? (
@@ -731,7 +1007,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                         {minimumOrderNotMet && deliveryZone ? (
                           <p role="alert" className="text-xs font-medium text-red-700">Commande minimum pour cette zone : {money(deliveryZone.min_order_minor, currency)}.</p>
                         ) : null}
-                        <div className="flex items-baseline justify-between border-t border-stone-200 pt-3"><span className="font-semibold">Total à payer</span><span className="font-display text-2xl font-semibold text-[#082F56]">{money(totalMinor, currency)}</span></div>
+                        <div className="flex items-baseline justify-between border-t border-stone-200 pt-3"><span className="font-semibold">Total{requiresInvoice ? ' TTC' : ''} à payer</span><span className="font-display text-2xl font-semibold text-[#082F56]">{money(pricing.totalMinor, currency)}</span></div>
                       </div>
                       {!email ? <p className="text-xs text-amber-800">Connexion client requise pour valider la commande.</p> : <p className="break-words text-xs text-stone-500">Connecté : {email}</p>}
                       <button type="submit" disabled={checkoutBusy || !deliveryZone || minimumOrderNotMet}

@@ -24,6 +24,8 @@ import {
   transitionDeliveryStatus,
   transitionOrderStatus,
 } from './domain/rules';
+import { clampPositiveCartQuantity } from './domain/cart';
+import { invalidateAllStorefrontCache } from './lib/storefrontCache';
 import { DEFAULT_SHOP_CONFIG } from './domain/defaults';
 import {
   completePendingIdempotencyKey,
@@ -570,6 +572,8 @@ export default function App() {
           assignedCourierName: assignedUid ? courierName(assignedUid) : undefined,
           subtotalMinor: Number(row.subtotal_minor),
           discountMinor: Number(row.discount_minor),
+          taxMinor: Number(row.tax_minor || 0),
+          requiresInvoice: row.requires_invoice === true || Number(row.tax_minor || 0) > 0,
           deliveryFeeMinor: Number(row.delivery_fee_minor ?? row.shipping_minor),
           totalMinor: Number(row.total_minor),
           codCollectedMinor: Number(row.cod_collected_minor || 0),
@@ -788,21 +792,27 @@ export default function App() {
   }, [orders, activeStaffMember]);
 
   function handleAddToCart(product: Product, qty: number = 1) {
+    const safeDelta = clampPositiveCartQuantity(qty);
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
       if (existing) {
-        return prev.map((i) => (i.product.id === product.id ? { ...i, quantity: i.quantity + qty } : i));
+        return prev.map((i) =>
+          i.product.id === product.id
+            ? { ...i, quantity: clampPositiveCartQuantity(i.quantity + safeDelta) }
+            : i,
+        );
       }
-      return [...prev, { product, quantity: qty }];
+      return [...prev, { product, quantity: safeDelta }];
     });
   }
 
   function handleUpdateCartQty(productId: string, qty: number) {
-    if (qty <= 0) {
+    if (!Number.isFinite(qty) || qty <= 0) {
       setCart((prev) => prev.filter((i) => i.product.id !== productId));
       return;
     }
-    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity: qty } : i)));
+    const safeQty = clampPositiveCartQuantity(qty);
+    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity: safeQty } : i)));
   }
 
   async function handlePlaceWebOrder(payload: {
@@ -813,6 +823,7 @@ export default function App() {
     addressLine: string;
     landmark?: string;
     fulfillmentMode: 'home_delivery';
+    requiresInvoice?: boolean;
     idempotencyKey: string;
     trackingToken: string;
   }): Promise<WebOrder> {
@@ -821,6 +832,7 @@ export default function App() {
     if (!organizationId || !activeStore.id) throw new Error('Boutique indisponible. Rechargez la page puis réessayez.');
     if (cart.length === 0) throw new Error('Votre panier est vide.');
 
+    const requiresInvoice = payload.requiresInvoice === true;
     const request = {
       organization_id: organizationId,
       store_id: activeStore.id,
@@ -831,6 +843,7 @@ export default function App() {
       address_line: payload.addressLine,
       landmark: payload.landmark || null,
       fulfillment_mode: payload.fulfillmentMode,
+      requires_invoice: requiresInvoice,
       idempotency_key: payload.idempotencyKey,
       tracking_token: payload.trackingToken,
       items: cart.map((item) => ({
@@ -886,6 +899,8 @@ export default function App() {
       paymentStatus: 'pending_collection',
       subtotalMinor: Number(result.subtotal_minor || 0),
       discountMinor: 0,
+      taxMinor: Number(result.tax_minor || 0),
+      requiresInvoice: result.requires_invoice === true || Number(result.tax_minor || 0) > 0 || requiresInvoice,
       deliveryFeeMinor: Number(result.shipping_minor || 0),
       totalMinor: Number(result.total_minor || 0),
       codCollectedMinor: 0,
@@ -1002,6 +1017,7 @@ export default function App() {
     if (result.initialMovement) {
       setStockMovements((prev) => [...prev, result.initialMovement!]);
     }
+    invalidateAllStorefrontCache();
   }
 
   async function handleUpdateProduct(productId: string, payload: ProductFormPayload) {
@@ -1015,6 +1031,7 @@ export default function App() {
       payload,
     });
     setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
+    invalidateAllStorefrontCache();
   }
 
   async function handleSaveShopConfig(next: ShopBrandConfig): Promise<void> {
@@ -1024,6 +1041,7 @@ export default function App() {
     });
     if (error) throw new Error(error.message || 'Enregistrement de la boutique refusé.');
     setShopConfig(mapShopBrandConfig(data, shopOrganizationName));
+    invalidateAllStorefrontCache();
   }
 
   async function handleResetShopConfig(): Promise<void> {
@@ -1870,6 +1888,7 @@ export default function App() {
       organizationId,
       stores.map((store) => store.id),
     ));
+    invalidateAllStorefrontCache();
   }
 
   function handleAddCustomerAddress(payload: Omit<CustomerAddress, 'id'>) {
@@ -1896,6 +1915,7 @@ export default function App() {
       idempotencyKey: `stock-${randomPart}`,
     });
     setStockMovements((prev) => [...prev, movement]);
+    invalidateAllStorefrontCache();
   }
 
   // Only expose modules whose write paths are transactionally persisted in Supabase.
