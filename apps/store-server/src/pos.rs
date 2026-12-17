@@ -1105,10 +1105,17 @@ pub async fn finalize_sale(
 
     // Lock per (organization_id, idempotency_key) to prevent concurrent duplicate sales.
     let lock_key = format!("{}:{}", scope.organization_id, idempotency_key);
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))")
         .bind(&lock_key)
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sale_idempotency_lock_failed",
+            &format!("Verrou d'idempotence de la vente indisponible : {error}"),
+        );
+    }
 
     // Fetch existing sale if already processed under this idempotency key.
     let existing_id = sqlx::query_scalar::<_, Uuid>(
@@ -1279,7 +1286,7 @@ pub async fn finalize_sale(
         }
 
         // Lock balance row FOR UPDATE in deterministic order
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
              VALUES ($1, $2, $3, 0, 0)
              ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -1288,9 +1295,16 @@ pub async fn finalize_sale(
         .bind(scope.default_warehouse_id)
         .bind(*pid)
         .execute(&mut *tx)
-        .await;
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_balance_prepare_failed",
+                &format!("Préparation du stock impossible : {error}"),
+            );
+        }
 
-        let (on_hand, reserved) = sqlx::query_as::<_, (f64, f64)>(
+        let (on_hand, reserved) = match sqlx::query_as::<_, (f64, f64)>(
             "SELECT quantity_on_hand, quantity_reserved
              FROM pos_local_stock_balances
              WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3
@@ -1301,7 +1315,16 @@ pub async fn finalize_sale(
         .bind(*pid)
         .fetch_one(&mut *tx)
         .await
-        .unwrap_or((0.0, 0.0));
+        {
+            Ok(balance) => balance,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_balance_lock_failed",
+                    &format!("Verrouillage du stock impossible : {error}"),
+                );
+            }
+        };
 
         let available = ((on_hand - reserved) * 1000.0).round() / 1000.0;
         if available != 0.0 {
@@ -1524,7 +1547,7 @@ pub async fn finalize_sale(
         }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &finalized.sale.cashier_uid,
@@ -1537,17 +1560,41 @@ pub async fn finalize_sale(
             "payment_method": finalized.sale.payment_method.as_str(),
         }),
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sale_audit_failed",
+            &format!("Journalisation de la vente impossible : {error}"),
+        );
+    }
 
-    let _ = append_outbox_event(
+    let sale_payload = match serde_json::to_value(&finalized.sale) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "sale_serialization_failed",
+                &format!("Sérialisation de la vente impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "sale",
         sale_uuid,
         "sale.finalized",
-        serde_json::to_value(&finalized.sale).unwrap_or_default(),
+        sale_payload,
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sale_outbox_failed",
+            &format!("Mise en file de synchronisation de la vente impossible : {error}"),
+        );
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -1949,15 +1996,22 @@ pub async fn create_pos_return(
     };
 
     // Serialize concurrent return requests against the same sale
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 2))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 2))")
         .bind(format!(
             "ret:{}:{}",
             scope.organization_id, input.source_sale_id
         ))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "return_idempotency_lock_failed",
+            &format!("Verrouillage du retour impossible : {error}"),
+        );
+    }
 
-    let prior_ids = sqlx::query_as::<_, (Uuid, String)>(
+    let prior_ids = match sqlx::query_as::<_, (Uuid, String)>(
         "SELECT id, status FROM pos_local_returns
          WHERE organization_id = $1 AND source_id = $2",
     )
@@ -1965,11 +2019,20 @@ pub async fn create_pos_return(
     .bind(input.source_sale_id)
     .fetch_all(&mut *tx)
     .await
-    .unwrap_or_default();
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "return_history_unavailable",
+                &format!("Historique des retours indisponible : {error}"),
+            );
+        }
+    };
 
     let mut existing_returns = Vec::with_capacity(prior_ids.len());
     for (rid, rstatus) in prior_ids {
-        let lines = sqlx::query_as::<_, (Uuid, String, f64, i64, i64)>(
+        let lines = match sqlx::query_as::<_, (Uuid, String, f64, i64, i64)>(
             "SELECT product_id, snapshot_name, quantity, unit_price_minor, line_refund_minor
              FROM pos_local_return_lines
              WHERE organization_id = $1 AND return_id = $2",
@@ -1978,7 +2041,16 @@ pub async fn create_pos_return(
         .bind(rid)
         .fetch_all(&mut *tx)
         .await
-        .unwrap_or_default()
+        {
+            Ok(rows) => rows,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "return_lines_unavailable",
+                    &format!("Lignes d'un retour existant indisponibles : {error}"),
+                );
+            }
+        }
         .into_iter()
         .map(|l| ReturnLine {
             product_id: l.0.to_string(),
@@ -2156,10 +2228,17 @@ pub async fn create_pos_return(
     }
 
     for mov in &restock_movements {
-        let Ok(pid) = Uuid::from_str(&mov.product_id) else {
-            continue;
+        let pid = match Uuid::from_str(&mov.product_id) {
+            Ok(pid) => pid,
+            Err(error) => {
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "return_restock_product_invalid",
+                    &format!("Identifiant produit de remise en stock invalide : {error}"),
+                );
+            }
         };
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_balances (organization_id, warehouse_id, product_id, quantity_on_hand, quantity_reserved)
              VALUES ($1, $2, $3, 0, 0)
              ON CONFLICT (organization_id, warehouse_id, product_id) DO NOTHING",
@@ -2168,9 +2247,16 @@ pub async fn create_pos_return(
         .bind(scope.default_warehouse_id)
         .bind(pid)
         .execute(&mut *tx)
-        .await;
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "return_stock_balance_prepare_failed",
+                &format!("Préparation du stock de retour impossible : {error}"),
+            );
+        }
 
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_stock_movements (
                 id, organization_id, warehouse_id, product_id, delta, reason,
                 reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -2186,9 +2272,16 @@ pub async fn create_pos_return(
         .bind(&actor.user_id.to_string())
         .bind(&mov.idempotency_key)
         .execute(&mut *tx)
-        .await;
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "return_stock_movement_failed",
+                &format!("Mouvement de remise en stock impossible : {error}"),
+            );
+        }
 
-        let _ = sqlx::query(
+        let updated = sqlx::query(
             "UPDATE pos_local_stock_balances
              SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
              WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -2199,9 +2292,26 @@ pub async fn create_pos_return(
         .bind(mov.delta)
         .execute(&mut *tx)
         .await;
+        match updated {
+            Ok(result) if result.rows_affected() == 1 => {},
+            Ok(_) => {
+                return json_error(
+                    StatusCode::CONFLICT,
+                    "return_stock_balance_missing",
+                    "Solde de stock absent pendant la remise en stock du retour.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "return_stock_balance_update_failed",
+                    &format!("Mise à jour du stock après retour impossible : {error}"),
+                );
+            }
+        }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -2214,17 +2324,41 @@ pub async fn create_pos_return(
             "restocked": !restock_movements.is_empty(),
         }),
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "return_audit_failed",
+            &format!("Journalisation du retour impossible : {error}"),
+        );
+    }
 
-    let _ = append_outbox_event(
+    let return_payload = match serde_json::to_value(&ret) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "return_serialization_failed",
+                &format!("Sérialisation du retour impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "return",
         ret_uuid,
         "return.refunded",
-        serde_json::to_value(&ret).unwrap_or_default(),
+        return_payload,
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "return_outbox_failed",
+            &format!("Mise en file de synchronisation du retour impossible : {error}"),
+        );
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
