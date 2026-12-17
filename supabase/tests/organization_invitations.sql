@@ -130,6 +130,7 @@ begin
   exception when unique_violation then null;
   end;
 
+  perform set_config('request.jwt.claim.sub',v_invitee_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
   )::text,true);
@@ -163,6 +164,7 @@ begin
     raise exception 'manager_listed_organization_invitations';
   exception when insufficient_privilege then null;
   end;
+  perform set_config('request.jwt.claim.sub',v_other_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_other_uid::text,'email',v_other_email,'role','authenticated'
   )::text,true);
@@ -188,6 +190,7 @@ begin
     'max_discount_bps',0,'max_refund_minor',0,'idempotency_key',gen_random_uuid()::text
   ));
 
+  perform set_config('request.jwt.claim.sub',v_invitee_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_invitee_uid::text,'email',v_invitee_email,'role','authenticated'
   )::text,true);
@@ -219,6 +222,7 @@ begin
   if v_revoked->>'status'<>'revoked' or v_revoke_replay->>'replayed'<>'true' then
     raise exception 'organization_invitation_revocation_or_replay_failed';
   end if;
+  perform set_config('request.jwt.claim.sub',v_other_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object(
     'sub',v_other_uid::text,'email',v_revoke_email,'role','authenticated'
   )::text,true);
@@ -237,6 +241,7 @@ begin
     insert into public.organization_members(
       organization_id,firebase_uid,email,display_name,role,status,is_active,max_discount_bps,max_refund_minor
     ) values(v_org,v_admin_uid::text,'invite-admin-'||v_admin_uid::text||'@example.invalid','Admin invitation test','admin','active',true,0,0);
+    perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',v_admin_uid::text,'role','authenticated')::text,true);
     begin
       perform public.pos_revoke_organization_invitation(jsonb_build_object(
