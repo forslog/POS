@@ -3358,7 +3358,7 @@ fn po_receipt_idempotency_key(
     request_key: Option<&str>,
     po_id: Uuid,
     product_id: Uuid,
-    now_secs: u64,
+    now_secs: i64,
     counter: usize,
 ) -> String {
     match request_key {
