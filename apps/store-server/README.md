@@ -137,10 +137,13 @@ A regression test deliberately makes the registry parent path unwritable (a regu
 
 Migration : apps/store-server/migrations/20261216190000_digital_signage_config.sql. Elle crée une configuration locale singleton avec révision optimiste et journal d'audit.
 
-Routes protégées par POS_LOCAL_ADMIN_TOKEN via x-pos-admin-token :
-- GET /api/v1/signage/config : configuration et révision ;
-- PUT /api/v1/signage/config : remplacement atomique après validation, corps expected_revision + config ;
-- GET /api/v1/signage/audit : 100 dernières modifications.
+Routes Signage protégées par `signage.view` / `signage.manage` côté serveur :
+- Session du personnel : poste appairé + session active + `x-pos-organization-id` et `x-pos-store-id` obligatoires ; les permissions sont vérifiées dans le périmètre organisation/magasin.
+- Owner et Admin : consultation et administration (`signage.view` + `signage.manage`).
+- Gérant : consultation en lecture seule (`signage.view`) ; toutes les commandes de modification sont refusées.
+- Vendeur/Caissier, Livreur et comptes clients : aucun accès Signage.
+- `POST /api/v1/signage/simulate` est une opération de consultation ; les autres POST/PUT/DELETE nécessitent `signage.manage`.
+- `POS_LOCAL_ADMIN_TOKEN` reste un accès d'administration locale de secours via `x-pos-admin-token` ; les secrets ne sont jamais transmis aux clients non autorisés.
 
 Une révision obsolète renvoie HTTP 409 ; une configuration invalide renvoie HTTP 422. Configuration et audit sont écrits dans la même transaction. La migration doit être appliquée avant utilisation. Le serveur reste loopback-only. Le lecteur WPF natif et les routes locales de lecture sont fournis dans `apps/signage-player` et `src/signage_media.rs`. La détection est basée sur les écrans Windows actifs ; l’identité matérielle persistante des moniteurs reste à finaliser.
 
