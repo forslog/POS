@@ -144,10 +144,22 @@ export default function App() {
       ]);
       setReadiness(ready);
       setInstallation(identity);
-      setDemo(status);
       if (lic) setLicenseStatus(lic);
+
+      // The 15-day local trial starts on the first successful, ready installation.
+      // The server is authoritative and persists the start; never start it while
+      // PostgreSQL or migrations are unavailable, and never replace an active license.
+      let effectiveDemo = status;
+      if (ready.status === 'ready' && !lic?.entitled && status.status === 'not_started') {
+        effectiveDemo = await storeApi.startDemo();
+      }
+      setDemo(effectiveDemo);
       setNotice(ready.status === 'ready'
-        ? 'Serveur et base PostgreSQL prêts.'
+        ? effectiveDemo.status === 'active'
+          ? 'POS prêt en mode Démo local. Créez le compte propriétaire lors du premier démarrage.'
+          : effectiveDemo.status === 'expired'
+            ? 'La période Démo est terminée. Activez une licence commerciale.'
+            : 'Serveur et base PostgreSQL prêts.'
         : 'Serveur démarré, mais PostgreSQL ou les migrations locales ne sont pas prêts.');
     } catch (error) {
       // A responding HTTP endpoint is not sufficient: only a successful /health
@@ -185,6 +197,13 @@ export default function App() {
     const chosenStore =
       chosenOrg?.stores.find((s) => s.id === activeStoreId) ?? chosenOrg?.stores[0] ?? null;
     setActiveStoreId(chosenStore?.id ?? null);
+    if (
+      chosenOrg &&
+      chosenStore &&
+      actorHasPermission(nextActor, chosenOrg.id, chosenStore.id, 'pos.access')
+    ) {
+      setActive('caisse');
+    }
   }
 
   async function handleSignedOut() {
