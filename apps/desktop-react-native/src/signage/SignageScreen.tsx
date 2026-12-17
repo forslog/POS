@@ -52,11 +52,13 @@ const TABS: [SignageTab, string][] = [
 type SignageProps = {
   visible: boolean;
   canManage: boolean;
+  organizationId?: string | null;
+  storeId?: string | null;
   sessionToken?: string | null;
   device?: DeviceCredentials | null;
 };
 
-export function SignageScreen({ visible, canManage, sessionToken, device }: SignageProps) {
+export function SignageScreen({ visible, canManage, organizationId, storeId, sessionToken, device }: SignageProps) {
   const [token, setToken] = useState('');
   const [tab, setTab] = useState<SignageTab>('overview');
   const [config, setConfig] = useState<SignageConfig | null>(null);
@@ -84,6 +86,8 @@ export function SignageScreen({ visible, canManage, sessionToken, device }: Sign
       adminToken: token.trim() || undefined,
       sessionToken: sessionToken ?? undefined,
       device: device ?? undefined,
+      organizationId,
+      storeId,
     }),
     [token, sessionToken, device],
   );
@@ -530,6 +534,7 @@ export function SignageScreen({ visible, canManage, sessionToken, device }: Sign
   return (
     <View style={s.root}>
       <View style={s.columns}>
+        {canManage && (
         <ScrollView style={s.library}>
           <Text style={[s.heading, { marginTop: 0 }]}>Playlists ({config.playlists.length})</Text>
           {canManage && (
@@ -567,6 +572,7 @@ export function SignageScreen({ visible, canManage, sessionToken, device }: Sign
             </Pressable>
           ))}
         </ScrollView>
+        )}
 
         <ScrollView style={s.grow} contentContainerStyle={s.main}>
           {canManage && (
