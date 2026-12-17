@@ -88,7 +88,10 @@ export default function App() {
         case 'rapports':
           return actorHasPermission(actor, activeOrgId, activeStoreId, 'sales.view_all');
         case 'affichage':
-          return actorHasPermission(actor, activeOrgId, null, 'store.manage');
+          return (
+            actorHasPermission(actor, activeOrgId, activeStoreId, 'store.manage') ||
+            actorHasPermission(actor, activeOrgId, null, 'store.manage')
+          );
         default:
           return false;
       }
