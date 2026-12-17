@@ -588,10 +588,22 @@ pub async fn print_z_report(
         closed_at: r.13,
     };
 
-    let sales =
-        crate::pos::load_sales_for_session(&state.pool, scope.organization_id, input.session_id)
-            .await
-            .unwrap_or_default();
+    let sales = match crate::pos::load_sales_for_session(
+        &state.pool,
+        scope.organization_id,
+        input.session_id,
+    )
+    .await
+    {
+        Ok(sales) => sales,
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "session_sales_unavailable",
+                &format!("Chargement des ventes de la session impossible : {error}"),
+            );
+        }
+    };
     let report = compute_session_z_report(&session, &sales);
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
