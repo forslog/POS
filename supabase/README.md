@@ -55,9 +55,9 @@ La CLI Supabase v3 est locale par défaut et peut demander confirmation pour les
 
 ## Identité
 
-La table distante `organization_members` utilise encore `firebase_uid text`. Pour Supabase Auth, elle stocke l'UUID Supabase sous forme de texte, correspondant au claim JWT `sub`. L'Edge Function `bootstrap-organization` vérifie le JWT puis appelle le RPC protégé `bootstrap_organization(p_auth_user_id, p_organization_name, p_display_name)`.
+La table distante `organization_members` utilise encore `firebase_uid text`. Pour Supabase Auth, elle stocke l'UUID Supabase sous forme de texte, correspondant au claim JWT `sub`. Le Founder provisionne le compte acheteur et son `account_owner`. L'Owner crée l'organisation unique via `pos_create_account_organization(p_account_id, p_organization_name)`, qui vérifie le rôle, la licence, crée le membership `owner` et reste idempotente. L'Edge Function `bootstrap-organization` v2 vérifie le JWT, résout le membership `account_owner` et appelle cette même RPC avec le JWT utilisateur ; elle n'utilise pas `service_role`.
 
-Ne pas introduire une colonne `supabase_user_id` ni remplacer le RPC sans audit de compatibilité avec les policies et les rôles déjà déployés.
+Ne pas introduire une colonne `supabase_user_id` ni réactiver l'ancien RPC self-service `bootstrap_organization` sans audit de compatibilité avec les policies et les rôles déjà déployés.
 
 ## Jeu de données d'exemple (optionnel)
 
