@@ -88,7 +88,7 @@ begin
   if not v_blocked then raise exception 'LICENSE_REGISTER_QUOTA_REDUCED_BELOW_CURRENT_USAGE'; end if;
 
   v_result:=public.pos_manage_customer_account_license_v2(
-    v_account,2,1,1,1,'suspended',now()-interval '1 day',now()+interval '30 days','active');
+    v_account,2,1,2,1,'suspended',now()-interval '1 day',now()+interval '30 days','active');
   if v_result->>'license_status'<>'suspended' then raise exception 'LICENSE_SUSPENSION_FAILED'; end if;
 
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
@@ -111,14 +111,14 @@ begin
   if not v_blocked then raise exception 'LICENSE_STORE_QUOTA_REDUCED_BELOW_CURRENT_USAGE'; end if;
 
   v_result:=public.pos_manage_customer_account_license_v2(
-    v_account,2,1,1,1,'active',now()-interval '1 day',now()+interval '365 days','suspended');
+    v_account,2,1,2,1,'active',now()-interval '1 day',now()+interval '365 days','suspended');
   if v_result->>'account_status'<>'suspended' then raise exception 'ACCOUNT_SUSPENSION_FAILED'; end if;
   if private.has_customer_account_role(v_account,array['account_owner']::text[]) then
     raise exception 'SUSPENDED_ACCOUNT_RETAINED_OWNER_ACCESS';
   end if;
 
   v_result:=public.pos_manage_customer_account_license_v2(
-    v_account,2,1,1,1,'active',now()-interval '1 day',null,'active');
+    v_account,2,1,2,1,'active',now()-interval '1 day',null,'active');
   if v_result->>'account_status'<>'active' or v_result->>'license_status'<>'active' then
     raise exception 'ACCOUNT_REACTIVATION_FAILED';
   end if;
