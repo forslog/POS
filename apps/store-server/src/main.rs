@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[rustfmt::skip]
 mod auth;
 mod demo_policy;
 mod devices;
@@ -827,7 +828,10 @@ fn app(state: AppState) -> Router {
             Arc::clone(&state.demo),
             demo_business_gate,
         ))
-        .route_layer(middleware::from_fn_with_state(state.pool.clone(), auth::session_gate));
+        .route_layer(middleware::from_fn_with_state(
+            state.pool.clone(),
+            auth::session_gate,
+        ));
 
     let signage_admin_routes = Router::new()
         .route(
