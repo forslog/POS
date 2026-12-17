@@ -1588,21 +1588,23 @@ pub async fn list_stock_counts(
         .await;
         let lines = match lines {
             Ok(lines) => lines,
-            Err(error) => return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "stock_count_lines_unavailable",
-                &format!("Détails de l'inventaire indisponibles : {error}"),
-            ),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "stock_count_lines_unavailable",
+                    &format!("Détails de l'inventaire indisponibles : {error}"),
+                )
+            }
         };
         let lines = lines
             .into_iter()
             .map(|l| StockCountLineDto {
-            id: l.0,
-            product_id: l.1,
-            snapshot_sku: l.2,
-            snapshot_name: l.3,
-            expected_quantity: l.4,
-            counted_quantity: l.5,
+                id: l.0,
+                product_id: l.1,
+                snapshot_sku: l.2,
+                snapshot_name: l.3,
+                expected_quantity: l.4,
+                counted_quantity: l.5,
                 note: l.6,
             })
             .collect();
@@ -2394,13 +2396,13 @@ async fn load_purchase_orders(
         let lines = lines
             .into_iter()
             .map(|l| PurchaseOrderLine {
-            id: Some(l.0.to_string()),
-            variant_id: None,
-            product_id: l.1.to_string(),
-            snapshot_name: l.2,
-            snapshot_sku: l.3,
-            quantity: l.4,
-            received_quantity: Some(l.5),
+                id: Some(l.0.to_string()),
+                variant_id: None,
+                product_id: l.1.to_string(),
+                snapshot_name: l.2,
+                snapshot_sku: l.3,
+                quantity: l.4,
+                received_quantity: Some(l.5),
                 unit_cost_minor: l.6,
             })
             .collect();
@@ -2501,8 +2503,20 @@ pub async fn create_purchase_order(
     .await;
     let supplier_name = match supplier_name {
         Ok(Some(name)) => name,
-        Ok(None) => return json_error(StatusCode::NOT_FOUND, "supplier_not_found", "Fournisseur introuvable ou inactif."),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "supplier_lookup_failed", &format!("Lecture du fournisseur impossible : {error}")),
+        Ok(None) => {
+            return json_error(
+                StatusCode::NOT_FOUND,
+                "supplier_not_found",
+                "Fournisseur introuvable ou inactif.",
+            )
+        }
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "supplier_lookup_failed",
+                &format!("Lecture du fournisseur impossible : {error}"),
+            )
+        }
     };
 
     let mut resolved_lines = Vec::with_capacity(input.lines.len());
@@ -2524,16 +2538,38 @@ pub async fn create_purchase_order(
         .await;
         let (name, sku) = match prod {
             Ok(Some(product)) => product,
-            Ok(None) => return json_error(StatusCode::NOT_FOUND, "ERR_PRODUCT_NOT_FOUND", "Article introuvable."),
-            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_lookup_failed", &format!("Lecture de l'article impossible : {error}")),
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_PRODUCT_NOT_FOUND",
+                    "Article introuvable.",
+                )
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "product_lookup_failed",
+                    &format!("Lecture de l'article impossible : {error}"),
+                )
+            }
         };
         let line_cost = (line.unit_cost_minor as f64 * line.quantity).round();
         if !line_cost.is_finite() || line_cost < 0.0 || line_cost > i64::MAX as f64 {
-            return json_error(StatusCode::UNPROCESSABLE_ENTITY, "purchase_order_total_overflow", "Le coût total de la commande dépasse la limite autorisée.");
+            return json_error(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "purchase_order_total_overflow",
+                "Le coût total de la commande dépasse la limite autorisée.",
+            );
         }
         total_cost_minor = match total_cost_minor.checked_add(line_cost as i64) {
             Some(total) => total,
-            None => return json_error(StatusCode::UNPROCESSABLE_ENTITY, "purchase_order_total_overflow", "Le coût total de la commande dépasse la limite autorisée."),
+            None => {
+                return json_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "purchase_order_total_overflow",
+                    "Le coût total de la commande dépasse la limite autorisée.",
+                )
+            }
         };
         resolved_lines.push((
             line.product_id,
@@ -2598,8 +2634,13 @@ pub async fn create_purchase_order(
         .bind(*qty)
         .bind(*cost)
         .execute(&mut *tx)
-        .await {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_line_persist_failed", &format!("Enregistrement d'une ligne du bon de commande impossible : {error}"));
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "purchase_order_line_persist_failed",
+                &format!("Enregistrement d'une ligne du bon de commande impossible : {error}"),
+            );
         }
     }
 
@@ -2612,8 +2653,13 @@ pub async fn create_purchase_order(
         Some(po_id),
         serde_json::json!({ "po_number": po_number, "total_cost_minor": total_cost_minor }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_audit_failed", &format!("Journalisation du bon de commande impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_audit_failed",
+            &format!("Journalisation du bon de commande impossible : {error}"),
+        );
     }
 
     if let Err(error) = append_outbox_event(
@@ -2629,8 +2675,13 @@ pub async fn create_purchase_order(
             "total_cost_minor": total_cost_minor,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_outbox_failed", &format!("Mise en file de synchronisation du bon de commande impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_outbox_failed",
+            &format!("Mise en file de synchronisation du bon de commande impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -2641,12 +2692,23 @@ pub async fn create_purchase_order(
         );
     }
 
-    let created = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
-        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_failed", &format!("Relecture du bon de commande créé impossible : {error}")),
-    };
+    let created =
+        match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+            Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "purchase_order_reload_failed",
+                    &format!("Relecture du bon de commande créé impossible : {error}"),
+                )
+            }
+        };
     let Some(created) = created else {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_missing", "Bon de commande créé mais indisponible à la relecture.");
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_reload_missing",
+            "Bon de commande créé mais indisponible à la relecture.",
+        );
     };
 
     (StatusCode::CREATED, Json(created)).into_response()
@@ -2754,7 +2816,13 @@ pub async fn receive_purchase_order_handler(
     .await;
     let line_rows = match line_rows {
         Ok(lines) => lines,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_lines_unavailable", &format!("Lignes du bon de commande indisponibles : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "purchase_order_lines_unavailable",
+                &format!("Lignes du bon de commande indisponibles : {error}"),
+            )
+        }
     };
 
     let count_in_progress = sqlx::query_scalar::<_, bool>(
@@ -2769,7 +2837,13 @@ pub async fn receive_purchase_order_handler(
     .await;
     let count_in_progress = match count_in_progress {
         Ok(in_progress) => in_progress,
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "stock_count_check_failed", &format!("Vérification inventaire avant réception impossible : {error}")),
+        Err(error) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_check_failed",
+                &format!("Vérification inventaire avant réception impossible : {error}"),
+            )
+        }
     };
     if count_in_progress {
         return json_error(
@@ -2867,8 +2941,13 @@ pub async fn receive_purchase_order_handler(
         .bind(*line_id)
         .bind(new_received)
         .execute(&mut *tx)
-        .await {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_line_update_failed", &format!("Mise à jour de la quantité réceptionnée impossible : {error}"));
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "purchase_order_line_update_failed",
+                &format!("Mise à jour de la quantité réceptionnée impossible : {error}"),
+            );
         }
 
         if let Err(error) = sqlx::query(
@@ -2902,8 +2981,13 @@ pub async fn receive_purchase_order_handler(
             "po-rcpt-{po_id}-{pid}-{now_secs}-{movement_counter}"
         ))
         .execute(&mut *tx)
-        .await {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_movement_failed", &format!("Mouvement de réception impossible : {error}"));
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "purchase_order_movement_failed",
+                &format!("Mouvement de réception impossible : {error}"),
+            );
         }
 
         if let Err(error) = sqlx::query(
@@ -2916,8 +3000,13 @@ pub async fn receive_purchase_order_handler(
         .bind(*pid)
         .bind(delta)
         .execute(&mut *tx)
-        .await {
-            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_stock_update_failed", &format!("Mise à jour du stock après réception impossible : {error}"));
+        .await
+        {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "purchase_order_stock_update_failed",
+                &format!("Mise à jour du stock après réception impossible : {error}"),
+            );
         }
     }
 
@@ -2946,8 +3035,13 @@ pub async fn receive_purchase_order_handler(
     .bind(po_id)
     .bind(next_status)
     .execute(&mut *tx)
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_status_update_failed", &format!("Mise à jour du statut du bon de commande impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_status_update_failed",
+            &format!("Mise à jour du statut du bon de commande impossible : {error}"),
+        );
     }
 
     if let Err(error) = append_audit_event(
@@ -2963,8 +3057,13 @@ pub async fn receive_purchase_order_handler(
             "movements": movement_counter,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_audit_failed", &format!("Journalisation de la réception impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_audit_failed",
+            &format!("Journalisation de la réception impossible : {error}"),
+        );
     }
 
     if let Err(error) = append_outbox_event(
@@ -2980,8 +3079,13 @@ pub async fn receive_purchase_order_handler(
             "payload_hash": core_res.outbox_event.payload_hash,
         }),
     )
-    .await {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_outbox_failed", &format!("Mise en file de synchronisation de la réception impossible : {error}"));
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_outbox_failed",
+            &format!("Mise en file de synchronisation de la réception impossible : {error}"),
+        );
     }
 
     if let Err(error) = tx.commit().await {
@@ -2992,12 +3096,23 @@ pub async fn receive_purchase_order_handler(
         );
     }
 
-    let refreshed = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
-        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
-        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_failed", &format!("Relecture du bon de commande après réception impossible : {error}")),
-    };
+    let refreshed =
+        match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+            Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "purchase_order_reload_failed",
+                    &format!("Relecture du bon de commande après réception impossible : {error}"),
+                )
+            }
+        };
     let Some(refreshed) = refreshed else {
-        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_missing", "Bon de commande réceptionné mais indisponible à la relecture.");
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "purchase_order_reload_missing",
+            "Bon de commande réceptionné mais indisponible à la relecture.",
+        );
     };
 
     (StatusCode::OK, Json(refreshed)).into_response()
