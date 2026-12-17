@@ -57,6 +57,8 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   const [customerAccountIds, setCustomerAccountIds] = useState<string[]>([]);
   const [selectedCustomerAccountId, setSelectedCustomerAccountId] = useState('');
   const [customerAccountAdmins, setCustomerAccountAdmins] = useState<AccountAdminRow[]>([]);
+  const [newAccountAdminEmail, setNewAccountAdminEmail] = useState('');
+  const [accountAdminActionBusy, setAccountAdminActionBusy] = useState(false);
   const [newStoreName, setNewStoreName] = useState('');
   const [createStoreBusy, setCreateStoreBusy] = useState(false);
   const [newRegisterName, setNewRegisterName] = useState('');
@@ -100,6 +102,53 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
   }, [memberships, userId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function addAccountAdmin() {
+    const ownerMembership = memberships.find((item) => item.role === 'owner');
+    const email = newAccountAdminEmail.trim();
+    if (!ownerMembership || !selectedCustomerAccountId || !email.includes('@')) return;
+    setAccountAdminActionBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const { error: assignError } = await supabase.rpc('pos_add_customer_account_admin_by_email', {
+        p_account_id: selectedCustomerAccountId,
+        p_admin_email: email,
+      });
+      if (assignError) throw new Error(assignError.message);
+      setNewAccountAdminEmail('');
+      setFeedback(`Administrateur ajouté : ${email}.`);
+      await load();
+      onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Attribution de l’administrateur impossible.');
+    } finally {
+      setAccountAdminActionBusy(false);
+    }
+  }
+
+  async function revokeAccountAdmin() {
+    const ownerMembership = memberships.find((item) => item.role === 'owner');
+    if (!ownerMembership || !selectedCustomerAccountId) return;
+    if (!window.confirm('Révoquer l’administrateur du compte ? Son accès Admin à l’organisation sera également retiré.')) return;
+    setAccountAdminActionBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const { error: revokeError } = await supabase.rpc('pos_revoke_customer_account_admin', {
+        p_account_id: selectedCustomerAccountId,
+        p_organization_id: null,
+      });
+      if (revokeError) throw new Error(revokeError.message);
+      setFeedback('Accès administrateur révoqué.');
+      await load();
+      onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Révocation de l’administrateur impossible.');
+    } finally {
+      setAccountAdminActionBusy(false);
+    }
+  }
 
   async function createAccountStore() {
     const name = newStoreName.trim();
@@ -235,12 +284,32 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
             <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">
               Les administrateurs du compte sont gérés par le Propriétaire du compte. Cet écran affiche les affectations auxquelles vous avez accès.
             </p>
+            {memberships.some((membership) => membership.role === 'owner') ? (
+              <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
+                <label htmlFor="account-new-admin-email" className="block text-xs font-medium">Ajouter un Admin</label>
+                <input id="account-new-admin-email" type="email" value={newAccountAdminEmail}
+                  onChange={(event) => setNewAccountAdminEmail(event.target.value)}
+                  placeholder="admin@entreprise.dz"
+                  className="mt-2 min-h-10 w-full rounded-lg border border-[#D7D1C3] dark:border-[#354239] bg-transparent px-3 text-sm" />
+                <button type="button" onClick={() => void addAccountAdmin()}
+                  disabled={accountAdminActionBusy || !newAccountAdminEmail.includes('@')}
+                  className="mt-2 min-h-10 w-full rounded-lg bg-[#2F684E] px-3 text-xs font-semibold text-white disabled:opacity-50">
+                  {accountAdminActionBusy ? 'Enregistrement…' : 'Attribuer le rôle Admin'}
+                </button>
+              </div>
+            ) : null}
             <ul className="mt-3 space-y-2" aria-label="Administrateurs actifs du compte">
               {customerAccountAdmins.filter((admin) => admin.account_id === selectedCustomerAccountId).map((admin) => (
                 <li key={admin.user_id} className="rounded-lg border border-[#E2DDD0] px-3 py-2 dark:border-[#354239]">
                   <span className="block text-xs font-medium">{admin.display_name || admin.email}</span>
                   <span className="block break-all text-xs text-[#5F6C64] dark:text-[#B6C1B9]">{admin.email}</span>
                   <span className="mt-1 block text-[11px] text-[#5F6C64] dark:text-[#B6C1B9]">{admin.status === 'active' ? 'Actif' : 'Inactif'}</span>
+                  {admin.status === 'active' && memberships.some((membership) => membership.role === 'owner') ? (
+                    <button type="button" onClick={() => void revokeAccountAdmin()} disabled={accountAdminActionBusy}
+                      className="mt-2 min-h-9 rounded-lg border border-red-300 px-3 text-xs font-semibold text-red-700 disabled:opacity-50">
+                      Révoquer l’Admin
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
