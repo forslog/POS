@@ -150,8 +150,20 @@ export default function App() {
         ? 'Serveur et base PostgreSQL prêts.'
         : 'Serveur démarré, mais PostgreSQL ou les migrations locales ne sont pas prêts.');
     } catch (error) {
-      setServerState(error instanceof StoreApiError && error.status ? 'online' : 'offline');
-      setNotice(error instanceof Error ? error.message : 'Erreur de connexion au serveur.');
+      // A responding HTTP endpoint is not sufficient: only a successful /health
+      // response from the POS Store Server proves that the expected API is present.
+      // In particular, HTTP 404 must never be displayed as "Serveur accessible".
+      setServerState('offline');
+      setReadiness(null);
+      setInstallation(null);
+      setDemo(null);
+      setNotice(
+        error instanceof StoreApiError && error.status
+          ? `API POS indisponible ou incompatible (HTTP ${error.status}). Vérifiez que le Store Server FORSLOG POS est installé et écoute sur 127.0.0.1:8765.`
+          : error instanceof Error
+            ? error.message
+            : 'Erreur de connexion au serveur.',
+      );
     } finally {
       setBusy(false);
     }
