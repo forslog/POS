@@ -502,12 +502,15 @@ pub async fn create_order(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4))")
         .bind(format!("{}:{}", scope.organization_id, idempotency_key))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_idempotency_lock_failed", &format!("Verrou d'idempotence indisponible : {error}"));
+    }
 
-    if let Ok(Some(existing_id)) = sqlx::query_scalar::<_, Uuid>(
+    let existing_id = match sqlx::query_scalar::<_, Uuid>(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND idempotency_key = $2",
     )
     .bind(scope.organization_id)
@@ -515,6 +518,10 @@ pub async fn create_order(
     .fetch_optional(&mut *tx)
     .await
     {
+        Ok(id) => id,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_idempotency_check_failed", &format!("Vérification d'idempotence impossible : {error}")),
+    };
+    if let Some(existing_id) = existing_id {
         drop(tx);
         return match load_order_by_id(
             &state.pool,
@@ -533,9 +540,10 @@ pub async fn create_order(
         };
     }
 
-    let zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
-        .await
-        .unwrap_or_default();
+    let zones = match load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+        Ok(zones) => zones,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_zones_unavailable", &format!("Zones de livraison indisponibles : {error}")),
+    };
 
     let mut domain_items = Vec::with_capacity(input.items.len());
     for item in &input.items {
@@ -567,10 +575,12 @@ pub async fn create_order(
         .bind(scope.organization_id)
         .bind(item.product_id)
         .fetch_optional(&mut *tx)
-        .await
-        .ok()
-        .flatten();
+        .await;
 
+        let row = match row {
+            Ok(row) => row,
+            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_product_lookup_failed", &format!("Lecture du catalogue impossible : {error}")),
+        };
         let Some(p) = row else {
             return json_error(
                 StatusCode::NOT_FOUND,
@@ -1317,10 +1327,13 @@ pub async fn record_cod_handler(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))")
         .bind(format!("{}:{}", scope.organization_id, idempotency_key))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_idempotency_lock_failed", &format!("Verrou d'idempotence COD indisponible : {error}"));
+    }
 
     let _ = sqlx::query(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
@@ -1330,10 +1343,10 @@ pub async fn record_cod_handler(
     .fetch_one(&mut *tx)
     .await;
 
-    let existing_collections =
-        load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id)
-            .await
-            .unwrap_or_default();
+    let existing_collections = match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+        Ok(collections) => collections,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_history_unavailable", &format!("Historique COD indisponible : {error}")),
+    };
 
     let sig_digest = Sha256::digest(input.signature_data_url.as_bytes());
     let sig_sha256: String = sig_digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1425,7 +1438,7 @@ pub async fn record_cod_handler(
     .execute(&mut *tx)
     .await;
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1438,20 +1451,22 @@ pub async fn record_cod_handler(
             "courier_uid": res.collection.courier_uid,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_audit_failed", &format!("Journalisation COD impossible : {error}"));
+    }
 
     let mut persisted_collection = res.collection.clone();
     persisted_collection.id = collection_uuid.to_string();
 
-    let _ = append_outbox_event(
-        &mut tx,
-        scope.organization_id,
-        "cod_collection",
-        collection_uuid,
-        "cod.collected",
-        serde_json::to_value(&persisted_collection).unwrap_or_default(),
-    )
-    .await;
+    let payload = match serde_json::to_value(&persisted_collection) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "cod_serialization_failed", &format!("Sérialisation COD impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
+        &mut tx, scope.organization_id, "cod_collection", collection_uuid, "cod.collected", payload,
+    ).await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "cod_outbox_failed", &format!("Mise en file COD impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
