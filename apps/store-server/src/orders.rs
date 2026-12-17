@@ -1483,23 +1483,44 @@ pub async fn record_cod_handler(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 5))")
         .bind(format!("{}:{}", scope.organization_id, idempotency_key))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_idempotency_lock_failed",
+            &format!("Verrou d'idempotence COD indisponible : {error}"),
+        );
+    }
 
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
         "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(scope.organization_id)
     .bind(order_id)
     .fetch_one(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::CONFLICT,
+            "cod_order_lock_failed",
+            &format!("Verrouillage de la commande COD impossible : {error}"),
+        );
+    }
 
     let existing_collections =
-        load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id)
-            .await
-            .unwrap_or_default();
+        match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+            Ok(collections) => collections,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "cod_history_unavailable",
+                    &format!("Historique des encaissements COD indisponible : {error}"),
+                );
+            }
+        };
 
     let sig_digest = Sha256::digest(input.signature_data_url.as_bytes());
     let sig_sha256: String = sig_digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1567,9 +1588,27 @@ pub async fn record_cod_handler(
         );
     }
 
-    let timeline_json = serde_json::to_value(&res.updated_order.timeline).unwrap_or_default();
-    let attempts_json = serde_json::to_value(&res.updated_order.attempts).unwrap_or_default();
-    let _ = sqlx::query(
+    let timeline_json = match serde_json::to_value(&res.updated_order.timeline) {
+        Ok(value) => value,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "cod_timeline_serialization_failed",
+                &format!("Sérialisation de l'historique COD impossible : {error}"),
+            );
+        }
+    };
+    let attempts_json = match serde_json::to_value(&res.updated_order.attempts) {
+        Ok(value) => value,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "cod_attempts_serialization_failed",
+                &format!("Sérialisation des tentatives COD impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET order_status = $3,
              delivery_status = $4,
@@ -1589,9 +1628,16 @@ pub async fn record_cod_handler(
     .bind(timeline_json)
     .bind(attempts_json)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_order_update_failed",
+            &format!("Mise à jour de la commande après encaissement COD impossible : {error}"),
+        );
+    }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1604,20 +1650,43 @@ pub async fn record_cod_handler(
             "courier_uid": res.collection.courier_uid,
         }),
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_audit_failed",
+            &format!("Journalisation de l'encaissement COD impossible : {error}"),
+        );
+    }
 
     let mut persisted_collection = res.collection.clone();
     persisted_collection.id = collection_uuid.to_string();
-
-    let _ = append_outbox_event(
+    let collection_payload = match serde_json::to_value(&persisted_collection) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "cod_serialization_failed",
+                &format!("Sérialisation de l'encaissement COD impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "cod_collection",
         collection_uuid,
         "cod.collected",
-        serde_json::to_value(&persisted_collection).unwrap_or_default(),
+        collection_payload,
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_outbox_failed",
+            &format!("Mise en file de synchronisation COD impossible : {error}"),
+        );
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -1714,15 +1783,29 @@ pub async fn reconcile_cod_handler(
         }
     };
 
-    let _ = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6))")
         .bind(format!("rec:{}:{}", scope.organization_id, courier_uid))
         .execute(&mut *tx)
-        .await;
+        .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_reconciliation_lock_failed",
+            &format!("Verrouillage du rapprochement COD impossible : {error}"),
+        );
+    }
 
     let collections =
-        load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id)
-            .await
-            .unwrap_or_default();
+        match load_cod_collections_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+            Ok(collections) => collections,
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "cod_reconciliation_history_failed",
+                    &format!("Historique COD indisponible pour rapprochement : {error}"),
+                );
+            }
+        };
 
     let rec_id = Uuid::new_v4();
     let now_secs = unix_seconds_now();
@@ -1804,7 +1887,7 @@ pub async fn reconcile_cod_handler(
         }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -1819,17 +1902,41 @@ pub async fn reconcile_cod_handler(
             "count": reconciliation.collection_ids.len(),
         }),
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_reconciliation_audit_failed",
+            &format!("Journalisation du rapprochement COD impossible : {error}"),
+        );
+    }
 
-    let _ = append_outbox_event(
+    let reconciliation_payload = match serde_json::to_value(&reconciliation) {
+        Ok(payload) => payload,
+        Err(error) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "cod_reconciliation_serialization_failed",
+                &format!("Sérialisation du rapprochement COD impossible : {error}"),
+            );
+        }
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "cod_collection",
         rec_id,
         "cod.reconciled",
-        serde_json::to_value(&reconciliation).unwrap_or_default(),
+        reconciliation_payload,
     )
-    .await;
+    .await
+    {
+        return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cod_reconciliation_outbox_failed",
+            &format!("Mise en file de synchronisation du rapprochement COD impossible : {error}"),
+        );
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
