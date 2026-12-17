@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod auth;
 mod demo_policy;
 mod devices;
 mod installation;
