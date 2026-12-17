@@ -254,10 +254,11 @@ async fn send_payload(target: &PrinterTarget, payload: &[u8]) -> Result<(), Stri
     match target {
         PrinterTarget::Tcp { host, port } => {
             let addr = format!("{}:{}", host.trim(), port);
-            let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
-                .await
-                .map_err(|_| format!("Delai depasse pour joindre l'imprimante {addr}."))?
-                .map_err(|e| format!("Imprimante {addr} injoignable : {e}"))?;
+            let mut stream =
+                tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
+                    .await
+                    .map_err(|_| format!("Delai depasse pour joindre l'imprimante {addr}."))?
+                    .map_err(|e| format!("Imprimante {addr} injoignable : {e}"))?;
             stream
                 .write_all(payload)
                 .await
@@ -296,11 +297,7 @@ fn print_windows_raw(printer_name: &str, payload: &[u8]) -> Result<(), String> {
             pDefault: *const c_void,
         ) -> i32;
         fn ClosePrinter(hPrinter: *mut c_void) -> i32;
-        fn StartDocPrinterW(
-            hPrinter: *mut c_void,
-            Level: u32,
-            pDocInfo: *const DocInfo1W,
-        ) -> u32;
+        fn StartDocPrinterW(hPrinter: *mut c_void, Level: u32, pDocInfo: *const DocInfo1W) -> u32;
         fn EndDocPrinter(hPrinter: *mut c_void) -> i32;
         fn StartPagePrinter(hPrinter: *mut c_void) -> i32;
         fn EndPagePrinter(hPrinter: *mut c_void) -> i32;
@@ -400,16 +397,32 @@ pub async fn get_sale_receipt_preview(
         Err(resp) => return resp,
     };
     let Ok(sale_id) = Uuid::from_str(&raw_sale_id) else {
-        return json_error(StatusCode::BAD_REQUEST, "invalid_sale_id", "Identifiant de vente invalide.");
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_sale_id",
+            "Identifiant de vente invalide.",
+        );
     };
     let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, sale_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "sale_not_found",
+            "Vente introuvable.",
+        );
     };
-    let can_view_all =
-        has_any_store_permission(&actor, scope.organization_id, scope.store_id, &[Permission::SalesViewAll]);
+    let can_view_all = has_any_store_permission(
+        &actor,
+        scope.organization_id,
+        scope.store_id,
+        &[Permission::SalesViewAll],
+    );
     if !can_view_all && sale.cashier_uid != actor.user_id.to_string() {
-        return json_error(StatusCode::FORBIDDEN, "ERR_FORBIDDEN", "Accès refusé à ce ticket.");
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "ERR_FORBIDDEN",
+            "Accès refusé à ce ticket.",
+        );
     }
     let width = query.width.unwrap_or(42).clamp(24, 64);
     let receipt_text = format_sale_receipt_text(&scope.store_name, &sale, width);
@@ -432,24 +445,29 @@ pub async fn print_sale_receipt(
     Path(raw_store_id): Path<String>,
     Json(input): Json<PrintSaleRequest>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
-    let Ok(Some(sale)) = load_sale_with_lines(&state.pool, scope.organization_id, input.sale_id).await
+    let Ok(Some(sale)) =
+        load_sale_with_lines(&state.pool, scope.organization_id, input.sale_id).await
     else {
-        return json_error(StatusCode::NOT_FOUND, "sale_not_found", "Vente introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "sale_not_found",
+            "Vente introuvable.",
+        );
     };
     if sale.store_id != scope.store_id.to_string() {
-        return json_error(StatusCode::FORBIDDEN, "ERR_STORE_SCOPE", "Vente hors magasin.");
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "ERR_STORE_SCOPE",
+            "Vente hors magasin.",
+        );
     }
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
@@ -542,7 +560,11 @@ pub async fn print_z_report(
     .await;
 
     let Ok(Some(r)) = row else {
-        return json_error(StatusCode::NOT_FOUND, "session_not_found", "Session introuvable.");
+        return json_error(
+            StatusCode::NOT_FOUND,
+            "session_not_found",
+            "Session introuvable.",
+        );
     };
 
     let session = RegisterSession {
@@ -566,9 +588,10 @@ pub async fn print_z_report(
         closed_at: r.13,
     };
 
-    let sales = crate::pos::load_sales_for_session(&state.pool, scope.organization_id, input.session_id)
-        .await
-        .unwrap_or_default();
+    let sales =
+        crate::pos::load_sales_for_session(&state.pool, scope.organization_id, input.session_id)
+            .await
+            .unwrap_or_default();
     let report = compute_session_z_report(&session, &sales);
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
@@ -581,20 +604,51 @@ pub async fn print_z_report(
         format!("Caissier : {}", fold_accents(&report.opened_by_name)),
         format!("Statut   : {}", report.status),
         format!("Ouverture: {}", report.opened_at),
-        format!("Cloture  : {}", report.closed_at.as_deref().unwrap_or("en cours")),
+        format!(
+            "Cloture  : {}",
+            report.closed_at.as_deref().unwrap_or("en cours")
+        ),
         sep.clone(),
         pad_pair("Tickets", &report.ticket_count.to_string(), width),
-        pad_pair("Fond initial", &format_minor(report.opening_cash_minor, "DZD"), width),
-        pad_pair("CA TTC", &format_minor(report.gross_ttc_minor, "DZD"), width),
-        pad_pair("Remises", &format_minor(report.discount_minor, "DZD"), width),
+        pad_pair(
+            "Fond initial",
+            &format_minor(report.opening_cash_minor, "DZD"),
+            width,
+        ),
+        pad_pair(
+            "CA TTC",
+            &format_minor(report.gross_ttc_minor, "DZD"),
+            width,
+        ),
+        pad_pair(
+            "Remises",
+            &format_minor(report.discount_minor, "DZD"),
+            width,
+        ),
         pad_pair("TVA", &format_minor(report.vat_minor, "DZD"), width),
         pad_pair("Net HT", &format_minor(report.net_ht_minor, "DZD"), width),
         sep.clone(),
-        pad_pair("Ventes Especes", &format_minor(report.cash_sales_minor, "DZD"), width),
-        pad_pair("Ventes Carte", &format_minor(report.card_sales_minor, "DZD"), width),
-        pad_pair("Ventes Mixtes", &format_minor(report.mixed_sales_minor, "DZD"), width),
+        pad_pair(
+            "Ventes Especes",
+            &format_minor(report.cash_sales_minor, "DZD"),
+            width,
+        ),
+        pad_pair(
+            "Ventes Carte",
+            &format_minor(report.card_sales_minor, "DZD"),
+            width,
+        ),
+        pad_pair(
+            "Ventes Mixtes",
+            &format_minor(report.mixed_sales_minor, "DZD"),
+            width,
+        ),
         sep.clone(),
-        pad_pair("Especes attendues", &format_minor(report.expected_cash_minor, "DZD"), width),
+        pad_pair(
+            "Especes attendues",
+            &format_minor(report.expected_cash_minor, "DZD"),
+            width,
+        ),
         pad_pair(
             "Especes comptees",
             &report
@@ -630,17 +684,13 @@ pub async fn print_test_ticket(
     Path(raw_store_id): Path<String>,
     Json(input): Json<PrintTestRequest>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     let width = input.paper_width.unwrap_or(42).clamp(24, 64);
     let sep = "-".repeat(width);
@@ -653,7 +703,11 @@ pub async fn print_test_ticket(
         &format!("Largeur : {} colonnes", width),
         &format!(
             "Tiroir  : {}",
-            if input.open_drawer { "Impulsion envoyee" } else { "Non demande" }
+            if input.open_drawer {
+                "Impulsion envoyee"
+            } else {
+                "Non demande"
+            }
         ),
         &sep,
         "Impression locale operationnelle.",
