@@ -320,6 +320,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
               </select>
             ) : null}
             {memberships.some((membership) => membership.role === 'owner') ? (
+              <>
               <div className="mt-3 rounded-lg bg-black/5 p-3 dark:bg-white/5">
                 <p className="text-xs font-semibold">Organisation unique · ajouter une boutique</p>
                 <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Toutes les boutiques restent dans la même organisation et partagent le même compte Owner.</p>
@@ -354,6 +355,7 @@ export function AccountPanel({ userEmail, userId, memberships, onClose, onSignOu
                   {createRegisterBusy ? 'Création…' : 'Créer la caisse POS'}
                 </button>
               </div>
+              </>
             ) : null}
           </section>
         ) : null}
