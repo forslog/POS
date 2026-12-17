@@ -2382,10 +2382,10 @@ async fn load_purchase_orders(
         .bind(organization_id)
         .bind(r.0)
         .fetch_all(pool)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .map(|l| PurchaseOrderLine {
+        .await?;
+        let lines = lines
+            .into_iter()
+            .map(|l| PurchaseOrderLine {
             id: Some(l.0.to_string()),
             variant_id: None,
             product_id: l.1.to_string(),
@@ -2393,9 +2393,9 @@ async fn load_purchase_orders(
             snapshot_sku: l.3,
             quantity: l.4,
             received_quantity: Some(l.5),
-            unit_cost_minor: l.6,
-        })
-        .collect();
+                unit_cost_minor: l.6,
+            })
+            .collect();
 
         result.push(PurchaseOrder {
             id: r.0.to_string(),
@@ -2490,11 +2490,14 @@ pub async fn create_purchase_order(
     .bind(scope.organization_id)
     .bind(input.supplier_id)
     .fetch_optional(&mut *tx)
-    .await
-    .ok()
-    .flatten();
+    .await;
+    let supplier_name = match supplier_name {
+        Ok(Some(name)) => name,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "supplier_not_found", "Fournisseur introuvable ou inactif."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "supplier_lookup_failed", &format!("Lecture du fournisseur impossible : {error}")),
+    };
 
-    let Some(supplier_name) = supplier_name else {
+    let Some(supplier_name) = Some(supplier_name) else {
         return json_error(
             StatusCode::NOT_FOUND,
             "supplier_not_found",
@@ -2518,17 +2521,27 @@ pub async fn create_purchase_order(
         .bind(scope.organization_id)
         .bind(line.product_id)
         .fetch_optional(&mut *tx)
-        .await
-        .ok()
-        .flatten();
-        let Some((name, sku)) = prod else {
+        .await;
+        let (name, sku) = match prod {
+            Ok(Some(product)) => product,
+            Ok(None) => return json_error(StatusCode::NOT_FOUND, "ERR_PRODUCT_NOT_FOUND", "Article introuvable."),
+            Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "product_lookup_failed", &format!("Lecture de l'article impossible : {error}")),
+        };
+        let Some((name, sku)) = Some((name, sku)) else {
             return json_error(
                 StatusCode::NOT_FOUND,
                 "ERR_PRODUCT_NOT_FOUND",
                 "Article introuvable.",
             );
         };
-        total_cost_minor += (line.unit_cost_minor as f64 * line.quantity).round() as i64;
+        let line_cost = (line.unit_cost_minor as f64 * line.quantity).round();
+        if !line_cost.is_finite() || line_cost < 0.0 || line_cost > i64::MAX as f64 {
+            return json_error(StatusCode::UNPROCESSABLE_ENTITY, "purchase_order_total_overflow", "Le coût total de la commande dépasse la limite autorisée.");
+        }
+        total_cost_minor = match total_cost_minor.checked_add(line_cost as i64) {
+            Some(total) => total,
+            None => return json_error(StatusCode::UNPROCESSABLE_ENTITY, "purchase_order_total_overflow", "Le coût total de la commande dépasse la limite autorisée."),
+        };
         resolved_lines.push((
             line.product_id,
             name,
@@ -2577,7 +2590,7 @@ pub async fn create_purchase_order(
     }
 
     for (pid, name, sku, qty, cost) in &resolved_lines {
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_purchase_order_lines (
                 id, organization_id, purchase_order_id, product_id, snapshot_name,
                 snapshot_sku, quantity, received_quantity, unit_cost_minor
@@ -2592,10 +2605,12 @@ pub async fn create_purchase_order(
         .bind(*qty)
         .bind(*cost)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_line_persist_failed", &format!("Enregistrement d'une ligne du bon de commande impossible : {error}"));
+        }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -2604,7 +2619,26 @@ pub async fn create_purchase_order(
         Some(po_id),
         serde_json::json!({ "po_number": po_number, "total_cost_minor": total_cost_minor }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_audit_failed", &format!("Journalisation du bon de commande impossible : {error}"));
+    }
+
+    if let Err(error) = append_outbox_event(
+        &mut tx,
+        scope.organization_id,
+        "purchase_order",
+        po_id,
+        "purchase_order.created",
+        serde_json::json!({
+            "id": po_id,
+            "po_number": po_number,
+            "supplier_id": input.supplier_id,
+            "total_cost_minor": total_cost_minor,
+        }),
+    )
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_outbox_failed", &format!("Mise en file de synchronisation du bon de commande impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -2614,10 +2648,13 @@ pub async fn create_purchase_order(
         );
     }
 
-    let created = load_purchase_orders(&state.pool, scope.organization_id, scope.store_id)
-        .await
-        .ok()
-        .and_then(|list| list.into_iter().find(|po| po.id == po_id.to_string()));
+    let created = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_failed", &format!("Relecture du bon de commande créé impossible : {error}")),
+    };
+    let Some(created) = created else {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "purchase_order_reload_missing", "Bon de commande créé mais indisponible à la relecture.");
+    };
 
     (StatusCode::CREATED, Json(created)).into_response()
 }
