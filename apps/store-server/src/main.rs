@@ -795,12 +795,21 @@ async fn signage_access_gate(
             )
                 .into_response();
         }
-        if !actor.has_any_org_permission(pos_core::types::Permission::StoreManage) {
-            return (
-                StatusCode::FORBIDDEN,
-                "Permission store.manage requise pour gérer l'affichage dynamique",
-            )
-                .into_response();
+        let read_only_request = request.method() == axum::http::Method::GET
+            || request.method() == axum::http::Method::HEAD
+            || request.uri().path() == "/api/v1/signage/simulate";
+        let required_permission = if read_only_request {
+            pos_core::types::Permission::SignageView
+        } else {
+            pos_core::types::Permission::SignageManage
+        };
+        if !actor.has_any_org_permission(required_permission) {
+            let message = if read_only_request {
+                "Permission signage.view requise pour consulter l'affichage dynamique"
+            } else {
+                "Permission signage.manage requise pour modifier l'affichage dynamique"
+            };
+            return (StatusCode::FORBIDDEN, message).into_response();
         }
         let label = format!("user:{}", actor.username);
         request.extensions_mut().insert(SignageActor(label));
