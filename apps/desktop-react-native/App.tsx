@@ -8,12 +8,28 @@ import {
   Pressable,
   View,
 } from 'react-native';
-import { DemoStatus, InstallationStatus, ReadinessResponse, StoreApiError, storeApi } from './src/api/storeApi';
+import {
+  AuthenticatedActor,
+  DemoStatus,
+  DeviceCredentials,
+  InstallationStatus,
+  LicenseStatusSnapshot,
+  LocalOrganizationSummary,
+  ReadinessResponse,
+  StoreApiError,
+  storeApi,
+} from './src/api/storeApi';
+import { LocalAuthPanel, actorHasPermission } from './src/auth/LocalAuthPanel';
+import { CatalogScreen } from './src/catalog/CatalogScreen';
+import { OrdersScreen } from './src/orders/OrdersScreen';
+import { PosScreen } from './src/pos/PosScreen';
+import { ReportsScreen } from './src/reports/ReportsScreen';
 import { SignageScreen } from './src/signage/SignageScreen';
+import { StockScreen } from './src/stock/StockScreen';
 
 type Space = 'accueil' | 'caisse' | 'catalogue' | 'stock' | 'commandes' | 'rapports' | 'contact' | 'apropos' | 'affichage';
 const spaces: { id: Space; label: string; description: string }[] = [
-  { id: 'accueil', label: 'Accueil', description: 'Activation et démarrage du point de vente' },
+  { id: 'accueil', label: 'Accueil', description: 'Connexion locale, activation et comptes' },
   { id: 'caisse', label: 'Caisse', description: 'Ventes, paiements et sessions de caisse' },
   { id: 'catalogue', label: 'Catalogue', description: 'Articles, prix et codes-barres' },
   { id: 'stock', label: 'Stock', description: 'Quantités, mouvements et inventaires' },
@@ -38,11 +54,57 @@ export default function App() {
   const [serverState, setServerState] = useState<'unknown' | 'online' | 'offline'>('unknown');
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [installation, setInstallation] = useState<InstallationStatus | null>(null);
+  const [licenseStatus, setLicenseStatus] = useState<LicenseStatusSnapshot | null>(null);
   const [demo, setDemo] = useState<DemoStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('Vérifiez le serveur magasin pour commencer.');
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [actor, setActor] = useState<AuthenticatedActor | null>(null);
+  const [organizations, setOrganizations] = useState<LocalOrganizationSummary[]>([]);
+  const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
+  const [activeStoreId, setActiveStoreId] = useState<string | null>(null);
+  const [deviceCredentials, setDeviceCredentials] = useState<DeviceCredentials | null>(null);
 
-  const current = useMemo(() => spaces.find((space) => space.id === active)!, [active]);
+  const visibleSpaces = useMemo(() => {
+    return spaces.filter((space) => {
+      if (space.id === 'accueil' || space.id === 'contact' || space.id === 'apropos') {
+        return true;
+      }
+      if (!actor || actor.must_change_password || !activeOrgId) {
+        return false;
+      }
+      switch (space.id) {
+        case 'caisse':
+          return actorHasPermission(actor, activeOrgId, activeStoreId, 'pos.access');
+        case 'catalogue':
+          return actorHasPermission(actor, activeOrgId, activeStoreId, 'products.manage');
+        case 'stock':
+          return actorHasPermission(actor, activeOrgId, activeStoreId, 'stock.adjust');
+        case 'commandes':
+          return (
+            actorHasPermission(actor, activeOrgId, activeStoreId, 'orders.view') ||
+            actorHasPermission(actor, activeOrgId, activeStoreId, 'deliveries.view')
+          );
+        case 'rapports':
+          return actorHasPermission(actor, activeOrgId, activeStoreId, 'sales.view_all');
+        case 'affichage':
+          return actorHasPermission(actor, activeOrgId, null, 'store.manage');
+        default:
+          return false;
+      }
+    });
+  }, [actor, activeOrgId, activeStoreId]);
+
+  const current = useMemo(
+    () => visibleSpaces.find((space) => space.id === active) ?? spaces[0],
+    [visibleSpaces, active],
+  );
+
+  useEffect(() => {
+    if (!visibleSpaces.some((space) => space.id === active)) {
+      setActive('accueil');
+    }
+  }, [visibleSpaces, active]);
 
   useEffect(() => {
     void refreshServer();
@@ -71,20 +133,64 @@ export default function App() {
     try {
       await storeApi.health();
       setServerState('online');
-      const ready = await storeApi.readiness();
+      const [ready, identity, status, lic] = await Promise.all([
+        storeApi.readiness(),
+        storeApi.installationStatus(),
+        storeApi.demoStatus(),
+        storeApi.licenseStatus().catch(() => null),
+      ]);
       setReadiness(ready);
-      const identity = await storeApi.installationStatus();
       setInstallation(identity);
-      const status = await storeApi.demoStatus();
       setDemo(status);
+      if (lic) setLicenseStatus(lic);
       setNotice(ready.status === 'ready'
         ? 'Serveur et base PostgreSQL prêts.'
-        : 'Serveur démarré, mais PostgreSQL n’est pas prêt.');
+        : 'Serveur démarré, mais PostgreSQL ou les migrations locales ne sont pas prêts.');
     } catch (error) {
       setServerState(error instanceof StoreApiError && error.status ? 'online' : 'offline');
       setNotice(error instanceof Error ? error.message : 'Erreur de connexion au serveur.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function syncSessionContext(token: string, nextActor: AuthenticatedActor) {
+    setSessionToken(token);
+    setActor(nextActor);
+    if (nextActor.must_change_password) {
+      setOrganizations([]);
+      setActiveOrgId(null);
+      setActiveStoreId(null);
+      return;
+    }
+    const orgs = await storeApi.listOrganizations(token);
+    setOrganizations(orgs);
+    const chosenOrg = orgs.find((o) => o.id === activeOrgId) ?? orgs[0] ?? null;
+    setActiveOrgId(chosenOrg?.id ?? null);
+    const chosenStore =
+      chosenOrg?.stores.find((s) => s.id === activeStoreId) ?? chosenOrg?.stores[0] ?? null;
+    setActiveStoreId(chosenStore?.id ?? null);
+  }
+
+  async function handleSignedOut() {
+    if (sessionToken) {
+      await storeApi.logout(sessionToken).catch(() => undefined);
+    }
+    setSessionToken(null);
+    setActor(null);
+    setOrganizations([]);
+    setActiveOrgId(null);
+    setActiveStoreId(null);
+    setActive('accueil');
+  }
+
+  async function handleRefreshSession() {
+    if (!sessionToken) return;
+    try {
+      const updatedActor = await storeApi.me(sessionToken);
+      await syncSessionContext(sessionToken, updatedActor);
+    } catch {
+      await handleSignedOut();
     }
   }
 
@@ -101,6 +207,14 @@ export default function App() {
     }
   }
 
+  const businessEntitled = Boolean(licenseStatus?.entitled || demo?.status === 'active');
+  const isBusinessSpace =
+    active === 'caisse' ||
+    active === 'catalogue' ||
+    active === 'stock' ||
+    active === 'commandes' ||
+    active === 'rapports';
+
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor="#101827" />
@@ -110,10 +224,25 @@ export default function App() {
           <Text style={styles.subtitle}>Windows natif · React Native for Windows</Text>
         </View>
         <View style={styles.topbarStatus}>
-          {demo?.status === 'active' && (
+          {actor && (
             <View style={styles.trialBadge}>
-              <Text style={styles.trialBadgeText}>Démo · {formatDuration(demo.remaining_seconds)}</Text>
+              <Text style={styles.trialBadgeText}>
+                {actor.display_name} · {actor.memberships[0]?.role ?? 'session'}
+              </Text>
             </View>
+          )}
+          {licenseStatus?.entitled ? (
+            <View style={styles.trialBadge}>
+              <Text style={styles.trialBadgeText}>
+                {licenseStatus.status === 'offline_grace' ? 'Licence · Grâce hors ligne' : 'Licence active'}
+              </Text>
+            </View>
+          ) : (
+            demo?.status === 'active' && (
+              <View style={styles.trialBadge}>
+                <Text style={styles.trialBadgeText}>Démo · {formatDuration(demo.remaining_seconds)}</Text>
+              </View>
+            )
           )}
           <View style={styles.serverBadge}>
             <View style={[styles.dot, serverState === 'online' ? styles.dotOnline : serverState === 'offline' ? styles.dotOffline : null]} />
@@ -125,7 +254,7 @@ export default function App() {
       <View style={styles.body}>
         <View style={styles.sidebar}>
           <Text style={styles.sectionLabel}>ESPACE DE TRAVAIL</Text>
-          {spaces.map((space) => (
+          {visibleSpaces.map((space) => (
             <Pressable key={space.id} onPress={() => setActive(space.id)} style={[styles.navItem, active === space.id && styles.navItemActive]}>
               <Text style={[styles.navText, active === space.id && styles.navTextActive]}>{space.label}</Text>
             </Pressable>
@@ -143,24 +272,150 @@ export default function App() {
           <Text style={styles.description}>{current.description}</Text>
 
           {active === 'accueil' && (
-            <View style={styles.panel}>
-              <Text style={styles.panelTitle}>Bienvenue dans FORSLOG POS</Text>
-              <Text style={styles.panelCopy}>Cette application Windows fonctionne en React Native natif. Aucune connexion Google, page web embarquée ou authentification Supabase n'est requise pour afficher cet accueil.</Text>
-              <Text style={styles.demoState}>Activation du magasin</Text>
-              <Text style={styles.panelCopy}>L'activation commerciale par QR code et PIN sera disponible lorsque le service sécurisé d'émission et de vérification sera raccordé. Aucun QR code ni PIN fictif n'est affiché.</Text>
-              <Text style={styles.demoState}>Essayer gratuitement</Text>
-              <Text style={styles.panelCopy}>Vous pouvez démarrer l'essai local de 15 jours lorsque le serveur magasin et PostgreSQL sont prêts. L'essai est enregistré localement.</Text>
-              {demo?.status === 'not_started' && (
-                <Pressable onPress={beginDemo} disabled={busy || readiness?.status !== 'ready'} style={[styles.primaryButton, (busy || readiness?.status !== 'ready') && styles.disabledButton]}>
-                  <Text style={styles.primaryButtonText}>Commencer à tester</Text>
+            <>
+              <LocalAuthPanel
+                ready={readiness?.status === 'ready'}
+                sessionToken={sessionToken}
+                actor={actor}
+                organizations={organizations}
+                activeOrgId={activeOrgId}
+                activeStoreId={activeStoreId}
+                deviceCredentials={deviceCredentials}
+                licenseStatus={licenseStatus}
+                onChangeDeviceCredentials={setDeviceCredentials}
+                onLicenseUpdated={setLicenseStatus}
+                onSelectStore={(orgId, storeId) => {
+                  setActiveOrgId(orgId);
+                  setActiveStoreId(storeId);
+                }}
+                onSignedIn={syncSessionContext}
+                onSignedOut={handleSignedOut}
+                onRefreshSession={handleRefreshSession}
+              />
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>État du serveur et essai local</Text>
+                <Text style={styles.panelCopy}>
+                  Démarrez l’essai local de 15 jours ou activez une licence commerciale Ed25519 ci-dessus.
+                </Text>
+                {!licenseStatus?.entitled && demo?.status === 'not_started' && (
+                  <Pressable onPress={beginDemo} disabled={busy || readiness?.status !== 'ready'} style={[styles.primaryButton, (busy || readiness?.status !== 'ready') && styles.disabledButton]}>
+                    <Text style={styles.primaryButtonText}>Commencer l’essai 15 jours</Text>
+                  </Pressable>
+                )}
+                {demo?.status === 'active' && !licenseStatus?.entitled && (
+                  <Text style={styles.notice}>Essai actif : {formatDuration(demo.remaining_seconds)}</Text>
+                )}
+                {demo?.status === 'expired' && !licenseStatus?.entitled && (
+                  <Text style={styles.warning}>
+                    L'essai est terminé. Activez une licence commerciale ou utilisez la récupération Propriétaire ci-dessus.
+                  </Text>
+                )}
+                <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
+                  <Pressable onPress={() => setActive('contact')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Contact</Text></Pressable>
+                  <Pressable onPress={() => setActive('apropos')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>À propos</Text></Pressable>
+                </View>
+              </View>
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>Serveur magasin & PostgreSQL local</Text>
+                <Pressable onPress={refreshServer} disabled={busy} style={[styles.primaryButton, busy && styles.disabledButton]}>
+                  <Text style={styles.primaryButtonText}>{busy ? 'Vérification…' : 'Actualiser la connexion'}</Text>
                 </Pressable>
-              )}
-              {demo?.status === 'active' && <Text style={styles.notice}>Essai actif : {formatDuration(demo.remaining_seconds)}</Text>}
-              {demo?.status === 'expired' && <Text style={styles.warning}>L'essai est terminé. L'activation et la récupération restent à raccorder.</Text>}
-              <Pressable onPress={() => setActive('contact')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Contact</Text></Pressable>
-              <Pressable onPress={() => setActive('apropos')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>À propos</Text></Pressable>
-            </View>
+                {readiness && (
+                  <Text style={styles.notice}>
+                    PostgreSQL : {readiness.database === 'connected' ? 'connecté' : 'indisponible'}
+                    {readiness.migrations
+                      ? ` · Migrations : ${readiness.migrations.applied_count}/${readiness.migrations.expected_count}`
+                      : ''}
+                  </Text>
+                )}
+                <Text style={styles.notice}>
+                  Installation : {installation?.installation_id ?? 'indisponible'} ({installation?.role ?? '—'})
+                </Text>
+                <Text style={styles.notice}>{notice}</Text>
+              </View>
+            </>
           )}
+
+          {isBusinessSpace && (
+            !sessionToken || !actor || !activeOrgId || !activeStoreId ? (
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>Session requise</Text>
+                <Text style={styles.warning}>Connectez-vous et sélectionnez un magasin dans Accueil.</Text>
+                <Pressable onPress={() => setActive('accueil')} style={styles.primaryButton}>
+                  <Text style={styles.primaryButtonText}>Aller à l’Accueil</Text>
+                </Pressable>
+              </View>
+            ) : !deviceCredentials ? (
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>Appairage du poste requis</Text>
+                <Text style={styles.warning}>
+                  Ce poste terminal doit être appairé et autorisé dans Accueil (Appairage du poste terminal) pour accéder aux opérations métier.
+                </Text>
+                <Pressable onPress={() => setActive('accueil')} style={styles.primaryButton}>
+                  <Text style={styles.primaryButtonText}>Configurer le poste dans Accueil</Text>
+                </Pressable>
+              </View>
+            ) : !businessEntitled ? (
+              <View style={styles.panel}>
+                <Text style={styles.panelTitle}>Licence ou essai actif requis</Text>
+                <Text style={styles.warning}>
+                  Démarrez l’essai gratuit ou activez une licence commerciale Ed25519 dans Accueil pour accéder aux opérations métier.
+                </Text>
+                <Pressable onPress={() => setActive('accueil')} style={styles.primaryButton}>
+                  <Text style={styles.primaryButtonText}>Activer dans Accueil</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
+                {active === 'caisse' && (
+                  <PosScreen
+                    sessionToken={sessionToken}
+                    device={deviceCredentials}
+                    orgId={activeOrgId}
+                    storeId={activeStoreId}
+                    actor={actor}
+                  />
+                )}
+                {active === 'catalogue' && (
+                  <CatalogScreen
+                    sessionToken={sessionToken}
+                    device={deviceCredentials}
+                    orgId={activeOrgId}
+                    storeId={activeStoreId}
+                    actor={actor}
+                  />
+                )}
+                {active === 'stock' && (
+                  <StockScreen
+                    sessionToken={sessionToken}
+                    device={deviceCredentials}
+                    orgId={activeOrgId}
+                    storeId={activeStoreId}
+                    actor={actor}
+                  />
+                )}
+                {active === 'commandes' && (
+                  <OrdersScreen
+                    sessionToken={sessionToken}
+                    device={deviceCredentials}
+                    orgId={activeOrgId}
+                    storeId={activeStoreId}
+                    actor={actor}
+                  />
+                )}
+                {active === 'rapports' && (
+                  <ReportsScreen
+                    sessionToken={sessionToken}
+                    device={deviceCredentials}
+                    orgId={activeOrgId}
+                    storeId={activeStoreId}
+                    actor={actor}
+                  />
+                )}
+              </>
+            )
+          )}
+
           {active === 'contact' && (
             <View style={styles.panel}>
               <Text style={styles.panelTitle}>Contact</Text>
@@ -172,51 +427,9 @@ export default function App() {
             <View style={styles.panel}>
               <Text style={styles.panelTitle}>À propos de FORSLOG POS</Text>
               <Text style={styles.panelCopy}>Application de point de vente Windows native construite avec React Native for Windows.</Text>
-              <Text style={styles.notice}>Architecture : client natif offline-first, serveur magasin local Rust, synchronisation différée prévue.</Text>
-              <Text style={styles.notice}>Version : 0.1.0 (préversion).</Text>
-              <Text style={styles.notice}>Cette préversion n'est pas encore une version commerciale prête à déployer.</Text>
+              <Text style={styles.notice}>Architecture : client natif offline-first, serveur magasin local Rust, synchronisation local-first.</Text>
+              <Text style={styles.notice}>Version : 0.1.0.</Text>
             </View>
-          )}
-          {active !== 'contact' && active !== 'apropos' && (
-          <>
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>État du serveur magasin</Text>
-            <Text style={styles.panelCopy}>Le client interroge l’API Rust locale. Les données métier ne sont pas envoyées directement à Supabase par cette application.</Text>
-            <Pressable onPress={refreshServer} disabled={busy} style={[styles.primaryButton, busy && styles.disabledButton]}>
-              <Text style={styles.primaryButtonText}>{busy ? 'Vérification…' : 'Actualiser la connexion'}</Text>
-            </Pressable>
-            {readiness && <Text style={styles.notice}>PostgreSQL : {readiness.database === 'connected' ? 'connecté' : 'indisponible'}</Text>}
-            <Text style={styles.notice}>{notice}</Text>
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Identité de cette installation</Text>
-            <Text style={styles.panelCopy}>Identifiant local persistant, généré une seule fois par le serveur. Le poste démarre en première installation : il ne s'élit pas automatiquement serveur et ne rejoint aucun autre magasin sans découverte et confirmation explicites.</Text>
-            <Text style={styles.demoState}>Rôle : {installation?.role ?? 'non vérifié'}</Text>
-            <Text style={styles.notice}>Installation : {installation?.installation_id ?? 'indisponible'}</Text>
-            <Text style={styles.notice}>Cluster : {installation?.cluster_id ?? 'non attribué'}</Text>
-            <Text style={styles.notice}>Époque de sécurité : {installation?.epoch ?? '—'}</Text>
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Activation et mode Démo</Text>
-            <Text style={styles.panelCopy}>État fourni par le serveur local. Le démarrage de la Démo nécessite le serveur et sa base de données opérationnels.</Text>
-            <Text style={styles.demoState}>État : {demo?.status ?? 'non vérifié'}</Text>
-            <Text style={styles.notice}>{formatDuration(demo?.remaining_seconds ?? null)}</Text>
-            {demo?.status === 'not_started' && (
-              <Pressable onPress={beginDemo} disabled={busy || readiness?.status !== 'ready'} style={[styles.primaryButton, (busy || readiness?.status !== 'ready') && styles.disabledButton]}>
-                <Text style={styles.primaryButtonText}>Commencer à tester</Text>
-              </Pressable>
-            )}
-            {demo?.status === 'expired' && <Text style={styles.warning}>La période Démo est terminée. L’activation commerciale n’est pas encore raccordée à ce client.</Text>}
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelTitle}>Écrans métier à migrer</Text>
-            <Text style={styles.panelCopy}>La navigation est posée, mais ces rubriques ne sont pas encore des écrans métier fonctionnels. Elles seront raccordées aux API transactionnelles du serveur magasin au fil de la migration.</Text>
-            <Text style={styles.warning}>Aucune vente, paiement, modification de stock ou clôture fictive n’est proposée. La version Windows native reste en préversion jusqu’à la validation complète de cette migration.</Text>
-          </View>
-          </>
           )}
         </ScrollView>
       </View>

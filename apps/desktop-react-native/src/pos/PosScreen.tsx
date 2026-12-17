@@ -1,0 +1,567 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  AuthenticatedActor,
+  DeviceCredentials,
+  ProductWithStockDto,
+  RegisterOverviewReply,
+  ReturnRecordDto,
+  SaleDto,
+  ZReportDto,
+  storeApi,
+} from '../api/storeApi';
+import { actorHasPermission } from '../auth/LocalAuthPanel';
+
+type Props = {
+  sessionToken: string;
+  device: DeviceCredentials;
+  orgId: string;
+  storeId: string;
+  actor: AuthenticatedActor;
+};
+
+type CartItem = {
+  product: ProductWithStockDto;
+  quantity: number;
+};
+
+function formatDzd(minor: number): string {
+  return `${(minor / 100).toFixed(2)} DA`;
+}
+
+function makeKey(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props) {
+  const [registerInfo, setRegisterInfo] = useState<RegisterOverviewReply | null>(null);
+  const [products, setProducts] = useState<ProductWithStockDto[]>([]);
+  const [sales, setSales] = useState<SaleDto[]>([]);
+  const [returns, setReturns] = useState<ReturnRecordDto[]>([]);
+  const [lastZReport, setLastZReport] = useState<ZReportDto | null>(null);
+  const [lastSale, setLastSale] = useState<SaleDto | null>(null);
+
+  const [openingCashDzd, setOpeningCashDzd] = useState('0');
+  const [closingCashDzd, setClosingCashDzd] = useState('0');
+  const [varianceNote, setVarianceNote] = useState('');
+
+  const [scanInput, setScanInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [discountDzd, setDiscountDzd] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
+  const [tenderedDzd, setTenderedDzd] = useState('');
+  const [customerName, setCustomerName] = useState('');
+
+  const [returnSaleId, setReturnSaleId] = useState('');
+  const [returnReason, setReturnReason] = useState('Retour client en caisse');
+  const [returnCondition, setReturnCondition] = useState<'resellable' | 'damaged'>('resellable');
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const canRefund = actorHasPermission(actor, orgId, storeId, 'sales.refund');
+  const canDiscount = actorHasPermission(actor, orgId, storeId, 'discount.apply');
+
+  useEffect(() => {
+    void refreshAll();
+  }, [sessionToken, device.deviceId, storeId]);
+
+  async function refreshAll() {
+    setBusy(true);
+    setError('');
+    try {
+      const [reg, prods, recentSales, recentReturns] = await Promise.all([
+        storeApi.getCurrentRegister(sessionToken, device, storeId),
+        storeApi.listProducts(sessionToken, device, storeId, searchQuery),
+        storeApi.listSales(sessionToken, device, storeId, 15),
+        storeApi.listReturns(sessionToken, device, storeId).catch(() => []),
+      ]);
+      setRegisterInfo(reg);
+      setProducts(prods);
+      setSales(recentSales);
+      setReturns(recentReturns);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Chargement caisse impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const cartTotals = useMemo(() => {
+    let subtotalMinor = 0;
+    let taxMinor = 0;
+    for (const item of cart) {
+      const lineTotal = Math.round(item.product.unit_price_minor * item.quantity);
+      subtotalMinor += lineTotal;
+      if (item.product.tax_bps > 0) {
+        const lineHt = Math.round((lineTotal * 10000) / (10000 + item.product.tax_bps));
+        taxMinor += lineTotal - lineHt;
+      }
+    }
+    const discountMinor = Math.max(0, Math.round((Number.parseFloat(discountDzd) || 0) * 100));
+    const totalMinor = Math.max(0, subtotalMinor - discountMinor);
+    return { subtotalMinor, discountMinor, taxMinor, totalMinor };
+  }, [cart, discountDzd]);
+
+  async function handleOpenRegister() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const openingMinor = Math.max(0, Math.round((Number.parseFloat(openingCashDzd) || 0) * 100));
+      await storeApi.openRegister(sessionToken, device, storeId, openingMinor);
+      setLastZReport(null);
+      setMessage('Session de caisse ouverte.');
+      await refreshAll();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Ouverture de caisse impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCloseRegister() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const closingMinor = Math.max(0, Math.round((Number.parseFloat(closingCashDzd) || 0) * 100));
+      const res = await storeApi.closeRegister(sessionToken, device, storeId, {
+        session_id: registerInfo?.open_session?.id,
+        closing_cash_minor: closingMinor,
+        variance_note: varianceNote.trim() || undefined,
+      });
+      setLastZReport(res.z_report);
+      setVarianceNote('');
+      setMessage(`Caisse clôturée. Rapport Z généré (${res.z_report.ticket_count} tickets).`);
+      await refreshAll();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Clôture impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function addProductToCart(product: ProductWithStockDto) {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i,
+        );
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  }
+
+  async function handleScanBarcode() {
+    const code = scanInput.trim();
+    if (!code) return;
+    setBusy(true);
+    setError('');
+    try {
+      const found = await storeApi.scanProduct(sessionToken, device, storeId, code);
+      addProductToCart(found);
+      setScanInput('');
+      setMessage(`${found.name} ajouté au panier.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Article non trouvé pour ce code-barres.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateQty(productId: string, delta: number) {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.product.id === productId ? { ...item, quantity: item.quantity + delta } : item,
+        )
+        .filter((item) => item.quantity > 0),
+    );
+  }
+
+  async function handleFinalizeSale() {
+    if (cart.length === 0) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const parsedTendered = Number.parseFloat(tenderedDzd);
+      const amountTenderedMinor =
+        paymentMethod === 'card'
+          ? cartTotals.totalMinor
+          : Number.isFinite(parsedTendered) && parsedTendered > 0
+            ? Math.round(parsedTendered * 100)
+            : cartTotals.totalMinor;
+
+      const reply = await storeApi.finalizeSale(sessionToken, device, storeId, {
+        idempotency_key: makeKey('sale'),
+        payment_method: paymentMethod,
+        amount_tendered_minor: amountTenderedMinor,
+        discount_minor: canDiscount ? cartTotals.discountMinor : 0,
+        customer_name: customerName.trim() || undefined,
+        items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
+      });
+      setLastSale(reply.sale);
+      setCart([]);
+      setDiscountDzd('0');
+      setTenderedDzd('');
+      setCustomerName('');
+      setMessage(
+        `Ticket ${reply.sale.receiptNumber} validé (${formatDzd(reply.sale.totalMinor)}, rendu ${formatDzd(reply.sale.changeDueMinor)}).`,
+      );
+      await refreshAll();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Validation de la vente impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateFullReturn(sale: SaleDto) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const created = await storeApi.createReturn(sessionToken, device, storeId, {
+        source_sale_id: sale.id,
+        reason: returnReason.trim() || 'Retour caisse',
+        condition: returnCondition,
+        restock: returnCondition === 'resellable',
+        items: sale.lines.map((line) => ({
+          product_id: line.productId,
+          quantity: line.quantity,
+        })),
+      });
+      setReturnSaleId('');
+      setMessage(`Retour ${created.returnNumber} enregistré (${formatDzd(created.refundAmountMinor)}).`);
+      await refreshAll();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Création du retour impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return products.slice(0, 12);
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.barcode.toLowerCase().includes(q),
+      )
+      .slice(0, 12);
+  }, [products, searchQuery]);
+
+  return (
+    <View>
+      <View style={styles.panel}>
+        <Text style={styles.title}>
+          Caisse : {registerInfo ? `${registerInfo.store_name} · ${registerInfo.register_name}` : 'Chargement…'}
+        </Text>
+        {registerInfo?.open_session ? (
+          <View>
+            <Text style={styles.notice}>
+              Session ouverte par {registerInfo.open_session.opened_by_name} · Fond initial :{' '}
+              {formatDzd(registerInfo.open_session.opening_cash_minor)}
+            </Text>
+            <View style={styles.row}>
+              <TextInput
+                value={closingCashDzd}
+                onChangeText={setClosingCashDzd}
+                keyboardType="numeric"
+                placeholder="Espèces comptées (DA)"
+                style={[styles.input, styles.flex1]}
+              />
+              <TextInput
+                value={varianceNote}
+                onChangeText={setVarianceNote}
+                placeholder="Note d'écart (optionnel)"
+                style={[styles.input, styles.flex1]}
+              />
+              <Pressable onPress={() => void handleCloseRegister()} disabled={busy} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>Clôturer la caisse (Z)</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.row}>
+            <TextInput
+              value={openingCashDzd}
+              onChangeText={setOpeningCashDzd}
+              keyboardType="numeric"
+              placeholder="Fond de caisse initial (DA)"
+              style={[styles.input, styles.flex1]}
+            />
+            <Pressable onPress={() => void handleOpenRegister()} disabled={busy} style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>Ouvrir la caisse</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {lastZReport ? (
+          <View style={styles.highlightBox}>
+            <Text style={styles.subTitle}>Dernier rapport Z</Text>
+            <Text style={styles.meta}>
+              Tickets : {lastZReport.ticket_count} · CA TTC : {formatDzd(lastZReport.gross_ttc_minor)} · TVA :{' '}
+              {formatDzd(lastZReport.vat_minor)}
+            </Text>
+            <Text style={styles.meta}>
+              Espèces attendues : {formatDzd(lastZReport.expected_cash_minor)} · Écart :{' '}
+              {formatDzd(lastZReport.variance_minor)}
+            </Text>
+          </View>
+        ) : null}
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {message ? <Text style={styles.success}>{message}</Text> : null}
+      </View>
+
+      {registerInfo?.open_session ? (
+        <View style={styles.panel}>
+          <Text style={styles.title}>Scan, panier et encaissement</Text>
+          <View style={styles.row}>
+            <TextInput
+              value={scanInput}
+              onChangeText={setScanInput}
+              onSubmitEditing={() => void handleScanBarcode()}
+              placeholder="Scanner un code-barres ou SKU…"
+              style={[styles.input, styles.flex1]}
+            />
+            <Pressable onPress={() => void handleScanBarcode()} disabled={busy} style={styles.primaryBtn}>
+              <Text style={styles.primaryBtnText}>Ajouter par scan</Text>
+            </Pressable>
+          </View>
+
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Rechercher dans le catalogue local (nom, SKU, code-barres)"
+            style={styles.input}
+          />
+          <View style={styles.chipGrid}>
+            {filteredProducts.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => addProductToCart(p)}
+                disabled={!p.is_active || p.available_quantity <= 0}
+                style={[
+                  styles.productChip,
+                  (!p.is_active || p.available_quantity <= 0) && styles.disabled,
+                ]}
+              >
+                <Text style={styles.productChipName}>{p.name}</Text>
+                <Text style={styles.productChipMeta}>
+                  {p.sku} · {formatDzd(p.unit_price_minor)} · Dispo : {p.available_quantity}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.subTitle}>Panier ({cart.length} ligne(s))</Text>
+            {cart.length === 0 ? (
+              <Text style={styles.meta}>Aucun article dans le panier.</Text>
+            ) : (
+              cart.map((item) => (
+                <View key={item.product.id} style={styles.cartLine}>
+                  <View style={styles.flex1}>
+                    <Text style={styles.lineTitle}>{item.product.name}</Text>
+                    <Text style={styles.meta}>
+                      {formatDzd(item.product.unit_price_minor)} × {item.quantity} ={' '}
+                      {formatDzd(Math.round(item.product.unit_price_minor * item.quantity))}
+                    </Text>
+                  </View>
+                  <View style={styles.row}>
+                    <Pressable onPress={() => updateQty(item.product.id, -1)} style={styles.qtyBtn}>
+                      <Text style={styles.qtyBtnText}>-</Text>
+                    </Pressable>
+                    <Pressable onPress={() => updateQty(item.product.id, 1)} style={styles.qtyBtn}>
+                      <Text style={styles.qtyBtnText}>+</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            )}
+
+            <View style={styles.row}>
+              {canDiscount ? (
+                <TextInput
+                  value={discountDzd}
+                  onChangeText={setDiscountDzd}
+                  keyboardType="numeric"
+                  placeholder="Remise (DA)"
+                  style={[styles.input, styles.flex1]}
+                />
+              ) : null}
+              <TextInput
+                value={tenderedDzd}
+                onChangeText={setTenderedDzd}
+                keyboardType="numeric"
+                placeholder="Montant reçu (DA)"
+                style={[styles.input, styles.flex1]}
+              />
+              <TextInput
+                value={customerName}
+                onChangeText={setCustomerName}
+                placeholder="Client (optionnel)"
+                style={[styles.input, styles.flex1]}
+              />
+            </View>
+
+            <View style={styles.chipGrid}>
+              {(['cash', 'card', 'mixed'] as const).map((method) => (
+                <Pressable
+                  key={method}
+                  onPress={() => setPaymentMethod(method)}
+                  style={[styles.methodChip, paymentMethod === method && styles.methodChipActive]}
+                >
+                  <Text style={paymentMethod === method ? styles.methodActiveText : styles.methodText}>
+                    {method === 'cash' ? 'Espèces' : method === 'card' ? 'Carte / CIB' : 'Mixte'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={styles.totalLine}>
+              Total à payer : {formatDzd(cartTotals.totalMinor)} (TVA incluse estimée :{' '}
+              {formatDzd(cartTotals.taxMinor)})
+            </Text>
+
+            <Pressable
+              onPress={() => void handleFinalizeSale()}
+              disabled={busy || cart.length === 0}
+              style={[styles.primaryBtn, (busy || cart.length === 0) && styles.disabled]}
+            >
+              <Text style={styles.primaryBtnText}>Encaisser et émettre le ticket</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {lastSale ? (
+        <View style={styles.panel}>
+          <Text style={styles.title}>Dernier ticket émis : {lastSale.receiptNumber}</Text>
+          <Text style={styles.meta}>
+            Caissier : {lastSale.cashierName} · Paiement : {lastSale.paymentMethod} · Reçu :{' '}
+            {formatDzd(lastSale.amountTenderedMinor)} · Rendu : {formatDzd(lastSale.changeDueMinor)}
+          </Text>
+          {lastSale.lines.map((l) => (
+            <Text key={l.id} style={styles.meta}>
+              • {l.snapshotName} × {l.quantity} = {formatDzd(l.lineTotalMinor)}
+            </Text>
+          ))}
+          <Text style={styles.totalLine}>
+            Sous-total : {formatDzd(lastSale.subtotalMinor)} · Remise : {formatDzd(lastSale.discountMinor)} · Total TTC :{' '}
+            {formatDzd(lastSale.totalMinor)}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.panel}>
+        <Text style={styles.title}>Ventes récentes & retours</Text>
+        {canRefund ? (
+          <View style={styles.row}>
+            <TextInput
+              value={returnReason}
+              onChangeText={setReturnReason}
+              placeholder="Motif du retour"
+              style={[styles.input, styles.flex1]}
+            />
+            <Pressable
+              onPress={() =>
+                setReturnCondition((c) => (c === 'resellable' ? 'damaged' : 'resellable'))
+              }
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>
+                État : {returnCondition === 'resellable' ? 'Revendable (remise stock)' : 'Endommagé'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {sales.map((sale) => (
+          <View key={sale.id} style={styles.saleRow}>
+            <View style={styles.flex1}>
+              <Text style={styles.lineTitle}>
+                {sale.receiptNumber} · {formatDzd(sale.totalMinor)} ({sale.paymentMethod})
+              </Text>
+              <Text style={styles.meta}>
+                {sale.finalizedAt} · {sale.cashierName} · {sale.lines.length} ligne(s)
+              </Text>
+            </View>
+            {canRefund ? (
+              <Pressable
+                onPress={() => {
+                  if (returnSaleId === sale.id) {
+                    void handleCreateFullReturn(sale);
+                  } else {
+                    setReturnSaleId(sale.id);
+                  }
+                }}
+                style={styles.smallBtn}
+              >
+                <Text style={styles.smallBtnText}>
+                  {returnSaleId === sale.id ? 'Confirmer retour total' : 'Retour'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+
+        {returns.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.subTitle}>Derniers retours ({returns.length})</Text>
+            {returns.slice(0, 5).map((ret) => (
+              <Text key={ret.id} style={styles.meta}>
+                {ret.returnNumber} · Ticket {ret.sourceReference} · {formatDzd(ret.refundAmountMinor)} · {ret.status}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { backgroundColor: '#fff', borderRadius: 14, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: '#e7ebf1' },
+  title: { color: '#1b293d', fontSize: 16, fontWeight: '700', marginBottom: 10 },
+  subTitle: { color: '#1b293d', fontSize: 14, fontWeight: '700', marginBottom: 8 },
+  notice: { color: '#047857', fontSize: 13, fontWeight: '600', marginBottom: 10 },
+  meta: { color: '#637187', fontSize: 12, lineHeight: 18 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 },
+  flex1: { flex: 1, minWidth: 160 },
+  input: { borderWidth: 1, borderColor: '#d0d7e2', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: '#172235', backgroundColor: '#fafbfd', marginBottom: 8 },
+  primaryBtn: { backgroundColor: '#3158c9', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, alignSelf: 'flex-start' },
+  primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  secondaryBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#f8fafc', alignSelf: 'flex-start' },
+  secondaryBtnText: { color: '#1b293d', fontSize: 12, fontWeight: '700' },
+  disabled: { opacity: 0.5 },
+  highlightBox: { backgroundColor: '#f0fdf4', borderRadius: 8, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#bbf7d0' },
+  error: { color: '#b91c1c', fontSize: 12, fontWeight: '600', marginTop: 8 },
+  success: { color: '#047857', fontSize: 12, fontWeight: '600', marginTop: 8 },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  productChip: { borderWidth: 1, borderColor: '#dce3ee', borderRadius: 10, padding: 10, backgroundColor: '#f8fafc', minWidth: 170 },
+  productChipName: { color: '#172235', fontSize: 13, fontWeight: '700' },
+  productChipMeta: { color: '#64748b', fontSize: 11, marginTop: 2 },
+  section: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#edf0f4' },
+  cartLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  lineTitle: { color: '#172235', fontSize: 13, fontWeight: '700' },
+  qtyBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#fff' },
+  qtyBtnText: { color: '#172235', fontWeight: '700', fontSize: 14 },
+  methodChip: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#fff' },
+  methodChipActive: { borderColor: '#3158c9', backgroundColor: '#e9efff' },
+  methodText: { color: '#475569', fontSize: 12, fontWeight: '600' },
+  methodActiveText: { color: '#244fbe', fontSize: 12, fontWeight: '700' },
+  totalLine: { color: '#172235', fontSize: 15, fontWeight: '800', marginVertical: 10 },
+  saleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  smallBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#fff' },
+  smallBtnText: { color: '#1b293d', fontSize: 11, fontWeight: '700' },
+});

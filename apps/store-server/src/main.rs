@@ -6,21 +6,27 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-#[rustfmt::skip]
 mod auth;
+mod catalog;
+mod context;
+mod db;
 mod demo_policy;
 mod devices;
 mod installation;
 mod license;
+mod orders;
+mod pos;
+mod recovery;
 mod signage_media;
+mod sync;
 
 use axum::{
     extract::{Request, State},
     http::StatusCode,
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
-    Json, Router,
+    routing::{get, patch, post},
+    Extension, Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool};
@@ -41,11 +47,12 @@ pub(crate) struct SignageMonitorInfo {
 }
 
 #[derive(Clone)]
-struct AppState {
-    pool: PgPool,
+pub(crate) struct AppState {
+    pub(crate) pool: PgPool,
     demo: Arc<Mutex<DemoRuntime>>,
     devices: Arc<Mutex<devices::DeviceRegistry>>,
     installation: Arc<installation::InstallationIdentity>,
+    license: Arc<Mutex<license::LicenseRuntime>>,
     signage_monitors: Arc<Mutex<Vec<SignageMonitorInfo>>>,
     admin_token: Arc<Option<String>>,
 }
@@ -60,6 +67,7 @@ struct HealthResponse {
 struct ReadinessResponse {
     status: &'static str,
     database: &'static str,
+    migrations: db::MigrationStatus,
 }
 
 #[derive(Serialize)]
@@ -75,9 +83,12 @@ struct SyncStatusResponse {
 struct Config {
     bind: SocketAddr,
     database_url: String,
+    migration_database_url: Option<String>,
+    app_role: String,
     demo_state_path: PathBuf,
     device_registry_path: PathBuf,
     installation_state_path: PathBuf,
+    license_state_path: PathBuf,
     admin_token: Option<String>,
 }
 
@@ -119,6 +130,14 @@ impl Config {
         }
         let database_url = env::var("POS_STORE_DATABASE_URL")
             .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
+        let migration_database_url = env::var("POS_STORE_MIGRATION_DATABASE_URL")
+            .ok()
+            .map(|v| validate_database_url(&v))
+            .transpose()?;
+        let app_role = env::var("POS_STORE_APP_ROLE").unwrap_or_else(|_| "pos_app".to_string());
+        if !db::valid_sql_role_identifier(&app_role) {
+            anyhow::bail!("POS_STORE_APP_ROLE must be a valid lowercase SQL role identifier");
+        }
         let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| data_dir.join("pos-demo-state.json"));
@@ -128,6 +147,9 @@ impl Config {
         let installation_state_path = env::var_os("POS_INSTALLATION_STATE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| data_dir.join("pos-installation.json"));
+        let license_state_path = env::var_os("POS_LICENSE_STATE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("pos-license.json"));
         let admin_token = env::var("POS_LOCAL_ADMIN_TOKEN").ok();
         if admin_token.as_ref().is_some_and(|token| token.len() < 32) {
             anyhow::bail!("POS_LOCAL_ADMIN_TOKEN must contain at least 32 characters");
@@ -135,22 +157,19 @@ impl Config {
         Ok(Self {
             bind,
             database_url: validate_database_url(&database_url)?,
+            migration_database_url,
+            app_role,
             demo_state_path,
             device_registry_path,
             installation_state_path,
+            license_state_path,
             admin_token,
         })
     }
 }
 
 fn validate_database_url(value: &str) -> anyhow::Result<String> {
-    if !(value.starts_with("postgres://") || value.starts_with("postgresql://")) {
-        anyhow::bail!("POS_STORE_DATABASE_URL must use postgres:// or postgresql://");
-    }
-    if value.contains('\n') || value.contains('\r') {
-        anyhow::bail!("POS_STORE_DATABASE_URL contains invalid line breaks");
-    }
-    Ok(value.to_string())
+    db::validate_postgres_url(value, "POS_STORE_DATABASE_URL")
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
@@ -277,10 +296,21 @@ async fn installation_status(
 }
 
 async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
-    let ready = sqlx::query_scalar::<_, i32>("SELECT 1")
+    let db_connected = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&state.pool)
         .await
         .is_ok();
+    let migrations = if db_connected {
+        db::inspect_migrations(&state.pool).await
+    } else {
+        db::MigrationStatus {
+            schema_ready: false,
+            applied_count: 0,
+            expected_count: db::MIGRATOR.iter().count(),
+            pending_versions: db::MIGRATOR.iter().map(|m| m.version).collect(),
+        }
+    };
+    let ready = db_connected && migrations.schema_ready;
     let status = if ready {
         StatusCode::OK
     } else {
@@ -290,14 +320,86 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Readiness
         status,
         Json(ReadinessResponse {
             status: if ready { "ready" } else { "not_ready" },
-            database: if ready { "connected" } else { "unavailable" },
+            database: if db_connected { "connected" } else { "unavailable" },
+            migrations,
         }),
     )
 }
 
+async fn license_status(State(state): State<AppState>) -> Json<license::LicenseStatusSnapshot> {
+    let installation_id = state.installation.snapshot().installation_id;
+    let now_unix = context::unix_seconds_now() as i64;
+    Json(state.license.lock().await.status(&installation_id, now_unix))
+}
+
+async fn issue_license_challenge(
+    State(state): State<AppState>,
+    Extension(actor): Extension<auth::AuthenticatedActor>,
+) -> Result<Json<license::LicenseStatusSnapshot>, (StatusCode, String)> {
+    if !(actor.has_any_org_permission(pos_core::types::Permission::StoreManage)
+        || actor.has_any_org_permission(pos_core::types::Permission::UsersManage))
+    {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Permission store.manage ou users.manage requise pour générer un défi d'activation."
+                .to_string(),
+        ));
+    }
+    let installation_id = state.installation.snapshot().installation_id;
+    let now_unix = context::unix_seconds_now() as i64;
+    let snapshot = state
+        .license
+        .lock()
+        .await
+        .issue_challenge(&installation_id, now_unix)
+        .await
+        .map_err(|err| (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
+    Ok(Json(snapshot))
+}
+
+async fn activate_license(
+    State(state): State<AppState>,
+    Extension(actor): Extension<auth::AuthenticatedActor>,
+    Json(input): Json<serde_json::Value>,
+) -> Result<Json<license::LicenseStatusSnapshot>, (StatusCode, String)> {
+    if !(actor.has_any_org_permission(pos_core::types::Permission::StoreManage)
+        || actor.has_any_org_permission(pos_core::types::Permission::UsersManage))
+    {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Permission store.manage ou users.manage requise pour activer une licence."
+                .to_string(),
+        ));
+    }
+    let envelope_bytes = if let Some(raw_str) = input.get("envelope_json").and_then(|v| v.as_str()) {
+        raw_str.as_bytes().to_vec()
+    } else if let Some(obj) = input.get("envelope") {
+        serde_json::to_vec(obj).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+    } else {
+        serde_json::to_vec(&input).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+    };
+    let installation_id = state.installation.snapshot().installation_id;
+    let now_unix = context::unix_seconds_now() as i64;
+    let snapshot = state
+        .license
+        .lock()
+        .await
+        .activate_envelope(&envelope_bytes, &installation_id, now_unix)
+        .await
+        .map_err(|err| (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()))?;
+    Ok(Json(snapshot))
+}
+
 async fn sync_status(
     State(state): State<AppState>,
+    Extension(actor): Extension<auth::AuthenticatedActor>,
 ) -> Result<Json<SyncStatusResponse>, (StatusCode, String)> {
+    if !actor.has_any_org_permission(pos_core::types::Permission::SyncManage) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Permission sync.manage requise pour consulter la synchronisation".to_string(),
+        ));
+    }
     let rows = sqlx::query_as::<_, (String, i64)>(
         "SELECT state, count(*)::bigint FROM pos_outbox_events GROUP BY state",
     )
@@ -494,9 +596,15 @@ async fn device_gate(
         .and_then(|v| v.to_str().ok());
     let token = request
         .headers()
-        .get("authorization")
+        .get("x-pos-device-token")
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
+        .or_else(|| {
+            request
+                .headers()
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer "))
+        });
     let (Some(device_id), Some(token)) = (device_id, token) else {
         return (StatusCode::UNAUTHORIZED, "Poste POS non autorisé").into_response();
     };
@@ -515,7 +623,7 @@ async fn device_gate(
     }
 }
 
-fn constant_time_token_eq(expected: &str, candidate: &str) -> bool {
+pub(crate) fn constant_time_token_eq(expected: &str, candidate: &str) -> bool {
     if expected.len() != candidate.len() {
         return false;
     }
@@ -581,15 +689,25 @@ fn demo_access_decision(status: &DemoStatusResponse) -> DemoAccessDecision {
     }
 }
 
-/// Gate the currently registered business API routes.
-/// Commercial license verification is deliberately not implied here: until a
-/// hardware-backed identity provider is wired in, only an active demo is allowed.
-async fn demo_business_gate(
-    State(demo): State<Arc<Mutex<DemoRuntime>>>,
+/// Gate the registered business API routes: either a valid local commercial
+/// license bound to this installation or an active local demo is required.
+async fn entitlement_business_gate(
+    State(state): State<AppState>,
     request: Request,
     next: Next,
 ) -> Response {
-    let decision = demo_access_decision(&demo.lock().await.status());
+    let installation_id = state.installation.snapshot().installation_id;
+    let now_unix = context::unix_seconds_now() as i64;
+    if state
+        .license
+        .lock()
+        .await
+        .has_valid_entitlement(&installation_id, now_unix)
+    {
+        return next.run(request).await;
+    }
+
+    let decision = demo_access_decision(&state.demo.lock().await.status());
     match decision {
         DemoAccessDecision::Allow => next.run(request).await,
         DemoAccessDecision::NotStarted => (
@@ -817,20 +935,178 @@ async fn list_signage_audit(
 }
 
 fn app(state: AppState) -> Router {
-    // Keep all business routes in this gated router as the API grows.
+    let auth_self_routes = Router::new()
+        .route("/api/v1/auth/me", get(auth::me))
+        .route("/api/v1/auth/logout", post(auth::logout))
+        .route("/api/v1/auth/password/change", post(auth::change_password))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::session_gate,
+        ));
+
+    let auth_protected_routes = Router::new()
+        .route("/api/v1/auth/cloud/link", post(auth::link_cloud_identity))
+        .route(
+            "/api/v1/auth/cloud/unlink",
+            post(auth::unlink_cloud_identity),
+        )
+        .route("/api/v1/auth/organizations", get(auth::list_organizations))
+        .route("/api/v1/auth/stores", post(auth::create_store))
+        .route(
+            "/api/v1/auth/users",
+            get(auth::list_users).post(auth::create_user),
+        )
+        .route("/api/v1/auth/users/status", post(auth::set_user_status))
+        .route(
+            "/api/v1/auth/users/revoke-sessions",
+            post(auth::revoke_user_sessions),
+        )
+        .route("/api/v1/auth/memberships", post(auth::upsert_membership))
+        .route(
+            "/api/v1/auth/password/reset/issue",
+            post(auth::issue_reset),
+        )
+        .route("/api/v1/auth/audit", get(auth::list_auth_audit))
+        .route("/api/v1/license/challenge", post(issue_license_challenge))
+        .route("/api/v1/license/activate", post(activate_license))
+        .route_layer(middleware::from_fn(auth::require_password_updated))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::session_gate,
+        ));
+
+    // Backup/verify/restore remain accessible to authenticated Owners on paired terminals even after demo expiry.
+    let recovery_routes = Router::new()
+        .route("/api/v1/recovery/backup", get(recovery::export_backup))
+        .route("/api/v1/recovery/verify", post(recovery::verify_backup))
+        .route("/api/v1/recovery/restore", post(recovery::restore_backup))
+        .route_layer(middleware::from_fn(auth::require_password_updated))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::session_gate,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state.devices),
+            device_gate,
+        ));
+
+    // Keep all transactional business routes in this gated router.
     let business_routes = Router::new()
         .route("/api/v1/sync/status", get(sync_status))
+        .route("/api/v1/sync/outbox", get(sync::list_outbox_events))
+        .route("/api/v1/sync/outbox/ack", post(sync::ack_outbox_event))
+        .route("/api/v1/sync/inbox", post(sync::ingest_inbox_event))
+        .route(
+            "/api/v1/stores/{store_id}/access",
+            get(auth::check_store_access),
+        )
+        // POS Register & Sales & Returns
+        .route("/api/v1/stores/{store_id}/register", get(pos::get_current_register))
+        .route("/api/v1/stores/{store_id}/register/open", post(pos::open_register))
+        .route("/api/v1/stores/{store_id}/register/close", post(pos::close_register))
+        .route(
+            "/api/v1/stores/{store_id}/register/sessions",
+            get(pos::list_register_sessions),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/register/sessions/{session_id}/z-report",
+            get(pos::get_session_z_report),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/sales",
+            get(pos::list_sales).post(pos::finalize_sale),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/sales/{sale_id}",
+            get(pos::get_sale_receipt)
+                .patch(pos::reject_sale_mutation)
+                .delete(pos::reject_sale_mutation),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/returns",
+            get(pos::list_returns).post(pos::create_pos_return),
+        )
+        // Catalog, Stock, Inventory Counts, Suppliers, Purchase Orders
+        .route(
+            "/api/v1/stores/{store_id}/products",
+            get(catalog::list_products).post(catalog::create_product),
+        )
+        .route("/api/v1/stores/{store_id}/products/scan", get(catalog::scan_product))
+        .route(
+            "/api/v1/stores/{store_id}/products/{product_id}",
+            patch(catalog::update_product),
+        )
+        .route("/api/v1/stores/{store_id}/stock", get(catalog::list_stock))
+        .route("/api/v1/stores/{store_id}/stock/adjust", post(catalog::adjust_stock))
+        .route(
+            "/api/v1/stores/{store_id}/stock-counts",
+            get(catalog::list_stock_counts).post(catalog::start_stock_count),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/stock-counts/{count_id}/lines",
+            post(catalog::record_stock_count_line),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/stock-counts/{count_id}/finalize",
+            post(catalog::finalize_stock_count),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/stock-counts/{count_id}/cancel",
+            post(catalog::cancel_stock_count),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/suppliers",
+            get(catalog::list_suppliers).post(catalog::create_supplier),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/purchase-orders",
+            get(catalog::list_purchase_orders).post(catalog::create_purchase_order),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/purchase-orders/{po_id}/receive",
+            post(catalog::receive_purchase_order_handler),
+        )
+        // Orders, Delivery Zones, COD Collections & Reconciliation
+        .route(
+            "/api/v1/stores/{store_id}/delivery-zones",
+            get(orders::list_delivery_zones).post(orders::upsert_delivery_zone_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/orders",
+            get(orders::list_orders).post(orders::create_order),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/orders/{order_id}/transition",
+            post(orders::transition_order_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/orders/{order_id}/delivery-transition",
+            post(orders::transition_delivery_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/orders/{order_id}/cod",
+            post(orders::record_cod_handler),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/cod/collections",
+            get(orders::list_cod_collections),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/cod/reconcile",
+            post(orders::reconcile_cod_handler),
+        )
+        .route_layer(middleware::from_fn(auth::require_password_updated))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::session_gate,
+        ))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.devices),
             device_gate,
         ))
         .route_layer(middleware::from_fn_with_state(
-            Arc::clone(&state.demo),
-            demo_business_gate,
-        ))
-        .route_layer(middleware::from_fn_with_state(
-            state.pool.clone(),
-            auth::session_gate,
+            state.clone(),
+            entitlement_business_gate,
         ));
 
     let signage_admin_routes = Router::new()
@@ -861,12 +1137,22 @@ fn app(state: AppState) -> Router {
         ));
 
     Router::new()
-        .merge(auth::router(state.pool.clone()))
         .route("/health", get(health))
         .route("/ready", get(readiness))
         .route("/api/v1/installation/status", get(installation_status))
+        .route("/api/v1/license/status", get(license_status))
         .route("/api/v1/demo/status", get(demo_status))
         .route("/api/v1/demo/start", post(start_demo))
+        .route(
+            "/api/v1/auth/bootstrap-status",
+            get(auth::bootstrap_status),
+        )
+        .route("/api/v1/auth/bootstrap", post(auth::bootstrap_owner))
+        .route("/api/v1/auth/login", post(auth::login))
+        .route(
+            "/api/v1/auth/password/reset/consume",
+            post(auth::consume_reset),
+        )
         .route(
             "/api/v1/signage/player/screens",
             get(signage_media::screens),
@@ -882,6 +1168,9 @@ fn app(state: AppState) -> Router {
         )
         // Pairing requests are public on loopback; approval and device management are not.
         .route("/api/v1/devices/request", post(request_device_pairing))
+        .merge(auth_self_routes)
+        .merge(auth_protected_routes)
+        .merge(recovery_routes)
         .merge(device_admin_routes)
         .merge(signage_admin_routes)
         .merge(business_routes)
@@ -891,6 +1180,27 @@ fn app(state: AppState) -> Router {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
+    let args: Vec<String> = env::args().collect();
+    let migrate_only = args.iter().any(|arg| arg == "--migrate-only");
+    let run_migrations = migrate_only
+        || args.iter().any(|arg| arg == "--migrate")
+        || env::var("POS_RUN_MIGRATIONS")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
+
+    if run_migrations {
+        let Some(migration_url) = config.migration_database_url.as_deref() else {
+            anyhow::bail!(
+                "POS_STORE_MIGRATION_DATABASE_URL is required when --migrate / POS_RUN_MIGRATIONS is set"
+            );
+        };
+        db::validate_migration_and_runtime_separation(migration_url, &config.database_url)?;
+        let count = db::run_migrations(migration_url, &config.app_role).await?;
+        eprintln!("Applied/verified {count} local PostgreSQL migrations (runtime role: {}).", config.app_role);
+        if migrate_only {
+            return Ok(());
+        }
+    }
+
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(5))
@@ -902,6 +1212,13 @@ async fn main() -> anyhow::Result<()> {
     ));
     let installation =
         Arc::new(installation::InstallationIdentity::load(config.installation_state_path).await?);
+    let license = Arc::new(Mutex::new(
+        license::LicenseRuntime::load(
+            config.license_state_path,
+            license::load_public_keys_from_env(),
+        )
+        .await?,
+    ));
     let checkpoint_demo = Arc::clone(&demo);
     let checkpoint_task = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -921,6 +1238,7 @@ async fn main() -> anyhow::Result<()> {
             demo: Arc::clone(&demo),
             devices: Arc::clone(&devices),
             installation: Arc::clone(&installation),
+            license: Arc::clone(&license),
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(config.admin_token.clone()),
         }),
@@ -971,6 +1289,7 @@ mod tests {
         ));
     }
 
+    #[test]
     fn database_url_must_be_postgres() {
         assert!(validate_database_url("postgres://pos:secret@127.0.0.1/pos").is_ok());
         assert!(validate_database_url("https://example.com").is_err());
@@ -1059,7 +1378,11 @@ mod tests {
         assert_eq!(demo_access_decision(&expired), DemoAccessDecision::Expired);
     }
 
-    async fn test_app(admin_token: Option<String>, suffix: &str) -> Router {
+    async fn test_app_with_license(
+        admin_token: Option<String>,
+        suffix: &str,
+        keys: std::collections::BTreeMap<String, String>,
+    ) -> Router {
         let root = std::env::temp_dir().join(format!("pos-router-{suffix}-{}", std::process::id()));
         let pool = PgPoolOptions::new()
             .connect_lazy("postgres://pos:pos@127.0.0.1/pos")
@@ -1079,14 +1402,24 @@ mod tests {
                 .await
                 .expect("installation identity"),
         );
+        let license = Arc::new(Mutex::new(
+            license::LicenseRuntime::load(root.join("license.json"), keys)
+                .await
+                .expect("license runtime"),
+        ));
         app(AppState {
             pool,
             demo,
             devices,
             installation,
+            license,
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(admin_token),
         })
+    }
+
+    async fn test_app(admin_token: Option<String>, suffix: &str) -> Router {
+        test_app_with_license(admin_token, suffix, std::collections::BTreeMap::new()).await
     }
 
     #[tokio::test]
@@ -1314,11 +1647,17 @@ mod tests {
                 .await
                 .expect("installation identity"),
         );
+        let license = Arc::new(Mutex::new(
+            license::LicenseRuntime::load(root.join("license.json"), std::collections::BTreeMap::new())
+                .await
+                .expect("license runtime"),
+        ));
         let state = AppState {
             pool,
             demo: Arc::clone(&demo),
             devices,
             installation,
+            license,
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(None),
         };
@@ -1356,5 +1695,92 @@ mod tests {
         tokio::fs::remove_dir_all(state_path)
             .await
             .expect("remove test directory");
+    }
+
+    #[tokio::test]
+    async fn local_auth_routes_fail_closed_without_session() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let router = test_app(None, "auth-fail-closed").await;
+        for (method, uri) in [
+            ("GET", "/api/v1/auth/me"),
+            ("POST", "/api/v1/auth/logout"),
+            ("POST", "/api/v1/auth/password/change"),
+            ("GET", "/api/v1/auth/organizations"),
+            ("GET", "/api/v1/auth/users?organization_id=00000000-0000-0000-0000-000000000000"),
+            ("POST", "/api/v1/auth/users"),
+            ("POST", "/api/v1/auth/users/status"),
+            ("POST", "/api/v1/auth/users/revoke-sessions"),
+            ("POST", "/api/v1/auth/memberships"),
+            ("POST", "/api/v1/auth/password/reset/issue"),
+            ("GET", "/api/v1/auth/audit?organization_id=00000000-0000-0000-0000-000000000000"),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::UNAUTHORIZED,
+                "{method} {uri} must reject unauthenticated callers"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn business_routes_require_demo_or_license_while_recovery_remains_gated_by_auth_only() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let router = test_app(None, "entitlement-gate").await;
+
+        let blocked_business = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/stores/00000000-0000-0000-0000-000000000000/sales")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(blocked_business.status(), StatusCode::LOCKED);
+
+        let recovery_requires_device_auth = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/recovery/verify")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        // Recovery routes skip entitlement_business_gate so owners can export/restore even after demo expires,
+        // reaching device_gate (401) rather than 423 LOCKED.
+        assert_eq!(recovery_requires_device_auth.status(), StatusCode::UNAUTHORIZED);
+
+        let license_status_resp = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/license/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(license_status_resp.status(), StatusCode::OK);
     }
 }
