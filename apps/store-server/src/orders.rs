@@ -846,11 +846,11 @@ pub async fn create_order(
         );
     }
 
-    let loaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(placed.order);
+    let loaded = match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await {
+        Ok(Some(order)) => order,
+        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_reload_missing", "Commande enregistrée mais indisponible à la relecture."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_reload_failed", &format!("Relecture de la commande enregistrée impossible : {error}")),
+    };
 
     (StatusCode::CREATED, Json(loaded)).into_response()
 }
@@ -1206,11 +1206,11 @@ pub async fn transition_order_handler(
         );
     }
 
-    let reloaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(updated);
+    let reloaded = match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await {
+        Ok(Some(order)) => order,
+        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_reload_missing", "Commande mise à jour mais indisponible à la relecture."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_reload_failed", &format!("Relecture de la commande mise à jour impossible : {error}")),
+    };
 
     (StatusCode::OK, Json(reloaded)).into_response()
 }
