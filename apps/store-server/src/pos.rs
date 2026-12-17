@@ -480,8 +480,15 @@ pub async fn open_register(
     .bind(scope.store_id)
     .bind(register_id)
     .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false);
+    .await;
+    let register_valid = match register_valid {
+        Ok(valid) => valid,
+        Err(error) => return json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "register_validation_unavailable",
+            &format!("Vérification de la caisse impossible : {error}"),
+        ),
+    };
 
     if !register_valid {
         return json_error(
@@ -562,7 +569,7 @@ pub async fn open_register(
     };
 
     let dto = map_session_row(session_row);
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -575,17 +582,25 @@ pub async fn open_register(
             "opening_cash_minor": input.opening_cash_minor,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_open_audit_failed", &format!("Journalisation de l'ouverture de caisse impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let payload = match serde_json::to_value(&dto) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "register_open_serialization_failed", &format!("Sérialisation de l'ouverture de caisse impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "register_session",
         dto.id,
         "register_session.opened",
-        serde_json::to_value(&dto).unwrap_or_default(),
+        payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_open_outbox_failed", &format!("Mise en file de synchronisation de l'ouverture impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -819,7 +834,7 @@ pub async fn close_register(
         variance_minor: z.variance_minor,
     };
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -833,17 +848,25 @@ pub async fn close_register(
             "ticket_count": z_dto.ticket_count,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_close_audit_failed", &format!("Journalisation de la clôture de caisse impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let payload = match serde_json::to_value(&z_dto) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "register_close_serialization_failed", &format!("Sérialisation du rapport Z impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "register_session",
         closed_dto.id,
         "register_session.closed",
-        serde_json::to_value(&z_dto).unwrap_or_default(),
+        payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "register_close_outbox_failed", &format!("Mise en file de synchronisation de la clôture impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -1205,8 +1228,15 @@ pub async fn finalize_sale(
         .bind(scope.organization_id)
         .bind(scope.default_warehouse_id)
         .fetch_one(&mut *tx)
-        .await
-        .unwrap_or(false);
+        .await;
+        let count_in_progress = match count_in_progress {
+            Ok(in_progress) => in_progress,
+            Err(error) => return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "stock_count_check_failed",
+                &format!("Vérification de l'inventaire en cours impossible : {error}"),
+            ),
+        };
         if count_in_progress {
             return json_error(
                 StatusCode::CONFLICT,
@@ -1864,17 +1894,21 @@ pub async fn list_returns(
         .bind(scope.organization_id)
         .bind(r.0)
         .fetch_all(&state.pool)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .map(|l| ReturnLine {
+        .await;
+        let lines = match lines {
+            Ok(lines) => lines.into_iter().map(|l| ReturnLine {
             product_id: l.0.to_string(),
             snapshot_name: l.1,
             quantity: l.2,
             unit_price_minor: l.3,
             line_refund_minor: l.4,
-        })
-        .collect();
+        }).collect(),
+            Err(error) => return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "return_lines_unavailable",
+                &format!("Lignes du retour indisponibles : {error}"),
+            ),
+        };
 
         out.push(ReturnRecord {
             id: r.0.to_string(),
