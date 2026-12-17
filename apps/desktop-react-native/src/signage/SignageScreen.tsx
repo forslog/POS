@@ -89,7 +89,7 @@ export function SignageScreen({ visible, canManage, organizationId, storeId, ses
       organizationId,
       storeId,
     }),
-    [token, sessionToken, device],
+    [token, sessionToken, device, organizationId, storeId],
   );
   const canAutoLoad = Boolean(token.trim() || (sessionToken && device));
 
