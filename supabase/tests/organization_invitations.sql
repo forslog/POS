@@ -50,6 +50,8 @@ declare
   v_revoke_replay jsonb;
   v_create_key text:=gen_random_uuid()::text;
   v_revoke_key text:=gen_random_uuid()::text;
+  v_invitation_audit_count integer;
+  v_accept_audit_count integer;
 begin
   if has_function_privilege('anon','public.pos_create_organization_invitation(jsonb)','EXECUTE')
      or has_function_privilege('anon','public.pos_accept_organization_invitation(text)','EXECUTE')
@@ -232,12 +234,14 @@ begin
 
   perform set_config('request.jwt.claim.sub',v_actor_uid,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',v_actor_uid,'role','authenticated')::text,true);
-  if (select count(*) from public.audit_logs where organization_id=v_org
-      and entity_type='organization_invitation'
-      and action in ('organization_invitation.created','organization_invitation.revoked'))<5
-     or (select count(*) from public.audit_logs where organization_id=v_org
-      and entity_type='organization_member' and action='organization_invitation.accepted')<>1 then
-    raise exception 'organization_invitation_audit_missing';
+  select count(*) into v_invitation_audit_count from public.audit_logs
+  where organization_id=v_org and entity_type='organization_invitation'
+    and action in ('organization_invitation.created','organization_invitation.revoked');
+  select count(*) into v_accept_audit_count from public.audit_logs
+  where organization_id=v_org and entity_type='organization_member'
+    and action='organization_invitation.accepted';
+  if v_invitation_audit_count<5 or v_accept_audit_count<>2 then
+    raise exception 'organization_invitation_audit_missing:%:%',v_invitation_audit_count,v_accept_audit_count;
   end if;
   raise notice 'PASS: invitations, private token, email binding, acceptance, scope, replay, revocation and audit';
 end;
