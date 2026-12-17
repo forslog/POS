@@ -180,9 +180,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [organizationName, setOrganizationName] = useState('');
   const [accountOrganizationName, setAccountOrganizationName] = useState('');
   const [accountOrganizationBusy, setAccountOrganizationBusy] = useState(false);
-  const [accountAdminMode, setAccountAdminMode] = useState<'single_admin' | 'per_organization'>('single_admin');
   const [accountAdminEmail, setAccountAdminEmail] = useState('');
-  const [accountAdminOrganizationId, setAccountAdminOrganizationId] = useState('');
   const [accountOrganizations, setAccountOrganizations] = useState<Array<{ id: string; name: string }>>([]);
   const [accountAdmins, setAccountAdmins] = useState<Array<{ user_id: string; email: string; display_name: string; organization_id: string | null; organization_name: string | null; status: string }>>([]);
   const [accountAdminsBusy, setAccountAdminsBusy] = useState(false);
@@ -611,23 +609,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setError(cause instanceof Error ? cause.message : 'Création de l’organisation impossible.');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function handleSaveAccountAdminMode() {
-    if (state.status !== 'account_owner_no_organization') return;
-    setAccountOrganizationBusy(true);
-    setError('');
-    try {
-      const { error: modeError } = await supabase.rpc('pos_set_customer_account_admin_mode', {
-        p_account_id: state.accountId,
-        p_admin_mode: 'single_admin',
-      });
-      if (modeError) throw new Error(modeError.message);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Modification du mode d’administration impossible.');
-    } finally {
-      setAccountOrganizationBusy(false);
     }
   }
 
@@ -1427,24 +1408,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const isAccountOwner = state.status === 'account_owner_no_organization';
     return <Panel>
       <p className="text-xs font-semibold tracking-widest text-[#082F56] uppercase">Compte acheteur · {isAccountOwner ? 'Propriétaire du compte' : 'Administrateur'}</p>
-      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Gérer le compte et son organisation unique</h1>
+      <h1 className="text-2xl font-semibold mt-2 text-[#061F3A] dark:text-white">Configurer l’organisation unique de votre compte</h1>
       <p className="mt-3 text-sm text-[#5F6C64] dark:text-[#B6C1B9]">
         {isAccountOwner ? 'Votre rôle account_owner est confirmé par PostgreSQL. Vous gérez le compte commercial, sans privilèges Founder.' : 'Votre rôle account_admin est confirmé par PostgreSQL. La création vérifie la licence et son quota côté serveur.'}
       </p>
       {isAccountOwner ? <div className="mt-4 rounded-xl border border-[#D8D3C7] dark:border-[#082F56] p-3">
-        <label htmlFor="account-admin-mode" className="block text-xs font-medium">Mode d’administration</label>
-        <select id="account-admin-mode" value={accountAdminMode} onChange={(event) => setAccountAdminMode(event.target.value as 'single_admin' | 'per_organization')}
-          className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm">
-          <option value="single_admin">Un administrateur pour tout le compte</option>
-          <option value="per_organization">Un administrateur distinct par organisation</option>
-        </select>
-        <button type="button" onClick={() => void handleSaveAccountAdminMode()} disabled={accountOrganizationBusy}
-          className="mt-2 min-h-10 w-full rounded-lg border px-3 text-sm font-semibold disabled:opacity-50">Enregistrer le mode</button>
+        <p className="text-xs font-medium">Administrateur du compte</p>
+        <p className="mt-1 text-xs text-[#5F6C64] dark:text-[#B6C1B9]">Un seul périmètre d’administration couvre l’organisation unique et toutes ses boutiques.</p>
         <div className="mt-3 border-t border-[#D8D3C7] pt-3">
           <label className="block text-xs font-medium">E-mail de l’administrateur</label>
-          {accountAdminMode === 'per_organization' ? <select value={accountAdminOrganizationId} onChange={(event) => setAccountAdminOrganizationId(event.target.value)}
-            className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm"><option value="">Choisir une organisation</option>
-              {accountOrganizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</select> : null}
+
           <input type="email" value={accountAdminEmail} onChange={(event) => setAccountAdminEmail(event.target.value)}
             placeholder="admin@entreprise.dz" className="mt-1 min-h-10 w-full rounded-lg border bg-transparent px-3 text-sm" />
           <button type="button" onClick={() => void handleAssignAccountAdmin()}
@@ -1508,7 +1481,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider opacity-70">Boutique(s) autorisée(s)</p>
               {membership.storeNames.length ? (
                 <ul className="mt-1 flex flex-wrap gap-2">{membership.storeNames.map((name) => <li key={name} className="rounded-full border border-current/20 px-2.5 py-1 text-xs">{name}</li>)}</ul>
-              ) : <p className="mt-1 text-xs">Aucune boutique active ou autorisée pour ce compte.</p>}
+              ) : <p className="mt-1 text-xs">Aucune boutique active pour le moment. L’Owner peut en créer dans son compte.</p>}
             </div>
             <span className="shrink-0 rounded-full border border-current/20 px-2.5 py-1 text-xs font-semibold capitalize">{membership.role}</span>
           </div>
