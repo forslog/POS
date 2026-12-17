@@ -16,11 +16,19 @@ Le POS Caisse est d'abord un logiciel local autonome. **Une licence valide est n
 6. Après activation valide, le mode Démo est remplacé par la licence attribuée et la caisse fonctionne localement, même sans Internet, selon les droits et la fenêtre offline de cette licence.
 7. Si une licence valide est déjà présente, POS ouvre directement la caisse en mode local sans repasser en Démo et sans attendre réseau.
 
+### Modèle de compte, organisation et boutiques
+
+- Un acheteur possède un seul compte commercial et une seule organisation métier.
+- L'Owner est créé par le Founder au provisioning du compte acheteur ; il n'est pas un rôle Founder et ne peut pas créer une deuxième organisation.
+- L'Owner crée plusieurs boutiques sous l'organisation unique, puis les caisses POS et les membres.
+- Chaque caisse est rattachée à une boutique ; chaque serveur local est rattaché à une boutique et peut desservir plusieurs caisses de cette boutique.
+- Online/Offline est un état de connectivité, pas un type de boutique : une boutique et son serveur local restent utilisables sans Internet, avec synchronisation différée.
+
 ### Navigation par rôle et entrée « Espace établissement »
 
 - Le bouton « Espace établissement » ne doit jamais apparaître dans l'en-tête global, la navigation persistante ou les pages métier. Il est présenté uniquement dans la page/panneau « Mon compte », après authentification.
 - Après authentification, le système résout le rôle et l'organisation actifs côté serveur, puis ouvre l'interface autorisée correspondant à ce rôle. Le changement de rôle ou d'organisation ne doit jamais être pilotable par une simple valeur frontend ; les droits sont revalidés par les policies/RPC/API.
-- **Owner** : accès à l'application de gestion avec contrôle total dans le périmètre Owner prévu (organisation(s), membres, licences et paramètres autorisés) ; le site e-commerce est disponible dans un onglet distinct.
+- **Owner** : propriétaire du compte acheteur, lié à une organisation unique ; contrôle les boutiques, les membres, les licences déléguées et les paramètres autorisés. Le site e-commerce est disponible dans un onglet distinct.
 - **Admin général** : accès à l'application de gestion générale selon ses permissions de plateforme ; site e-commerce dans un onglet distinct. Ce rôle global doit être distingué du rôle Admin d'une organisation.
 - **Admin Organisation** : accès à la gestion de son organisation selon les permissions Admin organisation ; site e-commerce dans un onglet distinct.
 - **Caissier** : accès à l'application Caisse POS uniquement ; aucun accès aux outils de gestion non autorisés.
@@ -52,7 +60,19 @@ Le démarrage et le contrôle de licence sont locaux et prioritaires. Aucun écr
 6. Le POS vérifie localement la signature, le nonce, l'identifiant d'installation, l'empreinte de la clé matérielle, les quotas, le type de licence et les dates. Il exige également une preuve de possession de la clé privée d'appareil via le TPM/stockage matériel. Il consomme le défi et le PIN, enregistre la licence et ouvre l'application si tout est valide.
 7. Le paquet de licence et son statut sont conservés localement. Aucun appel à Supabase n'est nécessaire pour cette vérification initiale.
 
-### Générateur admin dans l'application Android Owner\n- Entrée de menu visible uniquement pour le rôle Owner : « Licences » / « Générer une activation POS ». Les rôles Admin, manager et vendeur n'y accèdent pas, sauf délégation future spécifiée explicitement.\n- Le générateur permet de scanner/importer une demande, sélectionner le client et la licence, vérifier les quotas disponibles, confirmer l'attribution, puis afficher le PIN et le QR signé.\n- Chaque émission est auditée (acteur Owner, organisation, installation cible, licence, date, nonce, résultat) et les PIN sont à usage unique, expirables et soumis à une limite d'essais. Une réémission invalide l'ancien défi/PIN.\n- L'émission nécessite une connexion de l'application Owner au service de contrôle ; l'activation du poste POS reste hors ligne après transfert du QR/PIN. Aucun secret de signature n'est stocké dans l'application Android.\n\n### Pourquoi deux éléments (PIN + paquet signé)
+### Générateur admin dans l'application Android Owner\n- Entrée de menu visible uniquement pour le rôle Owner : « Licences » / « Générer une activation POS ». Les rôles Admin, manager et vendeur n'y accèdent pas, sauf délégation future spécifiée explicitement.\n- Le générateur permet de scanner/importer une demande, sélectionner le client et la licence, vérifier les quotas disponibles, confirmer l'attribution, puis afficher le PIN et le QR signé.\n- Chaque émission est auditée (acteur Owner, organisation, installation cible, licence, date, nonce, résultat) et les PIN sont à usage unique, expirables et soumis à une limite d'essais. Une réémission invalide l'ancien défi/PIN.\n- L'émission nécessite une connexion de l'application Owner au service de contrôle ; l'activation du poste POS reste hors ligne après transfert du QR/PIN. Aucun secret de signature n'est stocké dans l'application Android.\n\n### Association d'un serveur local à l'organisation par QR Code — cible fonctionnelle
+
+1. Le serveur POS Offline affiche un QR Code de demande temporaire contenant uniquement un identifiant d'installation, un identifiant de serveur, l'empreinte de sa clé publique et un défi à usage unique.
+2. L'Owner authentifié scanne le QR Code depuis son application POS.
+3. Le service de contrôle vérifie le rôle `account_owner`, l'organisation unique, la boutique cible, la licence active et les quotas de serveurs.
+4. Le service délivre un paquet d'association signé, limité à ce serveur et à cette boutique. Le QR Code ne contient aucun secret permanent.
+5. Le serveur local vérifie la signature hors ligne avec la clé publique embarquée, consomme le défi et enregistre l'identité Owner/compte/organisation/boutique ainsi que les permissions locales minimales.
+6. Le serveur peut ensuite authentifier les caisses du LAN et continuer en mode Offline. À la reconnexion, il synchronise les événements idempotents avec le Cloud.
+7. La révocation Cloud prend effet lors de la prochaine synchronisation ; un serveur déconnecté applique la date d'expiration et la politique de grâce du dernier paquet signé.
+
+**État de livraison :** le moteur local sait générer un défi et vérifier un paquet de licence Ed25519 lié à l'installation. L'association QR serveur↔boutique, l'enregistrement de l'identité Owner dans la session locale et l'autorisation des caisses via l'API LAN ne sont pas encore livrés. Ne pas considérer ce parcours comme opérationnel avant implémentation des routes Rust, de l'émetteur de paquets signé, des migrations de registre serveur et des tests offline/online.
+
+### Pourquoi deux éléments (PIN + paquet signé)
 Dix chiffres ne peuvent pas contenir une licence complète ni une signature numérique robuste. Un PIN seul ne doit donc jamais être traité comme une preuve de licence. La clé privée de signature reste exclusivement dans le service de contrôle Founder ; le logiciel POS embarque uniquement la clé publique de vérification. Le PIN est à usage unique, limité en tentatives et lié au défi de l'installation.
 
 ## Types de licence
@@ -60,7 +80,7 @@ Chaque licence contient au minimum :
 - license_id, customer_account_id et produit ;
 - license_term : subscription ou lifetime ;
 - deployment_mode : single_post ou multi_post ;
-- max_servers, max_terminals, max_organizations et modules activés ;
+- max_stores, max_servers, max_registers, max_terminals et modules activés ; max_organizations est un champ de compatibilité fixé à 1 ;
 - issued_at, not_before, expires_at (null pour lifetime), offline_valid_until et politique de grâce ;
 - installation_id, server_id et empreinte de la clé publique matérielle de l'appareil lorsque l'activation est liée à un poste ;
 - version du format, key_id, nonce consommé et signature.
@@ -75,7 +95,7 @@ La licence à vie n'a pas d'échéance de droit d'utilisation (expires_at = null
 Un seul poste physique hôte/installation est autorisé. La licence est liée à l'identifiant d'installation ET à une clé privée non exportable créée dans le TPM/élément sécurisé de ce poste. Le POS doit prouver la possession de cette clé lors de l'activation et lors des contrôles locaux sensibles. Copier le dossier, l'image disque, le QR, le PIN ou la base locale vers un autre poste ne suffit donc pas à activer ce clone : la clé matérielle correspondante lui manque. Une réinstallation sur le même matériel peut conserver la clé selon la politique de récupération ; un remplacement matériel passe par une procédure Founder de transfert/révocation de l'ancien poste.
 
 ### Multipostes
-Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/Android du LAN se connectent à ce serveur via l'API authentifiée ; ils ne reçoivent pas une copie du secret de licence et ne se connectent jamais directement à PostgreSQL. La licence définit max_terminals, max_servers et, si nécessaire, max_organizations. Le serveur hôte applique le quota aux appareils enrôlés. Une licence multipostes n'autorise pas automatiquement plusieurs serveurs indépendants.
+Un poste hôte exécute PostgreSQL local et l'API Rust. Les terminaux Windows/Android du LAN se connectent à ce serveur via l'API authentifiée ; ils ne reçoivent pas une copie du secret de licence et ne se connectent jamais directement à PostgreSQL. La licence définit max_stores, max_servers, max_registers et max_terminals ; chaque compte conserve une seule organisation. Le serveur hôte applique les quotas aux boutiques, serveurs et terminaux enrôlés. Plusieurs serveurs locaux peuvent être autorisés par licence, chacun associé à une boutique. Un serveur local connecté au Cloud continue d'assurer le service LAN si Internet tombe.
 
 ## Règles de sécurité
 - Signature asymétrique Ed25519 (ou algorithme versionné équivalent) : clé privée uniquement côté Founder/Control Plane ; clé publique embarquée côté POS.
