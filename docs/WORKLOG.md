@@ -1,3 +1,12 @@
+## Démo 15 jours — cumul du temps de fonctionnement effectif — 17/12/2026
+
+- Correction du moteur `DemoRuntime` dans `apps/store-server/src/main.rs` : la durée consommée est désormais le cumul des secondes pendant lesquelles le processus serveur POS fonctionne, mesuré par `Instant` monotone. L'arrêt du service ou du PC suspend le compteur ; au redémarrage, le cumul sauvegardé reprend.
+- Le checkpoint périodique persiste le cumul de manière atomique via fichier temporaire, `sync_all` et renommage. La fenêtre de perte maximale après arrêt brutal reste bornée par la fréquence de checkpoint (10 secondes), hors défaillance du stockage.
+- Compatibilité : les anciens champs calendaires JSON inconnus sont ignorés à la lecture ; le champ historique `accumulated_runtime_seconds` est conservé. Comme les anciennes versions pouvaient y avoir enregistré du temps calendaire, les essais déjà commencés peuvent être consommés plus rapidement que leur temps réel d'utilisation. Aucun temps n'est ajouté ni aucun essai prolongé par cette migration.
+- Tests ajoutés : cumul monotone en fonctionnement, checkpoint durable, et pause du compteur entre deux processus. Validation dédiée sur SHA `98591edc8d7104bd9a412c0f441645e171e29e44`, workflow Rust `50001140959` : formatage, tests serveur et compilation terminés `success`.
+- Limite de sécurité maintenue explicitement : le fichier d'état reste un JSON local non protégé cryptographiquement et n'est pas lié à une clé matérielle non exportable. Cette correction règle la sémantique de durée, mais ne constitue pas une protection anti-clonage, anti-rollback ou une activation commerciale sécurisée.
+- **Statut : ACTIVE_RUNTIME_IMPLEMENTED / RUST_VALIDATION_PASS / LOCAL_STATE_TAMPER_RESISTANCE_OPEN.** La CI intégrée complète et les recettes terrain restent à valider sur le SHA de livraison.
+
 ## Reprise production — état CI, audit Supabase et écarts de livraison — 16/12/2026
 
 - HEAD contrôlé sur `main` au début de cette reprise : `f4464ac8b72171e08771e38555d91cd90133fbab`.
