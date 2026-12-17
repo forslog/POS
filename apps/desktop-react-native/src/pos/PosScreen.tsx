@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import {
   AuthenticatedActor,
   DeviceCredentials,
@@ -40,6 +40,8 @@ function makeKey(prefix: string): string {
 }
 
 export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props) {
+  const { width: viewportWidth } = useWindowDimensions();
+  const wideWorkspace = viewportWidth >= 1120;
   const [registerInfo, setRegisterInfo] = useState<RegisterOverviewReply | null>(null);
   const [products, setProducts] = useState<ProductWithStockDto[]>([]);
   const [sales, setSales] = useState<SaleDto[]>([]);
@@ -460,8 +462,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       </View>
 
       {registerInfo?.open_session ? (
-        <View style={styles.panel}>
-          <Text style={styles.title}>Scan, panier et encaissement</Text>
+        <View style={wideWorkspace ? styles.posWorkspace : undefined}>
+          <View style={[styles.panel, wideWorkspace && styles.catalogPanel]}>
+            <Text style={styles.title}>Catalogue et scan</Text>
           <View style={styles.row}>
             <TextInput
               value={scanInput}
@@ -499,9 +502,11 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
               </Pressable>
             ))}
           </View>
+          </View>
 
+          <View style={[styles.panel, wideWorkspace && styles.cartPanel]}>
           <View style={styles.section}>
-            <Text style={styles.subTitle}>Panier ({cart.length} ligne(s))</Text>
+            <Text style={styles.subTitle}>Ticket en cours ({cart.length} ligne(s))</Text>
             {cart.length === 0 ? (
               <Text style={styles.meta}>Aucun article dans le panier.</Text>
             ) : (
@@ -577,6 +582,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
             >
               <Text style={styles.primaryBtnText}>Encaisser et émettre le ticket</Text>
             </Pressable>
+          </View>
           </View>
         </View>
       ) : null}
@@ -776,6 +782,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
 const styles = StyleSheet.create({
   panel: { backgroundColor: '#fff', borderRadius: 14, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: '#e7ebf1' },
+  posWorkspace: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  catalogPanel: { flex: 1, minWidth: 0 },
+  cartPanel: { width: 390, maxWidth: '42%', minWidth: 340 },
   title: { color: '#1b293d', fontSize: 16, fontWeight: '700', marginBottom: 10 },
   subTitle: { color: '#1b293d', fontSize: 14, fontWeight: '700', marginBottom: 8 },
   notice: { color: '#047857', fontSize: 13, fontWeight: '600', marginBottom: 10 },
@@ -804,7 +813,7 @@ const styles = StyleSheet.create({
   methodChipActive: { borderColor: '#3158c9', backgroundColor: '#e9efff' },
   methodText: { color: '#475569', fontSize: 12, fontWeight: '600' },
   methodActiveText: { color: '#244fbe', fontSize: 12, fontWeight: '700' },
-  totalLine: { color: '#172235', fontSize: 15, fontWeight: '800', marginVertical: 10 },
+  totalLine: { color: '#172235', fontSize: 22, fontWeight: '800', marginVertical: 14 },
   saleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   smallBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#fff' },
   smallBtnText: { color: '#1b293d', fontSize: 11, fontWeight: '700' },
