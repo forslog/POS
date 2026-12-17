@@ -1212,81 +1212,18 @@ pub struct CloudLinkInput {
 }
 
 pub async fn link_cloud_identity(
-    State(state): State<AppState>,
-    Extension(actor): Extension<AuthenticatedActor>,
-    Json(input): Json<CloudLinkInput>,
+    State(_state): State<AppState>,
+    Extension(_actor): Extension<AuthenticatedActor>,
+    Json(_input): Json<CloudLinkInput>,
 ) -> Response {
-    let provider = input.provider.trim().to_ascii_lowercase();
-    let subject = input.subject.trim();
-    let proof = input.verification_proof.trim();
-    if !matches!(provider.as_str(), "google" | "supabase_email") {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_cloud_provider",
-            "Fournisseur cloud non pris en charge (google ou supabase_email).",
-        );
-    }
-    if subject.is_empty() || subject.len() > 255 || proof.len() < 16 {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "cloud_verification_required",
-            "Une preuve d'authentification cloud vérifiée est requise pour lier ce compte.",
-        );
-    }
-
-    let result = sqlx::query(
-        "UPDATE pos_local_users
-         SET cloud_provider = $2,
-             cloud_subject = $3,
-             cloud_linked_at = now(),
-             updated_at = now()
-         WHERE id = $1",
+    // Fail closed: the previous implementation accepted any non-empty proof string.
+    // Cloud Owner pairing must be backed by a signed, installation-bound capability
+    // that this server can verify offline before it mutates local identity state.
+    api_error(
+        StatusCode::NOT_IMPLEMENTED,
+        "cloud_link_verification_not_configured",
+        "Association Cloud désactivée : le jeton Owner signé et vérifiable hors ligne n'est pas encore configuré.",
     )
-    .bind(actor.user_id)
-    .bind(&provider)
-    .bind(subject)
-    .execute(&state.pool)
-    .await;
-
-    if let Err(error) = result {
-        let is_conflict = matches!(
-            error,
-            sqlx::Error::Database(ref db_err) if db_err.code().as_deref() == Some("23505")
-        );
-        if is_conflict {
-            return api_error(
-                StatusCode::CONFLICT,
-                "cloud_identity_already_linked",
-                "Cette identité cloud est déjà rattachée à un autre compte local.",
-            );
-        }
-        return api_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "cloud_link_failed",
-            "Impossible de rattacher l'identité cloud.",
-        );
-    }
-
-    let first_org = actor.memberships.first().map(|m| m.organization_id);
-    record_audit(
-        &state.pool,
-        first_org,
-        Some(actor.user_id),
-        Some(actor.user_id),
-        "cloud_linked",
-        serde_json::json!({ "provider": provider, "subject": subject }),
-    )
-    .await;
-
-    (
-        StatusCode::OK,
-        Json(serde_json::json!({
-            "status": "cloud_linked",
-            "cloud_provider": provider,
-            "cloud_subject": subject,
-        })),
-    )
-        .into_response()
 }
 
 pub async fn unlink_cloud_identity(
