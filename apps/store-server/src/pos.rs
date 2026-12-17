@@ -2442,31 +2442,7 @@ pub async fn list_sales(
     );
     let limit = query.limit.unwrap_or(40).clamp(1, 200);
 
-    let rows = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            String,
-            Uuid,
-            Uuid,
-            Uuid,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            String,
-            String,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-        ),
-    >(
+    let rows = sqlx::query_as::<_, SaleDbRow>(
         "SELECT id, receipt_number, store_id, register_id, session_id,
                 cashier_uid, cashier_name, customer_id, customer_name, currency,
                 payment_method, amount_tendered_minor, change_due_minor,
