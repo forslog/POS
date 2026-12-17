@@ -1653,7 +1653,7 @@ pub async fn list_sales(
                 payment_method, amount_tendered_minor, change_due_minor,
                 subtotal_minor, discount_minor, tax_minor, total_minor,
                 idempotency_key, payload_hash,
-                to_char(finalized_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\\"T\\"HH24:MI:SS\\"Z\\"')
+                to_char(finalized_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
          FROM pos_local_sales
          WHERE organization_id = $1
            AND store_id = $2
