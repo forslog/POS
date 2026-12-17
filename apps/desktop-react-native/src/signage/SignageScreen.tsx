@@ -501,7 +501,7 @@ export function SignageScreen({ visible, canManage, organizationId, storeId, ses
         <Text style={s.muted}>
           {sessionToken && device
             ? 'Session magasin active — ouvrez la console pour piloter écrans, playlists et campagnes.'
-            : 'Connectez-vous avec un compte store.manage ou saisissez le jeton administrateur local.'}
+            : 'Connectez-vous avec un compte autorisé : Owner/Admin pour administrer, Gérant pour consulter, ou utilisez le jeton administrateur local.'}
         </Text>
         <TextInput
           style={s.input}
