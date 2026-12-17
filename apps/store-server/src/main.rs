@@ -764,7 +764,8 @@ async fn signage_access_gate(
         .and_then(|v| v.to_str().ok());
     let session_token = auth::extract_session_token(request.headers()).map(str::to_string);
 
-    if let (Some(dev_id), Some(dev_tok), Some(sess_tok)) = (device_id, device_token, session_token) {
+    if let (Some(dev_id), Some(dev_tok), Some(sess_tok)) = (device_id, device_token, session_token)
+    {
         let authorized_device = match state.devices.lock().await.authorize(dev_id, dev_tok).await {
             Ok(ok) => ok,
             Err(_) => {
@@ -1326,7 +1327,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/signage/audit", get(list_signage_audit))
         .route("/api/v1/signage/monitors", get(signage_media::monitors))
         .route("/api/v1/signage/status", get(signage_media::statuses))
-        .route("/api/v1/signage/cache/stats", get(signage_media::cache_stats))
+        .route(
+            "/api/v1/signage/cache/stats",
+            get(signage_media::cache_stats),
+        )
         .route("/api/v1/signage/simulate", post(signage_media::simulate))
         .route(
             "/api/v1/signage/release",
@@ -2255,7 +2259,8 @@ mod tests {
             ),
             (
                 "GET",
-                "/api/v1/sync/outbox?organization_id=00000000-0000-0000-0000-000000000001".to_string(),
+                "/api/v1/sync/outbox?organization_id=00000000-0000-0000-0000-000000000001"
+                    .to_string(),
                 "",
             ),
             (
