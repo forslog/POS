@@ -1186,8 +1186,22 @@ pub async fn transition_delivery_handler(
         }
     };
 
-    let timeline_json = serde_json::to_value(&updated.timeline).unwrap_or_default();
-    let _ = sqlx::query(
+    if let Err(error) = sqlx::query(
+        "SELECT id FROM pos_local_web_orders WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(scope.organization_id)
+    .bind(order_id)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        return json_error(StatusCode::CONFLICT, "delivery_order_lock_failed", &format!("Verrouillage de la commande de livraison impossible : {error}"));
+    }
+
+    let timeline_json = match serde_json::to_value(&updated.timeline) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "delivery_timeline_serialization_failed", &format!("Sérialisation du suivi livraison impossible : {error}")),
+    };
+    if let Err(error) = sqlx::query(
         "UPDATE pos_local_web_orders
          SET delivery_status = $3,
              assigned_courier_uid = $4,
@@ -1203,7 +1217,10 @@ pub async fn transition_delivery_handler(
     .bind(&updated.assigned_courier_name)
     .bind(timeline_json)
     .execute(&mut *tx)
-    .await;
+    .await
+    {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_transition_persist_failed", &format!("Enregistrement du suivi de livraison impossible : {error}"));
+    }
 
     // Restock reserved items if failed delivery returned back to store.
     if next_status == DeliveryStatus::ReturnedToStore {
@@ -1214,7 +1231,7 @@ pub async fn transition_delivery_handler(
             }
         }
         for (pid, qty) in qty_by_product {
-            let _ = sqlx::query(
+            let movement_insert = sqlx::query(
                 "INSERT INTO pos_local_stock_movements (
                     id, organization_id, warehouse_id, product_id, delta, reason,
                     reference_type, reference_id, actor_user_id, actor_uid, idempotency_key
@@ -1232,8 +1249,13 @@ pub async fn transition_delivery_handler(
             .bind(format!("ord-rts-{order_id}-{pid}"))
             .execute(&mut *tx)
             .await;
+            match movement_insert {
+                Ok(result) if result.rows_affected() == 1 => {},
+                Ok(_) => continue,
+                Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_stock_movement_failed", &format!("Mouvement de remise en stock impossible : {error}")),
+            }
 
-            let _ = sqlx::query(
+            let balance_update = sqlx::query(
                 "UPDATE pos_local_stock_balances
                  SET quantity_on_hand = quantity_on_hand + $4, updated_at = now()
                  WHERE organization_id = $1 AND warehouse_id = $2 AND product_id = $3",
@@ -1244,18 +1266,29 @@ pub async fn transition_delivery_handler(
             .bind(qty)
             .execute(&mut *tx)
             .await;
+            match balance_update {
+                Ok(result) if result.rows_affected() == 1 => {},
+                Ok(_) => return json_error(StatusCode::CONFLICT, "delivery_stock_balance_missing", "Solde de stock absent pendant le retour de livraison."),
+                Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_stock_balance_update_failed", &format!("Mise à jour du stock après retour impossible : {error}")),
+            }
         }
     }
 
-    let _ = append_outbox_event(
+    let payload = match serde_json::to_value(&updated) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "delivery_serialization_failed", &format!("Sérialisation du suivi livraison impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "delivery",
         order_id,
         "delivery.updated",
-        serde_json::to_value(&updated).unwrap_or_default(),
+        payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_outbox_failed", &format!("Mise en file de synchronisation livraison impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
@@ -1265,11 +1298,11 @@ pub async fn transition_delivery_handler(
         );
     }
 
-    let reloaded = load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(updated);
+    let reloaded = match load_order_by_id(&state.pool, scope.organization_id, scope.store_id, order_id).await {
+        Ok(Some(order)) => order,
+        Ok(None) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_reload_missing", "Livraison mise à jour mais commande introuvable à la relecture."),
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_reload_failed", &format!("Relecture de la commande après livraison impossible : {error}")),
+    };
 
     (StatusCode::OK, Json(reloaded)).into_response()
 }
