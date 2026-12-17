@@ -326,9 +326,10 @@ pub async fn upsert_delivery_zone_handler(
         }
     };
 
-    let existing_zones = load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id)
-        .await
-        .unwrap_or_default();
+    let existing_zones = match load_zones_for_store(&mut *tx, scope.organization_id, scope.store_id).await {
+        Ok(zones) => zones,
+        Err(error) => return json_error(StatusCode::SERVICE_UNAVAILABLE, "delivery_zones_unavailable", &format!("Lecture des zones de livraison impossible : {error}")),
+    };
 
     let now_secs = unix_seconds_now();
     let res = match upsert_delivery_zone(UpsertDeliveryZoneInput {
@@ -667,8 +668,14 @@ pub async fn create_order(
         Err(domain_err) => return domain_error_response(domain_err),
     };
 
-    let timeline_json = serde_json::to_value(&placed.order.timeline).unwrap_or_default();
-    let attempts_json = serde_json::to_value(&placed.order.attempts).unwrap_or_default();
+    let timeline_json = match serde_json::to_value(&placed.order.timeline) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_timeline_serialization_failed", &format!("Sérialisation de l'historique commande impossible : {error}")),
+    };
+    let attempts_json = match serde_json::to_value(&placed.order.attempts) {
+        Ok(value) => value,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_attempts_serialization_failed", &format!("Sérialisation des tentatives commande impossible : {error}")),
+    };
 
     if let Err(error) = sqlx::query(
         "INSERT INTO pos_local_web_orders (
@@ -721,10 +728,11 @@ pub async fn create_order(
     }
 
     for line in &placed.order.lines {
-        let Ok(pid) = Uuid::from_str(&line.product_id) else {
-            continue;
+        let pid = match Uuid::from_str(&line.product_id) {
+            Ok(pid) => pid,
+            Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_line_product_id_invalid", &format!("Identifiant produit de commande invalide : {error}")),
         };
-        let _ = sqlx::query(
+        if let Err(error) = sqlx::query(
             "INSERT INTO pos_local_web_order_lines (
                 id, organization_id, order_id, product_id, snapshot_name, snapshot_sku,
                 unit_price_minor, quantity, line_total_minor
@@ -740,10 +748,12 @@ pub async fn create_order(
         .bind(line.quantity)
         .bind(line.line_total_minor)
         .execute(&mut *tx)
-        .await;
+        .await {
+            return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_line_persist_failed", &format!("Enregistrement d'une ligne de commande impossible : {error}"));
+        }
     }
 
-    let _ = append_audit_event(
+    if let Err(error) = append_audit_event(
         &mut tx,
         scope.organization_id,
         &actor.user_id.to_string(),
@@ -755,17 +765,25 @@ pub async fn create_order(
             "total_minor": placed.order.total_minor,
         }),
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_audit_failed", &format!("Journalisation de la commande impossible : {error}"));
+    }
 
-    let _ = append_outbox_event(
+    let order_payload = match serde_json::to_value(&placed.order) {
+        Ok(payload) => payload,
+        Err(error) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "order_serialization_failed", &format!("Sérialisation de la commande impossible : {error}")),
+    };
+    if let Err(error) = append_outbox_event(
         &mut tx,
         scope.organization_id,
         "web_order",
         order_id,
         "web_order.placed",
-        serde_json::to_value(&placed.order).unwrap_or_default(),
+        order_payload,
     )
-    .await;
+    .await {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "order_outbox_failed", &format!("Mise en file de synchronisation commande impossible : {error}"));
+    }
 
     if let Err(error) = tx.commit().await {
         return json_error(
