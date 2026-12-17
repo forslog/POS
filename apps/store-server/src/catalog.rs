@@ -2679,36 +2679,34 @@ pub async fn update_supplier(
         }
     };
 
-    let existing = match sqlx::query_as::<
-        _,
-        (String, String, String, String, String, Option<String>, bool),
-    >(
-        "SELECT name, contact_name, phone, email, wilaya, nif, is_active
+    let existing =
+        match sqlx::query_as::<_, (String, String, String, String, String, Option<String>, bool)>(
+            "SELECT name, contact_name, phone, email, wilaya, nif, is_active
          FROM pos_local_suppliers
          WHERE organization_id = $1 AND id = $2
          FOR UPDATE",
-    )
-    .bind(scope.organization_id)
-    .bind(supplier_id)
-    .fetch_optional(&mut *tx)
-    .await
-    {
-        Ok(Some(row)) => row,
-        Ok(None) => {
-            return json_error(
-                StatusCode::NOT_FOUND,
-                "ERR_NOT_FOUND",
-                "Fournisseur introuvable.",
-            );
-        }
-        Err(error) => {
-            return json_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "database_unavailable",
-                &format!("Lecture fournisseur impossible : {error}"),
-            );
-        }
-    };
+        )
+        .bind(scope.organization_id)
+        .bind(supplier_id)
+        .fetch_optional(&mut *tx)
+        .await
+        {
+            Ok(Some(row)) => row,
+            Ok(None) => {
+                return json_error(
+                    StatusCode::NOT_FOUND,
+                    "ERR_NOT_FOUND",
+                    "Fournisseur introuvable.",
+                );
+            }
+            Err(error) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                    &format!("Lecture fournisseur impossible : {error}"),
+                );
+            }
+        };
 
     let dto = SupplierDto {
         id: supplier_id,
@@ -3171,10 +3169,11 @@ pub async fn create_purchase_order(
         );
     }
 
-    let created = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
-        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
-        Err(_) => None,
-    };
+    let created =
+        match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+            Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+            Err(_) => None,
+        };
 
     (StatusCode::CREATED, Json(created)).into_response()
 }
@@ -3346,10 +3345,11 @@ pub async fn cancel_purchase_order(
         );
     }
 
-    let refreshed = match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
-        Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
-        Err(_) => None,
-    };
+    let refreshed =
+        match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await {
+            Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+            Err(_) => None,
+        };
 
     (StatusCode::OK, Json(refreshed)).into_response()
 }
@@ -3434,7 +3434,10 @@ pub async fn receive_purchase_order_handler(
 
     if let Some(ref key) = request_key {
         if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 7))")
-            .bind(format!("po-rcpt:{}:{}:{}", scope.organization_id, po_id, key))
+            .bind(format!(
+                "po-rcpt:{}:{}:{}",
+                scope.organization_id, po_id, key
+            ))
             .execute(&mut *tx)
             .await
         {
@@ -3518,12 +3521,16 @@ pub async fn receive_purchase_order_handler(
         };
         if already_recorded {
             drop(tx);
-            let refreshed =
-                match load_purchase_orders(&state.pool, scope.organization_id, scope.store_id).await
-                {
-                    Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
-                    Err(_) => None,
-                };
+            let refreshed = match load_purchase_orders(
+                &state.pool,
+                scope.organization_id,
+                scope.store_id,
+            )
+            .await
+            {
+                Ok(list) => list.into_iter().find(|po| po.id == po_id.to_string()),
+                Err(_) => None,
+            };
             return (StatusCode::OK, Json(refreshed)).into_response();
         }
     }
