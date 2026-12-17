@@ -1,6 +1,7 @@
 //! Safe, content-addressed local media cache for signage assets.
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -114,6 +115,74 @@ impl MediaCache {
         Ok(path)
     }
 
+    /// Removes cached files whose 64-hex SHA-256 digests are not in `active_digests`.
+    pub fn purge_unreferenced(&self, active_digests: &HashSet<String>) -> Result<usize, CacheError> {
+        let sha_root = self.root.join("sha256");
+        if !sha_root.exists() {
+            return Ok(0);
+        }
+        let normalized_active: HashSet<String> = active_digests
+            .iter()
+            .map(|d| d.to_ascii_lowercase())
+            .collect();
+        let mut removed = 0;
+        for shard in fs::read_dir(&sha_root)? {
+            let shard = shard?;
+            if !shard.file_type()?.is_dir() {
+                continue;
+            }
+            for entry in fs::read_dir(shard.path())? {
+                let entry = entry?;
+                if !entry.file_type()?.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.len() == 64
+                    && name.bytes().all(|b| b.is_ascii_hexdigit())
+                    && !normalized_active.contains(&name)
+                {
+                    fs::remove_file(entry.path())?;
+                    removed += 1;
+                }
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Removes cached files whose 64-hex SHA-256 digests are not in `active_digests`.
+    pub fn purge_unreferenced(&self, active_digests: &HashSet<String>) -> Result<usize, CacheError> {
+        let sha_root = self.root.join("sha256");
+        if !sha_root.exists() {
+            return Ok(0);
+        }
+        let normalized_active: HashSet<String> = active_digests
+            .iter()
+            .map(|d| d.to_ascii_lowercase())
+            .collect();
+        let mut removed = 0;
+        for shard in fs::read_dir(&sha_root)? {
+            let shard = shard?;
+            if !shard.file_type()?.is_dir() {
+                continue;
+            }
+            for entry in fs::read_dir(shard.path())? {
+                let entry = entry?;
+                if !entry.file_type()?.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.len() == 64
+                    && name.bytes().all(|b| b.is_ascii_hexdigit())
+                    && !normalized_active.contains(&name)
+                {
+                    fs::remove_file(entry.path())?;
+                    removed += 1;
+                }
+            }
+        }
+        Ok(removed)
+    }
+
     fn verify_existing(&self, path: &Path, digest: &str) -> Result<(), CacheError> {
         let metadata = fs::metadata(path)?;
         if metadata.len() > self.maximum_asset_bytes as u64 {
@@ -218,6 +287,24 @@ mod tests {
         let first = cache.put(bytes, &digest).unwrap();
         let second = cache.put(bytes, &digest.to_uppercase()).unwrap();
         assert_eq!(first, second);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn purges_only_unreferenced_digests() {
+        let root = temp_root();
+        let cache = MediaCache::new(&root, 1024).unwrap();
+        let keep_bytes = b"keep";
+        let drop_bytes = b"drop";
+        let keep_sha = sha256_hex(keep_bytes);
+        let drop_sha = sha256_hex(drop_bytes);
+        cache.put(keep_bytes, &keep_sha).unwrap();
+        cache.put(drop_bytes, &drop_sha).unwrap();
+
+        let active = HashSet::from([keep_sha.clone()]);
+        assert_eq!(cache.purge_unreferenced(&active).unwrap(), 1);
+        assert!(cache.resolve(&keep_sha).is_ok());
+        assert!(cache.resolve(&drop_sha).is_err());
         let _ = fs::remove_dir_all(root);
     }
 }

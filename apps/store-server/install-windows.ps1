@@ -1,0 +1,70 @@
+param(
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Forslog\POS\StoreServer'),
+    [string]$DataDir = (Join-Path $env:LOCALAPPDATA 'Forslog\POS\data'),
+    [string]$DatabaseUrl = $env:POS_STORE_DATABASE_URL,
+    [string]$MigrationDatabaseUrl = $env:POS_STORE_MIGRATION_DATABASE_URL,
+    [string]$AppRole = $(if ($env:POS_STORE_APP_ROLE) { $env:POS_STORE_APP_ROLE } else { 'pos_app' })
+)
+
+$ErrorActionPreference = 'Stop'
+
+$source = $PSScriptRoot
+$exe = Join-Path $source 'pos-store-server.exe'
+if (-not (Test-Path $exe -PathType Leaf)) {
+    throw "pos-store-server.exe is missing from $source. Extract the complete Store Server ZIP first."
+}
+
+$taskName = 'Forslog POS Store Server'
+& schtasks.exe /End /TN $taskName 2>$null | Out-Null
+$running = Get-Process -Name 'pos-store-server' -ErrorAction SilentlyContinue
+if ($running) {
+    $running | Stop-Process -Force
+    Start-Sleep -Seconds 1
+}
+
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+
+Copy-Item $exe (Join-Path $InstallDir 'pos-store-server.exe') -Force
+if (Test-Path (Join-Path $source 'migrations') -PathType Container) {
+    Copy-Item (Join-Path $source 'migrations') (Join-Path $InstallDir 'migrations') -Recurse -Force
+}
+if (Test-Path (Join-Path $source 'README.md') -PathType Leaf) {
+    Copy-Item (Join-Path $source 'README.md') (Join-Path $InstallDir 'README.md') -Force
+}
+
+$installedExe = Join-Path $InstallDir 'pos-store-server.exe'
+$launcher = Join-Path $InstallDir 'start-store-server.ps1'
+$launcherContent = @"
+`$ErrorActionPreference = 'Stop'
+if (-not `$env:POS_STORE_BIND) { `$env:POS_STORE_BIND = '127.0.0.1:8765' }
+if (-not `$env:POS_STORE_DATA_DIR) { `$env:POS_STORE_DATA_DIR = '$DataDir' }
+if (-not `$env:POS_STORE_APP_ROLE) { `$env:POS_STORE_APP_ROLE = '$AppRole' }
+& '$installedExe'
+"@
+Set-Content -Path $launcher -Value $launcherContent -Encoding UTF8
+
+if ($DatabaseUrl -and $MigrationDatabaseUrl) {
+    Write-Host "Running local PostgreSQL migrations (--migrate-only)..."
+    $env:POS_STORE_DATABASE_URL = $DatabaseUrl
+    $env:POS_STORE_MIGRATION_DATABASE_URL = $MigrationDatabaseUrl
+    $env:POS_STORE_DATA_DIR = $DataDir
+    $env:POS_STORE_APP_ROLE = $AppRole
+    & $installedExe --migrate-only
+    if ($LASTEXITCODE -ne 0) {
+        throw "PostgreSQL migration failed with exit code $LASTEXITCODE"
+    }
+}
+
+$action = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$launcher`""
+& schtasks.exe /Create /TN $taskName /SC ONLOGON /TR $action /F
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not register the store-server logon task (exit code $LASTEXITCODE)."
+}
+
+Write-Host "POS Store Server installed to: $InstallDir"
+Write-Host "Data directory: $DataDir"
+Write-Host "Scheduled task: $taskName"
+if (-not $DatabaseUrl) {
+    Write-Host "Set POS_STORE_DATABASE_URL and POS_STORE_MIGRATION_DATABASE_URL in user environment before starting."
+}

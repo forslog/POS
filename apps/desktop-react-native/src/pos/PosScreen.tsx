@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   AuthenticatedActor,
   DeviceCredentials,
+  PrinterTarget,
   ProductWithStockDto,
   RegisterOverviewReply,
   ReturnRecordDto,
@@ -11,6 +12,11 @@ import {
   storeApi,
 } from '../api/storeApi';
 import { actorHasPermission } from '../auth/LocalAuthPanel';
+import {
+  extractScanIdentifiers,
+  resolveScannedProduct,
+  shouldIgnoreDuplicateScanBurst,
+} from '../utils/scanner';
 
 type Props = {
   sessionToken: string;
@@ -57,9 +63,18 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [returnReason, setReturnReason] = useState('Retour client en caisse');
   const [returnCondition, setReturnCondition] = useState<'resellable' | 'damaged'>('resellable');
 
+  const [printerMode, setPrinterMode] = useState<'windows_spooler' | 'tcp'>('windows_spooler');
+  const [printerHost, setPrinterHost] = useState('192.168.1.50');
+  const [printerPort, setPrinterPort] = useState('9100');
+  const [windowsPrinterName, setWindowsPrinterName] = useState('');
+  const [paperWidth, setPaperWidth] = useState<32 | 42 | 48>(42);
+  const [openDrawer, setOpenDrawer] = useState(false);
+  const [receiptPreviewText, setReceiptPreviewText] = useState('');
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const lastScanRef = useRef<{ code: string; atMs: number } | null>(null);
 
   const canRefund = actorHasPermission(actor, orgId, storeId, 'sales.refund');
   const canDiscount = actorHasPermission(actor, orgId, storeId, 'discount.apply');
@@ -157,12 +172,31 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   }
 
   async function handleScanBarcode() {
-    const code = scanInput.trim();
-    if (!code) return;
+    const raw = scanInput.trim();
+    if (!raw) return;
+    const nowMs = Date.now();
+    if (shouldIgnoreDuplicateScanBurst(lastScanRef.current, raw, nowMs)) {
+      setScanInput('');
+      setMessage('Double scan matériel ignoré (< 120 ms).');
+      return;
+    }
+    lastScanRef.current = { code: raw.toLowerCase(), atMs: nowMs };
+
+    const localMatch = resolveScannedProduct(products, raw);
+    if (localMatch) {
+      addProductToCart(localMatch);
+      setScanInput('');
+      setError('');
+      setMessage(`${localMatch.name} ajouté au panier.`);
+      return;
+    }
+
+    const identifiers = extractScanIdentifiers(raw);
+    const lookupCode = identifiers.at(-1) ?? raw;
     setBusy(true);
     setError('');
     try {
-      const found = await storeApi.scanProduct(sessionToken, device, storeId, code);
+      const found = await storeApi.scanProduct(sessionToken, device, storeId, lookupCode);
       addProductToCart(found);
       setScanInput('');
       setMessage(`${found.name} ajouté au panier.`);
@@ -246,16 +280,111 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     }
   }
 
+  function currentPrinterTarget(): PrinterTarget {
+    if (printerMode === 'tcp') {
+      return {
+        kind: 'tcp',
+        host: printerHost.trim(),
+        port: Number.parseInt(printerPort, 10) || 9100,
+      };
+    }
+    return { kind: 'windows_spooler', printer_name: windowsPrinterName.trim() };
+  }
+
+  async function handlePreviewReceipt(saleId: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const preview = await storeApi.getSaleReceiptPreview(
+        sessionToken,
+        device,
+        storeId,
+        saleId,
+        paperWidth,
+      );
+      setReceiptPreviewText(preview.receipt_text);
+      setMessage(`Aperçu ESC/POS prêt (${preview.sale.receiptNumber}).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Aperçu ticket impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePrintSale(saleId: string) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await storeApi.printSaleReceipt(sessionToken, device, storeId, {
+        sale_id: saleId,
+        target: currentPrinterTarget(),
+        paper_width: paperWidth,
+        open_drawer: openDrawer,
+      });
+      setReceiptPreviewText(res.receipt_text);
+      setMessage(`Ticket imprimé (${res.bytes_sent} octets ESC/POS).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impression du ticket impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePrintZReport(sessionId: string) {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await storeApi.printZReport(sessionToken, device, storeId, {
+        session_id: sessionId,
+        target: currentPrinterTarget(),
+        paper_width: paperWidth,
+      });
+      setReceiptPreviewText(res.receipt_text);
+      setMessage(`Rapport Z imprimé (${res.bytes_sent} octets ESC/POS).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Impression rapport Z impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePrintTest() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await storeApi.printTestTicket(sessionToken, device, storeId, {
+        target: currentPrinterTarget(),
+        paper_width: paperWidth,
+        open_drawer: openDrawer,
+      });
+      setReceiptPreviewText(res.receipt_text);
+      setMessage(`Test imprimante envoyé (${res.bytes_sent} octets).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Test imprimante échoué.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return products.slice(0, 12);
+    const identifiers = extractScanIdentifiers(searchQuery).map((id) => id.toLowerCase());
     return products
-      .filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
-          p.barcode.toLowerCase().includes(q),
-      )
+      .filter((p) => {
+        const nameLower = p.name.toLowerCase();
+        const skuLower = p.sku.toLowerCase();
+        const barcodeLower = p.barcode.toLowerCase();
+        return (
+          nameLower.includes(q) ||
+          skuLower.includes(q) ||
+          barcodeLower.includes(q) ||
+          identifiers.some((id) => id === barcodeLower || id === skuLower || id === p.id.toLowerCase())
+        );
+      })
       .slice(0, 12);
   }, [products, searchQuery]);
 
@@ -316,6 +445,13 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
               Espèces attendues : {formatDzd(lastZReport.expected_cash_minor)} · Écart :{' '}
               {formatDzd(lastZReport.variance_minor)}
             </Text>
+            <Pressable
+              onPress={() => void handlePrintZReport(lastZReport.session_id)}
+              disabled={busy}
+              style={[styles.smallBtn, { marginTop: 8, alignSelf: 'flex-start' }]}
+            >
+              <Text style={styles.smallBtnText}>Imprimer le rapport Z</Text>
+            </Pressable>
           </View>
         ) : null}
 
@@ -461,8 +597,100 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
             Sous-total : {formatDzd(lastSale.subtotalMinor)} · Remise : {formatDzd(lastSale.discountMinor)} · Total TTC :{' '}
             {formatDzd(lastSale.totalMinor)}
           </Text>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => void handlePreviewReceipt(lastSale.id)}
+              disabled={busy}
+              style={styles.secondaryBtn}
+            >
+              <Text style={styles.secondaryBtnText}>Aperçu ticket ESC/POS</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handlePrintSale(lastSale.id)}
+              disabled={busy}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>Imprimer le ticket</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
+
+      <View style={styles.panel}>
+        <Text style={styles.title}>Imprimante thermique ESC/POS & tiroir-caisse</Text>
+        <View style={styles.chipGrid}>
+          <Pressable
+            onPress={() => setPrinterMode('windows_spooler')}
+            style={[styles.methodChip, printerMode === 'windows_spooler' && styles.methodChipActive]}
+          >
+            <Text style={printerMode === 'windows_spooler' ? styles.methodActiveText : styles.methodText}>
+              Imprimante Windows (USB / Spooler)
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setPrinterMode('tcp')}
+            style={[styles.methodChip, printerMode === 'tcp' && styles.methodChipActive]}
+          >
+            <Text style={printerMode === 'tcp' ? styles.methodActiveText : styles.methodText}>
+              Imprimante réseau TCP (port 9100)
+            </Text>
+          </Pressable>
+          {([32, 42, 48] as const).map((w) => (
+            <Pressable
+              key={w}
+              onPress={() => setPaperWidth(w)}
+              style={[styles.methodChip, paperWidth === w && styles.methodChipActive]}
+            >
+              <Text style={paperWidth === w ? styles.methodActiveText : styles.methodText}>
+                {w} col. ({w === 32 ? '58 mm' : '80 mm'})
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable
+            onPress={() => setOpenDrawer((v) => !v)}
+            style={[styles.methodChip, openDrawer && styles.methodChipActive]}
+          >
+            <Text style={openDrawer ? styles.methodActiveText : styles.methodText}>
+              {openDrawer ? 'Tiroir-caisse : Ouvrir' : 'Tiroir-caisse : Fermé'}
+            </Text>
+          </Pressable>
+        </View>
+        {printerMode === 'windows_spooler' ? (
+          <TextInput
+            value={windowsPrinterName}
+            onChangeText={setWindowsPrinterName}
+            placeholder="Nom imprimante Windows (vide = imprimante par défaut)"
+            style={styles.input}
+          />
+        ) : (
+          <View style={styles.row}>
+            <TextInput
+              value={printerHost}
+              onChangeText={setPrinterHost}
+              placeholder="Hôte / IP (ex: 192.168.1.50)"
+              style={[styles.input, styles.flex1]}
+            />
+            <TextInput
+              value={printerPort}
+              onChangeText={setPrinterPort}
+              keyboardType="numeric"
+              placeholder="Port (9100)"
+              style={[styles.input, { width: 110 }]}
+            />
+          </View>
+        )}
+        <Pressable onPress={() => void handlePrintTest()} disabled={busy} style={styles.secondaryBtn}>
+          <Text style={styles.secondaryBtnText}>Imprimer un ticket test</Text>
+        </Pressable>
+        {receiptPreviewText ? (
+          <View style={[styles.highlightBox, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}>
+            <Text style={styles.subTitle}>Aperçu ticket thermique</Text>
+            <Text style={{ fontFamily: 'monospace', fontSize: 12, color: '#0f172a' }}>
+              {receiptPreviewText}
+            </Text>
+          </View>
+        ) : null}
+      </View>
 
       <View style={styles.panel}>
         <Text style={styles.title}>Ventes récentes & retours</Text>
@@ -496,22 +724,38 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
                 {sale.finalizedAt} · {sale.cashierName} · {sale.lines.length} ligne(s)
               </Text>
             </View>
-            {canRefund ? (
+            <View style={styles.row}>
               <Pressable
-                onPress={() => {
-                  if (returnSaleId === sale.id) {
-                    void handleCreateFullReturn(sale);
-                  } else {
-                    setReturnSaleId(sale.id);
-                  }
-                }}
+                onPress={() => void handlePreviewReceipt(sale.id)}
+                disabled={busy}
                 style={styles.smallBtn}
               >
-                <Text style={styles.smallBtnText}>
-                  {returnSaleId === sale.id ? 'Confirmer retour total' : 'Retour'}
-                </Text>
+                <Text style={styles.smallBtnText}>Aperçu</Text>
               </Pressable>
-            ) : null}
+              <Pressable
+                onPress={() => void handlePrintSale(sale.id)}
+                disabled={busy}
+                style={styles.smallBtn}
+              >
+                <Text style={styles.smallBtnText}>Imprimer</Text>
+              </Pressable>
+              {canRefund ? (
+                <Pressable
+                  onPress={() => {
+                    if (returnSaleId === sale.id) {
+                      void handleCreateFullReturn(sale);
+                    } else {
+                      setReturnSaleId(sale.id);
+                    }
+                  }}
+                  style={styles.smallBtn}
+                >
+                  <Text style={styles.smallBtnText}>
+                    {returnSaleId === sale.id ? 'Confirmer retour total' : 'Retour'}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         ))}
 

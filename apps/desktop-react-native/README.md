@@ -41,45 +41,38 @@ Le script `windows:init` génère le dossier `windows/` et la solution native Vi
 
 Base locale par défaut : `http://127.0.0.1:8765`.
 
-| Méthode | Route | Usage |
-|---|---|---|
-| GET | `/health` | Santé du service |
-| GET | `/ready` | Disponibilité PostgreSQL |
-| GET | `/api/v1/demo/status` | État de la Démo |
-| POST | `/api/v1/demo/start` | Démarrage persistant de la Démo |
+Le client typé (`src/api/storeApi.ts`) et les écrans RNW (`src/auth/`, `src/pos/`, `src/catalog/`, `src/stock/`, `src/orders/`, `src/reports/`, `src/signage/`) consomment notamment :
 
-Le client typé se trouve dans `src/api/storeApi.ts`. Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mutation fictive n'est effectuée. Le module `apps/store-server/src/license.rs` vérifie des paquets signés, mais il n'est pas encore raccordé aux routes serveur : il ne constitue pas une activation utilisable.
+| Domaine | Routes principales | Usage |
+|---|---|---|
+| Système & licence | `/health`, `/ready`, `/api/v1/installation/status`, `/api/v1/demo/*`, `/api/v1/license/*`, `/api/v1/devices*` | Santé, PostgreSQL, essai Démo, activation Ed25519 QR/PIN, appairage poste |
+| Auth & sauvegarde | `/api/v1/auth/*`, `/api/v1/recovery/{export,verify,restore}` | Sessions locales Argon2id, RBAC, import/export de récupération |
+| Caisse & impression | `/api/v1/stores/{store_id}/register*`, `/sales*`, `/returns`, `/printers/{print-sale,print-z-report,test}` | Ouverture/clôture Z, ventes, retours, aperçu et impression ESC/POS + tiroir RJ11 |
+| Catalogue & stock | `/api/v1/stores/{store_id}/products*`, `/stock*`, `/stock-counts*`, `/suppliers`, `/purchase-orders*` | Scan QR/code-barres, catalogue, mouvements, inventaires, fournisseurs et achats |
+| Commandes & sync | `/api/v1/stores/{store_id}/{delivery-zones,orders,cod}/*`, `/api/v1/sync/outbox*` | Livraisons, COD, outbox et acquittement durable |
+| Affichage dynamique | `/api/v1/signage/{config,audit,monitors,media/*}` | Multi-écrans, campagnes planifiées et audit |
+
+Les réponses d'erreur HTTP sont remontées à l'interface ; aucune vente ou mutation fictive n'est effectuée.
 
 ## État fonctionnel
 
-- [x] Shell React Native et navigation initiale.
-- [x] Configuration app, Metro, Babel, TypeScript et RNW CLI.
-- [x] Client API typé pour les routes existantes.
-- [x] Santé, readiness et consultation/démarrage Démo.
-- [x] Compte à rebours Démo dans l'en-tête, actualisé chaque seconde.
-- [x] Projet natif `windows/` généré et compilé en Release sur Windows CI.
-- [ ] Pairing, authentification et permissions.
-- [ ] Écran QR/PIN et activation commerciale (backend d'émission/vérification non livré).
-- [x] Accueil de première installation, Contact et À propos (coordonnées de support à configurer).
-- [x] Contrôle automatique du serveur local au premier lancement et démarrage de l'essai depuis l'accueil.
-- [ ] Import/export de récupération des données (y compris après expiration).
-- [ ] Ouverture/reprise/clôture de caisse.
-- [ ] Scan, panier, ventes, paiements et tickets.
-- [ ] Catalogue, stock et inventaires.
-- [ ] Commandes, livraisons, retours et remboursements.
-- [ ] Achats, rapports et exports.
-- [ ] Périphériques : imprimantes, scanners, tiroir-caisse.
-- [ ] API LAN TLS, sessions multipostes et synchronisation.
-- [ ] Migration Android vers React Native et partage des écrans.
-- [ ] Recette métier, sécurité, accessibilité et release Windows.
+- [x] Shell React Native, navigation par rôles et compte à rebours Démo.
+- [x] Configuration app, Metro, Babel, TypeScript strict et RNW CLI.
+- [x] Client API typé complet (`src/api/storeApi.ts`) + analyseur QR/code-barres & anti-rebond HID (`src/utils/scanner.ts`).
+- [x] Santé, readiness PostgreSQL, consultation/démarrage Démo, activation Ed25519 QR/PIN et sauvegarde/restauration locale.
+- [x] Appairage des postes, authentification locale Argon2id et permissions RBAC.
+- [x] Parcours Caisse (`PosScreen`), Catalogue (`CatalogScreen`), Stock/Achats/Inventaires (`StockScreen`), Commandes/COD (`OrdersScreen`), Rapports/Outbox (`ReportsScreen`) et Affichage (`SignageScreen`).
+- [x] Impression thermique ESC/POS (TCP réseau & spooler Windows RAW) + impulsion tiroir-caisse.
+- [x] Projet natif `windows/` généré et compilé en Release + MSIX non signé sur Windows CI.
+- [ ] Recette matérielle réelle (imprimantes, tiroir RJ11, douchettes HID, multi-écrans) — `BLOCKED_EXTERNAL`.
+- [ ] API LAN TLS multiposte et migration Android vers React Native (`docs/PERIPHERALS_AND_ANDROID_RN_PLAN.md`).
+- [ ] Signature Authenticode MSIX/EXE et recette d'installation/mise à jour sur machine Windows vierge.
 
 ## Limite importante
 
-Le serveur Rust actuel expose seulement les routes listées ci-dessus et écoute sur loopback. Il n'expose pas encore d'API transactionnelle de caisse/stock. Les rubriques de navigation sont donc des espaces de migration, pas des écrans métier terminés. L'ancien client egui est abandonné et supprimé des pipelines. React Native Windows est la seule cible graphique Windows ; aucune interface WebView n'est admise.
-
+Le serveur Rust écoute volontairement sur loopback (`127.0.0.1`) tant que le TLS LAN et le transport chiffré multiposte ne sont pas livrés. L'ancien client egui est abandonné et supprimé des pipelines. React Native Windows est la seule cible graphique Windows ; aucune interface WebView n'est admise.
 
 ## Validation de livraison Windows
 
-La CI valide la compilation Release et publie l'exécutable RNW ainsi qu'un paquet MSIX **non signé** construit depuis le projet `.wapproj` généré par RNW. Le paquet non signé valide la chaîne de packaging, mais n'est pas une release distribuable : il faut encore signer avec le certificat éditeur de production, vérifier l'identité Publisher du manifeste, tester l'installation/mise à jour/désinstallation sur une machine Windows propre et publier les dépendances nécessaires. Ne jamais distribuer le certificat temporaire ou un paquet non signé.
+La CI valide la compilation Release et publie l'exécutable RNW ainsi qu'un paquet MSIX **non signé** construit depuis le projet `.wapproj` généré par RNW, ainsi que l'exécutable `pos-store-server.exe` et ses scripts d'installation (`apps/store-server/install-windows.ps1`). Pour une distribution commerciale signée, configurer `WINDOWS_CERT_PFX_BASE64` et `WINDOWS_CERT_PASSWORD` dans les secrets de release, puis exécuter la recette d'installation/mise à jour/désinstallation et la recette matérielle sur un poste Windows propre.
 
-Le vérificateur Ed25519 présent dans le serveur n'est pas encore appelé par la gate métier. L'activation commerciale QR/PIN reste indisponible tant que le challenge à usage unique, l'émission distante, la persistance sûre, la révocation/grâce hors ligne et les routes client ne sont pas raccordés.

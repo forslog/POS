@@ -16,6 +16,7 @@ mod installation;
 mod license;
 mod orders;
 mod pos;
+mod printer;
 mod recovery;
 mod signage_media;
 mod sync;
@@ -46,6 +47,19 @@ pub(crate) struct SignageMonitorInfo {
     pub observed_at_unix_seconds: u64,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct SignageDisplayRuntimeStatus {
+    pub display_id: String,
+    pub state: String,
+    pub current_media_sha: Option<String>,
+    pub last_error: Option<String>,
+    #[serde(default)]
+    pub observed_at_unix_seconds: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct SignageActor(pub String);
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) pool: PgPool,
@@ -54,6 +68,7 @@ pub(crate) struct AppState {
     installation: Arc<installation::InstallationIdentity>,
     license: Arc<Mutex<license::LicenseRuntime>>,
     signage_monitors: Arc<Mutex<Vec<SignageMonitorInfo>>>,
+    signage_statuses: Arc<Mutex<Vec<SignageDisplayRuntimeStatus>>>,
     admin_token: Arc<Option<String>>,
 }
 
@@ -673,6 +688,102 @@ async fn local_admin_gate(
     next.run(request).await
 }
 
+async fn signage_access_gate(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let supplied_admin = request
+        .headers()
+        .get("x-pos-admin-token")
+        .and_then(|value| value.to_str().ok());
+    if let Some(candidate) = supplied_admin {
+        let Some(expected) = state.admin_token.as_deref() else {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Administration locale verrouillée : POS_LOCAL_ADMIN_TOKEN n'est pas configuré",
+            )
+                .into_response();
+        };
+        if !constant_time_token_eq(expected, candidate) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                "Jeton administrateur local refusé",
+            )
+                .into_response();
+        }
+        request
+            .extensions_mut()
+            .insert(SignageActor("local_admin_token".to_string()));
+        return next.run(request).await;
+    }
+
+    let device_id = request
+        .headers()
+        .get("x-pos-device-id")
+        .and_then(|v| v.to_str().ok());
+    let device_token = request
+        .headers()
+        .get("x-pos-device-token")
+        .and_then(|v| v.to_str().ok());
+    let session_token = auth::extract_session_token(request.headers()).map(str::to_string);
+
+    if let (Some(dev_id), Some(dev_tok), Some(sess_tok)) = (device_id, device_token, session_token) {
+        let authorized_device = match state.devices.lock().await.authorize(dev_id, dev_tok).await {
+            Ok(ok) => ok,
+            Err(_) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Registre des postes indisponible",
+                )
+                    .into_response()
+            }
+        };
+        if !authorized_device {
+            return (
+                StatusCode::UNAUTHORIZED,
+                "Poste POS non autorisé ou révoqué",
+            )
+                .into_response();
+        }
+        let actor = match auth::load_actor_by_token(&state.pool, &sess_tok).await {
+            Ok(actor) => actor,
+            Err(resp) => return resp,
+        };
+        if actor.must_change_password {
+            return (
+                StatusCode::FORBIDDEN,
+                "Changement du mot de passe initial requis avant de gérer l'affichage",
+            )
+                .into_response();
+        }
+        if !actor.has_any_org_permission(pos_core::types::Permission::StoreManage) {
+            return (
+                StatusCode::FORBIDDEN,
+                "Permission store.manage requise pour gérer l'affichage dynamique",
+            )
+                .into_response();
+        }
+        let label = format!("user:{}", actor.username);
+        request.extensions_mut().insert(SignageActor(label));
+        return next.run(request).await;
+    }
+
+    if state.admin_token.is_none() {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Administration signage verrouillée : configurez POS_LOCAL_ADMIN_TOKEN ou connectez un poste appairé avec store.manage",
+        )
+            .into_response();
+    }
+
+    (
+        StatusCode::UNAUTHORIZED,
+        "Authentification administrateur ou session store.manage requise",
+    )
+        .into_response()
+}
+
 async fn demo_status(State(state): State<AppState>) -> Json<DemoStatusResponse> {
     Json(state.demo.lock().await.status())
 }
@@ -776,9 +887,9 @@ struct SignageConfigUpdate {
 }
 
 #[derive(Serialize)]
-struct SignageConfigSnapshot {
-    revision: i64,
-    config: pos_signage::SignageConfig,
+pub(crate) struct SignageConfigSnapshot {
+    pub revision: i64,
+    pub config: pos_signage::SignageConfig,
 }
 
 #[derive(Serialize)]
@@ -786,6 +897,7 @@ struct SignageAuditEntry {
     id: i64,
     action: String,
     config_revision: i64,
+    actor_id: String,
     details: serde_json::Value,
     occurred_at: String,
 }
@@ -822,6 +934,7 @@ async fn get_signage_config(
 
 async fn update_signage_config(
     State(state): State<AppState>,
+    Extension(SignageActor(actor_id)): Extension<SignageActor>,
     Json(input): Json<SignageConfigUpdate>,
 ) -> Result<Json<SignageConfigSnapshot>, (StatusCode, String)> {
     if input.expected_revision < 0 {
@@ -892,9 +1005,10 @@ async fn update_signage_config(
         "media_count": input.config.media.len()
     });
     sqlx::query(
-        "INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ('config_updated', $1, 'local_admin_token', $2)",
+        "INSERT INTO pos_signage_audit (action, config_revision, actor_id, details) VALUES ('config_updated', $1, $2, $3)",
     )
     .bind(revision)
+    .bind(&actor_id)
     .bind(details)
     .execute(&mut *transaction)
     .await
@@ -920,8 +1034,8 @@ async fn update_signage_config(
 async fn list_signage_audit(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<SignageAuditEntry>>, (StatusCode, String)> {
-    let rows = sqlx::query_as::<_, (i64, String, i64, serde_json::Value, String)>(
-        "SELECT id, action, config_revision, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM pos_signage_audit ORDER BY id DESC LIMIT 100",
+    let rows = sqlx::query_as::<_, (i64, String, i64, String, serde_json::Value, String)>(
+        "SELECT id, action, config_revision, actor_id, details, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM pos_signage_audit ORDER BY id DESC LIMIT 100",
     )
     .fetch_all(&state.pool)
     .await
@@ -937,8 +1051,9 @@ async fn list_signage_audit(
                 id: row.0,
                 action: row.1,
                 config_revision: row.2,
-                details: row.3,
-                occurred_at: row.4,
+                actor_id: row.3,
+                details: row.4,
+                occurred_at: row.5,
             })
             .collect(),
     ))
@@ -1037,6 +1152,22 @@ fn app(state: AppState) -> Router {
             get(pos::get_sale_receipt)
                 .patch(pos::reject_sale_mutation)
                 .delete(pos::reject_sale_mutation),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/sales/{sale_id}/receipt",
+            get(printer::get_sale_receipt_preview),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/printers/print-sale",
+            post(printer::print_sale_receipt),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/printers/print-z-report",
+            post(printer::print_z_report),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/printers/test",
+            post(printer::print_test_ticket),
         )
         .route(
             "/api/v1/stores/{store_id}/returns",
@@ -1138,11 +1269,29 @@ fn app(state: AppState) -> Router {
         )
         .route("/api/v1/signage/audit", get(list_signage_audit))
         .route("/api/v1/signage/monitors", get(signage_media::monitors))
+        .route("/api/v1/signage/status", get(signage_media::statuses))
+        .route("/api/v1/signage/simulate", post(signage_media::simulate))
+        .route(
+            "/api/v1/signage/release",
+            post(signage_media::release_screens),
+        )
         .route("/api/v1/signage/media/import", post(signage_media::import))
-        .route("/api/v1/signage/media/{sha}", get(signage_media::file))
+        .route(
+            "/api/v1/signage/media/upload",
+            post(signage_media::upload)
+                .layer(axum::extract::DefaultBodyLimit::max(36 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/signage/media/purge",
+            post(signage_media::purge_cache),
+        )
+        .route(
+            "/api/v1/signage/media/{sha}",
+            get(signage_media::file).delete(signage_media::remove_media),
+        )
         .route_layer(middleware::from_fn_with_state(
-            Arc::clone(&state.admin_token),
-            local_admin_gate,
+            state.clone(),
+            signage_access_gate,
         ));
 
     let device_admin_routes = Router::new()
@@ -1180,6 +1329,10 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/signage/player/monitors",
             post(signage_media::update_monitors),
+        )
+        .route(
+            "/api/v1/signage/player/status",
+            post(signage_media::update_status),
         )
         .route(
             "/api/v1/signage/player/media/{sha}",
@@ -1262,6 +1415,7 @@ async fn main() -> anyhow::Result<()> {
             installation: Arc::clone(&installation),
             license: Arc::clone(&license),
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
+            signage_statuses: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(config.admin_token.clone()),
         }),
     )
@@ -1436,6 +1590,7 @@ mod tests {
             installation,
             license,
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
+            signage_statuses: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(admin_token),
         })
     }
@@ -1684,6 +1839,7 @@ mod tests {
             installation,
             license,
             signage_monitors: Arc::new(Mutex::new(Vec::new())),
+            signage_statuses: Arc::new(Mutex::new(Vec::new())),
             admin_token: Arc::new(None),
         };
 
@@ -1816,5 +1972,213 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(license_status_resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn signage_admin_routes_fail_closed_and_accept_valid_admin_token() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let no_secret_app = test_app(None, "signage-no-secret").await;
+        let resp_503 = no_secret_app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/signage/monitors")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        let token = "0123456789abcdef0123456789abcdef";
+        let app = test_app(Some(token.to_string()), "signage-with-secret").await;
+        let resp_401 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/signage/monitors")
+                    .header("x-pos-admin-token", "invalid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_401.status(), StatusCode::UNAUTHORIZED);
+
+        let resp_ok = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/signage/monitors")
+                    .header("x-pos-admin-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_ok.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn signage_runtime_status_and_new_admin_routes_enforce_validation_and_auth() {
+        use axum::body::{to_bytes, Body};
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let token = "0123456789abcdef0123456789abcdef";
+        let app = test_app(Some(token.to_string()), "signage-status-routes").await;
+
+        let bad_status = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/signage/player/status")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"[{"display_id":"vitrine","state":"bogus_state","current_media_sha":null,"last_error":null}]"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_status.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let good_sha = "a".repeat(64);
+        let good_status = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/signage/player/status")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"[{{"display_id":"vitrine","state":"playing","current_media_sha":"{good_sha}","last_error":null}}]"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(good_status.status(), StatusCode::NO_CONTENT);
+
+        let read_status = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/signage/status")
+                    .header("x-pos-admin-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(read_status.status(), StatusCode::OK);
+        let status_body = to_bytes(read_status.into_body(), usize::MAX).await.unwrap();
+        let parsed: Vec<SignageDisplayRuntimeStatus> =
+            serde_json::from_slice(&status_body).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].display_id, "vitrine");
+        assert_eq!(parsed[0].state, "playing");
+
+        for (method, uri, body) in [
+            ("GET", "/api/v1/signage/status", ""),
+            ("POST", "/api/v1/signage/simulate", "{}"),
+            ("POST", "/api/v1/signage/release", ""),
+            (
+                "POST",
+                "/api/v1/signage/media/upload",
+                r#"{"filename":"a.png","data_base64":"AAAA"}"#,
+            ),
+            ("POST", "/api/v1/signage/media/purge", ""),
+            ("DELETE", "/api/v1/signage/media/promo.png", ""),
+        ] {
+            let mut req = Request::builder().method(method).uri(uri);
+            if !body.is_empty() {
+                req = req.header("content-type", "application/json");
+            }
+            let resp = app
+                .clone()
+                .oneshot(req.body(Body::from(body.to_string())).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                resp.status(),
+                StatusCode::UNAUTHORIZED,
+                "{method} {uri} must require signage admin/store.manage auth"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn business_printer_and_sync_routes_fail_closed_even_after_demo_starts() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use tower::ServiceExt;
+
+        let router = test_app(None, "printer-sync-fail-closed").await;
+        let demo_start_resp = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/demo/start")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(demo_start_resp.status(), StatusCode::OK);
+
+        let store_id = "00000000-0000-0000-0000-000000000001";
+        let sale_id = "00000000-0000-0000-0000-000000000002";
+        for (method, uri, body) in [
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/sales/{sale_id}/receipt"),
+                "",
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/printers/test"),
+                r#"{"target":{"kind":"tcp","host":"127.0.0.1","port":9100}}"#,
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/printers/print-sale"),
+                r#"{"sale_id":"00000000-0000-0000-0000-000000000002","target":{"kind":"tcp","host":"127.0.0.1","port":9100}}"#,
+            ),
+            (
+                "POST",
+                format!("/api/v1/stores/{store_id}/printers/print-z-report"),
+                r#"{"session_id":"00000000-0000-0000-0000-000000000003","target":{"kind":"tcp","host":"127.0.0.1","port":9100}}"#,
+            ),
+            (
+                "GET",
+                "/api/v1/sync/outbox?organization_id=00000000-0000-0000-0000-000000000001".to_string(),
+                "",
+            ),
+            (
+                "POST",
+                "/api/v1/sync/outbox/ack".to_string(),
+                r#"{"organization_id":"00000000-0000-0000-0000-000000000001","event_id":"00000000-0000-0000-0000-000000000004","result":"acked","remote_receipt_id":"rcp-1"}"#,
+            ),
+            ("GET", format!("/api/v1/stores/{store_id}/orders"), ""),
+        ] {
+            let mut req = Request::builder().method(method).uri(uri.as_str());
+            if !body.is_empty() {
+                req = req.header("content-type", "application/json");
+            }
+            let response = router
+                .clone()
+                .oneshot(req.body(Body::from(body.to_string())).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::UNAUTHORIZED,
+                "{method} {uri} must reject unauthenticated device/session callers even when demo is active"
+            );
+        }
     }
 }

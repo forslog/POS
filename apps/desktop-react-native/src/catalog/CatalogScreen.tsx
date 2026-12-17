@@ -7,6 +7,7 @@ import {
   storeApi,
 } from '../api/storeApi';
 import { actorHasPermission } from '../auth/LocalAuthPanel';
+import { extractScanIdentifiers } from '../utils/scanner';
 
 type Props = {
   sessionToken: string;
@@ -49,7 +50,9 @@ export function CatalogScreen({ sessionToken, device, orgId, storeId, actor }: P
     setBusy(true);
     setError('');
     try {
-      const list = await storeApi.listProducts(sessionToken, device, storeId, search);
+      const identifiers = extractScanIdentifiers(search);
+      const effectiveSearch = identifiers.length > 1 ? (identifiers.at(-1) ?? search) : search;
+      const list = await storeApi.listProducts(sessionToken, device, storeId, effectiveSearch);
       setProducts(list);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement catalogue impossible.');

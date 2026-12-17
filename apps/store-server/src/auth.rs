@@ -238,7 +238,7 @@ fn api_error(status: StatusCode, code: &'static str, message: &'static str) -> R
         .into_response()
 }
 
-async fn load_actor_by_token(pool: &PgPool, token: &str) -> Result<AuthenticatedActor, Response> {
+pub(crate) async fn load_actor_by_token(pool: &PgPool, token: &str) -> Result<AuthenticatedActor, Response> {
     let row = sqlx::query_as::<
         _,
         (

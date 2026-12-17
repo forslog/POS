@@ -262,9 +262,138 @@ jobs:
           path: release-artifacts/*.zip
           if-no-files-found: error
 
+  build-store-server:
+    name: Build Windows Store Server (Rust + migrations + installer)
+    needs: build-web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Stamp release version
+        env:
+          APP_VERSION: ${{ needs.build-web.outputs.version }}
+        run: node scripts/set-release-version.mjs
+      - name: Test and build release store-server
+        shell: pwsh
+        run: |
+          cargo test --manifest-path apps/store-server/Cargo.toml
+          cargo build --manifest-path apps/store-server/Cargo.toml --release
+          $exe = 'apps/store-server/target/release/pos-store-server.exe'
+          if (!(Test-Path $exe)) { throw "pos-store-server.exe was not built." }
+          $outDir = 'store-server-out'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          Copy-Item $exe "$outDir/pos-store-server.exe"
+          Copy-Item apps/store-server/migrations "$outDir/migrations" -Recurse
+          Copy-Item apps/store-server/install-windows.ps1 "$outDir/install-windows.ps1"
+          Copy-Item apps/store-server/uninstall-windows.ps1 "$outDir/uninstall-windows.ps1"
+          Copy-Item apps/store-server/README.md "$outDir/README.md"
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          Compress-Archive -Path "$outDir/*" -DestinationPath "release-artifacts/pos-store-server-${{ needs.build-web.outputs.version }}-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-server-win-x64
+          path: release-artifacts/*.zip
+          if-no-files-found: error
+
+  build-windows-rnw:
+    name: Build Windows POS desktop (React Native for Windows + MSIX)
+    needs: build-web
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop-react-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stamp release version
+        working-directory: .
+        env:
+          APP_VERSION: ${{ needs.build-web.outputs.version }}
+        run: node scripts/set-release-version.mjs
+      - name: Install RNW dependencies and typecheck
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+      - name: Generate and retarget Windows project
+        shell: pwsh
+        run: |
+          npm run windows:init
+          $includeRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Include'
+          $libRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
+          $sdk = Get-ChildItem $includeRoot -Directory |
+            Where-Object { $_.Name -like '10.0.*' -and (Test-Path (Join-Path (Join-Path $libRoot $_.Name) 'um/x64')) } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+          if (-not $sdk) { throw "No complete Windows 10 SDK found under $includeRoot" }
+          $sdkVersion = $sdk.Name
+          $files = Get-ChildItem windows -Recurse -File |
+            Where-Object { $_.Extension -in '.vcxproj', '.wapproj', '.props', '.targets' }
+          foreach ($file in $files) {
+            $source = Get-Content $file.FullName -Raw
+            $pattern = '<WindowsTargetPlatformVersion(?:\s+[^>]*)?>.*?</WindowsTargetPlatformVersion>'
+            $updated = [regex]::Replace(
+              $source,
+              $pattern,
+              [System.Text.RegularExpressions.MatchEvaluator]{
+                param($match)
+                $openTag = [regex]::Match($match.Value, '^<WindowsTargetPlatformVersion(?:\s+[^>]*)?>').Value
+                return $openTag + $sdkVersion + '</WindowsTargetPlatformVersion>'
+              },
+              [System.Text.RegularExpressions.RegexOptions]::Singleline
+            )
+            if ($updated -ne $source) {
+              Set-Content -Path $file.FullName -Value $updated -NoNewline
+            }
+          }
+      - name: Build native Release and MSIX package
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          npx react-native run-windows --release --no-packager --no-deploy
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsInstall = & $vswhere -latest -products '*' -property installationPath
+          $msbuild = Join-Path $vsInstall 'MSBuild/Current/Bin/MSBuild.exe'
+          $solution = (Get-ChildItem windows -Recurse -Filter '*.sln' | Select-Object -First 1).FullName
+          $msixDir = Join-Path $env:GITHUB_WORKSPACE 'windows-msix-release'
+          New-Item -ItemType Directory -Force -Path $msixDir | Out-Null
+
+          $signArgs = @('/p:AppxPackageSigningEnabled=false')
+          $certPath = $null
+          if ($env:WINDOWS_CERT_PFX_BASE64 -and $env:WINDOWS_CERT_PASSWORD) {
+            $certPath = Join-Path $env:RUNNER_TEMP 'pos-windows-signing.pfx'
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            $signArgs = @(
+              '/p:AppxPackageSigningEnabled=true',
+              "/p:PackageCertificateKeyFile=$certPath",
+              "/p:PackageCertificatePassword=$env:WINDOWS_CERT_PASSWORD"
+            )
+          }
+          try {
+            & $msbuild $solution /m /restore /p:Configuration=Release /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly @signArgs "/p:AppxPackageDir=$msixDir\\\\"
+            if ($LASTEXITCODE -ne 0) { throw "MSIX packaging failed ($LASTEXITCODE)" }
+          } finally {
+            if ($certPath -and (Test-Path $certPath)) { Remove-Item $certPath -Force }
+          }
+          $bundleDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-bundle'
+          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+          Get-ChildItem $msixDir -Recurse -File -Filter '*.msix' | Copy-Item -Destination $bundleDir -Force
+          if (!(Get-ChildItem $bundleDir -Filter '*.msix')) { throw 'No .msix produced.' }
+          $outZipDir = Join-Path $env:GITHUB_WORKSPACE 'release-rnw-artifacts'
+          New-Item -ItemType Directory -Force -Path $outZipDir | Out-Null
+          Compress-Archive -Path "$bundleDir/*" -DestinationPath "$outZipDir/pos-windows-rnw-${{ needs.build-web.outputs.version }}-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-rnw-msix
+          path: release-rnw-artifacts/*.zip
+          if-no-files-found: error
+
   publish-github-release:
     name: Publish versioned GitHub Release
-    needs: [build-web, build-android-apk, build-signage-player]
+    needs: [build-web, build-android-apk, build-signage-player, build-store-server, build-windows-rnw]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -11,6 +11,7 @@ import {
   storeApi,
 } from '../api/storeApi';
 import { actorHasPermission } from '../auth/LocalAuthPanel';
+import { extractScanIdentifiers, resolveScannedProduct, shouldIgnoreDuplicateScanBurst } from '../utils/scanner';
 
 type Props = {
   sessionToken: string;
@@ -44,6 +45,8 @@ export function StockScreen({ sessionToken, device, orgId, storeId, actor }: Pro
   const [poProductId, setPoProductId] = useState('');
   const [poQty, setPoQty] = useState('10');
   const [poCostDzd, setPoCostDzd] = useState('100');
+  const [scanCode, setScanCode] = useState('');
+  const [lastScan, setLastScan] = useState<{ code: string; atMs: number } | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -218,12 +221,48 @@ export function StockScreen({ sessionToken, device, orgId, storeId, actor }: Pro
     }
   }
 
+  async function handleStockScan() {
+    const raw = scanCode.trim();
+    if (!raw) return;
+    const nowMs = Date.now();
+    if (shouldIgnoreDuplicateScanBurst(lastScan, raw, nowMs)) {
+      setScanCode('');
+      return;
+    }
+    setLastScan({ code: raw.toLowerCase(), atMs: nowMs });
+    const identifiers = extractScanIdentifiers(raw);
+    const lookupCode = identifiers.at(-1) ?? raw;
+    setError('');
+    try {
+      const scanned = await storeApi.scanProduct(sessionToken, device, storeId, lookupCode);
+      const localMatch = resolveScannedProduct([scanned], raw) ?? scanned;
+      setSelectedProductId(localMatch.id);
+      setPoProductId(localMatch.id);
+      setScanCode('');
+      setMessage(`Article sélectionné par scan : ${localMatch.name} (${localMatch.sku}).`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Code scanné introuvable en stock.');
+    }
+  }
+
   const activeCount = counts.find((c) => c.status === 'in_progress') ?? null;
 
   return (
     <View>
       <View style={styles.panel}>
         <Text style={styles.title}>Niveaux de stock & ajustement manuel</Text>
+        <View style={styles.row}>
+          <TextInput
+            value={scanCode}
+            onChangeText={setScanCode}
+            onSubmitEditing={() => void handleStockScan()}
+            placeholder="Scanner un code-barres, SKU ou QR…"
+            style={[styles.input, styles.flex1]}
+          />
+          <Pressable onPress={() => void handleStockScan()} disabled={busy} style={styles.secondaryBtn}>
+            <Text style={styles.secondaryBtnText}>Cibler l'article</Text>
+          </Pressable>
+        </View>
         <View style={styles.chipRow}>
           {balances.slice(0, 12).map((b) => (
             <Pressable

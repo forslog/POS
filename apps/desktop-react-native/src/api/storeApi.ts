@@ -143,7 +143,80 @@ export type SignageMonitor = {
   primary: boolean;
   observed_at_unix_seconds: number;
 };
+export type SignageRuntimeState =
+  | 'unassigned'
+  | 'ready'
+  | 'idle'
+  | 'playing'
+  | 'paused'
+  | 'display_missing'
+  | 'media_missing'
+  | 'decoder_error'
+  | 'stopping'
+  | 'stopped'
+  | 'degraded';
+export type SignageRuntimeStatus = {
+  display_id: string;
+  state: SignageRuntimeState;
+  current_media_sha: string | null;
+  last_error: string | null;
+  observed_at_unix_seconds: number;
+};
+export type SignageDisplaySimulation = {
+  display_id: string;
+  display_label: string;
+  display_enabled: boolean;
+  selected_playlist_id: string | null;
+  selected_campaign_id: string | null;
+  overlapping_campaign_ids: string[];
+  reason: string;
+};
+export type SignageSimulationReply = {
+  unix_seconds: number;
+  weekday: number;
+  second_of_day: number;
+  timezone: string;
+  displays: SignageDisplaySimulation[];
+};
 export type SignageSnapshot = { revision: number; config: SignageConfig };
+export type UploadSignageMediaReply = {
+  added: boolean;
+  asset: SignageConfig['media'][number];
+  snapshot: SignageSnapshot;
+};
+export type PurgeSignageCacheReply = {
+  removed_media_count: number;
+  removed_files_count: number;
+  snapshot: SignageSnapshot;
+};
+export type SignageAuditEntry = {
+  id: number;
+  action: string;
+  config_revision: number;
+  actor_id: string;
+  details: Record<string, unknown>;
+  occurred_at: string;
+};
+export type SignageAuth =
+  | string
+  | { adminToken?: string; sessionToken?: string; device?: DeviceCredentials | null };
+
+export type PrinterTarget =
+  | { kind: 'tcp'; host: string; port: number }
+  | { kind: 'windows_spooler'; printer_name: string };
+
+export type ReceiptPreviewReply = {
+  store_name: string;
+  sale: SaleDto;
+  receipt_text: string;
+  escpos_base64: string;
+};
+
+export type PrintReply = {
+  printed: boolean;
+  bytes_sent: number;
+  receipt_text: string;
+};
 
 export type StaffRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'courier';
 
@@ -626,6 +699,19 @@ export class StoreApi {
     };
   }
 
+  private signageHeaders(auth: SignageAuth, extra?: Record<string, string>): Record<string, string> {
+    if (typeof auth === 'string') {
+      return { 'x-pos-admin-token': auth, ...extra };
+    }
+    if (auth.adminToken?.trim()) {
+      return { 'x-pos-admin-token': auth.adminToken.trim(), ...extra };
+    }
+    if (auth.sessionToken && auth.device) {
+      return this.businessHeaders(auth.sessionToken, auth.device, extra);
+    }
+    return { ...extra };
+  }
+
   health(): Promise<HealthResponse> {
     return this.request('/health');
   }
@@ -954,6 +1040,71 @@ export class StoreApi {
     },
   ): Promise<ReturnRecordDto> {
     return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/returns`, {
+      method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getSaleReceiptPreview(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    saleId: string,
+    width = 42,
+  ): Promise<ReceiptPreviewReply> {
+    return this.request(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/sales/${encodeURIComponent(saleId)}/receipt?width=${width}`,
+      { headers: this.businessHeaders(sessionToken, device) },
+    );
+  }
+
+  printSaleReceipt(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: {
+      sale_id: string;
+      target: PrinterTarget;
+      paper_width?: number;
+      open_drawer?: boolean;
+    },
+  ): Promise<PrintReply> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/printers/print-sale`, {
+      method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  printZReport(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: {
+      session_id: string;
+      target: PrinterTarget;
+      paper_width?: number;
+    },
+  ): Promise<PrintReply> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/printers/print-z-report`, {
+      method: 'POST',
+      headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  printTestTicket(
+    sessionToken: string,
+    device: DeviceCredentials,
+    storeId: string,
+    payload: {
+      target: PrinterTarget;
+      paper_width?: number;
+      open_drawer?: boolean;
+    },
+  ): Promise<PrintReply> {
+    return this.request(`/api/v1/stores/${encodeURIComponent(storeId)}/printers/test`, {
       method: 'POST',
       headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -1318,28 +1469,79 @@ export class StoreApi {
     });
   }
 
-  signageConfig(token: string): Promise<SignageSnapshot> {
-    return this.request('/api/v1/signage/config', { headers: { 'x-pos-admin-token': token } });
+  signageConfig(auth: SignageAuth): Promise<SignageSnapshot> {
+    return this.request('/api/v1/signage/config', { headers: this.signageHeaders(auth) });
   }
 
-  signageMonitors(token: string): Promise<SignageMonitor[]> {
-    return this.request('/api/v1/signage/monitors', { headers: { 'x-pos-admin-token': token } });
+  signageMonitors(auth: SignageAuth): Promise<SignageMonitor[]> {
+    return this.request('/api/v1/signage/monitors', { headers: this.signageHeaders(auth) });
   }
 
-  saveSignageConfig(token: string, revision: number, config: SignageConfig): Promise<SignageSnapshot> {
+  signageRuntimeStatus(auth: SignageAuth): Promise<SignageRuntimeStatus[]> {
+    return this.request('/api/v1/signage/status', { headers: this.signageHeaders(auth) });
+  }
+
+  signageAudit(auth: SignageAuth): Promise<SignageAuditEntry[]> {
+    return this.request('/api/v1/signage/audit', { headers: this.signageHeaders(auth) });
+  }
+
+  saveSignageConfig(auth: SignageAuth, revision: number, config: SignageConfig): Promise<SignageSnapshot> {
     return this.request('/api/v1/signage/config', {
       method: 'PUT',
-      headers: { 'x-pos-admin-token': token, 'Content-Type': 'application/json' },
+      headers: this.signageHeaders(auth, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ expected_revision: revision, config }),
     });
   }
 
-  importSignageMedia(token: string): Promise<number> {
-    return this.request('/api/v1/signage/media/import', { method: 'POST', headers: { 'x-pos-admin-token': token } });
+  simulateSignage(
+    auth: SignageAuth,
+    payload: { timestamp_unix?: number; config?: SignageConfig } = {},
+  ): Promise<SignageSimulationReply> {
+    return this.request('/api/v1/signage/simulate', {
+      method: 'POST',
+      headers: this.signageHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
   }
 
-  signageMediaSource(token: string, sha: string) {
-    return { uri: `${this.baseUrl}/api/v1/signage/media/${sha}`, headers: { 'x-pos-admin-token': token } };
+  releaseSignageScreens(auth: SignageAuth): Promise<SignageSnapshot> {
+    return this.request('/api/v1/signage/release', {
+      method: 'POST',
+      headers: this.signageHeaders(auth),
+    });
+  }
+
+  importSignageMedia(auth: SignageAuth): Promise<number> {
+    return this.request('/api/v1/signage/media/import', { method: 'POST', headers: this.signageHeaders(auth) });
+  }
+
+  uploadSignageMedia(
+    auth: SignageAuth,
+    payload: { filename: string; data_base64: string; duration_seconds?: number },
+  ): Promise<UploadSignageMediaReply> {
+    return this.request('/api/v1/signage/media/upload', {
+      method: 'POST',
+      headers: this.signageHeaders(auth, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteSignageMedia(auth: SignageAuth, mediaId: string): Promise<SignageSnapshot> {
+    return this.request(`/api/v1/signage/media/${encodeURIComponent(mediaId)}`, {
+      method: 'DELETE',
+      headers: this.signageHeaders(auth),
+    });
+  }
+
+  purgeSignageCache(auth: SignageAuth): Promise<PurgeSignageCacheReply> {
+    return this.request('/api/v1/signage/media/purge', {
+      method: 'POST',
+      headers: this.signageHeaders(auth),
+    });
+  }
+
+  signageMediaSource(auth: SignageAuth, sha: string) {
+    return { uri: `${this.baseUrl}/api/v1/signage/media/${sha}`, headers: this.signageHeaders(auth) };
   }
 }
 

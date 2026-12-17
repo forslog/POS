@@ -56,7 +56,26 @@ static class PlayerLog
 
 static class Server
 {
-    static readonly HttpClient Http = new() { BaseAddress = new Uri("http://127.0.0.1:8765/api/v1/signage/player/"), Timeout = TimeSpan.FromMinutes(5) };
+    static Uri ResolveLoopbackBaseUri()
+    {
+        var raw = Environment.GetEnvironmentVariable("POS_SIGNAGE_SERVER_URL");
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return new Uri("http://127.0.0.1:8765/api/v1/signage/player/");
+        }
+        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var parsed) ||
+            parsed.Scheme != Uri.UriSchemeHttp ||
+            !parsed.IsLoopback)
+        {
+            throw new InvalidOperationException("POS_SIGNAGE_SERVER_URL must be a loopback http:// URL.");
+        }
+        var baseUrl = parsed.AbsoluteUri.TrimEnd('/');
+        return baseUrl.EndsWith("/api/v1/signage/player", StringComparison.OrdinalIgnoreCase)
+            ? new Uri(baseUrl + "/")
+            : new Uri(baseUrl + "/api/v1/signage/player/");
+    }
+
+    static readonly HttpClient Http = new() { BaseAddress = ResolveLoopbackBaseUri(), Timeout = TimeSpan.FromMinutes(5) };
     static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Forslog", "POS", "signage");
     static readonly string Cache = Path.Combine(Root, "cache");
     static readonly string StateCache = Path.Combine(Root, "state");
@@ -156,6 +175,14 @@ static class Server
         response.EnsureSuccessStatusCode();
     }
 
+    public static async Task PublishStatus(string json)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var body = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await Http.PostAsync("status", body, timeout.Token);
+        response.EnsureSuccessStatusCode();
+    }
+
     public static BitmapImage Picture(string path)
     {
         var image = new BitmapImage();
@@ -175,6 +202,9 @@ sealed class PlayerWindow : Window
     string state = "", itemSignature = "";
     int index = -1, generation;
     public System.Drawing.Rectangle ScreenBounds { get; }
+    public string RuntimeState { get; private set; } = "idle";
+    public string? CurrentMediaSha { get; private set; }
+    public string? LastError { get; private set; }
 
     public PlayerWindow(System.Drawing.Rectangle bounds)
     {
@@ -224,26 +254,52 @@ sealed class PlayerWindow : Window
     async void Next()
     {
         wait.Stop(); var mine = ++generation;
-        if (now.ValueKind != JsonValueKind.Object || now.GetProperty("items").GetArrayLength() == 0) { media.Children.Clear(); return; }
+        if (now.ValueKind != JsonValueKind.Object || now.GetProperty("items").GetArrayLength() == 0) {
+            media.Children.Clear();
+            RuntimeState = "idle";
+            CurrentMediaSha = null;
+            LastError = null;
+            return;
+        }
         var list = now.GetProperty("items"); var count = list.GetArrayLength();
-        if (!now.GetProperty("repeat").GetBoolean() && index >= count - 1) return;
+        if (!now.GetProperty("repeat").GetBoolean() && index >= count - 1) {
+            RuntimeState = "stopped";
+            return;
+        }
         index = now.GetProperty("shuffle").GetBoolean() && count > 1 ? (index + 1 + Random.Shared.Next(count - 1)) % count : (index + 1) % count;
         var item = list[index]; var video = item.GetProperty("kind").GetString() == "video";
+        var sha = item.GetProperty("sha").GetString()!;
         var fit = now.GetProperty("fit").GetString() switch { "cover" => Stretch.UniformToFill, "stretch" => Stretch.Fill, _ => Stretch.Uniform };
         try {
-            var path = await Server.Media(item.GetProperty("sha").GetString()!, video);
+            var path = await Server.Media(sha, video);
             if (mine != generation || !IsVisible) return;
             media.Children.Clear();
             if (video) {
                 var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Stop, IsMuted = !now.GetProperty("audio_enabled").GetBoolean() || now.GetProperty("muted").GetBoolean(), Stretch = fit, Source = new Uri(path) };
                 element.MediaEnded += (_, _) => { if (mine == generation) Next(); };
-                element.MediaFailed += (_, _) => { if (mine == generation) Retry(3); };
+                element.MediaFailed += (_, args) => {
+                    RuntimeState = "decoder_error";
+                    LastError = args.ErrorException?.Message ?? "MediaElement decode failed";
+                    if (mine == generation) Retry(3);
+                };
                 Reveal(element); element.Play();
+                RuntimeState = "playing";
+                CurrentMediaSha = sha;
+                LastError = null;
             } else {
                 Reveal(new Image { Source = Server.Picture(path), Stretch = fit });
+                RuntimeState = "playing";
+                CurrentMediaSha = sha;
+                LastError = null;
                 Retry(Math.Clamp(item.GetProperty("seconds").GetInt32(), 1, 86400));
             }
-        } catch (Exception error) { PlayerLog.Write(error.ToString()); if (mine == generation) Retry(3); }
+        } catch (Exception error) {
+            PlayerLog.Write(error.ToString());
+            RuntimeState = error is HttpRequestException or FileNotFoundException ? "media_missing" : "decoder_error";
+            CurrentMediaSha = sha;
+            LastError = error.Message;
+            if (mine == generation) Retry(3);
+        }
     }
 
     async void DrawBanners()
@@ -424,11 +480,18 @@ static class Program
         }
         var wanted = new HashSet<string>();
         var claimedDeviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var runtimeStatuses = new List<object>();
         foreach (var display in (await Server.Json("screens")).EnumerateArray()) {
             var id = display.GetProperty("id").GetString()!;
             var screen = Find(display.GetProperty("selector"), monitorPaths, claimedDeviceNames);
             if (screen is null) {
                 PlayerLog.Write($"Signage display '{id}' is unavailable or conflicts with another assignment; assignment remains stored.");
+                runtimeStatuses.Add(new {
+                    display_id = id,
+                    state = "display_missing",
+                    current_media_sha = (string?)null,
+                    last_error = "Monitor non détecté ou déjà affecté",
+                });
                 continue;
             }
             claimedDeviceNames.Add(screen.DeviceName);
@@ -436,8 +499,19 @@ static class Program
             if (Windows.TryGetValue(id, out var window) && window.ScreenBounds != screen.Bounds) { window.Close(); Windows.Remove(id); }
             if (!Windows.TryGetValue(id, out window)) { window = Windows[id] = new PlayerWindow(screen.Bounds); window.Show(); }
             window.Apply(await Server.Json("now?screen=" + Uri.EscapeDataString(id)));
+            runtimeStatuses.Add(new {
+                display_id = id,
+                state = window.RuntimeState,
+                current_media_sha = window.CurrentMediaSha,
+                last_error = window.LastError,
+            });
         }
         foreach (var id in Windows.Keys.Except(wanted).ToList()) { Windows[id].Close(); Windows.Remove(id); }
+        try {
+            await Server.PublishStatus(System.Text.Json.JsonSerializer.Serialize(runtimeStatuses));
+        } catch (Exception error) {
+            PlayerLog.Write("Could not publish signage runtime status: " + error);
+        }
     }
     [STAThread]
     static void Main()

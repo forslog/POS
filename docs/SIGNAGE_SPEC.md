@@ -127,28 +127,23 @@ Le superviseur redémarre un player isolé avec backoff ; il ne redémarre jamai
 
 ## 11. État d'implémentation et critères de clôture
 
-- **M0 — Contrat et domaine :** modèles, validation, sélection déterministe des campagnes et tests Rust présents.
-- **M1 — Moteur de règles :** sélection campagne/playlist côté Rust et tests unitaires présents ; l'intégration complète de toutes les règles temporelles reste à éprouver sur des fuseaux et changements d'heure réels.
-- **M2 — Persistance et API locale :** configuration JSONB PostgreSQL, révision optimiste, audit, routes de lecture/écriture et import média présents. La migration `20261216190000_digital_signage_config.sql` doit encore être appliquée et vérifiée dans l'installation cible ; le serveur ne l'applique pas automatiquement.
-- **M3 — Découverte native :** DisplayConfig résout les noms GDI vers les chemins périphériques stables ; le player publie l'inventaire Windows au store-server local, qui l'expose à la console via une route admin protégée. RNW affiche les moniteurs détectés et permet d'affecter une playlist par chemin périphérique stable. Le player évite les doubles affectations et filtre l'inventaire après expiration du heartbeat. Il reste à exposer les détails EDID/DPI/orientation, les états runtime et à réaliser la recette hot-plug.
-- **M4 — Player natif :** processus WPF .NET 8 séparé, fenêtres sans bordure par écran, images, MP4 via MediaElement, transitions fade, cache local SHA-256, bannières et journal borné. Le préflight Media Foundation, les codecs garantis, le préchargement, le fallback de décodage et l'isolation des décodeurs restent à faire.
-- **M5 — Console RNW :** édition des playlists, ordre, durée, répétition, shuffle, affectations génériques primary/secondary, inventaire des moniteurs Windows et affectation par chemin physique, médiathèque locale et éditeur de bannières présents. Les campagnes/calendrier, la simulation, les états détaillés, la supervision et les diagnostics d'installation restent à développer.
-- **M6 — Offline et synchronisation :** cache média local content-addressed avec vérification SHA-256 et snapshots JSON atomiques du dernier état écran/playlist présents ; le player peut redémarrer hors ligne avec le dernier état connu. La synchronisation Supabase Storage/PostgreSQL, le pinning, les quotas LRU, le préchargement transactionnel et les politiques de reprise restent à implémenter.
-- **M7 — Packaging et recette :** ZIP WPF autonome, scripts d'installation/désinstallation par utilisateur, tâche planifiée au logon, raccourci d'arrêt global Ctrl+Shift+F12 et journal local ajoutés. Ce paquet n'est pas intégré à l'installateur POS ; aucun binaire n'est signé Authenticode ; la migration et la recette matérielle ne sont pas réalisées.
+- **M0 — Contrat et domaine :** modèles, validation, simulation de planning par écran avec détection des chevauchements (`simulate_at`), inventaire des médias orphelins (`unreferenced_media_ids`), sélection déterministe des campagnes et tests Rust présents.
+- **M1 — Moteur de règles :** sélection campagne/playlist et simulation temporelle côté Rust avec tests unitaires présents ; l'intégration complète reste à éprouver sur des changements d'heure réels dans PostgreSQL.
+- **M2 — Persistance et API locale :** configuration JSONB PostgreSQL, révision optimiste, audit, routes de lecture/écriture, simulation (`/api/v1/signage/simulate`), arrêt d'urgence (`/api/v1/signage/release`), télémétrie runtime (`/api/v1/signage/status` et `/api/v1/signage/player/status`), import dossier, téléversement HTTP base64 (`/api/v1/signage/media/upload`), suppression protégée (`/api/v1/signage/media/{sha}`) et purge du cache orphelin (`/api/v1/signage/media/purge`) présents. La migration `20261216190000_digital_signage_config.sql` doit être appliquée dans l'installation cible via `--migrate`.
+- **M3 — Découverte native :** DisplayConfig résout les noms GDI vers les chemins périphériques stables ; le player publie l'inventaire Windows et l'état runtime par écran (`playing`, `idle`, `display_missing`, `media_missing`, `decoder_error`, `stopped`) au store-server local, qui les expose à la console via des routes protégées par `signage_access_gate`. RNW affiche l'état temps réel par écran et permet d'affecter une playlist par chemin périphérique stable. Il reste à exposer les détails EDID/DPI/orientation et à réaliser la recette hot-plug matérielle.
+- **M4 — Player natif :** processus WPF .NET 8 séparé, fenêtres sans bordure par écran, images, MP4 via MediaElement, transitions fade, cache local SHA-256, bannières, publication d'état temps réel et journal borné. Le préflight Media Foundation, les codecs garantis, le préchargement multi-items et l'isolation des décodeurs restent à finaliser/valider sur Windows.
+- **M5 — Console RNW :** édition complète des playlists, campagnes (édition nom/priorité/playlist/dates/écrans ciblés/multi-fenêtres hebdomadaires), simulation avant publication avec alertes de chevauchement, arrêt d'urgence « Libérer les écrans » avec confirmation, supervision runtime par écran, téléversement HTTP base64, suppression protégée et purge du cache orphelin présents.
+- **M6 — Offline et synchronisation :** cache média local content-addressed avec vérification SHA-256, purge sûre des orphelins (`MediaCache::purge_unreferenced` et `purge_cache_files`) et snapshots JSON atomiques du dernier état écran/playlist présents ; le player peut redémarrer hors ligne avec le dernier état connu. La synchronisation Supabase Storage/PostgreSQL, le pinning explicite et les quotas LRU restent à raccorder pour la distribution cloud.
+- **M7 — Packaging et recette :** ZIP WPF autonome, scripts d'installation/désinstallation par utilisateur, tâche planifiée au logon, raccourci d'arrêt global Ctrl+Shift+F12 et journal local ajoutés. Ce paquet reste à intégrer à l'installateur global POS, à signer Authenticode et à valider en recette multi-écrans physique.
 
 ### Bloqueurs avant statut production
 
-1. Migration PostgreSQL appliquée et vérifiée sur un environnement d'installation propre, sans modifier les données existantes.
-2. Inventaire Windows exposé à la console RNW : chemin stable, nom convivial, résolution, orientation, DPI, état connecté/déconnecté.
-3. Affectations par écran avec prévention des doublons, protection de l'écran caisse et simulation avant publication.
-4. Gestion hot-plug événementielle ou polling robuste avec anti-flap et états runtime observables.
-5. Préflight de codec/format/durée, Media Foundation, préchargement, fallback, récupération après crash.
-6. Synchronisation Supabase des configurations et objets, cache offline épinglé, quota et nettoyage sûr.
-7. Intégration du player au cycle de vie et au packaging POS, avec installation, mise à jour, démarrage et arrêt coordonnés.
-8. Signature Authenticode et chaîne de confiance de l'installateur.
-9. Tests automatisés supplémentaires, installation sur poste propre et recette avec 1, 2, 3 et au moins 4 écrans physiques ou virtuels contrôlés.
-10. Vérification des permissions locales et des rôles Owner/Admin sur toutes les opérations de configuration et de publication.
+1. Migration PostgreSQL appliquée et vérifiée sur un environnement d'installation propre.
+2. Détails EDID/DPI/orientation étendus sur l'inventaire Windows et recette hot-plug sur postes multi-écrans réels.
+3. Préflight de codec/format/durée Media Foundation et isolation complète de récupération après crash décodeur.
+4. Synchronisation Supabase Storage/PostgreSQL des médias distants et quotas LRU automatiques.
+5. Intégration du player à l'installateur POS, signature Authenticode et recette physique avec 1, 2, 3 et 4 écrans.
 
-**Statut actuel :** `NATIVE_PLAYER_AND_LOCAL_PLAYLISTS_IMPLEMENTED / WINDOWS_BUILD_PENDING / NOT_PRODUCTION_READY`.
+**Statut actuel :** `SIGNAGE_MULTI_SCREEN_CONSOLE_AND_API_COMPLETED / CARGO_AND_MSBUILD_CI_PENDING / HARDWARE_E2E_BLOCKED_EXTERNAL`.
 
-La compilation d'un ZIP autonome ne prouve ni le bon fonctionnement des codecs sur les postes clients, ni la fiabilité du hot-plug, ni l'intégration avec l'installateur POS. Aucun test matériel n'est revendiqué tant qu'il n'a pas été exécuté et documenté.
+Aucune recette matérielle multi-écrans ni validation de codecs sur poste Windows cible n'est revendiquée tant que les builds CI Rust/MSBuild et tests terrain n'ont pas été exécutés.

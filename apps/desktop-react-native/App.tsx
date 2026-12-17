@@ -265,7 +265,11 @@ export default function App() {
           </View>
         </View>
 
-        <SignageScreen visible={active === 'affichage'} />
+        <SignageScreen
+          visible={active === 'affichage'}
+          sessionToken={sessionToken}
+          device={deviceCredentials}
+        />
         <ScrollView style={[styles.content, active === 'affichage' && styles.hidden]} contentContainerStyle={styles.contentInner}>
           <Text style={styles.eyebrow}>{active === 'accueil' ? 'BIENVENUE' : 'POINT DE VENTE'}</Text>
           <Text style={styles.heading}>{current.label}</Text>

@@ -173,10 +173,21 @@ pub struct ScheduleMoment {
     pub second_of_day: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaybackSelection {
     pub playlist_id: String,
     pub campaign_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplaySimulation {
+    pub display_id: String,
+    pub display_label: String,
+    pub display_enabled: bool,
+    pub selected_playlist_id: Option<String>,
+    pub selected_campaign_id: Option<String>,
+    pub overlapping_campaign_ids: Vec<String>,
+    pub reason: String,
 }
 
 impl SignageConfig {
@@ -367,6 +378,113 @@ impl SignageConfig {
                 playlist_id: id.clone(),
                 campaign_id: None,
             })
+    }
+
+    /// Simulates schedule selection across every display at `moment`, reporting
+    /// any lower-priority overlapping eligible campaigns for pre-publish review.
+    pub fn simulate_at(&self, moment: &ScheduleMoment) -> Vec<DisplaySimulation> {
+        self.displays
+            .iter()
+            .map(|display| {
+                if !self.enabled {
+                    return DisplaySimulation {
+                        display_id: display.id.clone(),
+                        display_label: display.label.clone(),
+                        display_enabled: display.enabled,
+                        selected_playlist_id: None,
+                        selected_campaign_id: None,
+                        overlapping_campaign_ids: vec![],
+                        reason: "signage_disabled".into(),
+                    };
+                }
+                if !display.enabled {
+                    return DisplaySimulation {
+                        display_id: display.id.clone(),
+                        display_label: display.label.clone(),
+                        display_enabled: false,
+                        selected_playlist_id: None,
+                        selected_campaign_id: None,
+                        overlapping_campaign_ids: vec![],
+                        reason: "display_disabled".into(),
+                    };
+                }
+
+                let mut eligible: Vec<&Campaign> = self
+                    .campaigns
+                    .iter()
+                    .filter(|c| c.enabled && campaign_is_active(c, moment))
+                    .filter(|c| {
+                        self.playlists
+                            .iter()
+                            .any(|p| p.id == c.playlist_id && p.enabled)
+                    })
+                    .filter(|c| {
+                        c.display_ids.is_empty()
+                            || c.display_ids.iter().any(|id| id == &display.id)
+                    })
+                    .collect();
+                eligible.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id)));
+
+                if let Some(winner) = eligible.first() {
+                    let overlaps = eligible.iter().skip(1).map(|c| c.id.clone()).collect();
+                    return DisplaySimulation {
+                        display_id: display.id.clone(),
+                        display_label: display.label.clone(),
+                        display_enabled: true,
+                        selected_playlist_id: Some(winner.playlist_id.clone()),
+                        selected_campaign_id: Some(winner.id.clone()),
+                        overlapping_campaign_ids: overlaps,
+                        reason: "campaign_active".into(),
+                    };
+                }
+
+                let fallback = display
+                    .playlist_id
+                    .as_ref()
+                    .or(self.default_playlist_id.as_ref())
+                    .filter(|id| {
+                        self.playlists
+                            .iter()
+                            .any(|playlist| playlist.id == **id && playlist.enabled)
+                    })
+                    .cloned();
+                let reason = if fallback.is_some() {
+                    "display_or_default_playlist"
+                } else {
+                    "no_active_playlist"
+                };
+
+                DisplaySimulation {
+                    display_id: display.id.clone(),
+                    display_label: display.label.clone(),
+                    display_enabled: true,
+                    selected_playlist_id: fallback,
+                    selected_campaign_id: None,
+                    overlapping_campaign_ids: vec![],
+                    reason: reason.into(),
+                }
+            })
+            .collect()
+    }
+
+    /// Returns media IDs that are not referenced by any playlist item or banner logo.
+    pub fn unreferenced_media_ids(&self) -> Vec<String> {
+        let mut referenced: HashSet<&str> = HashSet::new();
+        for playlist in &self.playlists {
+            for item in &playlist.items {
+                referenced.insert(item.media_id.as_str());
+            }
+            for banner in &playlist.banners {
+                if let Some(logo) = banner.logo_media_id.as_deref() {
+                    referenced.insert(logo);
+                }
+            }
+        }
+        self.media
+            .iter()
+            .filter(|m| !referenced.contains(m.id.as_str()))
+            .map(|m| m.id.clone())
+            .collect()
     }
 }
 
@@ -726,5 +844,36 @@ mod tests {
             config.validate(),
             Err(ConfigError::InvalidSchedule(_))
         ));
+    }
+
+    #[test]
+    fn simulation_reports_winning_and_overlapping_campaigns_and_unreferenced_media() {
+        let mut cfg = config();
+        cfg.campaigns.push(Campaign {
+            id: "low-prio".into(),
+            name: "Low Prio".into(),
+            priority: 5,
+            enabled: true,
+            starts_at_unix: None,
+            ends_at_unix: None,
+            windows: vec![],
+            display_ids: vec!["screen-1".into()],
+            playlist_id: "general".into(),
+        });
+        cfg.media.push(MediaAsset {
+            id: "unused-asset".into(),
+            kind: MediaKind::Image,
+            cache_key: "sha256/unused".into(),
+            content_sha256: "c".repeat(64),
+            mime_type: "image/png".into(),
+            duration_seconds: Some(10),
+            enabled: true,
+        });
+
+        let sim = cfg.simulate_at(&moment(200, 6, 43200));
+        let screen1 = sim.iter().find(|s| s.display_id == "screen-1").unwrap();
+        assert_eq!(screen1.selected_campaign_id.as_deref(), Some("weekend"));
+        assert_eq!(screen1.overlapping_campaign_ids, vec!["low-prio".to_string()]);
+        assert_eq!(cfg.unreferenced_media_ids(), vec!["unused-asset".to_string()]);
     }
 }
