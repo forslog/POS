@@ -760,6 +760,7 @@ export type OutboxEventDto = {
   last_error: string | null;
   occurred_at: string;
   available_at: string;
+  claim_token: string | null;
 };
 
 export type MarginReportDto = {
@@ -1957,6 +1958,7 @@ export class StoreApi {
     payload: {
       organization_id: string;
       event_id: string;
+      claim_token: string;
       result: 'acked' | 'conflict' | 'retry' | 'dead_letter';
       remote_receipt_id?: string;
       error_message?: string;
