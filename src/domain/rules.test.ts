@@ -17,6 +17,7 @@ import {
   reconcileCourierCash,
   resolveAssetUrl,
   resolveBrandLogoUrl,
+  isFounderBrandedShopName,
   resolveProductFromScan,
   recordCodCollection,
   removeCustomerAddress,
@@ -604,6 +605,15 @@ test('brand assets resolve consistently for root, GitHub Pages and relative depl
   assert.equal(resolveBrandLogoUrl(undefined, '/POS/'), '/POS/brand-logo.png');
   assert.equal(resolveBrandLogoUrl('/shop-logo.png', '/POS/'), '/POS/shop-logo.png');
   assert.equal(resolveBrandLogoUrl(undefined, '/POS/', 'brand-icon.png'), '/POS/brand-icon.png');
+});
+
+test('only Brico Yaïci is forced to the FORSLOG founder mark', () => {
+  assert.equal(isFounderBrandedShopName('Brico Yaïci'), true);
+  assert.equal(isFounderBrandedShopName('BRICO YAICI'), true);
+  assert.equal(isFounderBrandedShopName('  Brico   Yaïci  '), true);
+  assert.equal(isFounderBrandedShopName('Brico Yaïci Pro'), false);
+  assert.equal(isFounderBrandedShopName('Other Store'), false);
+  assert.equal(isFounderBrandedShopName(null), false);
 });
 
 test('Shop configuration panel enforces store.manage RBAC and blocks unsafe logo URLs', () => {
