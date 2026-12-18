@@ -12,6 +12,7 @@ pub struct MigrationStatus {
     pub applied_count: usize,
     pub expected_count: usize,
     pub pending_versions: Vec<i64>,
+    pub unknown_versions: Vec<i64>,
 }
 
 pub fn valid_sql_role_identifier(role: &str) -> bool {
@@ -102,6 +103,27 @@ pub async fn run_migrations(
     Ok(count)
 }
 
+fn migration_status(expected_versions: &[i64], applied_versions: &[i64]) -> MigrationStatus {
+    let expected_set: BTreeSet<i64> = expected_versions.iter().copied().collect();
+    let applied_set: BTreeSet<i64> = applied_versions.iter().copied().collect();
+    let pending_versions = expected_set
+        .difference(&applied_set)
+        .copied()
+        .collect::<Vec<_>>();
+    let unknown_versions = applied_set
+        .difference(&expected_set)
+        .copied()
+        .collect::<Vec<_>>();
+
+    MigrationStatus {
+        schema_ready: pending_versions.is_empty() && unknown_versions.is_empty(),
+        applied_count: expected_set.intersection(&applied_set).count(),
+        expected_count: expected_set.len(),
+        pending_versions,
+        unknown_versions,
+    }
+}
+
 pub async fn inspect_migrations(pool: &PgPool) -> MigrationStatus {
     let expected_versions: Vec<i64> = MIGRATOR.iter().map(|m| m.version).collect();
     let applied_rows = sqlx::query_scalar::<_, i64>(
@@ -111,25 +133,13 @@ pub async fn inspect_migrations(pool: &PgPool) -> MigrationStatus {
     .await;
 
     match applied_rows {
-        Ok(rows) => {
-            let applied_set: BTreeSet<i64> = rows.into_iter().collect();
-            let pending_versions: Vec<i64> = expected_versions
-                .iter()
-                .copied()
-                .filter(|v| !applied_set.contains(v))
-                .collect();
-            MigrationStatus {
-                schema_ready: pending_versions.is_empty(),
-                applied_count: expected_versions.len() - pending_versions.len(),
-                expected_count: expected_versions.len(),
-                pending_versions,
-            }
-        }
+        Ok(rows) => migration_status(&expected_versions, &rows),
         Err(_) => MigrationStatus {
             schema_ready: false,
             applied_count: 0,
             expected_count: expected_versions.len(),
             pending_versions: expected_versions,
+            unknown_versions: Vec::new(),
         },
     }
 }
@@ -137,6 +147,24 @@ pub async fn inspect_migrations(pool: &PgPool) -> MigrationStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migration_readiness_rejects_unknown_remote_versions() {
+        let status = migration_status(&[10, 20, 30], &[10, 20, 99]);
+        assert!(!status.schema_ready);
+        assert_eq!(status.applied_count, 2);
+        assert_eq!(status.pending_versions, vec![30]);
+        assert_eq!(status.unknown_versions, vec![99]);
+    }
+
+    #[test]
+    fn migration_readiness_accepts_only_an_exact_version_set() {
+        let status = migration_status(&[10, 20], &[20, 10, 20]);
+        assert!(status.schema_ready);
+        assert_eq!(status.applied_count, 2);
+        assert!(status.pending_versions.is_empty());
+        assert!(status.unknown_versions.is_empty());
+    }
 
     #[test]
     fn embedded_migrations_are_ordered_and_present() {
