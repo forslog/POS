@@ -40,6 +40,29 @@ pub fn validate_postgres_url(value: &str, label: &str) -> anyhow::Result<String>
     Ok(value.to_string())
 }
 
+pub fn postgres_url_target(value: &str) -> anyhow::Result<String> {
+    let after_scheme = value
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL has no scheme separator"))?;
+    let without_query = after_scheme.split('?').next().unwrap_or_default();
+    let (authority, database_path) = without_query
+        .split_once('/')
+        .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL must include a database name"))?;
+    let host = authority
+        .rsplit_once('@')
+        .map(|(_, host)| host)
+        .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL must include a host"))?;
+    if host.is_empty() || database_path.trim_matches('/').is_empty() {
+        anyhow::bail!("PostgreSQL URL must include a host and database name");
+    }
+    Ok(format!(
+        "{}{}",
+        host.to_ascii_lowercase(),
+        database_path.trim_end_matches('/')
+    ))
+}
+
 pub fn postgres_url_username(value: &str) -> anyhow::Result<&str> {
     let authority = value
         .split_once("://")
@@ -68,6 +91,11 @@ pub fn validate_migration_and_runtime_separation(
     {
         anyhow::bail!(
             "POS_STORE_MIGRATION_DATABASE_URL must use a dedicated migration login role distinct from POS_STORE_DATABASE_URL"
+        );
+    }
+    if postgres_url_target(migration_url)? != postgres_url_target(runtime_url)? {
+        anyhow::bail!(
+            "POS_STORE_MIGRATION_DATABASE_URL and POS_STORE_DATABASE_URL must target the same PostgreSQL host, port and database"
         );
     }
     Ok(())
@@ -249,6 +277,18 @@ mod tests {
         assert!(!valid_sql_role_identifier("PosApp"));
         assert!(!valid_sql_role_identifier("pos_app; DROP TABLE users;--"));
         assert!(!valid_sql_role_identifier("123role"));
+    }
+
+    #[test]
+    fn postgres_urls_must_target_the_same_database() {
+        let migration = "postgres://migrator:secret@db.example.test:5432/pos?sslmode=require";
+        let runtime = "postgres://runtime:secret@DB.EXAMPLE.TEST:5432/pos?sslmode=require";
+        assert!(validate_migration_and_runtime_separation(migration, runtime).is_ok());
+        assert!(validate_migration_and_runtime_separation(
+            migration,
+            "postgres://runtime:secret@db.example.test:5432/another_db"
+        )
+        .is_err());
     }
 
     #[test]
