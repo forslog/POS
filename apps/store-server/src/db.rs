@@ -132,18 +132,30 @@ pub async fn run_migrations(
         .await
         .context("Impossible de se connecter avec le rôle de migration PostgreSQL")?;
 
+    let role_exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
+    )
+    .bind(runtime_role)
+    .fetch_one(&pool)
+    .await
+    .context("Vérification de l'existence du rôle runtime PostgreSQL impossible")?;
+    if !role_exists {
+        let create_role_sql = format!(
+            "CREATE ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+        );
+        sqlx::raw_sql(sqlx::AssertSqlSafe(create_role_sql))
+            .execute(&pool)
+            .await
+            .context("Création du rôle runtime PostgreSQL impossible")?;
+    }
+
     let ensure_role_sql = format!(
-        "DO $ BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{runtime_role}') THEN
-                CREATE ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-            END IF;
-        END $;
-        ALTER ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+        "ALTER ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
     );
     sqlx::raw_sql(sqlx::AssertSqlSafe(ensure_role_sql))
         .execute(&pool)
         .await
-        .context("Vérification du rôle runtime PostgreSQL impossible")?;
+        .context("Durcissement du rôle runtime PostgreSQL impossible")?;
 
     let grant_schema_sql = format!("GRANT USAGE ON SCHEMA public TO {runtime_role};");
     sqlx::raw_sql(sqlx::AssertSqlSafe(grant_schema_sql))
