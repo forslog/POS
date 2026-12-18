@@ -67,6 +67,36 @@ jobs:
           POS_STORE_APP_ROLE: pos_app
           POS_STORE_DATA_DIR: ${{ runner.temp }}/pos-migration-test
         run: cargo run --manifest-path apps/store-server/Cargo.toml -- --migrate-only
+      - name: Verify durable ticket draft migration and runtime grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF to_regclass('public.pos_local_ticket_drafts') IS NULL THEN
+              RAISE EXCEPTION 'pos_local_ticket_drafts table was not created by the embedded migrations';
+            END IF;
+            IF NOT has_table_privilege('pos_app', 'public.pos_local_ticket_drafts', 'SELECT')
+              OR NOT has_table_privilege('pos_app', 'public.pos_local_ticket_drafts', 'INSERT')
+              OR NOT has_table_privilege('pos_app', 'public.pos_local_ticket_drafts', 'UPDATE')
+              OR NOT has_table_privilege('pos_app', 'public.pos_local_ticket_drafts', 'DELETE') THEN
+              RAISE EXCEPTION 'pos_app is missing one or more ticket draft table privileges';
+            END IF;
+            IF NOT pg_has_role('pos_runtime_login', 'pos_app', 'MEMBER') THEN
+              RAISE EXCEPTION 'runtime login was not granted membership in pos_app';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND tablename = 'pos_local_ticket_drafts'
+                AND indexname = 'idx_pos_local_ticket_drafts_owner'
+            ) THEN
+              RAISE EXCEPTION 'ticket draft owner index is missing';
+            END IF;
+          END
+          $;
+          SQL
       - name: Test outbox lease recovery and stale-claim fencing
         run: psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 -f apps/store-server/tests/outbox_claim_leases.sql
       - name: Verify least-privilege runtime login and readiness endpoint
