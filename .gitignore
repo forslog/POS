@@ -22,3 +22,16 @@ apps/*/target/
 # Playwright E2E artifacts
 test-results/
 playwright-report/
+
+# Web/PWA brand assets are generated from assets/forslog-logo.svg before dev/build.
+/public/apple-touch-icon.png
+/public/brand-icon.png
+/public/brand-logo.png
+/public/favicon-32x32.png
+/public/icon.svg
+/public/forslog-wordmark.svg
+/public/bricoyaici-logo.svg
+/public/pwa-192x192.png
+/public/pwa-512x512.png
+/public/pwa-maskable-512x512.png
+/public/windows-*.png

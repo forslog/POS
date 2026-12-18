@@ -34,7 +34,7 @@ const wordmarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 2
 
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(output, 'icon.svg'), iconSvg);
-fs.writeFileSync(path.join(output, 'bricoyaici-logo.svg'), wordmarkSvg);
+fs.writeFileSync(path.join(output, 'forslog-wordmark.svg'), wordmarkSvg);
 
 async function renderSvg(svg, name, width, height, background = { r: 255, g: 255, b: 255, alpha: 1 }) {
   const image = sharp(Buffer.from(svg)).resize(width, height, {
