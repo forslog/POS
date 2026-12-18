@@ -71,4 +71,12 @@ await renderIcon('pwa-192x192.png', 192);
 await renderIcon('pwa-512x512.png', 512);
 await renderIcon('pwa-maskable-512x512.png', 512, 340);
 
+// Exact Windows AppX logo dimensions; consumed by the RNW packaging workflow.
+await renderIcon('windows-square44.png', 88);
+await renderIcon('windows-square150.png', 300);
+await renderIcon('windows-lockscreen.png', 48);
+await renderIcon('windows-square44-24.png', 24);
+await renderIcon('windows-store-logo.png', 50);
+await renderSvg(wordmarkSvg, 'windows-wide310x150.png', 620, 300, { r: 255, g: 255, b: 255, alpha: 0 });
+
 console.log('Generated all Web/PWA brand assets from assets/forslog-logo.svg (founder mark).');

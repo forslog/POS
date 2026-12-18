@@ -348,6 +348,11 @@ jobs:
         with:
           name: store-server-win-x64
           path: store-server-artifact
+      - name: Download the matching Web/PWA bundle for founder branding
+        uses: actions/download-artifact@v4
+        with:
+          name: web-bundle
+          path: web-artifact
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -364,6 +369,46 @@ jobs:
         shell: pwsh
         run: |
           npm run windows:init
+
+          # Use the exact assets produced by the matching Web build; do not keep RNW template placeholders.
+          $webArchive = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'web-artifact') -Filter 'pos-web-*.zip' | Select-Object -First 1
+          if (-not $webArchive) { throw 'Matching Web/PWA ZIP is missing from the release artifacts.' }
+          $webDist = Join-Path $env:RUNNER_TEMP 'pos-web-brand-assets'
+          New-Item -ItemType Directory -Force -Path $webDist | Out-Null
+          Expand-Archive -LiteralPath $webArchive.FullName -DestinationPath $webDist -Force
+          $assetAnchor = Get-ChildItem windows -Recurse -File -Filter 'Square150x150Logo.scale-200.png' | Select-Object -First 1
+          if (-not $assetAnchor) { throw 'Generated RNW project has no AppX logo assets directory.' }
+          $assetDir = $assetAnchor.DirectoryName
+          $assetMap = @{
+            'Square44x44Logo.scale-200.png' = 'windows-square44.png'
+            'Square150x150Logo.scale-200.png' = 'windows-square150.png'
+            'LockScreenLogo.scale-200.png' = 'windows-lockscreen.png'
+            'Square44x44Logo.targetsize-24_altform-unplated.png' = 'windows-square44-24.png'
+            'StoreLogo.png' = 'windows-store-logo.png'
+            'Wide310x150Logo.scale-200.png' = 'windows-wide310x150.png'
+          }
+          foreach ($assetName in $assetMap.Keys) {
+            $assetSource = Join-Path $webDist $assetMap[$assetName]
+            if (-not (Test-Path $assetSource -PathType Leaf)) { throw "FORSLOG Windows logo source is missing: $assetSource" }
+            Copy-Item $assetSource (Join-Path $assetDir $assetName) -Force
+          }
+
+          Add-Type -AssemblyName System.Drawing
+          $brandBitmap = [System.Drawing.Bitmap]::FromFile((Join-Path $webDist 'brand-icon.png'))
+          $brandHandle = $brandBitmap.GetHicon()
+          $brandIcon = [System.Drawing.Icon]::FromHandle($brandHandle)
+          $founderIcon = Join-Path $env:RUNNER_TEMP 'forslog.ico'
+          $iconStream = [System.IO.File]::Create($founderIcon)
+          try { $brandIcon.Save($iconStream) } finally {
+            $iconStream.Dispose()
+            $brandIcon.Dispose()
+            $brandBitmap.Dispose()
+          }
+          Get-ChildItem windows -Recurse -File -Filter '*.ico' | ForEach-Object {
+            Copy-Item $founderIcon $_.FullName -Force
+          }
+          Write-Host 'FORSLOG founder icon applied to generated Windows AppX and native icon resources.'
+
           $includeRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Include'
           $libRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
           $sdk = Get-ChildItem $includeRoot -Directory |
@@ -475,6 +520,9 @@ jobs:
             if ($candidates.Count -eq 1) { $appExe = $candidates[0].FullName }
           }
           if (!(Test-Path $appExe)) { throw 'Unpackaged RNW executable was not produced.' }
+          $founderIcon = Join-Path $env:RUNNER_TEMP 'forslog.ico'
+          if (!(Test-Path $founderIcon -PathType Leaf)) { throw 'FORSLOG founder installer icon was not generated.' }
+          Copy-Item $founderIcon (Join-Path $unpackagedDir 'forslog.ico') -Force
           if ((Get-ChildItem $unpackagedDir -Recurse -File | Measure-Object).Count -lt 2) {
             throw 'Unpackaged output is incomplete: expected executable plus runtime dependencies.'
           }
@@ -488,6 +536,7 @@ jobs:
           $env:POS_APP_VERSION = $appVersion
           $env:POS_SOURCE_DIR = $unpackagedDir
           $env:POS_OUTPUT_DIR = $outZipDir
+          $env:POS_ICON_FILE = Join-Path $unpackagedDir 'forslog.ico'
           & $iscc (Join-Path $env:GITHUB_WORKSPACE 'installer/windows-pos.iss')
           if ($LASTEXITCODE -ne 0) { throw "Windows installer compilation failed ($LASTEXITCODE)" }
 

@@ -1,6 +1,7 @@
 #define AppVersion GetEnv("POS_APP_VERSION")
 #define SourceDir GetEnv("POS_SOURCE_DIR")
 #define OutputDir GetEnv("POS_OUTPUT_DIR")
+#define IconFile GetEnv("POS_ICON_FILE")
 
 [Setup]
 AppId={{7E4C08E1-64C9-4B86-9B5B-9B2C8A5F6E13}
@@ -17,7 +18,8 @@ OutputBaseFilename=POS-Setup-v{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\ForslogPOSWindows.exe
+SetupIconFile={#IconFile}
+UninstallDisplayIcon={app}\forslog.ico
 DisableProgramGroupPage=yes
 
 [Tasks]
