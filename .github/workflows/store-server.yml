@@ -67,6 +67,8 @@ jobs:
           POS_STORE_APP_ROLE: pos_app
           POS_STORE_DATA_DIR: ${{ runner.temp }}/pos-migration-test
         run: cargo run --manifest-path apps/store-server/Cargo.toml -- --migrate-only
+      - name: Test outbox lease recovery and stale-claim fencing
+        run: psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 -f apps/store-server/tests/outbox_claim_leases.sql
       - name: Verify least-privilege runtime login and readiness endpoint
         env:
           POS_STORE_DATABASE_URL: postgres://pos_runtime_login:pos_runtime_test_password@127.0.0.1:5432/pos
