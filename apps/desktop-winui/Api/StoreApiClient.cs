@@ -38,6 +38,60 @@ public sealed class StoreApiClient(HttpClient httpClient)
             new HttpRequestMessage(HttpMethod.Get, "api/v1/auth/bootstrap-status"),
             cancellationToken);
 
+    public Task<StoreInstallationStatus?> GetInstallationStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StoreInstallationStatus>(
+            new HttpRequestMessage(HttpMethod.Get, "api/v1/installation/status"),
+            cancellationToken);
+
+    public Task<LocalOrganizationSummary[]?> GetOrganizationsAsync(
+        string sessionToken,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<LocalOrganizationSummary[]>(
+            CreateAuthenticatedRequest(HttpMethod.Get, "api/v1/auth/organizations", sessionToken),
+            cancellationToken);
+
+    public async Task RequestDevicePairingAsync(
+        string deviceId,
+        string displayName,
+        CancellationToken cancellationToken = default)
+    {
+        _ = await SendJsonAsync<EmptyApiResponse>(
+            HttpMethod.Post,
+            "api/v1/devices/request",
+            new DevicePairingRequest(deviceId, displayName),
+            cancellationToken);
+    }
+
+    public Task<DevicePairingApprovedReply?> ApproveDevicePairingAsync(
+        string adminToken,
+        string deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/devices/approve")
+        {
+            Content = JsonContent.Create(new DeviceActionRequest(deviceId), options: JsonOptions)
+        };
+        request.Headers.TryAddWithoutValidation("x-pos-admin-token", adminToken);
+        return SendAsync<DevicePairingApprovedReply>(request, cancellationToken);
+    }
+
+    public Task<StoreAccessReply?> CheckStoreAccessAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        CancellationToken cancellationToken = default)
+    {
+        var request = CreateAuthenticatedRequest(
+            HttpMethod.Get,
+            $"api/v1/stores/{Uri.EscapeDataString(storeId)}/access",
+            sessionToken);
+        request.Headers.TryAddWithoutValidation("x-pos-device-id", deviceId);
+        request.Headers.TryAddWithoutValidation("x-pos-device-token", deviceToken);
+        return SendAsync<StoreAccessReply>(request, cancellationToken);
+    }
+
     public Task<LocalLoginReply?> BootstrapOwnerAsync(
         BootstrapOwnerRequest payload,
         CancellationToken cancellationToken = default) =>
@@ -199,6 +253,45 @@ public sealed record StoreMigrationStatus(
 
 public sealed record AuthBootstrapStatusResponse(
     [property: JsonPropertyName("initialized")] bool Initialized);
+
+public sealed record StoreInstallationStatus(
+    [property: JsonPropertyName("installation_id")] string InstallationId,
+    [property: JsonPropertyName("cluster_id")] string? ClusterId,
+    [property: JsonPropertyName("role")] string Role,
+    [property: JsonPropertyName("epoch")] long Epoch,
+    [property: JsonPropertyName("created_at_unix_seconds")] long CreatedAtUnixSeconds);
+
+public sealed record DevicePairingRequest(
+    [property: JsonPropertyName("device_id")] string DeviceId,
+    [property: JsonPropertyName("display_name")] string DisplayName);
+
+public sealed record DeviceActionRequest(
+    [property: JsonPropertyName("device_id")] string DeviceId);
+
+public sealed record DevicePairingApprovedReply(
+    [property: JsonPropertyName("device_id")] string DeviceId,
+    [property: JsonPropertyName("credential")] string Credential,
+    [property: JsonPropertyName("message")] string Message);
+
+public sealed record EmptyApiResponse;
+
+public sealed record LocalOrganizationSummary(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("stores")] LocalStoreSummary[] Stores);
+
+public sealed record LocalStoreSummary(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("organization_id")] string OrganizationId,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("is_active")] bool IsActive);
+
+public sealed record StoreAccessReply(
+    [property: JsonPropertyName("store_id")] string StoreId,
+    [property: JsonPropertyName("organization_id")] string OrganizationId,
+    [property: JsonPropertyName("store_name")] string StoreName,
+    [property: JsonPropertyName("user_id")] string UserId,
+    [property: JsonPropertyName("permissions")] string[] Permissions);
 
 public sealed record BootstrapOwnerRequest(
     [property: JsonPropertyName("organization_name")] string OrganizationName,
