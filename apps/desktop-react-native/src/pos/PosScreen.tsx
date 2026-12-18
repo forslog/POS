@@ -55,6 +55,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
   const [scanInput, setScanInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const searchQueryRef = useRef(searchQuery);
+  searchQueryRef.current = searchQuery;
   const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountDzd, setDiscountDzd] = useState('0');
@@ -87,6 +89,26 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     void refreshAll();
   }, [sessionToken, device.deviceId, storeId]);
 
+  // Search the complete store catalogue on the server; the local filter remains useful for instant category filtering.
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      void storeApi.listProducts(sessionToken, device, storeId, searchQuery)
+        .then((result) => {
+          if (active && searchQueryRef.current === searchQuery) setProducts(result);
+        })
+        .catch((cause) => {
+          if (active && searchQueryRef.current === searchQuery) {
+            setError(cause instanceof Error ? cause.message : 'Recherche catalogue impossible.');
+          }
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [sessionToken, device.deviceId, storeId, searchQuery]);
+
   async function refreshAll() {
     setBusy(true);
     setError('');
@@ -98,7 +120,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         storeApi.listReturns(sessionToken, device, storeId).catch(() => []),
       ]);
       setRegisterInfo(reg);
-      setProducts(prods);
+      if (searchQueryRef.current === searchQuery) setProducts(prods);
       setSales(recentSales);
       setReturns(recentReturns);
     } catch (cause) {
@@ -502,7 +524,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
             ))}
           </View>
           <View style={styles.productGrid}>
-            {filteredProducts.map((p) => (
+            {filteredProducts.length === 0 ? (
+              <Text style={styles.meta}>Aucun produit trouvé pour cette recherche.</Text>
+            ) : filteredProducts.map((p) => (
               <Pressable
                 key={p.id}
                 onPress={() => addProductToCart(p)}
