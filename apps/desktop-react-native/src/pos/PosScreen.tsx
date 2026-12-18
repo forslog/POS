@@ -223,10 +223,10 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         customerName: draft.customerName,
       })));
       setParkedTickets((current) => {
-        const merged = new Map(
+        const merged = new Map<string, NativeTicketDraft>(
           restoredDrafts
             .filter((draft) => draft.id !== activeTicketIdRef.current)
-            .map((draft) => [draft.id, draft]),
+            .map((draft) => [draft.id, draft] as const),
         );
         current
           .filter((draft) => draft.id !== activeTicketIdRef.current)
