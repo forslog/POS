@@ -56,11 +56,13 @@ public sealed class StoreApiClient(HttpClient httpClient)
         string displayName,
         CancellationToken cancellationToken = default)
     {
-        _ = await SendJsonAsync<EmptyApiResponse>(
-            HttpMethod.Post,
-            "api/v1/devices/request",
-            new DevicePairingRequest(deviceId, displayName),
-            cancellationToken);
+        var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/devices/request")
+        {
+            Content = JsonContent.Create(
+                new DevicePairingRequest(deviceId, displayName),
+                options: JsonOptions)
+        };
+        await SendWithoutResponseAsync(request, cancellationToken);
     }
 
     public Task<DevicePairingApprovedReply?> ApproveDevicePairingAsync(
@@ -173,6 +175,30 @@ public sealed class StoreApiClient(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation("x-pos-session-token", sessionToken);
     }
 
+    private async Task SendWithoutResponseAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        using (request)
+        using (var response = await _httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken))
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var apiError = TryReadError(errorBody);
+            throw new StoreApiException(
+                apiError?.Message ?? $"Le serveur a répondu HTTP {(int)response.StatusCode}.",
+                response.StatusCode,
+                apiError?.Code);
+        }
+    }
+
     private async Task<T?> SendAsync<T>(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
@@ -272,8 +298,6 @@ public sealed record DevicePairingApprovedReply(
     [property: JsonPropertyName("device_id")] string DeviceId,
     [property: JsonPropertyName("credential")] string Credential,
     [property: JsonPropertyName("message")] string Message);
-
-public sealed record EmptyApiResponse;
 
 public sealed record LocalOrganizationSummary(
     [property: JsonPropertyName("id")] string Id,
