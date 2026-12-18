@@ -52,10 +52,7 @@ pub fn postgres_url_username(value: &str) -> anyhow::Result<&str> {
         .rsplit_once('@')
         .map(|(user_info, _)| user_info)
         .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL must include a login role"))?;
-    let username = user_info
-        .split(':')
-        .next()
-        .unwrap_or_default();
+    let username = user_info.split(':').next().unwrap_or_default();
     if !valid_sql_role_identifier(username) {
         anyhow::bail!("PostgreSQL login role must be a lowercase SQL identifier");
     }
@@ -85,8 +82,7 @@ pub async fn run_migrations(
 ) -> anyhow::Result<usize> {
     let migration_url =
         validate_postgres_url(migration_database_url, "POS_STORE_MIGRATION_DATABASE_URL")?;
-    let runtime_url =
-        validate_postgres_url(runtime_database_url, "POS_STORE_DATABASE_URL")?;
+    let runtime_url = validate_postgres_url(runtime_database_url, "POS_STORE_DATABASE_URL")?;
     validate_migration_and_runtime_separation(&migration_url, &runtime_url)?;
     let runtime_login = postgres_url_username(&runtime_url)?;
     let migration_login = postgres_url_username(&migration_url)?;
@@ -147,8 +143,7 @@ pub async fn run_migrations(
     .await
     .context("Vérification du rôle de connexion runtime impossible")?
     .context("Le rôle de connexion runtime PostgreSQL n'existe pas")?;
-    let (can_login, is_superuser, can_create_db, can_create_role, bypass_rls) =
-        runtime_attributes;
+    let (can_login, is_superuser, can_create_db, can_create_role, bypass_rls) = runtime_attributes;
     if !can_login || is_superuser || can_create_db || can_create_role || bypass_rls {
         anyhow::bail!(
             "Runtime PostgreSQL login must be LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE and NOBYPASSRLS"
