@@ -78,6 +78,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [activeTicketRevision, setActiveTicketRevision] = useState(0);
   activeTicketIdRef.current = activeTicketId;
   const savingDraftsRef = useRef(new Set<string>());
+  const deletingDraftsRef = useRef(new Set<string>());
   const draftSavePromisesRef = useRef(new Map<string, Promise<void>>());
   const savedDraftVersionsRef = useRef(new Map<string, string>());
   const [discountDzd, setDiscountDzd] = useState('0');
@@ -136,7 +137,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         customerName: ticket.customerName,
       };
       const signature = JSON.stringify(payload);
-      if (savedDraftVersionsRef.current.get(ticket.id) === signature || savingDraftsRef.current.has(ticket.id)) continue;
+      if (deletingDraftsRef.current.has(ticket.id)
+        || savedDraftVersionsRef.current.get(ticket.id) === signature
+        || savingDraftsRef.current.has(ticket.id)) continue;
       savingDraftsRef.current.add(ticket.id);
       const savePromise = storeApi.saveTicketDraft(sessionToken, device, storeId, {
         id: ticket.id,
@@ -353,6 +356,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   }
 
   async function discardParkedTicket(ticketId: string) {
+    // Prevent a not-yet-started autosave from recreating the draft after DELETE.
+    deletingDraftsRef.current.add(ticketId);
     try {
       await draftSavePromisesRef.current.get(ticketId);
       await storeApi.deleteTicketDraft(sessionToken, device, storeId, ticketId);
@@ -360,6 +365,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== ticketId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Suppression du ticket suspendu impossible.');
+    } finally {
+      deletingDraftsRef.current.delete(ticketId);
     }
   }
 
@@ -460,12 +467,16 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       setLastSale(reply.sale);
       let draftCleanupFailed = false;
       if (activeTicketId) {
-        await draftSavePromisesRef.current.get(activeTicketId);
+        // Stop autosave from recreating the draft after a successful checkout.
+        deletingDraftsRef.current.add(activeTicketId);
         try {
+          await draftSavePromisesRef.current.get(activeTicketId);
           await storeApi.deleteTicketDraft(sessionToken, device, storeId, activeTicketId);
           savedDraftVersionsRef.current.delete(activeTicketId);
         } catch {
           draftCleanupFailed = true;
+        } finally {
+          deletingDraftsRef.current.delete(activeTicketId);
         }
       }
       setCart([]);
