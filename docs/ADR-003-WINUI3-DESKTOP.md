@@ -13,7 +13,7 @@ Le dépôt contient déjà un serveur magasin Rust, PostgreSQL local, des crates
 
 ## Décision
 
-- Client Windows : WinUI 3, C#, XAML et architecture MVVM.
+- Client Windows : WinUI 3, C# 10/.NET 10, XAML et architecture MVVM. Le projet est initialisé avec Windows App SDK 2.7.2 et compile contre le Windows SDK 10.0.26100.0, avec un minimum OS 10.0.19041.0.
 - Animations et effets : animations XAML et Windows Composition, avec animations courtes et non bloquantes.
 - Backend métier : Store Server Rust existant.
 - Persistance locale : PostgreSQL, exclusivement accessible au serveur Rust.
