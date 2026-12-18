@@ -1,3 +1,48 @@
+## PostgreSQL local, pairing LAN et Outbox — 18/12/2026
+
+### PostgreSQL local — validation de reproductibilité
+
+- Le runner SQLx valide désormais que les URLs migrateur/runtime ciblent le même hôte, port et base, mais utilisent deux logins distincts.
+- Le rôle applicatif `pos_app` est forcé en `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
+- Le login runtime est vérifié (LOGIN sans superuser, CREATEDB, CREATEROLE ni BYPASSRLS), puis reçoit automatiquement l'appartenance à `pos_app`.
+- Le registre `_sqlx_migrations` est lisible en SELECT par le rôle applicatif pour la readiness. Une version distante inconnue ou une version attendue manquante bloque `/ready`.
+- L'installateur Windows valide la cible DB, exige deux rôles distincts, ne persiste pas l'URL migrateur et la retire de l'environnement du processus après migration.
+- **CI Store Server PASS** sur PostgreSQL 17 vierge : format, tests Rust, build release, création du login runtime, replay complet de toutes les migrations, démarrage avec login runtime, et vérification de `/ready`.
+
+### Synchronisation locale — Outbox
+
+- Le claim utilise un lease de 120 secondes et un jeton UUID par réservation.
+- Un lease expiré peut être repris ; un lease actif ne peut pas être volé.
+- Toute transition nécessite le claim token courant et un lease encore valide.
+- Les événements `conflict` ne sont plus repris automatiquement.
+- Le reçu distant et `acked_at` sont persistés lors de l'acquittement.
+- `apps/store-server/tests/outbox_claim_leases.sql` **PASS** sur PostgreSQL 17, transaction rollback-only : réservation pending/expired, conflit non réexpédié, lease actif protégé, rejet du jeton expiré/obsolète, persistance du reçu.
+- Le replay intégral a détecté une FK composite manquante sur les mouvements de caisse ; index unique ajouté avant la FK dans `20261217140000_close_pos_business_workflows.sql`, puis replay complet **PASS**.
+
+### Pairing et accès LAN
+
+- Test unitaire ajouté : le Store Server refuse tout bind non-loopback (0.0.0.0 et IP LAN) tant que TLS LAN n'est pas disponible.
+- La registry locale conserve les jetons sous forme de hash et permet révocation ; ce n'est pas encore une identité réseau durable multi-serveur.
+- **Non terminé :** TLS/mTLS LAN, découverte réseau authentifiée, challenge pairing réseau et rotation des identités ne sont pas implémentés. Le port 8765 reste loopback uniquement.
+
+### Synchronisation Cloud
+
+- **Non terminée :** aucun worker Supabase Cloud push/pull complet n'est livré. Le mapping des événements locaux vers les tables métier Cloud, la déduplication côté Cloud, les tombstones, les cursors, la reprise Cloud → LAN et la résolution de conflits métier ne sont pas encore intégrés/validés bout-en-bout.
+- Les primitives Outbox ne doivent pas être présentées comme une synchronisation Cloud opérationnelle.
+
+### Supabase Cloud — baseline
+
+- Le relevé exact version + nom est consigné dans `docs/MIGRATION_RECONCILIATION.md` : 168 entrées distantes, 154 fichiers locaux, 144 correspondances exactes, 10 écarts timestamp/nom et 14 versions distantes sans source locale de même suffixe.
+- Aucun `db reset`, `db push`, `migration repair` ou reconstruction inventée de migration historique n'a été effectué.
+
+### Validation et release
+
+- Store Server — Rust validation : **PASS** sur le commit `e864da8222f317401dd694f4f288cde914d9dffc`.
+- GitHub Pages : **PASS** sur ce commit.
+- CI globale : en attente au moment de cette entrée.
+- Release candidate physique : à générer après CI globale. Elle permettra de tester l'installation Windows/Android et les migrations locales, mais pas encore le pairing LAN ni la réplication Cloud.
+
+Dossier de recette : `docs/RELEASE_TEST_MATRIX_2026-12-18.md`.
 ## Sécurité storefront et garde des RPC — 18/12/2026
 
 - `supabase/tests/public_storefront_privacy.sql` **PASS** : le storefront public ne révèle pas les quantités exactes ni les métriques commerciales.
