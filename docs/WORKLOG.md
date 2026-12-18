@@ -1,3 +1,17 @@
+## E-commerce checkout — facture et TVA optionnelle — 18/12/2026
+
+- **Écart corrigé** : l'UI envoyait `requires_invoice`, mais la base distante ne stockait pas le flag et le RPC ignorait le paramètre.
+- **Migration appliquée** : `20261218120523_web_order_optional_invoice_vat`. La colonne `web_orders.requires_invoice` est présente ; `pos_create_web_order` calcule et ajoute la TVA uniquement si la facture est demandée ; `pos_list_my_web_orders` retourne le flag.
+- **Source locale synchronisée** : `supabase/migrations/20261218120523_web_order_optional_invoice_vat.sql`. L'ancien fichier local non appliqué `20261217180000_web_order_optional_invoice_vat.sql` a été supprimé pour éviter un pending migration ancien et divergent.
+- **Test dédié** : `supabase/tests/web_order_invoice_vat.sql` **PASS** sur Supabase, rollback-only : facture oui/non, taxes ligne/commande, total, persistance, replay idempotent et historique client.
+- **Tracking checkout** : `supabase/tests/web_order_private_tracking_token.sql` **PASS** après correction du fixture : la commune réelle de la zone de livraison est utilisée au lieu de la chaîne fixe « Test rollback ».
+- **Tests complémentaires PASS** : `customer_account_tenancy.sql`, `customer_account_license_lifecycle.sql`, `organization_invitations.sql`, `security_definer_negative_acl.sql`, `security_definer_internal_acl.sql`, `system_owner_security.sql`.
+- **Migration inventory après correction** : 154 fichiers locaux / 168 entrées distantes ; 154 correspondances exactes de nom ; 10 versions avec timestamps différents ; 14 entrées distantes sans source locale de même nom ; 0 fichier local-only.
+- **Limite restante** : les 14 migrations historiques sans source locale de même nom sont toujours à réconcilier. Les deux dernières migrations d'affectation par email ont un effet de fonction représenté par le fichier local correspondant, mais les autres éventuels effets de ces migrations doivent encore être audités.
+- **Aucune remise à zéro** et aucune réparation de l'historique Supabase.
+
+Détails : [`docs/SUPABASE_BASELINE_RECONCILIATION_2026-12-18.md`](SUPABASE_BASELINE_RECONCILIATION_2026-12-18.md).
+
 ## Revalidation ACL SECURITY DEFINER et état migration Supabase — 18/12/2026
 
 - **Test de sécurité corrigé** : `supabase/tests/security_definer_negative_acl.sql` appelait une ancienne signature de `bootstrap_organization`, d'anciens paramètres positionnels Populate et attendait à tort la révocation de quatre helpers privés utilisés par des wrappers publics `SECURITY INVOKER`. Le test utilise désormais les signatures actuelles, conserve les grants `authenticated` nécessaires, vérifie le rejet d'une identité Auth absente (`28000`) et garde les contrôles anon/Founder.
