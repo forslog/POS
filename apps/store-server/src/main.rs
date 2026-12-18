@@ -1244,6 +1244,14 @@ fn app(state: AppState) -> Router {
             get(pos::list_sales).post(pos::finalize_sale),
         )
         .route(
+            "/api/v1/stores/{store_id}/ticket-drafts",
+            get(pos::list_ticket_drafts).put(pos::save_ticket_draft),
+        )
+        .route(
+            "/api/v1/stores/{store_id}/ticket-drafts/{draft_id}",
+            delete(pos::delete_ticket_draft),
+        )
+        .route(
             "/api/v1/stores/{store_id}/sales/{sale_id}",
             get(pos::get_sale_receipt)
                 .patch(pos::reject_sale_mutation)
