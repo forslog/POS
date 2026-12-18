@@ -86,6 +86,8 @@ Fonctions présentes dans `src/components/PosView.tsx` et ses appels métier :
 - Aperçu/impression du ticket et rapport Z ; journal d'opération et test d'immutabilité.
 - Clôture de session avec comptage du cash et justification d'écart.
 
+**Comportement hors ligne observé dans le POS Web :** l'autosauvegarde d'un ticket exige `isOnline` et affiche une erreur si Supabase est inaccessible. `handleCheckout` bloque également toute validation avec le message « la sauvegarde du ticket et son encaissement exigent une connexion Supabase ». Le catalogue peut laisser ajouter au panier un article avec `allowOfflineSale` lorsque le réseau est coupé, mais cela ne permet pas d'encaisser : il s'agit d'un état de panier, pas d'une vente offline. Le Web ne doit donc pas être présenté comme une caisse hors ligne. WinUI doit utiliser le Store Server + PostgreSQL local et les permissions de son domaine Rust, sans reproduire ce blocage cloud.
+
 **Écart important :** le composant Web reçoit `allowReturns = false` par défaut et l'appel depuis `App.tsx` ne fournit pas cette propriété. Le parcours de retour POS n'est donc pas exposé dans cet écran, même si les fonctions de retour existent dans le domaine et dans le back-end Rust. Le retour doit être ajouté comme workflow autorisé, pas comme édition d'une vente.
 
 ### 3.2 Catalogue produits
@@ -268,7 +270,7 @@ La présence d'une route ne prouve pas que l'interface WinUI l'appelle, que tout
 - PostgreSQL n'est jamais une API pour le frontend.
 - Le Store Server reste lié à `127.0.0.1:8765`. Pas de TLS/mTLS LAN ni de découverte/pairing réseau complet démontré ; ne pas ouvrir le port au LAN.
 - L'Outbox avec lease, claim token et ACK avec reçu est une primitive locale. Le worker Supabase push/pull complet, les cursors, tombstones, mapping d'événements et conflits bout-en-bout ne sont pas livrés.
-- Les exigences offline Web/PWA sont plus limitées que le POS local : Workbox met en cache les ressources statiques, pas des mutations métier privées pour donner une fausse garantie de caisse hors ligne.
+- Les exigences offline Web/PWA sont plus limitées que le POS local : Workbox met en cache les ressources statiques, pas des mutations métier privées. Dans `PosView`, l'autosauvegarde et le checkout sont bloqués lorsque `isOnline=false`, même si certains articles peuvent être ajoutés au panier via `allowOfflineSale`. Ce drapeau ne prouve pas une vente hors ligne end-to-end.
 - Les tests automatisés ne remplacent pas la recette d'une douchette, d'une imprimante, d'un tiroir, de l'USB, du DPI, du multi-écran, du clavier AZERTY ni du RTL.
 
 ## 7. Écarts documentaires et contradictions à résoudre
