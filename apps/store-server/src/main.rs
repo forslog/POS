@@ -365,6 +365,7 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Readiness
             applied_count: 0,
             expected_count: db::MIGRATOR.iter().count(),
             pending_versions: db::MIGRATOR.iter().map(|m| m.version).collect(),
+            unknown_versions: Vec::new(),
         }
     };
     let ready = db_connected && migrations.schema_ready;
