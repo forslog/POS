@@ -5,6 +5,7 @@ import {
   DeviceCredentials,
   PrinterTarget,
   ProductWithStockDto,
+  PosTicketDraftDto,
   RegisterOverviewReply,
   ReturnRecordDto,
   SaleDto,
@@ -40,6 +41,7 @@ type NativeTicketDraft = {
   tenderedDzd: string;
   customerName: string;
   updatedAt: number;
+  revision: number;
 };
 
 function formatDzd(minor: number): string {
@@ -72,6 +74,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [cart, setCart] = useState<CartItem[]>([]);
   const [parkedTickets, setParkedTickets] = useState<NativeTicketDraft[]>([]);
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
+  const [activeTicketRevision, setActiveTicketRevision] = useState(0);
+  const savingDraftsRef = useRef(new Set<string>());
+  const savedDraftVersionsRef = useRef(new Map<string, number>());
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
@@ -102,6 +107,38 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     void refreshAll();
   }, [sessionToken, device.deviceId, storeId]);
 
+  // Persist parked tickets per authenticated cashier; revisions prevent stale concurrent overwrites.
+  useEffect(() => {
+    for (const ticket of parkedTickets) {
+      if (savedDraftVersionsRef.current.get(ticket.id) === ticket.updatedAt || savingDraftsRef.current.has(ticket.id)) continue;
+      savingDraftsRef.current.add(ticket.id);
+      void storeApi.saveTicketDraft(sessionToken, device, storeId, {
+        id: ticket.id,
+        label: ticket.label,
+        payload: {
+          cart: ticket.cart,
+          discountDzd: ticket.discountDzd,
+          paymentMethod: ticket.paymentMethod,
+          tenderedDzd: ticket.tenderedDzd,
+          customerName: ticket.customerName,
+          updatedAt: ticket.updatedAt,
+        },
+        expected_revision: ticket.revision,
+      }).then((saved) => {
+        savedDraftVersionsRef.current.set(ticket.id, ticket.updatedAt);
+        setParkedTickets((current) => current.map((item) =>
+          item.id === ticket.id && item.updatedAt === ticket.updatedAt
+            ? { ...item, revision: saved.revision }
+            : item,
+        ));
+      }).catch((cause) => {
+        setError(cause instanceof Error ? cause.message : 'Enregistrement du ticket suspendu impossible.');
+      }).finally(() => {
+        savingDraftsRef.current.delete(ticket.id);
+      });
+    }
+  }, [parkedTickets, sessionToken, device.deviceId, storeId]);
+
   // Search the complete store catalogue on the server; the local filter remains useful for instant category filtering.
   useEffect(() => {
     let active = true;
@@ -126,16 +163,40 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     setBusy(true);
     setError('');
     try {
-      const [reg, prods, recentSales, recentReturns] = await Promise.all([
+      const [reg, prods, recentSales, recentReturns, persistedDrafts] = await Promise.all([
         storeApi.getCurrentRegister(sessionToken, device, storeId),
         storeApi.listProducts(sessionToken, device, storeId, searchQuery),
         storeApi.listSales(sessionToken, device, storeId, 15),
         storeApi.listReturns(sessionToken, device, storeId).catch(() => []),
+        storeApi.listTicketDrafts(sessionToken, device, storeId),
       ]);
       setRegisterInfo(reg);
       if (searchQueryRef.current === searchQuery) setProducts(prods);
       setSales(recentSales);
       setReturns(recentReturns);
+      const restoredDrafts = persistedDrafts.map((draft: PosTicketDraftDto) => {
+        const payload = draft.payload as {
+          cart?: CartItem[];
+          discountDzd?: string;
+          paymentMethod?: 'cash' | 'card' | 'mixed';
+          tenderedDzd?: string;
+          customerName?: string;
+          updatedAt?: number;
+        };
+        return {
+          id: draft.id,
+          label: draft.label,
+          cart: Array.isArray(payload.cart) ? payload.cart : [],
+          discountDzd: payload.discountDzd ?? '0',
+          paymentMethod: payload.paymentMethod ?? 'cash',
+          tenderedDzd: payload.tenderedDzd ?? '',
+          customerName: payload.customerName ?? '',
+          updatedAt: payload.updatedAt ?? Date.parse(draft.updated_at) ?? Date.now(),
+          revision: draft.revision,
+        } satisfies NativeTicketDraft;
+      });
+      restoredDrafts.forEach((draft) => savedDraftVersionsRef.current.set(draft.id, draft.updatedAt));
+      setParkedTickets(restoredDrafts);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement caisse impossible.');
     } finally {
@@ -208,6 +269,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       tenderedDzd,
       customerName,
       updatedAt: Date.now(),
+      revision: activeTicketRevision,
     };
   }
 
@@ -217,6 +279,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       setParkedTickets((previous) => [snapshot, ...previous.filter((ticket) => ticket.id !== snapshot.id)]);
     }
     setActiveTicketId(null);
+    setActiveTicketRevision(0);
     setCart([]);
     setDiscountDzd('0');
     setPaymentMethod('cash');
@@ -237,13 +300,20 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     setTenderedDzd(ticket.tenderedDzd);
     setCustomerName(ticket.customerName);
     setActiveTicketId(ticket.id);
+    setActiveTicketRevision(ticket.revision);
     setParkedTickets((previous) => previous.filter((item) => item.id !== ticket.id));
     setMessage(`Ticket « ${ticket.label} » repris.`);
     scanInputRef.current?.focus();
   }
 
-  function discardParkedTicket(ticketId: string) {
-    setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== ticketId));
+  async function discardParkedTicket(ticketId: string) {
+    try {
+      await storeApi.deleteTicketDraft(sessionToken, device, storeId, ticketId);
+      savedDraftVersionsRef.current.delete(ticketId);
+      setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== ticketId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Suppression du ticket suspendu impossible.');
+    }
   }
 
   function addProductToCart(product: ProductWithStockDto) {
@@ -332,8 +402,13 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
       });
       setLastSale(reply.sale);
+      if (activeTicketId) {
+        await storeApi.deleteTicketDraft(sessionToken, device, storeId, activeTicketId).catch(() => undefined);
+        savedDraftVersionsRef.current.delete(activeTicketId);
+      }
       setCart([]);
       setActiveTicketId(null);
+      setActiveTicketRevision(0);
       setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== activeTicketId));
       setDiscountDzd('0');
       setTenderedDzd('');
