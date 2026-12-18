@@ -364,6 +364,15 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   }
 
   function addProductToCart(product: ProductWithStockDto) {
+    // Allocate a stable identity as soon as the cashier starts the first sale.
+    // Without it, the autosave effect has no active draft to persist until the
+    // cashier parks/resumes the ticket.
+    if (!activeTicketIdRef.current) {
+      const ticketId = makeKey('ticket');
+      activeTicketIdRef.current = ticketId;
+      setActiveTicketId(ticketId);
+      setActiveTicketRevision(0);
+    }
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
       if (existing) {
