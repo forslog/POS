@@ -12,9 +12,12 @@ if (!fs.existsSync(source)) {
 }
 
 const sourceSvg = fs.readFileSync(source, 'utf8');
-const match = sourceSvg.match(/<svg\\b[^>]*>([\\s\\S]*)<\\/svg>/i);
-if (!match) throw new Error('Canonical FORSLOG SVG is malformed.');
-const markMarkup = match[1];
+const openTagEnd = sourceSvg.indexOf('>');
+const closeTagStart = sourceSvg.lastIndexOf('</svg>');
+if (openTagEnd < 0 || closeTagStart <= openTagEnd) {
+  throw new Error('Canonical FORSLOG SVG is malformed.');
+}
+const markMarkup = sourceSvg.slice(openTagEnd + 1, closeTagStart);
 const markViewBox = '0 0 905 1681';
 
 const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
