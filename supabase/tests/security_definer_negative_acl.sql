@@ -38,7 +38,7 @@ begin
   -- 2. anon must fail closed (42501) on revoked SECURITY DEFINER and privileged RPCs
   v_caught := false;
   begin
-    perform public.bootstrap_organization('Evil Org');
+    perform public.bootstrap_organization('00000000-0000-0000-0000-000000000001', 'Evil Org', null);
   exception when insufficient_privilege then
     v_caught := true;
   end;
@@ -104,7 +104,7 @@ begin
 
   v_caught := false;
   begin
-    perform public.bootstrap_organization('Bypass Org');
+    perform public.bootstrap_organization('00000000-0000-0000-0000-000000000002', 'Bypass Org', null);
   exception when insufficient_privilege then
     v_caught := true;
   end;
