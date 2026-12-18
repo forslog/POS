@@ -54,7 +54,7 @@
                 </controls:NavigationViewItem>
             </controls:NavigationView.FooterMenuItems>
 
-            <Grid x:Name="PageHost" Padding="28">
+            <Grid x:Name="PageHost" Padding="28" Loaded="PageHost_Loaded">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -73,9 +73,15 @@
                                    FontSize="20" FontWeight="SemiBold"/>
                         <TextBlock Text="Le nouveau client Windows natif est initialisé. Les écrans métier seront migrés par étapes depuis le client existant."
                                    TextWrapping="Wrap" MaxWidth="720" Opacity="0.7"/>
-                        <InfoBar IsOpen="True" Severity="Informational"
-                                 Title="Phase de migration"
-                                 Message="Aucune opération de caisse n'est encore activée dans ce squelette."/>
+                        <InfoBar x:Name="ServerStatusInfoBar" IsOpen="True"
+                                 Severity="Informational"
+                                 Title="Serveur local : vérification…"
+                                 Message="Connexion au service FORSLOG POS sur cet ordinateur."/>
+                        <TextBlock x:Name="DatabaseStatusText"
+                                   Text="Base de données : en attente de vérification"
+                                   Opacity="0.7" TextWrapping="Wrap"/>
+                        <Button Content="Vérifier à nouveau" Click="RefreshServerStatus_Click"
+                                HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
             </Grid>
