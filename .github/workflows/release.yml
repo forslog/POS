@@ -418,7 +418,8 @@ jobs:
           $unpackagedDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-unpackaged'
           if (Test-Path $unpackagedDir) { Remove-Item $unpackagedDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $unpackagedDir | Out-Null
-          $serverArchive = Get-ChildItem 'store-server-artifact' -Filter 'pos-store-server-*-win-x64.zip' | Select-Object -First 1
+          $serverArtifactDir = Join-Path $env:GITHUB_WORKSPACE 'store-server-artifact'
+          $serverArchive = Get-ChildItem $serverArtifactDir -Filter 'pos-store-server-*-win-x64.zip' | Select-Object -First 1
           if (-not $serverArchive) { throw "The matching Store Server bundle is missing." }
           $serverPayload = Join-Path $unpackagedDir 'StoreServer'
           New-Item -ItemType Directory -Force -Path $serverPayload | Out-Null
