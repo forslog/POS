@@ -97,6 +97,8 @@ jobs:
           END
           $;
           SQL
+      - name: Test ticket draft revisions and cashier isolation
+        run: psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 -f apps/store-server/tests/ticket_drafts.sql
       - name: Test outbox lease recovery and stale-claim fencing
         run: psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 -f apps/store-server/tests/outbox_claim_leases.sql
       - name: Verify least-privilege runtime login and readiness endpoint
