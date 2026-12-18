@@ -2413,6 +2413,17 @@ mod tests {
                 format!("/api/v1/stores/{store_id}/reports/margins"),
                 "",
             ),
+            ("GET", format!("/api/v1/stores/{store_id}/ticket-drafts"), ""),
+            (
+                "PUT",
+                format!("/api/v1/stores/{store_id}/ticket-drafts"),
+                r#"{"id":"00000000-0000-0000-0000-000000000001","label":"test","payload":{},"expected_revision":0}"#,
+            ),
+            (
+                "DELETE",
+                format!("/api/v1/stores/{store_id}/ticket-drafts/00000000-0000-0000-0000-000000000001"),
+                "",
+            ),
             (
                 "GET",
                 format!("/api/v1/stores/{store_id}/reports/analytics"),
