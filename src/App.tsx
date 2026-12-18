@@ -17,6 +17,7 @@ import { getTranslations } from './domain/i18n';
 import {
   addCustomerAddress,
   canAccessSpace,
+  isFounderBrandedShopName,
   createReturnRequest,
   getDefaultSpaceForRole,
   processReturnStep,
@@ -1947,6 +1948,7 @@ export default function App() {
           >
             <BrandLogo
               logoUrl={shopConfig.logoUrl}
+              forceFounder={isFounderBrandedShopName(shopConfig.shopName)}
               alt={`Logo ${shopConfig.shopName}`}
               className="h-8 w-auto max-w-[132px] rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0] dark:border-[#2C3731] shrink-0"
             />
