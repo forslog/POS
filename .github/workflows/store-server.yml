@@ -25,6 +25,20 @@ jobs:
   rust:
     name: Format, tests and build (pos-signage & store-server)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -40,3 +54,43 @@ jobs:
         run: cargo test --manifest-path apps/store-server/Cargo.toml
       - name: Build store-server
         run: cargo build --manifest-path apps/store-server/Cargo.toml --release
+      - name: Create distinct runtime login for migration integration test
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE pos_runtime_login LOGIN PASSWORD 'pos_runtime_test_password';"
+      - name: Replay every embedded migration on an empty PostgreSQL 17 database
+        env:
+          POS_STORE_DATABASE_URL: postgres://pos_runtime_login:pos_runtime_test_password@127.0.0.1:5432/pos
+          POS_STORE_MIGRATION_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/pos
+          POS_STORE_APP_ROLE: pos_app
+          POS_STORE_DATA_DIR: ${{ runner.temp }}/pos-migration-test
+        run: cargo run --manifest-path apps/store-server/Cargo.toml -- --migrate-only
+      - name: Verify least-privilege runtime login and readiness endpoint
+        env:
+          POS_STORE_DATABASE_URL: postgres://pos_runtime_login:pos_runtime_test_password@127.0.0.1:5432/pos
+          POS_STORE_DATA_DIR: ${{ runner.temp }}/pos-runtime-test
+          POS_LOCAL_ADMIN_TOKEN: 0123456789abcdef0123456789abcdef
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 \
+            -c "GRANT pos_app TO pos_runtime_login;"
+          cargo run --manifest-path apps/store-server/Cargo.toml > "${RUNNER_TEMP}/pos-store-server.log" 2>&1 &
+          server_pid=$!
+          cleanup() { kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8765/ready > "${RUNNER_TEMP}/pos-ready.json"; then
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat "${RUNNER_TEMP}/pos-store-server.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          cat "${RUNNER_TEMP}/pos-ready.json"
+          grep -q '"status":"ready"' "${RUNNER_TEMP}/pos-ready.json"
+          grep -q '"unknown_versions":\[\]' "${RUNNER_TEMP}/pos-ready.json"
