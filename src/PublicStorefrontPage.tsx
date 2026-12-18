@@ -265,7 +265,10 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
             : (result.stores[0]?.id || ''),
         );
         setWilaya((current) => current || result.delivery_zones[0]?.regions[0] || '');
-        if (result.organization.shop_brand?.logo_url) {
+        if (
+          result.organization.shop_brand?.logo_url &&
+          !isFounderBrandedShopName(result.organization.shop_brand.shop_name || result.organization.name)
+        ) {
           prefetchImageAsset(resolveAssetUrl(result.organization.shop_brand.logo_url));
         }
       }
