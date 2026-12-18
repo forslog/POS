@@ -41,7 +41,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallbackDenylist: [/^\\/auth\\//, /^\\/api\\//, /^\\/rest\\//, /^\\/storage\\//],
+          navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/rest\//, /^\/storage\//],
           runtimeCaching: [
             {
               // Never cache OAuth callbacks, auth endpoints, RPCs, Edge Functions, or signed private media.
@@ -53,7 +53,7 @@ export default defineConfig(() => {
             },
             {
               urlPattern: ({ url }) =>
-                url.origin === self.location.origin && /\\/assets\\/.+\\.(?:js|css|woff2?)$/i.test(url.pathname),
+                url.origin === self.location.origin && /\/assets\/.+\.(?:js|css|woff2?)$/i.test(url.pathname),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'pos-immutable-assets-v1',
@@ -68,7 +68,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\\/\\/fonts\\.googleapis\\.com\\/.*/i,
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'google-fonts-stylesheets-v1',
@@ -83,7 +83,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\\/\\/fonts\\.gstatic\\.com\\/.*/i,
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'gstatic-fonts-webfonts-v1',
