@@ -44,6 +44,42 @@ public sealed class StoreApiClient(HttpClient httpClient)
             new HttpRequestMessage(HttpMethod.Get, "api/v1/installation/status"),
             cancellationToken);
 
+    public Task<StoreLicenseStatus?> GetLicenseStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StoreLicenseStatus>(
+            new HttpRequestMessage(HttpMethod.Get, "api/v1/license/status"),
+            cancellationToken);
+
+    public Task<StoreDemoStatus?> GetDemoStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StoreDemoStatus>(
+            new HttpRequestMessage(HttpMethod.Get, "api/v1/demo/status"),
+            cancellationToken);
+
+    public Task<StoreDemoStatus?> StartDemoAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StoreDemoStatus>(
+            new HttpRequestMessage(HttpMethod.Post, "api/v1/demo/start"),
+            cancellationToken);
+
+    public Task<StoreLicenseStatus?> RequestLicenseChallengeAsync(
+        string sessionToken,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<StoreLicenseStatus>(
+            CreateAuthenticatedRequest(HttpMethod.Post, "api/v1/license/challenge", sessionToken),
+            cancellationToken);
+
+    public Task<StoreLicenseStatus?> ActivateLicenseAsync(
+        string sessionToken,
+        string envelopeJson,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<StoreLicenseStatus>(
+            HttpMethod.Post,
+            "api/v1/license/activate",
+            new LicenseActivationRequest(envelopeJson),
+            cancellationToken,
+            sessionToken);
+
     public Task<LocalOrganizationSummary[]?> GetOrganizationsAsync(
         string sessionToken,
         CancellationToken cancellationToken = default) =>
@@ -276,6 +312,35 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+public sealed record StoreLicenseStatus(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("entitled")] bool Entitled,
+    [property: JsonPropertyName("installation_id")] string InstallationId,
+    [property: JsonPropertyName("device_key_fingerprint")] string DeviceKeyFingerprint,
+    [property: JsonPropertyName("pending_challenge_nonce")] string? PendingChallengeNonce,
+    [property: JsonPropertyName("pending_challenge_expires_at")] long? PendingChallengeExpiresAt,
+    [property: JsonPropertyName("license_id")] string? LicenseId,
+    [property: JsonPropertyName("customer_account_id")] string? CustomerAccountId,
+    [property: JsonPropertyName("license_term")] string? LicenseTerm,
+    [property: JsonPropertyName("deployment_mode")] string? DeploymentMode,
+    [property: JsonPropertyName("max_servers")] uint? MaxServers,
+    [property: JsonPropertyName("max_terminals")] uint? MaxTerminals,
+    [property: JsonPropertyName("max_stores")] uint? MaxStores,
+    [property: JsonPropertyName("max_registers")] uint? MaxRegisters,
+    [property: JsonPropertyName("max_organizations")] uint? MaxOrganizations,
+    [property: JsonPropertyName("expires_at")] long? ExpiresAt,
+    [property: JsonPropertyName("offline_valid_until")] long? OfflineValidUntil,
+    [property: JsonPropertyName("modules")] string[] Modules,
+    [property: JsonPropertyName("message")] string? Message);
+
+public sealed record StoreDemoStatus(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("remaining_seconds")] long? RemainingSeconds,
+    [property: JsonPropertyName("expired")] bool Expired);
+
+public sealed record LicenseActivationRequest(
+    [property: JsonPropertyName("envelope_json")] string EnvelopeJson);
 
 public sealed record AuthBootstrapStatusResponse(
     [property: JsonPropertyName("initialized")] bool Initialized);
