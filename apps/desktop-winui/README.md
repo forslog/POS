@@ -4,11 +4,11 @@ Nouveau client Windows natif basé sur WinUI 3, C# et XAML. Il remplace progress
 
 ## Prérequis
 
-- Windows 10 version 1809 minimum ; Windows 11 recommandé.
-- Visual Studio 2022 ou ultérieur avec le workload **Développement d'applications Windows** et les composants WinUI 3.
-- .NET 8 SDK.
-- Windows App SDK 1.8 (restauré via NuGet).
-- Windows 10 SDK 10.0.19041.0 ou plus récent.
+- Windows 10 version 2004 minimum ; Windows 11 24H2 ou plus récent recommandé.
+- Visual Studio 2026 ou ultérieur avec le workload **Développement d'applications Windows** et les composants WinUI 3.
+- .NET 10 SDK.
+- Windows App SDK 2.7.2 (restauré via NuGet).
+- Windows SDK 10.0.26100.0.
 
 ## Build
 
