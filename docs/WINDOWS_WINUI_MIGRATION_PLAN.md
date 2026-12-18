@@ -29,8 +29,12 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 - [x] Vérifier le build réel sur Windows (GitHub Actions run 50412992071 : Debug et Release x64 PASS).
 - [ ] Vérifier l'exécution sur un poste propre sans runtime préinstallé.
 - [x] Ajouter le contrôle UI de `/health` et `/ready` (PostgreSQL + état migrations).
-- [ ] First-run, bootstrap Owner, login local, changement de mot de passe et logout dans WinUI.
-- [ ] Persistance sûre de session (Windows Credential Manager/DPAPI) ; ne jamais stocker un jeton en clair.
+- [x] First-run, bootstrap Owner, login local, validation `/auth/me`, changement obligatoire de mot de passe et logout dans WinUI.
+- [x] Approbation explicite du terminal via le jeton administrateur local et route pairing Rust.
+- [x] Protection du jeton terminal par Windows Credential Manager ; aucun fichier texte.
+- [x] Liste des boutiques autorisées par les memberships et contrôle final `/stores/{id}/access` par Rust.
+- [ ] Persistance sûre de la session utilisateur (le token de session reste actuellement en mémoire et l'utilisateur se reconnecte au redémarrage).
+- [ ] Vérifier sur Windows réel le pairing, lecture/écriture Credential Manager, révocation et sélection magasin.
 
 ### W1 — Design system et shell
 
@@ -46,6 +50,7 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 - Implémenter le cycle de vie PostgreSQL local : initialisation, compte de service dédié, migrations versionnées, sauvegarde et restauration.
 - Écoute loopback uniquement jusqu'à livraison de TLS, pairing et identité des appareils LAN.
 - Authentification locale, sessions, rôles et scopes vérifiés côté Rust.
+- First-run et connexion WinUI implémentés ; le terminal doit être approuvé, son secret protégé dans Credential Manager et le magasin choisi via le contrôle Rust.
 - Le cloud reste facultatif pour les opérations locales.
 
 ### W3 — Caisse prioritaire
