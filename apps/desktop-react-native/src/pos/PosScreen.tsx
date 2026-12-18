@@ -230,7 +230,17 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         );
         current
           .filter((draft) => draft.id !== activeTicketIdRef.current)
-          .forEach((draft) => merged.set(draft.id, draft));
+          .forEach((draft) => {
+            const signature = JSON.stringify({
+              cart: draft.cart,
+              discountDzd: draft.discountDzd,
+              paymentMethod: draft.paymentMethod,
+              tenderedDzd: draft.tenderedDzd,
+              customerName: draft.customerName,
+            });
+            const alreadySaved = savedDraftVersionsRef.current.get(draft.id) === signature;
+            if (!alreadySaved || !merged.has(draft.id)) merged.set(draft.id, draft);
+          });
         return [...merged.values()].sort((left, right) => right.updatedAt - left.updatedAt);
       });
     } catch (cause) {
