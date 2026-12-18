@@ -53,7 +53,7 @@ export function ShopSettingsPanel({
     setStatusMsg(null);
     try {
       await onResetShopConfig();
-      setStatusMsg({      setStatusMsg({
+      setStatusMsg({
         type: 'ok',
         text: 'Configuration boutique réinitialisée sur le serveur.',
       });
