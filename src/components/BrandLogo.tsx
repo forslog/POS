@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { resolveBrandLogoUrl, resolveAssetUrl } from '../domain/rules';
+import { resolveAssetUrl } from '../domain/rules';
 
 interface BrandLogoProps {
+  // Retained for compatibility with stored shop settings; the platform mark is founder-locked.
   logoUrl?: string | null;
   alt: string;
   className?: string;
@@ -11,40 +11,22 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({
-  logoUrl,
-  alt,
   className,
   loading = 'eager',
   decoding = 'async',
   variant = 'wordmark',
 }: BrandLogoProps) {
-  const fallbackAsset = variant === 'icon' ? 'brand-icon.png' : 'brand-logo.png';
-  const primarySrc = resolveBrandLogoUrl(logoUrl || undefined, undefined, fallbackAsset);
-  const fallbackSrc = resolveAssetUrl(fallbackAsset) || `/${fallbackAsset}`;
-  const [usingFallback, setUsingFallback] = useState(primarySrc === fallbackSrc);
-  const [hidden, setHidden] = useState(false);
-
-  useEffect(() => {
-    setUsingFallback(primarySrc === fallbackSrc);
-    setHidden(false);
-  }, [primarySrc, fallbackSrc]);
-
-  if (hidden) return null;
+  const asset = variant === 'icon' ? 'brand-icon.png' : 'brand-logo.png';
+  const src = resolveAssetUrl(asset) || `/${asset}`;
 
   return (
     <img
-      src={usingFallback ? fallbackSrc : primarySrc}
-      alt={alt}
+      src={src}
+      alt="FORSLOG — logo du fondateur"
       className={className}
       loading={loading}
       decoding={decoding}
-      onError={() => {
-        if (usingFallback) {
-          setHidden(true);
-          return;
-        }
-        setUsingFallback(true);
-      }}
+      data-brand="forslog"
     />
   );
 }
