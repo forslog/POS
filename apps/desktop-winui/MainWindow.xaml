@@ -175,6 +175,38 @@
                                 <Button x:Name="EnterStoreButton" Content="Continuer vers le magasin"
                                         Click="EnterStore_Click" HorizontalAlignment="Stretch"/>
                             </StackPanel>
+                            <StackPanel x:Name="EntitlementForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Licence et accès commercial"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="EntitlementStatusText"
+                                           Text="Vérification de la licence locale…"
+                                           TextWrapping="Wrap" />
+                                <TextBlock x:Name="EntitlementDetailText"
+                                           Opacity="0.7" TextWrapping="Wrap"/>
+                                <Button x:Name="StartDemoButton" Content="Démarrer la période de démonstration"
+                                        Click="StartDemo_Click" HorizontalAlignment="Stretch"/>
+                                <Button x:Name="RequestChallengeButton" Content="Générer un défi d'activation"
+                                        Click="RequestLicenseChallenge_Click" HorizontalAlignment="Stretch"/>
+                                <TextBlock Text="Défi d'activation à transmettre à FORSLOG"
+                                           FontWeight="SemiBold"/>
+                                <TextBox x:Name="LicenseChallengeTextBox"
+                                         IsReadOnly="True" AcceptsReturn="True"
+                                         TextWrapping="Wrap" MinHeight="90"
+                                         PlaceholderText="Le défi apparaîtra ici."/>
+                                <TextBlock Text="Réponse de licence signée (JSON)"
+                                           FontWeight="SemiBold"/>
+                                <TextBox x:Name="LicenseEnvelopeTextBox"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         MinHeight="130"
+                                         PlaceholderText="Collez ici l'enveloppe de licence signée."/>
+                                <Button x:Name="ActivateLicenseButton" Content="Activer la licence"
+                                        Click="ActivateLicense_Click" HorizontalAlignment="Stretch"/>
+                                <Button Content="Actualiser l'état de licence"
+                                        Click="RefreshEntitlement_Click" HorizontalAlignment="Stretch"/>
+                                <TextBlock Text="Les opérations de caisse restent verrouillées sans licence valide ou démo active. Le serveur Rust applique également ce contrôle à chaque route métier."
+                                           Opacity="0.65" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
                             <StackPanel x:Name="ChangePasswordForm" Spacing="10"
                                         Visibility="Collapsed">
                                 <TextBlock Text="Changement de mot de passe obligatoire"
