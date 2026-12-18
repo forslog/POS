@@ -4014,7 +4014,7 @@ pub async fn save_ticket_draft(
         "INSERT INTO pos_local_ticket_drafts
             (id, organization_id, store_id, actor_user_id, label, payload, revision)
          SELECT $1, $2, $3, $4, $5, $6, 1
-         WHERE $7 = 0
+         WHERE $7::BIGINT = 0
          ON CONFLICT (id) DO UPDATE
          SET label = EXCLUDED.label,
              payload = EXCLUDED.payload,
