@@ -23,6 +23,9 @@ if ([string]::IsNullOrWhiteSpace($DatabaseUrl) -or [string]::IsNullOrWhiteSpace(
 if ($DatabaseUrl.Trim() -eq $MigrationDatabaseUrl.Trim()) {
     throw "POS_STORE_MIGRATION_DATABASE_URL must use a dedicated migration role distinct from POS_STORE_DATABASE_URL."
 }
+if ($AppRole -ne 'pos_app') {
+    throw "This release's versioned SQL migrations grant runtime access to pos_app; POS_STORE_APP_ROLE must remain 'pos_app'."
+}
 
 # Persist the supplied connection strings for the scheduled task, which starts
 # in a new logon process and does not inherit this installer process environment.
