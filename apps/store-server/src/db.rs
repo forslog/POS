@@ -76,11 +76,12 @@ pub async fn run_migrations(
         .context("Impossible de se connecter avec le rôle de migration PostgreSQL")?;
 
     let ensure_role_sql = format!(
-        "DO $$ BEGIN
+        "DO $ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{runtime_role}') THEN
                 CREATE ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
             END IF;
-        END $$;"
+        END $;
+        ALTER ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
     );
     sqlx::raw_sql(sqlx::AssertSqlSafe(ensure_role_sql))
         .execute(&pool)
