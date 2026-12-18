@@ -106,5 +106,5 @@ BEGIN
 
     DELETE FROM pos_local_users WHERE id IN (v_actor, v_other_actor);
     DELETE FROM pos_local_organizations WHERE id = v_org;
-END
-$$;
+END;
+$;
