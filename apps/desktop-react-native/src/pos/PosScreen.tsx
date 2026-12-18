@@ -127,9 +127,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       }).then((saved) => {
         savedDraftVersionsRef.current.set(ticket.id, ticket.updatedAt);
         setParkedTickets((current) => current.map((item) =>
-          item.id === ticket.id && item.updatedAt === ticket.updatedAt
-            ? { ...item, revision: saved.revision }
-            : item,
+          item.id === ticket.id ? { ...item, revision: saved.revision } : item,
         ));
       }).catch((cause) => {
         setError(cause instanceof Error ? cause.message : 'Enregistrement du ticket suspendu impossible.');
@@ -191,7 +189,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
           paymentMethod: payload.paymentMethod ?? 'cash',
           tenderedDzd: payload.tenderedDzd ?? '',
           customerName: payload.customerName ?? '',
-          updatedAt: payload.updatedAt ?? Date.parse(draft.updated_at) ?? Date.now(),
+          updatedAt: typeof payload.updatedAt === 'number' ? payload.updatedAt : (Number.isFinite(Date.parse(draft.updated_at)) ? Date.parse(draft.updated_at) : Date.now()),
           revision: draft.revision,
         } satisfies NativeTicketDraft;
       });
