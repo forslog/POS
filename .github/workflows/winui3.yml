@@ -2,7 +2,7 @@ name: Windows Desktop — WinUI 3
 
 on:
   push:
-    branches: [feature/winui3-desktop]
+    branches: [main]
     paths:
       - 'apps/desktop-winui/**'
       - '.github/workflows/winui3.yml'
