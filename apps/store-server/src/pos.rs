@@ -3914,7 +3914,6 @@ pub async fn transition_return_handler(
     (StatusCode::OK, Json(reloaded)).into_response()
 }
 
-
 #[derive(Serialize)]
 pub struct PosTicketDraftDto {
     pub id: Uuid,
@@ -4094,11 +4093,9 @@ pub async fn delete_ticket_draft(
     .execute(&state.pool)
     .await
     {
-        Ok(result) if result.rows_affected() == 1 => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "deleted": true })),
-        )
-            .into_response(),
+        Ok(result) if result.rows_affected() == 1 => {
+            (StatusCode::OK, Json(serde_json::json!({ "deleted": true }))).into_response()
+        }
         Ok(_) => json_error(
             StatusCode::NOT_FOUND,
             "ticket_draft_not_found",
