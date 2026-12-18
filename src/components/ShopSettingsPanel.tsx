@@ -214,8 +214,7 @@ export function ShopSettingsPanel({
               </div>
             </div>
           ) : (
-            {/* Logo uploader & URL */}
-            <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4 space-y-3">
+                        <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <BrandLogo
