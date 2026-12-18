@@ -285,6 +285,14 @@ jobs:
           cargo build --manifest-path apps/store-server/Cargo.toml --release
           $exe = 'apps/store-server/target/release/pos-store-server.exe'
           if (!(Test-Path $exe)) { throw "pos-store-server.exe was not built." }
+          $installerSource = 'apps/store-server/install-windows.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $installerSource), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.ToString() }
+            throw "The Store Server Windows installer has PowerShell syntax errors."
+          }
           $outDir = 'store-server-out'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           Copy-Item $exe "$outDir/pos-store-server.exe"
@@ -306,6 +314,20 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
           Compress-Archive -Path "$outDir/*" -DestinationPath "release-artifacts/pos-store-server-${{ needs.build-web.outputs.version }}-win-x64.zip"
+          $verifyDir = 'store-server-release-verify'
+          if (Test-Path $verifyDir) { Remove-Item $verifyDir -Recurse -Force }
+          Expand-Archive -LiteralPath "release-artifacts/pos-store-server-${{ needs.build-web.outputs.version }}-win-x64.zip" -DestinationPath $verifyDir -Force
+          if (-not (Test-Path (Join-Path $verifyDir 'migrations/20261218100000_persist_pos_ticket_drafts.sql') -PathType Leaf)) {
+            throw "The generated Store Server ZIP does not contain the durable POS ticket drafts migration."
+          }
+          $packagedInstaller = Join-Path $verifyDir 'install-windows.ps1'
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $packagedInstaller), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.ToString() }
+            throw "The packaged Store Server installer has PowerShell syntax errors."
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: store-server-win-x64
