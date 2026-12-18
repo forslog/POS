@@ -179,3 +179,12 @@ L'installateur valide la cible PostgreSQL et les noms des rôles sans afficher l
 
 Si la migration échoue, l'installation s'arrête et le serveur n'est pas démarré. Après une mise à niveau, vérifiez l'état de préparation du serveur et testez la reprise d'un ticket avec le même caissier et le même magasin. La migration doit encore être exécutée et vérifiée sur chaque base client réelle ; le succès du build CI ne prouve pas qu'une base de production a été migrée.
 
+
+
+## Outbox local — leases et acquittements
+
+Les événements métier sont insérés dans `pos_outbox_events` dans la même transaction que la mutation locale. Le claim passe les événements `pending` en `in_flight`, crée un `claim_token` aléatoire et réserve le lot pendant 120 secondes. Un worker peut reprendre un événement `in_flight` uniquement lorsque son lease a expiré ; les événements `conflict` ne sont jamais repris automatiquement.
+
+Toute transition d'un événement réservé (ack, retry, conflit, dead-letter) doit présenter le jeton courant et intervenir avant l'expiration du lease. Le reçu distant et `acked_at` sont persistés à l'acquittement. Les consommateurs Cloud doivent dédupliquer par `event_id` : le modèle reste au moins une fois, jamais « exactement une fois » par magie.
+
+**Limite explicite :** ces primitives et leur API locale ne constituent pas encore un worker de synchronisation Supabase. Aucun mapping complet des événements locaux vers les tables métier Cloud, aucun pull Cloud → LAN et aucune résolution des conflits métier n'est activé. Tant que ces composants ne sont pas implémentés et testés, ne configurez pas de faux reçus et ne présentez pas les compteurs Outbox comme une preuve de synchronisation Cloud.
