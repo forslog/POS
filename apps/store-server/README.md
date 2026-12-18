@@ -172,10 +172,10 @@ Les tickets en cours/suspendus sont stockés dans PostgreSQL dans `pos_local_tic
 
 La migration `20261218100000_persist_pos_ticket_drafts.sql` est intégrée au binaire Store Server par SQLx et copiée dans le ZIP de release. L'installateur Windows exige désormais les deux variables suivantes avant toute installation :
 
-- `POS_STORE_DATABASE_URL` : connexion runtime avec le rôle applicatif non propriétaire (par défaut `pos_app`).
+- `POS_STORE_DATABASE_URL` : connexion runtime avec le rôle applicatif non propriétaire `pos_app` (rôle imposé par les grants des migrations versionnées).
 - `POS_STORE_MIGRATION_DATABASE_URL` : connexion distincte avec un rôle autorisé à appliquer les migrations.
 
-L'installateur enregistre ces deux valeurs dans l'environnement utilisateur Windows afin que la tâche planifiée puisse les retrouver après fermeture de la session, puis exécute `pos-store-server.exe --migrate-only` avant de démarrer le service. Les deux URL doivent viser la même base, mais utiliser des rôles distincts. Ne donnez jamais les identifiants du rôle de migration au client POS. Protégez le compte Windows et son environnement utilisateur comme des secrets.
+L'installateur enregistre ces deux valeurs dans l'environnement utilisateur Windows afin que la tâche planifiée puisse les retrouver après fermeture de la session, puis exécute `pos-store-server.exe --migrate-only` avant de démarrer le service. Les deux URL doivent viser la même base, mais utiliser des rôles distincts. Le rôle runtime est actuellement fixé à `pos_app` : les migrations historiques accordent explicitement les droits à ce rôle, et l'installateur refuse une autre valeur. Ne donnez jamais les identifiants du rôle de migration au client POS. Protégez le compte Windows et son environnement utilisateur comme des secrets.
 
 Si la migration échoue, l'installation s'arrête et le serveur n'est pas démarré. Après une mise à niveau, vérifiez l'état de préparation du serveur et testez la reprise d'un ticket avec le même caissier et le même magasin. La migration doit encore être exécutée et vérifiée sur chaque base client réelle ; le succès du build CI ne prouve pas qu'une base de production a été migrée.
 
