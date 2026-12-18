@@ -74,7 +74,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [cart, setCart] = useState<CartItem[]>([]);
   const [parkedTickets, setParkedTickets] = useState<NativeTicketDraft[]>([]);
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
+  const activeTicketIdRef = useRef<string | null>(null);
   const [activeTicketRevision, setActiveTicketRevision] = useState(0);
+  activeTicketIdRef.current = activeTicketId;
   const savingDraftsRef = useRef(new Set<string>());
   const savedDraftVersionsRef = useRef(new Map<string, string>());
   const [discountDzd, setDiscountDzd] = useState('0');
@@ -105,7 +107,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
   useEffect(() => {
     void refreshAll();
-  }, [sessionToken, device.deviceId, storeId]);
+  }, [sessionToken, device.deviceId, device.deviceToken, storeId]);
 
   // Persist both parked and currently active tickets for the signed-in cashier.
   // The payload signature prevents redundant writes; server revisions reject stale updates.
@@ -145,7 +147,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         setParkedTickets((current) => current.map((item) =>
           item.id === ticket.id ? { ...item, revision: saved.revision } : item,
         ));
-        if (activeTicketId === ticket.id) setActiveTicketRevision(saved.revision);
+        if (activeTicketIdRef.current === ticket.id) setActiveTicketRevision(saved.revision);
       }).catch((cause) => {
         setError(cause instanceof Error ? cause.message : 'Enregistrement du ticket suspendu impossible.');
       }).finally(() => {
