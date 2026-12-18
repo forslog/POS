@@ -110,7 +110,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   // Persist both parked and currently active tickets for the signed-in cashier.
   // The payload signature prevents redundant writes; server revisions reject stale updates.
   useEffect(() => {
-    const activeDraft: NativeTicketDraft[] = activeTicketId && cart.length > 0
+    const activeDraft: NativeTicketDraft[] = activeTicketId
       ? [{
           id: activeTicketId,
           label: customerName.trim() || `Ticket ${new Date().toLocaleTimeString()}`,
