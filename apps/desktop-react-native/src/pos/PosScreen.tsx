@@ -195,6 +195,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       }
       return [...prev, { product, quantity: 1 }];
     });
+    // Restore the dedicated HID input after a product is selected with the mouse.
+    scanInputRef.current?.focus();
   }
 
   async function handleScanBarcode() {
@@ -517,7 +519,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
           />
           <View style={styles.categoryRow}>
             {categories.map((category) => (
-              <Pressable key={category} onPress={() => setSelectedCategory(category)}
+              <Pressable key={category} onPress={() => { setSelectedCategory(category); scanInputRef.current?.focus(); }}
                 style={[styles.categoryChip, selectedCategory === category && styles.categoryChipActive]}>
                 <Text style={selectedCategory === category ? styles.categoryChipActiveText : styles.categoryChipText}>{category}</Text>
               </Pressable>
