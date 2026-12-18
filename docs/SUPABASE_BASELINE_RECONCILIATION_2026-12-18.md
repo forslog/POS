@@ -161,3 +161,12 @@ No destructive reset, data cleanup, or migration-history repair was performed.
 ### CI
 
 GitHub Actions for the latest test/documentation commits must still be checked by matching `head_sha`; the connected database tests above do not substitute for CI or native application E2E.
+
+
+## Follow-up — storefront privacy and SECURITY DEFINER guard regression
+
+- `supabase/tests/public_storefront_privacy.sql` — **PASS**. The public storefront projection remains availability-only and does not expose exact stock or sales metrics.
+- `supabase/tests/security_surface_regression.sql` initially failed because its static guard detector did not recognize the customer-account authorization helpers used by two SECURITY DEFINER RPCs: `private.has_customer_account_role` and `private.has_customer_account_organization_role`.
+- Live definitions of both helpers were inspected: each requires `auth.uid() IS NOT NULL`, an active account membership for the current UID, and an active customer account; role and organization scope are constrained by the helper arguments.
+- The regression test now recognizes those helpers and separately asserts both helper definitions retain their `auth.uid()` guard. It then **PASS**es against the connected project.
+- No RPC implementation or database privilege was changed for this finding; it was a false positive in the static test allow-list, not a confirmed authorization bypass.
