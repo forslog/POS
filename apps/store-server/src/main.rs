@@ -2366,7 +2366,7 @@ mod tests {
             (
                 "POST",
                 "/api/v1/sync/outbox/ack".to_string(),
-                r#"{"organization_id":"00000000-0000-0000-0000-000000000001","event_id":"00000000-0000-0000-0000-000000000004","result":"acked","remote_receipt_id":"rcp-1"}"#,
+                r#"{"organization_id":"00000000-0000-0000-0000-000000000001","event_id":"00000000-0000-0000-0000-000000000004","claim_token":"00000000-0000-0000-0000-000000000005","result":"acked","remote_receipt_id":"rcp-1"}"#,
             ),
             ("GET", format!("/api/v1/stores/{store_id}/registers"), ""),
             (
