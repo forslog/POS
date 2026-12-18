@@ -1,3 +1,24 @@
+## Release candidate RC5 et audit LAN/Cloud — 18/12/2026
+
+- Publication GitHub Release : [v1.0.22-rc.5](https://github.com/forslog/POS/releases/tag/v1.0.22-rc.5), avec APK Android signé, installateur Windows unifié, MSIX, portable, Store Server, bundle Web/PWA et SHA256SUMS.
+- CI RC5 PASS : lint, tests TypeScript/domain, build Web, tests Rust, Android et Windows.
+- Windows release PASS : génération assets AppX FORSLOG, MSIX, portable, Inno Setup, smoke install/uninstall ; l'installateur déploie POS, Store Server et migrations, puis désinstalle proprement.
+- APK et bundle Web contrôlés : aucun ancien `iconbrico.png` / `logoBrico` embarqué.
+- Branding corrigé : plateforme et Brico Yaïci utilisent le logo fondateur FORSLOG ; les autres boutiques conservent le logo personnalisé et l'éditeur de logo. La règle est accent-insensitive et testée.
+- Le bundle Web RC5 ne contient plus les anciens assets publics Brico. Les icônes générées sont désormais ignorées par Git et recréées avant dev/build depuis `assets/forslog-logo.svg`.
+- Audit détaillé : `docs/POSTGRES_LAN_CLOUD_SYNC_STATUS_2026-12-18.md`.
+- Matrice de recette physique : `docs/RELEASE_TEST_MATRIX_2026-12-18.md`.
+
+### Statut des trois chantiers
+
+1. PostgreSQL local Store Server : replay PG17 vierge et readiness validés ; historique Supabase Cloud toujours non reproductible (168 distantes, 154 sources locales, 144 correspondances exactes, 10 écarts de nom/timestamp, 14 versions sans source locale de même nom).
+2. Pairing/LAN : jetons hashés/révocables et routes admin protégées ; listener toujours loopback. TLS/mTLS, découverte authentifiée et identité réseau durable restent absents.
+3. Synchronisation : Outbox locale avec lease/token/ACK réel validée ; aucun worker/RPC Supabase Cloud push/pull complet n'a été identifié. Tombstones, cursors Cloud, mapping métier et résolution des conflits bout-en-bout restent à implémenter.
+
+**RC5 est une candidate de test physique, pas une release commerciale. Ne pas ouvrir le port 8765 au LAN et ne pas considérer le Cloud sync comme opérationnel.**
+
+---
+
 ## PostgreSQL local, pairing LAN et Outbox — 18/12/2026
 
 ### PostgreSQL local — validation de reproductibilité
