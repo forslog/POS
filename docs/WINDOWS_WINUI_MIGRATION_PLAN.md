@@ -1,56 +1,59 @@
-# Migration Windows — WinUI 3
+# Migration Windows — WinUI 3 et installateur autonome
 
-Branche de travail : `feature/winui3-desktop`  
+Toutes les modifications de ce chantier sont réalisées directement sur `main`. Ne pas créer de branche de développement ou de PR.
+
 Architecture : [ADR-003](ADR-003-WINUI3-DESKTOP.md)
 
 ## Objectif
 
-Remplacer progressivement la couche UI Windows React Native for Windows par un client WinUI 3 natif, sans réécrire le serveur Rust, PostgreSQL, les règles métier ou les intégrations existantes.
+Remplacer progressivement la couche UI Windows React Native Windows par un client WinUI 3 natif, tout en conservant les contrats métier Rust. La version finale doit être distribuée par un seul installateur EXE autonome et fonctionner hors ligne sur un Windows propre.
 
-## État initial vérifié
+## État du dépôt
 
-- `apps/store-server/` : serveur métier Rust indépendant.
+- `apps/store-server/` : serveur métier Rust.
 - `crates/pos-core/` et `crates/pos-infra/` : logique et infrastructure partagées.
-- `apps/desktop-react-native/` : client Windows RNW et référence de parcours/API.
-- `src/` : application Web/PWA, maintenue séparément.
-- `installer/windows-pos.iss` : installateur actuel lié au binaire RNW.
-- Les audits précédents signalent des écarts de parité et des validations matérielles encore nécessaires.
+- `apps/desktop-react-native/` : ancien client Windows, référence de parcours jusqu'à la bascule.
+- `src/` : Web/PWA distincte.
+- `installer/windows-pos.iss` : Inno Setup actuellement lié à l'ancien exécutable ; il doit être adapté au nouveau client et aux services locaux.
+- `apps/desktop-winui/` : nouveau squelette WinUI 3, .NET 10 et Windows App SDK self-contained.
 
 ## Phases
 
-### W0 — Fondation (branche actuelle)
+### W0 — Fondation
 
-- [x] Créer une branche isolée depuis le HEAD de main.
-- [x] Documenter la décision WinUI 3 et les invariants backend.
-- [x] Ajouter un squelette de projet WinUI 3.
-- [x] Ajouter un premier shell natif et un client HTTP de santé typé.
-- [ ] Vérifier le build sur Windows avec le SDK/Visual Studio installés.
-- [ ] Ajouter le projet au pipeline CI sans bloquer les workflows existants.
+- [x] Ajouter le projet WinUI 3 natif.
+- [x] Ajouter le shell de navigation initial.
+- [x] Ajouter le client HTTP typé de santé.
+- [x] Documenter l'architecture et l'exigence d'installation hors ligne.
+- [x] Configurer .NET self-contained et Windows App SDK self-contained.
+- [ ] Vérifier le build réel sur Windows.
+- [ ] Vérifier l'exécution sur un poste propre sans runtime préinstallé.
 
-### W1 — Shell et design system
+### W1 — Design system et shell
 
-- Navigation desktop adaptée aux rôles.
+- Navigation adaptée aux rôles.
 - Thèmes clair/sombre, tokens, typographie et icônes.
-- Composants communs : boutons, cartes, champs, dialogues, tableaux, notifications.
-- Mise à l'échelle DPI, clavier/souris, tactile, focus visible et RTL.
-- Animations sobres, mesurées et désactivables si nécessaire.
+- Composants réutilisables, tableaux, cartes, notifications et dialogues.
+- DPI, tactile, clavier/souris, focus visible et RTL.
+- Animations XAML/Composition sobres, profilées et désactivables.
 
-### W2 — Authentification et contexte magasin
+### W2 — Serveur local et identité
 
-- Reprendre le contrat d'authentification et de pairing du Store Server.
-- Afficher readiness, licence, session, utilisateur, organisation et magasin.
-- Gérer expiration, révocation, permissions et erreurs réseau.
-- Ne pas assimiler une session locale à une identité cloud sans mapping serveur explicite.
+- Implémenter le service Windows Rust avec démarrage automatique et arrêt propre.
+- Implémenter le cycle de vie PostgreSQL local : initialisation, compte de service dédié, migrations versionnées, sauvegarde et restauration.
+- Écoute loopback uniquement jusqu'à livraison de TLS, pairing et identité des appareils LAN.
+- Authentification locale, sessions, rôles et scopes vérifiés côté Rust.
+- Le cloud reste facultatif pour les opérations locales.
 
 ### W3 — Caisse prioritaire
 
-- Recherche catalogue et scan HID toujours disponible.
-- Panier multi-tickets persistant côté serveur.
-- Quantités, remises, TVA et plafonds de remise.
-- Paiements espèces/carte/mixte et rendu monnaie.
-- Confirmation uniquement après transaction serveur.
-- Aperçu ticket, impression ESC/POS et tiroir.
-- Retours autorisés, historique et clôture Z.
+- Catalogue, recherche et scan HID.
+- Panier multi-tickets persistant.
+- Quantités, TVA, remises et règles métier côté serveur.
+- Paiements espèces/carte/mixte et rendu.
+- Validation uniquement après commit serveur.
+- Impression ESC/POS, tiroir, historique et clôture Z.
+- Tests d'idempotence, double-clic, panne serveur et reprise après crash.
 
 ### W4 — Modules métier
 
@@ -58,23 +61,34 @@ Remplacer progressivement la couche UI Windows React Native for Windows par un c
 - Stock, inventaires, fournisseurs, achats et réceptions.
 - Commandes, livraison, COD, OTP et retours.
 - Rapports, exports, audit et backoffice.
-- Administration du Signage Player indépendant.
+- Administration du Signage Player.
 
-### W5 — Matériel, packaging et performances
+### W5 — Matériel et performances
 
-- Scanner HID et focus clavier.
-- Imprimantes réseau et spooler Windows RAW.
+- Scanner HID et focus clavier permanent.
+- Imprimantes USB/réseau et spooler Windows.
 - Tiroir-caisse et multi-écrans.
-- Virtualisation des collections, pagination et recherche serveur.
+- Virtualisation, pagination, recherche asynchrone et cache d'images.
 - Profilage du démarrage, mémoire, rendu et latence des interactions.
-- Setup, mise à jour, désinstallation, sauvegarde et restauration.
 
-### W6 — Bascule
+### W6 — Installateur EXE totalement autonome
 
-- Comparer chaque parcours à la matrice de parité.
-- Recette sur Windows propre et matériel réel.
-- Conserver RNW jusqu'à satisfaction de tous les critères de sortie.
-- Retirer RNW, ses dépendances et ses jobs CI dans un changement séparé, après validation explicite.
+- Publier WinUI avec .NET self-contained.
+- Inclure le Windows App SDK app-local.
+- Inclure le runtime VC++ x64 si nécessaire.
+- Compiler le serveur Rust en Release et l'installer comme service.
+- Embarquer les binaires PostgreSQL et outils nécessaires, sans téléchargement.
+- Inclure migrations, scripts de sauvegarde/restauration et ressources.
+- Construire un seul EXE Inno Setup contenant tous les payloads.
+- Tester l'installation hors ligne sur une VM Windows propre sans Visual Studio, Node, Rust, .NET, PostgreSQL ni Windows App Runtime.
+- Vérifier installation, redémarrage, mise à niveau, réparation, désinstallation et conservation des données.
+
+### W7 — Bascule
+
+- Compléter la matrice de parité.
+- Recette complète sur Windows propre et matériel réel.
+- Conserver l'ancien client jusqu'à validation.
+- Retirer RNW et ses workflows dans un changement sur `main`, après recette.
 
 ## Organisation cible
 
@@ -87,24 +101,25 @@ apps/desktop-winui/
   Views/
   Services/
   Assets/
-apps/store-server/       # conservé
-crates/pos-core/         # conservé
-crates/pos-infra/        # conservé
-crates/pos-signage/      # conservé
-apps/desktop-react-native/ # temporaire durant la migration
-src/                     # Web/PWA conservé
+apps/store-server/
+crates/pos-core/
+crates/pos-infra/
+crates/pos-signage/
+installer/
+src/                         # Web/PWA distincte
 ```
 
 ## Règles de qualité
 
 - Aucun appel HTTP synchrone sur le thread UI.
 - Annulation des requêtes lors de la fermeture ou du changement de vue.
-- Délais et messages d'erreur explicites ; pas de succès optimiste pour les opérations financières.
+- Pas de succès optimiste pour les opérations financières.
 - DTO distincts des modèles de vue.
-- Tests de contrat sur les endpoints et tests unitaires des ViewModels.
-- Les calculs financiers et permissions sont autoritaires côté serveur.
-- Chaque écran doit couvrir les états chargement, vide, erreur, hors ligne et accès refusé.
+- Permissions et calculs métier autoritaires côté Rust.
+- États chargement, vide, erreur, hors ligne et accès refusé couverts.
+- Versions des runtimes et composants embarqués épinglées et mises à jour par FORSLOG POS.
+- Notices de licences et inventaire SBOM conservés avec chaque release.
 
-## Limite de cette première livraison
+## État réel
 
-Le squelette W0 n'est pas encore un POS fonctionnel ni une release installable. Il doit d'abord être compilé sur Windows, puis connecté progressivement aux endpoints métier existants. Le build local Windows et la recette matérielle ne peuvent pas être prouvés par la seule création des sources dans GitHub.
+Le dépôt contient le squelette WinUI et la configuration self-contained initiale. Il ne contient pas encore un installateur autonome final. Le projet n'a pas encore été compilé et testé sur une machine Windows propre. PostgreSQL n'est pas encore provisionné automatiquement par l'installateur, et le service Windows Rust doit être implémenté. Ne pas annoncer la migration comme terminée avant les tests hors ligne.
