@@ -1,3 +1,12 @@
+## Revalidation ACL SECURITY DEFINER et état migration Supabase — 18/12/2026
+
+- **Test de sécurité corrigé** : `supabase/tests/security_definer_negative_acl.sql` appelait une ancienne signature de `bootstrap_organization`, d'anciens paramètres positionnels Populate et attendait à tort la révocation de quatre helpers privés utilisés par des wrappers publics `SECURITY INVOKER`. Le test utilise désormais les signatures actuelles, conserve les grants `authenticated` nécessaires, vérifie le rejet d'une identité Auth absente (`28000`) et garde les contrôles anon/Founder.
+- **Tests Supabase distants** : `security_definer_negative_acl.sql` **PASS**, `security_definer_internal_acl.sql` **PASS**, `system_owner_security.sql` **PASS**. Exécution rollback-only ; aucune donnée métier persistante ni privilège SQL n'a été modifié.
+- **Clarification ACL** : les quatre helpers privés Populate gardent intentionnellement `EXECUTE` pour `authenticated`, car les wrappers publics invoker les appellent et les helpers appliquent leurs propres contrôles Auth/tenant. Ne pas les révoquer sans revoir le modèle d'exécution des wrappers.
+- **Rapprochement migration** : 154 fichiers locaux / 167 entrées distantes ; 153 noms correspondent, 10 versions portent des timestamps différents, 14 entrées distantes n'ont pas de source locale de même nom et un fichier local est absent de l'historique distant. Aucun `migration repair`, reset ou DDL n'a été lancé. Sept migrations fondatrices restent sans source : ne pas les inventer.
+- **Audit détaillé** : [`docs/SUPABASE_BASELINE_RECONCILIATION_2026-12-18.md`](SUPABASE_BASELINE_RECONCILIATION_2026-12-18.md).
+- **CI** : le run du commit test-fix était encore pending lors de la vérification ; attendre le run correspondant au dernier commit documentaire avant de déclarer la chaîne verte.
+
 ## Alignement du compte acheteur, organisation unique et boutiques — 17/12/2026
 
 - **Modèle métier** : un acheteur = un compte commercial = un `account_owner` = une seule organisation. Les unités multiples sont les boutiques, les serveurs locaux, les caisses et les terminaux. Le mode historique `per_organization` est retiré ; l'administration déléguée est globale à l'organisation unique.
