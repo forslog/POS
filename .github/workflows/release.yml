@@ -289,6 +289,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           Copy-Item $exe "$outDir/pos-store-server.exe"
           Copy-Item apps/store-server/migrations "$outDir/migrations" -Recurse
+          $ticketDraftMigration = Join-Path $outDir 'migrations/20261218100000_persist_pos_ticket_drafts.sql'
+          if (-not (Test-Path $ticketDraftMigration -PathType Leaf)) {
+            throw "The Store Server release bundle is missing the durable POS ticket drafts migration: $ticketDraftMigration"
+          }
           Copy-Item apps/store-server/install-windows.ps1 "$outDir/install-windows.ps1"
           Copy-Item apps/store-server/uninstall-windows.ps1 "$outDir/uninstall-windows.ps1"
           Copy-Item apps/store-server/README.md "$outDir/README.md"
