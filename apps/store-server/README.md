@@ -172,7 +172,7 @@ Les tickets en cours/suspendus sont stockés dans PostgreSQL dans `pos_local_tic
 
 Les migrations locales PostgreSQL sont intégrées au binaire Store Server via SQLx. L'installateur Windows exécute `pos-store-server.exe --migrate-only` avant de démarrer le serveur. Les deux connexions doivent viser exactement le même hôte, port et base, avec deux rôles de connexion distincts :
 
-- `POS_STORE_DATABASE_URL` : compte de connexion runtime dédié, membre du rôle applicatif `pos_app` (ex. `GRANT pos_app TO pos_runtime_login`). Le rôle groupé `pos_app` est forcé en `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
+- `POS_STORE_DATABASE_URL` : compte de connexion runtime dédié ; le migration runner valide ses attributs de sécurité et lui accorde automatiquement l'appartenance au rôle applicatif `pos_app`. Le rôle groupé `pos_app` est forcé en `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
 - `POS_STORE_MIGRATION_DATABASE_URL` : compte séparé autorisé à créer/mettre à niveau le schéma et le rôle applicatif.
 
 L'installateur valide la cible PostgreSQL et les noms des rôles sans afficher leurs secrets. Il conserve uniquement l'URL runtime dans l'environnement utilisateur Windows. L'URL du rôle de migration est utilisée pendant l'installation, puis supprimée de l'environnement du processus et n'est jamais persistée pour la tâche planifiée. Ne transmettez jamais les identifiants de migration aux clients POS. Protégez le compte Windows et ses variables d'environnement comme des secrets.
