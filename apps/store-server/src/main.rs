@@ -171,15 +171,21 @@ fn default_data_dir() -> anyhow::Result<PathBuf> {
     anyhow::bail!("No platform state directory found; set POS_STORE_DATA_DIR explicitly")
 }
 
+fn validate_loopback_bind(bind: SocketAddr) -> anyhow::Result<SocketAddr> {
+    if !bind.ip().is_loopback() {
+        anyhow::bail!("POS_STORE_BIND must remain on loopback until LAN TLS is configured");
+    }
+    Ok(bind)
+}
+
 impl Config {
     fn from_env() -> anyhow::Result<Self> {
         let data_dir = default_data_dir()?;
-        let bind: SocketAddr = env::var("POS_STORE_BIND")
-            .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
-            .parse()?;
-        if !bind.ip().is_loopback() {
-            anyhow::bail!("POS_STORE_BIND must remain on loopback until LAN TLS is configured");
-        }
+        let bind: SocketAddr = validate_loopback_bind(
+            env::var("POS_STORE_BIND")
+                .unwrap_or_else(|_| "127.0.0.1:8765".to_string())
+                .parse()?,
+        )?;
         let database_url = env::var("POS_STORE_DATABASE_URL")
             .map_err(|_| anyhow::anyhow!("POS_STORE_DATABASE_URL is required"))?;
         let migration_database_url = env::var("POS_STORE_MIGRATION_DATABASE_URL")
@@ -1616,6 +1622,14 @@ async fn shutdown_signal() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_server_bind_is_loopback_only_until_lan_tls_exists() {
+        assert!(validate_loopback_bind("127.0.0.1:8765".parse().unwrap()).is_ok());
+        assert!(validate_loopback_bind("[::1]:8765".parse().unwrap()).is_ok());
+        assert!(validate_loopback_bind("0.0.0.0:8765".parse().unwrap()).is_err());
+        assert!(validate_loopback_bind("192.168.1.10:8765".parse().unwrap()).is_err());
+    }
 
     #[test]
     fn local_admin_token_comparison_rejects_wrong_and_truncated_tokens() {
