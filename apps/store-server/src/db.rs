@@ -98,6 +98,12 @@ pub async fn run_migrations(
         .await
         .context("Échec d'exécution des migrations locales versionnées")?;
 
+    // The runtime role needs read-only access to the SQLx ledger for /ready.
+    sqlx::query("GRANT SELECT ON TABLE _sqlx_migrations TO pos_app")
+        .execute(&pool)
+        .await
+        .context("Attribution lecture du registre de migrations au rôle runtime impossible")?;
+
     let count = MIGRATOR.iter().count();
     pool.close().await;
     Ok(count)
