@@ -1,0 +1,46 @@
+name: Windows Desktop — WinUI 3
+
+on:
+  push:
+    branches: [feature/winui3-desktop]
+    paths:
+      - 'apps/desktop-winui/**'
+      - '.github/workflows/winui3.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/desktop-winui/**'
+      - '.github/workflows/winui3.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winui3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-winui3:
+    name: Restore and build WinUI 3 x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        working-directory: apps/desktop-winui
+        run: dotnet restore .\ForslogPOS.Desktop.csproj
+
+      - name: Build Debug
+        working-directory: apps/desktop-winui
+        run: dotnet build .\ForslogPOS.Desktop.csproj -c Debug -p:Platform=x64 --no-restore
+
+      - name: Build Release
+        working-directory: apps/desktop-winui
+        run: dotnet build .\ForslogPOS.Desktop.csproj -c Release -p:Platform=x64 --no-restore
