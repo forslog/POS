@@ -42,6 +42,16 @@ BEGIN
         v_active_token, now() + interval '2 minutes'
     ) RETURNING id INTO v_active;
 
+    UPDATE pos_outbox_events
+    SET state = 'acked', remote_receipt_id = 'expired-before-reclaim',
+        acked_at = now(), claim_token = NULL, lease_expires_at = NULL
+    WHERE id = v_expired AND state = 'in_flight'
+      AND claim_token = v_old_token AND lease_expires_at > now();
+    GET DIAGNOSTICS v_updated = ROW_COUNT;
+    IF v_updated <> 0 THEN
+        RAISE EXCEPTION 'EXPIRED_LEASE_MUST_NOT_ACK_BEFORE_RECLAIM';
+    END IF;
+
     WITH candidate AS (
         SELECT id
         FROM pos_outbox_events
