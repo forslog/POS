@@ -26,8 +26,11 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 - [x] Ajouter le client HTTP typé de santé.
 - [x] Documenter l'architecture et l'exigence d'installation hors ligne.
 - [x] Configurer .NET self-contained et Windows App SDK self-contained.
-- [ ] Vérifier le build réel sur Windows.
+- [x] Vérifier le build réel sur Windows (GitHub Actions run 50412992071 : Debug et Release x64 PASS).
 - [ ] Vérifier l'exécution sur un poste propre sans runtime préinstallé.
+- [x] Ajouter le contrôle UI de `/health` et `/ready` (PostgreSQL + état migrations).
+- [ ] First-run, bootstrap Owner, login local, changement de mot de passe et logout dans WinUI.
+- [ ] Persistance sûre de session (Windows Credential Manager/DPAPI) ; ne jamais stocker un jeton en clair.
 
 ### W1 — Design system et shell
 
@@ -119,6 +122,11 @@ src/                         # Web/PWA distincte
 - États chargement, vide, erreur, hors ligne et accès refusé couverts.
 - Versions des runtimes et composants embarqués épinglées et mises à jour par FORSLOG POS.
 - Notices de licences et inventaire SBOM conservés avec chaque release.
+
+## Audit fonctionnel de référence
+
+- Audit détaillé Web, POS, boutique e-commerce, règles métier, rôles/permissions, API Rust, sécurité et matrice de parité : [WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md](WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md).
+- L'audit distingue les fonctions réellement exposées dans le Web, les modules désactivés et les contrats disponibles dans le Store Server. Il sert de référence pour les tests de parité WinUI.
 
 ## État réel
 
