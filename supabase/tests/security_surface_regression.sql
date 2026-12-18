@@ -46,10 +46,17 @@ begin
       and p.prosrc not ilike '%auth.uid%'
       and p.prosrc not ilike '%auth.jwt%'
       and p.prosrc not ilike '%private.has_org_role%'
+      and p.prosrc not ilike '%private.has_customer_account_role%'
+      and p.prosrc not ilike '%private.has_customer_account_organization_role%'
       and p.prosrc not ilike '%private.is_system_owner%'
       and p.proname not in ('pos_get_public_storefront','pos_list_public_storefronts')
   ) then
     raise exception 'authenticated_security_definer_missing_identity_or_role_guard';
+  end if;
+
+  if position('auth.uid()' in pg_get_functiondef('private.has_customer_account_role(uuid,text[])'::regprocedure)) = 0
+     or position('auth.uid()' in pg_get_functiondef('private.has_customer_account_organization_role(uuid,uuid,text[])'::regprocedure)) = 0 then
+    raise exception 'customer_account_authorization_helper_missing_auth_uid_guard';
   end if;
 
   if exists (
