@@ -20,8 +20,22 @@ if (-not (Test-Path (Join-Path $migrationsDir '20261218100000_persist_pos_ticket
 if ([string]::IsNullOrWhiteSpace($DatabaseUrl) -or [string]::IsNullOrWhiteSpace($MigrationDatabaseUrl)) {
     throw "Both POS_STORE_DATABASE_URL and POS_STORE_MIGRATION_DATABASE_URL are required. Configure a runtime role and a separate migration role before installing."
 }
-if ($DatabaseUrl.Trim() -eq $MigrationDatabaseUrl.Trim()) {
-    throw "POS_STORE_MIGRATION_DATABASE_URL must use a dedicated migration role distinct from POS_STORE_DATABASE_URL."
+try {
+    $runtimeUri = [Uri]::new($DatabaseUrl)
+    $migrationUri = [Uri]::new($MigrationDatabaseUrl)
+    $runtimeUser = [Uri]::UnescapeDataString(($runtimeUri.UserInfo -split ':', 2)[0])
+    $migrationUser = [Uri]::UnescapeDataString(($migrationUri.UserInfo -split ':', 2)[0])
+} catch {
+    throw "Both PostgreSQL connection URLs must be valid absolute postgres:// or postgresql:// URLs."
+}
+if ($runtimeUri.Scheme -notin @('postgres', 'postgresql') -or $migrationUri.Scheme -notin @('postgres', 'postgresql')) {
+    throw "Both connection URLs must use postgres:// or postgresql://."
+}
+if ($runtimeUri.Host -ne $migrationUri.Host -or $runtimeUri.Port -ne $migrationUri.Port -or $runtimeUri.AbsolutePath -ne $migrationUri.AbsolutePath) {
+    throw "Runtime and migration URLs must target the same PostgreSQL host, port and database."
+}
+if ([string]::IsNullOrWhiteSpace($runtimeUser) -or [string]::IsNullOrWhiteSpace($migrationUser) -or $runtimeUser -eq $migrationUser) {
+    throw "Runtime and migration URLs must use two distinct PostgreSQL login roles."
 }
 if ($AppRole -ne 'pos_app') {
     throw "This release's versioned SQL migrations grant runtime access to pos_app; POS_STORE_APP_ROLE must remain 'pos_app'."
@@ -30,7 +44,6 @@ if ($AppRole -ne 'pos_app') {
 # Persist the supplied connection strings for the scheduled task, which starts
 # in a new logon process and does not inherit this installer process environment.
 [Environment]::SetEnvironmentVariable('POS_STORE_DATABASE_URL', $DatabaseUrl, 'User')
-[Environment]::SetEnvironmentVariable('POS_STORE_MIGRATION_DATABASE_URL', $MigrationDatabaseUrl, 'User')
 [Environment]::SetEnvironmentVariable('POS_STORE_APP_ROLE', $AppRole, 'User')
 $env:POS_STORE_DATABASE_URL = $DatabaseUrl
 $env:POS_STORE_MIGRATION_DATABASE_URL = $MigrationDatabaseUrl
@@ -91,9 +104,15 @@ Set-Content -Path $launcher -Value $launcherContent -Encoding UTF8
 
 Write-Host "Running local PostgreSQL migrations (--migrate-only)..."
 $env:POS_STORE_DATA_DIR = $DataDir
-& $installedExe --migrate-only
-if ($LASTEXITCODE -ne 0) {
-    throw "PostgreSQL migration failed with exit code $LASTEXITCODE"
+try {
+    & $installedExe --migrate-only
+    if ($LASTEXITCODE -ne 0) {
+        throw "PostgreSQL migration failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    # Migration credentials are one-shot installer input; never persist them
+    # in the user environment or the scheduled runtime process.
+    Remove-Item Env:POS_STORE_MIGRATION_DATABASE_URL -ErrorAction SilentlyContinue
 }
 
 $action = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$launcher`""
