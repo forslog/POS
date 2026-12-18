@@ -33,7 +33,7 @@ export function ShopSettingsPanel({
     try {
       const sanitized = sanitizeShopConfig(draft, shopConfig, actor, new Date().toISOString());
       await onSaveShopConfig(sanitized);
-      setStatusMsg({      setStatusMsg({
+      setStatusMsg({
         type: 'ok',
         text: 'Configuration boutique enregistrée sur le serveur.',
       });
