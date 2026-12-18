@@ -301,6 +301,16 @@ export function resolveBrandLogoUrl(
   return resolveAssetUrl(path, baseUrl) || resolveAssetUrl(fallbackAsset, baseUrl) || `/${fallbackAsset}`;
 }
 
+export function isFounderBrandedShopName(shopName: string | null | undefined): boolean {
+  const normalized = (shopName || '')
+    .normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return normalized === 'brico yaici';
+}
+
 export function sanitizeShopLogoUrl(rawUrl: string | undefined, fallbackUrl: string): string {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return fallbackUrl;
