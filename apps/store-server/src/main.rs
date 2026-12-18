@@ -190,6 +190,11 @@ impl Config {
         if !db::valid_sql_role_identifier(&app_role) {
             anyhow::bail!("POS_STORE_APP_ROLE must be a valid lowercase SQL role identifier");
         }
+        if app_role != "pos_app" {
+            anyhow::bail!(
+                "POS_STORE_APP_ROLE must be 'pos_app' because the embedded SQL migrations grant runtime privileges to that role"
+            );
+        }
         let demo_state_path = env::var_os("POS_DEMO_STATE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|| data_dir.join("pos-demo-state.json"));
