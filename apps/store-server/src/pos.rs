@@ -4094,14 +4094,11 @@ pub async fn delete_ticket_draft(
     .execute(&state.pool)
     .await
     {
-        Ok(result) if result.rows_affected() == 1 => {
-            (StatusCode::OK, Json(serde_json::json!({ "deleted": true }))).into_response()
-        }
-        Ok(_) => json_error(
-            StatusCode::NOT_FOUND,
-            "ticket_draft_not_found",
-            "Ticket suspendu introuvable.",
-        ),
+        Ok(result) => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "deleted": result.rows_affected() == 1 })),
+        )
+            .into_response(),
         Err(error) => json_error(
             StatusCode::SERVICE_UNAVAILABLE,
             "ticket_draft_delete_failed",
