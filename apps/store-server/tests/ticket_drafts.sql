@@ -29,7 +29,7 @@ BEGIN
       (v_draft, v_org, v_store, v_actor, 'Draft ticket', '{"items":[1]}'::jsonb, 1)
     RETURNING revision INTO v_revision;
 
-    IF v_revision <> 1 THEN
+    IF v_revision IS DISTINCT FROM 1 THEN
       RAISE EXCEPTION 'initial draft revision should be 1, got %', v_revision;
     END IF;
 
@@ -59,7 +59,7 @@ BEGIN
        AND actor_user_id = v_actor
        AND revision = 1
      RETURNING revision INTO v_revision;
-    IF v_revision <> 2 THEN
+    IF v_revision IS DISTINCT FROM 2 THEN
       RAISE EXCEPTION 'valid draft update should advance revision to 2, got %', v_revision;
     END IF;
 
