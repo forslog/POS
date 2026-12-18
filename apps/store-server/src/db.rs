@@ -40,13 +40,37 @@ pub fn validate_postgres_url(value: &str, label: &str) -> anyhow::Result<String>
     Ok(value.to_string())
 }
 
+pub fn postgres_url_username(value: &str) -> anyhow::Result<&str> {
+    let authority = value
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL has no scheme separator"))?
+        .split('/')
+        .next()
+        .unwrap_or_default();
+    let user_info = authority
+        .rsplit_once('@')
+        .map(|(user_info, _)| user_info)
+        .ok_or_else(|| anyhow::anyhow!("PostgreSQL URL must include a login role"))?;
+    let username = user_info
+        .split(':')
+        .next()
+        .unwrap_or_default();
+    if !valid_sql_role_identifier(username) {
+        anyhow::bail!("PostgreSQL login role must be a lowercase SQL identifier");
+    }
+    Ok(username)
+}
+
 pub fn validate_migration_and_runtime_separation(
     migration_url: &str,
     runtime_url: &str,
 ) -> anyhow::Result<()> {
-    if migration_url.trim() == runtime_url.trim() {
+    if migration_url.trim() == runtime_url.trim()
+        || postgres_url_username(migration_url)? == postgres_url_username(runtime_url)?
+    {
         anyhow::bail!(
-            "POS_STORE_MIGRATION_DATABASE_URL must use a dedicated migration role distinct from POS_STORE_DATABASE_URL"
+            "POS_STORE_MIGRATION_DATABASE_URL must use a dedicated migration login role distinct from POS_STORE_DATABASE_URL"
         );
     }
     Ok(())
@@ -56,10 +80,19 @@ pub fn validate_migration_and_runtime_separation(
 /// before running embedded SQLx migrations with the migration owner connection.
 pub async fn run_migrations(
     migration_database_url: &str,
+    runtime_database_url: &str,
     runtime_role: &str,
 ) -> anyhow::Result<usize> {
     let migration_url =
         validate_postgres_url(migration_database_url, "POS_STORE_MIGRATION_DATABASE_URL")?;
+    let runtime_url =
+        validate_postgres_url(runtime_database_url, "POS_STORE_DATABASE_URL")?;
+    validate_migration_and_runtime_separation(&migration_url, &runtime_url)?;
+    let runtime_login = postgres_url_username(&runtime_url)?;
+    let migration_login = postgres_url_username(&migration_url)?;
+    if runtime_login == migration_login {
+        anyhow::bail!("Runtime and migration PostgreSQL login roles must be distinct");
+    }
     if !valid_sql_role_identifier(runtime_role) {
         anyhow::bail!("POS_STORE_APP_ROLE must be a lowercase SQL identifier");
     }
@@ -104,6 +137,29 @@ pub async fn run_migrations(
         .execute(&pool)
         .await
         .context("Attribution lecture du registre de migrations au rôle runtime impossible")?;
+
+    let runtime_attributes = sqlx::query_as::<_, (bool, bool, bool, bool, bool)>(
+        "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls
+         FROM pg_roles WHERE rolname = $1",
+    )
+    .bind(runtime_login)
+    .fetch_optional(&pool)
+    .await
+    .context("Vérification du rôle de connexion runtime impossible")?
+    .context("Le rôle de connexion runtime PostgreSQL n'existe pas")?;
+    let (can_login, is_superuser, can_create_db, can_create_role, bypass_rls) =
+        runtime_attributes;
+    if !can_login || is_superuser || can_create_db || can_create_role || bypass_rls {
+        anyhow::bail!(
+            "Runtime PostgreSQL login must be LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE and NOBYPASSRLS"
+        );
+    }
+
+    let grant_runtime_sql = format!("GRANT pos_app TO {runtime_login};");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(grant_runtime_sql))
+        .execute(&pool)
+        .await
+        .context("Attribution du rôle applicatif pos_app au login runtime impossible")?;
 
     let count = MIGRATOR.iter().count();
     pool.close().await;
@@ -198,6 +254,16 @@ mod tests {
         assert!(!valid_sql_role_identifier("PosApp"));
         assert!(!valid_sql_role_identifier("pos_app; DROP TABLE users;--"));
         assert!(!valid_sql_role_identifier("123role"));
+    }
+
+    #[test]
+    fn postgres_url_username_is_extracted_and_validated() {
+        assert_eq!(
+            postgres_url_username("postgres://pos_runtime:secret@127.0.0.1:5432/pos").unwrap(),
+            "pos_runtime"
+        );
+        assert!(postgres_url_username("postgres://bad-role:secret@127.0.0.1/pos").is_err());
+        assert!(postgres_url_username("postgres://127.0.0.1/pos").is_err());
     }
 
     #[test]
