@@ -35,7 +35,31 @@ public sealed class StoreApiClient(HttpClient httpClient)
         return await response.Content.ReadFromJsonAsync<StoreHealthResponse>(
             cancellationToken: cancellationToken);
     }
+
+    public async Task<StoreReadinessResponse?> GetReadinessAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.GetAsync(
+            "ready",
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<StoreReadinessResponse>(
+            cancellationToken: cancellationToken);
+    }
 }
+
+public sealed record StoreReadinessResponse(
+    [property: JsonPropertyName("status")] string? Status,
+    [property: JsonPropertyName("database")] string? Database,
+    [property: JsonPropertyName("migrations")] StoreMigrationStatus? Migrations);
+
+public sealed record StoreMigrationStatus(
+    [property: JsonPropertyName("schema_ready")] bool SchemaReady,
+    [property: JsonPropertyName("applied_count")] int AppliedCount,
+    [property: JsonPropertyName("expected_count")] int ExpectedCount);
 
 public sealed record StoreHealthResponse(
     [property: JsonPropertyName("status")] string? Status,
