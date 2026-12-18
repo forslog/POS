@@ -68,7 +68,7 @@ begin
 
   v_caught := false;
   begin
-    perform private.pos_cleanup_demo_population_internal(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'negative_test');
+    perform private.pos_cleanup_demo_population_internal('{}'::jsonb);
   exception when insufficient_privilege then
     v_caught := true;
   end;
@@ -114,7 +114,7 @@ begin
 
   v_caught := false;
   begin
-    perform private.pos_populate_demo_data_internal(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), null, 'neg-test');
+    perform private.pos_populate_demo_data_internal('{}'::jsonb);
   exception when insufficient_privilege then
     v_caught := true;
   end;
