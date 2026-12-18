@@ -76,7 +76,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [activeTicketRevision, setActiveTicketRevision] = useState(0);
   const savingDraftsRef = useRef(new Set<string>());
-  const savedDraftVersionsRef = useRef(new Map<string, number>());
+  const savedDraftVersionsRef = useRef(new Map<string, string>());
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
@@ -107,35 +107,52 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     void refreshAll();
   }, [sessionToken, device.deviceId, storeId]);
 
-  // Persist parked tickets per authenticated cashier; revisions prevent stale concurrent overwrites.
+  // Persist both parked and currently active tickets for the signed-in cashier.
+  // The payload signature prevents redundant writes; server revisions reject stale updates.
   useEffect(() => {
-    for (const ticket of parkedTickets) {
-      if (savedDraftVersionsRef.current.get(ticket.id) === ticket.updatedAt || savingDraftsRef.current.has(ticket.id)) continue;
+    const activeDraft: NativeTicketDraft[] = activeTicketId && cart.length > 0
+      ? [{
+          id: activeTicketId,
+          label: customerName.trim() || `Ticket ${new Date().toLocaleTimeString()}`,
+          cart,
+          discountDzd,
+          paymentMethod,
+          tenderedDzd,
+          customerName,
+          updatedAt: Date.now(),
+          revision: activeTicketRevision,
+        }]
+      : [];
+    const drafts = [...parkedTickets, ...activeDraft];
+    for (const ticket of drafts) {
+      const payload = {
+        cart: ticket.cart,
+        discountDzd: ticket.discountDzd,
+        paymentMethod: ticket.paymentMethod,
+        tenderedDzd: ticket.tenderedDzd,
+        customerName: ticket.customerName,
+      };
+      const signature = JSON.stringify(payload);
+      if (savedDraftVersionsRef.current.get(ticket.id) === signature || savingDraftsRef.current.has(ticket.id)) continue;
       savingDraftsRef.current.add(ticket.id);
       void storeApi.saveTicketDraft(sessionToken, device, storeId, {
         id: ticket.id,
         label: ticket.label,
-        payload: {
-          cart: ticket.cart,
-          discountDzd: ticket.discountDzd,
-          paymentMethod: ticket.paymentMethod,
-          tenderedDzd: ticket.tenderedDzd,
-          customerName: ticket.customerName,
-          updatedAt: ticket.updatedAt,
-        },
+        payload,
         expected_revision: ticket.revision,
       }).then((saved) => {
-        savedDraftVersionsRef.current.set(ticket.id, ticket.updatedAt);
+        savedDraftVersionsRef.current.set(ticket.id, signature);
         setParkedTickets((current) => current.map((item) =>
           item.id === ticket.id ? { ...item, revision: saved.revision } : item,
         ));
+        if (activeTicketId === ticket.id) setActiveTicketRevision(saved.revision);
       }).catch((cause) => {
         setError(cause instanceof Error ? cause.message : 'Enregistrement du ticket suspendu impossible.');
       }).finally(() => {
         savingDraftsRef.current.delete(ticket.id);
       });
     }
-  }, [parkedTickets, sessionToken, device.deviceId, storeId]);
+  }, [parkedTickets, activeTicketId, activeTicketRevision, cart, discountDzd, paymentMethod, tenderedDzd, customerName, sessionToken, device.deviceId, storeId]);
 
   // Search the complete store catalogue on the server; the local filter remains useful for instant category filtering.
   useEffect(() => {
@@ -193,7 +210,13 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
           revision: draft.revision,
         } satisfies NativeTicketDraft;
       });
-      restoredDrafts.forEach((draft) => savedDraftVersionsRef.current.set(draft.id, draft.updatedAt));
+      restoredDrafts.forEach((draft) => savedDraftVersionsRef.current.set(draft.id, JSON.stringify({
+        cart: draft.cart,
+        discountDzd: draft.discountDzd,
+        paymentMethod: draft.paymentMethod,
+        tenderedDzd: draft.tenderedDzd,
+        customerName: draft.customerName,
+      })));
       setParkedTickets(restoredDrafts);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement caisse impossible.');
