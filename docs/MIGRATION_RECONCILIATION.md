@@ -316,3 +316,46 @@ Les 12 entrées distantes sans source locale exacte restent historiques et non r
 12. 20261212191404 — 20261212230000_pos_multi_cart_drafts
 
 La correspondance des fichiers actifs récents est désormais exacte, mais la baseline complète demeure non reproductible sans les 12 sources historiques ou un dump officiel vérifié. Ne pas lancer db push, migration repair ou db reset pour supprimer cet écart.
+
+
+## Relevé exact version + nom — 18 décembre 2026
+
+Le relevé ci-dessous remplace les anciens totaux pour l'état actuel de `main`. La comparaison est faite sur la clé exacte `<version>_<name>.sql`, et non sur le seul suffixe du nom.
+
+- Historique Supabase distant : **168 entrées**.
+- Fichiers actifs `supabase/migrations` : **154**.
+- Correspondances exactes version + nom : **144**.
+- Fichiers locaux sans entrée distante exacte : **10** (ils ont un suffixe de nom présent à distance, mais un timestamp différent).
+- Entrées distantes sans fichier local exact : **24**.
+- Parmi ces 24 entrées : **10** ont un fichier local au même suffixe de nom avec timestamp différent ; **14** n'ont aucun fichier local de même suffixe.
+
+Les dix écarts timestamp/nom sont :
+
+| Fichier local | Version distante portant le même suffixe |
+|---|---|
+| `20261215090000_shop_brand_storefront_header.sql` | `20261215080000_shop_brand_storefront_header` |
+| `20261217196000_assign_org_store_access_by_email.sql` | `20261217192749_assign_org_store_access_by_email` (plus deux migrations distantes distinctes de hardening/owner guard) |
+| `20261217210000_single_organization_store_quotas_and_provisioning.sql` | `20261217200045_single_organization_store_quotas_and_provisioning` |
+| `20261217220000_bootstrap_single_org_owner_membership.sql` | `20261217200614_bootstrap_single_org_owner_membership` |
+| `20261217230000_backfill_owner_memberships_for_single_org.sql` | `20261217200715_backfill_owner_memberships_for_single_org` |
+| `20261217240000_allow_verified_account_owner_membership_bootstrap.sql` | `20261217200738_allow_verified_account_owner_membership_bootstrap` |
+| `20261217250000_allow_owner_membership_bootstrap_guard.sql` | `20261217200801_allow_owner_membership_bootstrap_guard` |
+| `20261217260000_enforce_single_account_admin_scope.sql` | `20261217200900_enforce_single_account_admin_scope` |
+| `20261217270000_reconcile_account_owner_org_memberships.sql` | `20261217201019_reconcile_account_owner_org_memberships` |
+| `20261217280000_prevent_license_downgrade_below_register_usage.sql` | `20261217202042_prevent_license_downgrade_below_register_usage` |
+
+Les 14 entrées sans même suffixe local sont les sept migrations fondatrices, les deux migrations de membership, les deux versions historiques `system_owner_initial_organization_admin_assignment`, la migration multi-panier, et les deux migrations supplémentaires `assign_org_store_access_by_email_hardening` / `assign_org_store_access_by_email_owner_role_guard`.
+
+**Décision :** ne pas renommer automatiquement les dix fichiers et ne pas dupliquer le contenu du fichier d'affectation par email sur les trois versions distantes. Les migrations sont des opérations ordonnées, pas des snapshots interchangeables. Il faut obtenir les sources historiques ou reconstruire une baseline complète et prouver les effets de chaque version avant de corriger les timestamps. Aucun `db push`, `migration repair`, `db reset` ni SQL correctif n'a été exécuté pour ce relevé.
+
+## Migrations PostgreSQL locales du Store Server
+
+Les migrations locales du serveur Rust sont une file distincte de `supabase/migrations` et utilisent SQLx :
+
+- Le démarrage normal ne lance pas de DDL. L'installateur exécute explicitement `pos-store-server.exe --migrate-only` avant d'enregistrer la tâche planifiée.
+- Le rôle propriétaire/migrateur est séparé du login runtime. Le rôle applicatif `pos_app` est forcé en `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`; le runner vérifie que le login runtime est non privilégié et lui accorde `pos_app`.
+- `/ready` compare maintenant les versions SQLx attendues et appliquées ; toute version inconnue ou migration manquante bloque la readiness.
+- La CI rejoue les migrations embarquées sur un PostgreSQL 17 vierge, puis démarre le serveur avec le login runtime et vérifie `/ready`.
+- La migration `20261218140000_outbox_claim_leases.sql` ajoute les leases, jetons de claim, reçus distants et horodatages d'acquittement. Son test rollback-only vérifie la reprise d'un lease expiré, l'absence de reprise automatique des conflits, le non-vol d'un lease actif et le rejet d'un jeton de claim obsolète.
+
+La réussite de cette CI prouvera la reproductibilité du schéma local Store Server depuis une base vierge. Elle ne réparera pas les sources manquantes de l'historique Supabase Cloud, qui reste un chantier bloquant distinct.
