@@ -302,7 +302,7 @@ pub async fn ack_outbox_event(
                  SET state = 'acked', last_error = NULL,
                      remote_receipt_id = $4, acked_at = now(),
                      claim_token = NULL, lease_expires_at = NULL
-                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3 AND lease_expires_at > now()
                  RETURNING state",
             )
             .bind(input.organization_id)
@@ -316,7 +316,7 @@ pub async fn ack_outbox_event(
             sqlx::query_scalar::<_, String>(
                 "UPDATE pos_outbox_events
                  SET state = 'conflict', last_error = $4, claim_token = NULL, lease_expires_at = NULL
-                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3 AND lease_expires_at > now()
                  RETURNING state",
             )
             .bind(input.organization_id)
@@ -330,7 +330,7 @@ pub async fn ack_outbox_event(
             sqlx::query_scalar::<_, String>(
                 "UPDATE pos_outbox_events
                  SET state = 'dead_letter', last_error = $4, claim_token = NULL, lease_expires_at = NULL
-                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3 AND lease_expires_at > now()
                  RETURNING state",
             )
             .bind(input.organization_id)
@@ -346,7 +346,7 @@ pub async fn ack_outbox_event(
                  SET state = CASE WHEN attempts >= 10 THEN 'dead_letter' ELSE 'pending' END,
                      available_at = now() + interval '30 seconds',
                      last_error = $4, claim_token = NULL, lease_expires_at = NULL
-                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3 AND lease_expires_at > now()
                  RETURNING state",
             )
             .bind(input.organization_id)
