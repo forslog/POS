@@ -2413,7 +2413,11 @@ mod tests {
                 format!("/api/v1/stores/{store_id}/reports/margins"),
                 "",
             ),
-            ("GET", format!("/api/v1/stores/{store_id}/ticket-drafts"), ""),
+            (
+                "GET",
+                format!("/api/v1/stores/{store_id}/ticket-drafts"),
+                "",
+            ),
             (
                 "PUT",
                 format!("/api/v1/stores/{store_id}/ticket-drafts"),
@@ -2421,7 +2425,9 @@ mod tests {
             ),
             (
                 "DELETE",
-                format!("/api/v1/stores/{store_id}/ticket-drafts/00000000-0000-0000-0000-000000000001"),
+                format!(
+                    "/api/v1/stores/{store_id}/ticket-drafts/00000000-0000-0000-0000-000000000001"
+                ),
                 "",
             ),
             (
