@@ -1,63 +1,98 @@
 # ADR-003 — Client Windows natif WinUI 3
 
-- Statut : proposition d'implémentation acceptée pour la branche `feature/winui3-desktop`
+- Statut : décision active sur `main`
 - Date : 18 décembre 2026
-- Remplace : uniquement le choix de technologie UI Windows de l'ADR-002.
-- Ne remplace pas : l'architecture Store Server Rust, PostgreSQL local, l'autorité transactionnelle ni les contrats de sécurité.
+- Remplace : le choix de technologie UI Windows de l'ADR-002.
+- Ne remplace pas : les règles métier, la sécurité, les contrats fonctionnels ni les données existantes.
 
 ## Contexte
 
-FORSLOG POS cible désormais exclusivement Windows pour son client de caisse. La priorité produit est une interface desktop/tactile visuellement riche, fluide, accessible au clavier et à la souris, sans navigateur embarqué ni WebView.
+FORSLOG POS cible Windows uniquement. La priorité produit est une interface desktop/tactile visuellement riche et fluide, sans navigateur embarqué, WebView ni dépendance à un service cloud pour les opérations locales.
 
-Le dépôt contient déjà un serveur magasin Rust, PostgreSQL local, des crates de domaine/infrastructure, une API utilisée par le client RNW et une application Web/PWA séparée. Ces éléments sont conservés.
+Toutes les modifications de ce chantier sont réalisées directement sur la branche `main`. Aucune branche de développement ni PR ne doit être utilisée pour ce projet.
 
-## Décision
+## Décision UI
 
-- Client Windows : WinUI 3, C# 10/.NET 10, XAML et architecture MVVM. Le projet est initialisé avec Windows App SDK 2.7.2 et compile contre le Windows SDK 10.0.26100.0, avec un minimum OS 10.0.19041.0.
-- Animations et effets : animations XAML et Windows Composition, avec animations courtes et non bloquantes.
-- Backend métier : Store Server Rust existant.
-- Persistance locale : PostgreSQL, exclusivement accessible au serveur Rust.
-- Communication UI : client HTTP C# typé, API versionnée, erreurs explicites, annulation et délais configurés.
-- Installation : paquet desktop WinUI non empaqueté ou MSIX selon les essais de déploiement ; décision finale après validation des périphériques et du service Rust.
-- Web/PWA : conservé comme canal distinct ; aucune dépendance de l'application Windows envers le DOM.
-- React Native Windows : conservé temporairement comme référence fonctionnelle jusqu'à la parité et la recette du nouveau client.
+- Client Windows : WinUI 3, C#, .NET 10, XAML et MVVM.
+- Animations : XAML et Windows Composition, courtes, fluides et non bloquantes.
+- Cible : x64, Windows 10 2004 minimum, Windows 11 recommandé.
+- Le projet utilise Windows App SDK 2.7.2 en déploiement self-contained.
+- .NET est publié en self-contained.
+- Aucun WebView, navigateur embarqué ou runtime JavaScript n'est embarqué dans le client natif.
+
+## Architecture métier
+
+- Interface : WinUI 3.
+- API locale : serveur Rust existant, exposé sur loopback.
+- Autorité métier : Rust pour les permissions, les calculs, les transactions et les identifiants.
+- Persistance : PostgreSQL local, accessible exclusivement par le serveur Rust.
+- Supabase/Internet : fonctions cloud facultatives ; la caisse locale et l'authentification locale doivent fonctionner hors ligne.
+- Web/PWA : canal séparé, sans dépendance de l'application Windows.
+
+## Exigence absolue de distribution autonome
+
+L'installateur final doit être un unique package EXE hors ligne, autonome, et ne doit télécharger, appeler ou lancer aucun installateur tiers pendant l'installation. Aucun prérequis ne doit être demandé à l'utilisateur.
+
+Le package de production devra contenir et installer silencieusement, selon les licences de redistribution applicables :
+
+1. Le client WinUI 3 et toutes ses dépendances applicatives.
+2. Le runtime .NET 10 nécessaire, publié en self-contained.
+3. Les binaires locaux Windows App SDK nécessaires, via `WindowsAppSDKSelfContained=true`.
+4. Le runtime Visual C++ x64 si un binaire livré en dépend, intégré comme payload hors ligne.
+5. Le serveur Rust compilé en Release.
+6. Le moteur PostgreSQL et les outils nécessaires à son initialisation, embarqués dans le package, avec version, licences, migrations, service local, sauvegarde et mise à niveau maîtrisés.
+7. Les ressources, icônes, modèles et fichiers de configuration par défaut.
+
+L'installation doit fonctionner sans Internet sur un Windows propre, sans Visual Studio, Node.js, Rust, .NET SDK, PostgreSQL, Windows App Runtime ou outil tiers préinstallé. Les seuls prérequis autorisés sont ceux du système d'exploitation Windows et du matériel pris en charge.
+
+Le build peut utiliser NuGet, Cargo et les outils Microsoft en CI ; ces outils de développement ne doivent jamais être requis sur le poste client. Les dépendances redistribuées doivent être épinglées, auditées, accompagnées de leurs notices/licences et mises à jour avec FORSLOG POS. Aucun secret de développement ou jeton CI ne doit être inclus.
+
+## Packaging
+
+- Format : Inno Setup EXE unique, avec tous les payloads hors ligne.
+- Installation : élévation administrative uniquement lorsque nécessaire pour installer le service local et les composants système.
+- PostgreSQL : initialisation idempotente, compte de service dédié à privilèges minimaux, écoute loopback uniquement, secrets générés localement et stockage protégé.
+- Rust Store Server : service Windows local, démarrage automatique, arrêt propre et journalisation.
+- Données : conservées lors des mises à jour et désinstallations ; aucune suppression automatique des données métier.
+- Mise à niveau : sauvegarde vérifiée, migrations réversibles ou procédure de restauration documentée, arrêt/redémarrage contrôlé des services.
+- Désinstallation : demande explicite avant suppression éventuelle des données magasin.
+- Pas de téléchargement, winget, Chocolatey, bootstrapper ou installation runtime depuis Internet.
 
 ## Invariants
 
-1. Aucun WebView, navigateur embarqué, Tauri ou runtime web dans le client Windows.
-2. Le client n'accède jamais directement à PostgreSQL.
-3. Le client n'effectue aucune écriture métier directe dans Supabase.
-4. Le serveur Rust reste l'autorité pour les permissions, les calculs, les transactions et les identifiants.
-5. Une vente n'est affichée comme validée qu'après confirmation du commit durable par le serveur.
-6. Aucun ancien client n'est retiré avant validation des parcours, périphériques, installation et récupération.
-7. Les contrats API existants sont réutilisés ; les changements de contrat sont versionnés et testés.
-8. Les secrets privilégiés ne sont jamais embarqués dans le client.
+1. Le client ne se connecte jamais directement à PostgreSQL.
+2. Aucun calcul financier ni contrôle de permission ne fait autorité dans l'interface.
+3. Une vente n'est validée visuellement qu'après confirmation durable par le serveur.
+4. Le serveur reste lié à loopback tant que TLS, pairing et identité des appareils LAN ne sont pas implémentés.
+5. Les secrets privilégiés ne sont jamais intégrés dans le client.
+6. Les comptes locaux et les fonctions de caisse doivent rester utilisables sans connexion cloud.
+7. Aucune suppression de l'ancien client avant la parité, les tests matériels et la validation de l'installateur autonome.
 
 ## Structure cible
 
 ```text
 apps/desktop-winui/
-  Api/                 # DTO et client HTTP typé
-  Components/          # contrôles réutilisables
-  Themes/              # ressources, styles et thèmes
-  ViewModels/          # état de présentation
-  Views/               # pages WinUI
-  Services/            # orchestration UI et périphériques
+  Api/
+  Components/
+  Themes/
+  ViewModels/
+  Views/
+  Services/
   Assets/
+apps/store-server/       # Rust
+crates/pos-core/
+crates/pos-infra/
+crates/pos-signage/
+installer/               # package EXE offline
 ```
-
-## Stratégie de migration
-
-Le portage se fait par domaines, en commençant par le shell et la caisse. Le client RNW sert de référence pour les parcours et les contrats, mais ses composants ne sont pas copiés tels quels. Les règles métier restent côté Rust.
-
-L'ADR-002 reste applicable à toutes ses dispositions serveur, sécurité, synchronisation, pairing et données. Sa décision « interface Windows React Native » est remplacée par cette ADR pour la cible Windows. L'Android RN évoqué dans l'ADR-002 n'est pas un objectif de ce chantier Windows.
 
 ## Critères de sortie
 
-- Build Release WinUI 3 reproductible en CI Windows.
-- Authentification, rôles, sélection magasin et session validés.
-- Caisse complète, panier multi-tickets persistant, taxes, remises, paiements et clôture testés.
-- Scanner HID, imprimantes, tiroir et écrans testés sur matériel réel.
-- Aucun accès SQL direct depuis le client.
-- Installateur et mise à jour testés sur Windows propre.
-- Matrice de parité et recette signées avant retrait de RNW.
+- Build Release reproductible sur runner Windows.
+- Test d'installation sur Windows propre, hors ligne et sans runtimes préinstallés.
+- Authentification locale, permissions et contexte magasin validés.
+- Caisse, panier persistant, taxes, remises, paiements, clôture et reprise après crash testés.
+- Scanner HID, imprimantes, tiroir et multi-écrans testés sur matériel réel.
+- Sauvegarde/restauration et mise à niveau PostgreSQL testées.
+- Inventaire logiciel et notices de licences livrés.
+- Aucune connexion Internet nécessaire pour installer, démarrer et encaisser localement.
