@@ -1,0 +1,361 @@
+# Audit fonctionnel approfondi — FORSLOG POS Web, Caisse et migration WinUI
+
+- Date : 19 décembre 2026
+- Branche de référence : `main`
+- Périmètre : site Web/PWA, parcours public e-commerce, espace staff, règles métier, sécurité, API Rust/PostgreSQL, fonctions natives existantes et nouveau client WinUI 3.
+- Méthode : lecture des composants React, du domaine TypeScript, des contrats API Rust, des migrations/tests présents et des documents de spécification. Les termes **Livré dans le code**, **Partiel**, **Désactivé/non accessible**, **Spécifié mais non prouvé** et **Bloqué** sont volontairement distingués.
+
+> Cet audit est une analyse du dépôt et de ses preuves automatisées. Il ne constitue pas une certification fiscale, comptable, de sécurité ou de conformité légale, ni une recette physique des périphériques.
+
+## 1. Conclusion exécutive
+
+FORSLOG POS n'est pas uniquement une caisse : le dépôt réunit un POS, un back-office commercial, un catalogue/stock/achats, un canal e-commerce public multi-boutiques, le suivi client, la livraison COD, l'administration des comptes/licences, des fonctions de reprise/sauvegarde et un module d'affichage dynamique.
+
+Le site Web/PWA est l'implémentation de référence de plusieurs parcours métier, mais il n'est pas le seul client natif du dépôt. Un client Windows React Native existant dialogue déjà avec le Store Server Rust. Le nouveau projet **WinUI 3 / C#** ajouté dans `apps/desktop-winui/` est encore un shell de navigation : à ce jour il sait vérifier `/health` et `/ready`, afficher l'état de l'API et de PostgreSQL, et compiler en Debug/Release x64. Il ne possède pas encore les écrans métier, l'authentification ou les commandes nécessaires pour être utilisé en caisse.
+
+La migration ne doit donc pas recopier aveuglément les écrans du Web. Le Web utilise Supabase (Auth, PostgreSQL, RLS, Storage et Realtime). Le client desktop local doit utiliser le Store Server Rust et son PostgreSQL local. Les deux canaux doivent garder des contrats et une propriété des données explicites. Le site public doit rester accessible sur le Web ; il ne doit pas être remplacé par une WebView dans WinUI.
+
+## 2. Cartographie réelle du produit
+
+### 2.1 Routes et espaces Web
+
+| Entrée | Fonction | État constaté |
+|---|---|---|
+| `#/` | Annuaire public de boutiques | Livré dans `PublicStorefrontPage` |
+| `#/shop/:slug` | Boutique publique, catalogue et commande | Livré dans `PublicStorefrontPage` |
+| `#/account` | Espace compte client et historique de commandes | Livré dans `CustomerAccountPage` |
+| `#/staff` et autres routes privées | Authentification et workspace du personnel | Protégé par `AuthGate` / `App` |
+| `AppSpace: storefront` | Vitrine interne du magasin dans le workspace connecté | Livré, distinct du storefront public |
+| `AppSpace: pos` | Caisse du personnel | Livré sur Web |
+| `AppSpace: backoffice` | Gestion commerciale | Livré partiellement selon rôle et onglets actifs |
+| `AppSpace: courier` | Espace livreur | Livré sur Web |
+| `AppSpace: client` | Composant de suivi client interne | **Non accessible par la règle actuelle** : `canAccessSpace` n'accorde jamais l'espace `client`; la navigation depuis `StorefrontView` échoue donc au contrôle |
+
+Le routage public est séparé de l'application staff. Le répertoire de boutiques et les pages `#/shop/:slug` sont servis sans ouvrir l'espace de gestion. Le compte client est une autre route publique. Il ne faut pas confondre l'espace personnel du compte acheteur/Owner avec le compte des clients finaux d'une boutique.
+
+### 2.2 Rôles et espaces
+
+Les rôles métier observés dans le modèle TypeScript et le Store Server sont : Owner, Admin, Manager, Cashier/Caissier et Courier/Livreur. Les acteurs e-commerce sont Customer et Guest.
+
+| Rôle | Espaces Web autorisés par `canAccessSpace` |
+|---|---|
+| Owner | Back-office, POS, vitrine interne |
+| Admin | Back-office, vitrine interne |
+| Manager | Back-office, POS, vitrine interne |
+| Caissier | POS uniquement |
+| Livreur | Livraison uniquement |
+| Client / invité | Boutique publique uniquement |
+
+La règle d'accès à l'espace `client` n'est pas alignée avec la déclaration du type `AppSpace` ni avec le composant `ClientTrackingView`. Il faut corriger ce point ou retirer le chemin mort, sans accorder de rôle staff à un client final.
+
+### 2.3 Onglets back-office constatés
+
+| Onglet | Contrôle visible dans `BackofficeView` |
+|---|---|
+| Tableau de bord | Visible |
+| Catalogue & Stock | Nécessite `products.manage` |
+| Populate / données de démonstration | Owner/Admin |
+| TVA & Fiscalité | Owner/Admin |
+| Inventaire physique | Owner/Admin/Manager |
+| Fournisseurs & Achats | Owner/Admin/Manager |
+| Commandes Web | Permissions d'acceptation, préparation ou affectation |
+| Ventes & Retours | **Désactivé dans le menu** (`allowed: false`) |
+| Rapports & Exports | Nécessite `sales.view_all` |
+| Équipe & Demandes | Owner/Admin |
+| Sync & Outbox | **Désactivé dans le menu** |
+| Boutique publique | Owner/Admin |
+| Supabase / intégrations | **Désactivé dans le menu** |
+
+Les composants Tax, Inventaire, Populate, Publication boutique, Paramètres de boutique, Équipe et Intégrations existent. La présence d'un composant ne signifie pas que son parcours complet est accessible ni que la fonction est validée en production. Les onglets Retour, Sync et Intégrations ne doivent pas être annoncés comme fonctionnalités Web actives depuis ce menu.
+
+## 3. Référentiel détaillé des fonctionnalités Web
+
+### 3.1 POS / caisse
+
+Fonctions présentes dans `src/components/PosView.tsx` et ses appels métier :
+
+- Ouverture d'une session de caisse avec fond initial.
+- Affichage de l'état de session ; encaissement bloqué sans session ouverte.
+- Catalogue filtrable, recherche produit, catégories, ajout au ticket et quantités.
+- Lecture code-barres par scanner clavier HID ; ouverture d'un scanner caméra lorsque le navigateur le permet.
+- Résolution de codes à partir des identifiants reconnus (SKU, code-barres, ID ou URL interne autorisée), détection des rafales en double et message explicite pour un scan invalide.
+- Tickets multiples, brouillons persistants, statuts ouverts/suspendus/payés, reprise d'un ticket, abandon, autosauvegarde et contrôle de version.
+- Prix, remise panier, plafond de remise du membre, motif/contrôle côté métier.
+- Paiements cash, card et mixed ; montant reçu et rendu monnaie selon la méthode.
+- Validation de vente via mutation serveur ; historique, recherche et filtres par période/paiement.
+- Aperçu/impression du ticket et rapport Z ; journal d'opération et test d'immutabilité.
+- Clôture de session avec comptage du cash et justification d'écart.
+
+**Écart important :** le composant Web reçoit `allowReturns = false` par défaut et l'appel depuis `App.tsx` ne fournit pas cette propriété. Le parcours de retour POS n'est donc pas exposé dans cet écran, même si les fonctions de retour existent dans le domaine et dans le back-end Rust. Le retour doit être ajouté comme workflow autorisé, pas comme édition d'une vente.
+
+### 3.2 Catalogue produits
+
+Le back-office Web permet la création et la modification des données produit utilisées par le POS et la vitrine : SKU, code-barres, nom, catégorie, description, unité, prix de vente, coût, TVA, stock initial, image et provenance de l'image, indicateur de photo exacte, vente hors ligne et visibilité publique. La modification de prix est contrôlée par permission. Les composants de démo/import existent, avec une surface de contrôle spécifique.
+
+À reprendre dans WinUI : liste paginée/recherchable, fiche produit complète, création/édition autorisée, statut actif/public, image et source, unité, catégories, SKU/code-barres, prix et coût, TVA héritée/surcharge, disponibilité par dépôt. Les mises à jour doivent utiliser l'API Rust et ne jamais modifier PostgreSQL depuis l'interface.
+
+### 3.3 Stock, inventaires et alertes
+
+- Solde de stock dérivé des mouvements persistés, par dépôt et produit.
+- Historique des mouvements et ajustements avec raison et référence métier.
+- Réception d'achat, vente POS, réservation/libération Web, retour revendable et ajustement alimentent le journal.
+- Comptage physique persistant avec photographie initiale, comptages par ligne, notes, recherche et scan.
+- Finalisation d'inventaire sous autorisation, création atomique des mouvements d'écart et verrouillage du comptage terminé.
+- Annulation contrôlée des comptages en cours et export CSV.
+
+Les mouvements validés doivent être append-only : correction par mouvement compensatoire, jamais par modification du passé. Les seuils de réapprovisionnement, alertes in-app et messages WhatsApp apparaissent dans la spécification, mais leur automatisation complète n'est pas démontrée par le client Web actuel. Les messages WhatsApp nécessitent un fournisseur/API serveur, consentement, outbox et accusé réel.
+
+### 3.4 Fournisseurs et achats
+
+- Création et mise à jour fournisseur : coordonnées, wilaya, NIF, statut actif.
+- Création de bons d'achat avec lignes produit/quantité/coût.
+- Édition du bon avec contrôle de version/état et validation des lignes.
+- Annulation motivée.
+- Réception partielle ou complète par ligne.
+- Réception persistée et mouvements stock correspondants.
+- États observés : draft, ordered, partially_received, received, cancelled.
+
+La migration WinUI doit couvrir les brouillons, les modifications, l'annulation, la réception partielle, les erreurs de concurrence, le suivi historique et les permissions. Un simple bouton « créer un achat » ne constitue pas la parité.
+
+### 3.5 Commandes Web et livraison
+
+Les états sont indépendants et ne doivent jamais être fusionnés :
+
+- Commande : `draft → placed → accepted → preparing → ready_for_dispatch → completed`, avec chemins contrôlés vers `cancelled` ou `rejected`.
+- Livraison : `not_scheduled → scheduled → assigned → picked_up → in_transit/out_for_delivery → delivered`, avec `delivery_failed`, tentative suivante et retour magasin possibles.
+- Paiement : `pending_collection`, `partially_collected`, `collected`, `collection_failed`, `refunded`, `cancelled`.
+
+Fonctions présentes : zones de livraison par wilaya/commune, frais, minimum de commande et seuil éventuel de livraison gratuite ; commande Web ; transitions commande/livraison ; affectation livreur ; tentatives de livraison ; OTP ; collecte COD ; liste des collectes ; rapprochement du montant remis par le livreur et historique de rapprochement.
+
+Le parcours livreur Web filtre les commandes affectées au livreur connecté, propose des onglets actif/livré/échec/synthèse, progression d'étapes, motif d'échec, OTP et saisie d'une preuve de signature. Le client ne doit pas pouvoir choisir son propre livreur ni modifier une transition logistique interdite.
+
+### 3.6 COD et preuves de livraison
+
+- Une commande COD confirmée reste à recouvrer jusqu'à l'encaissement effectif.
+- La collecte est liée à une commande, au livreur, au montant, au destinataire, à l'OTP et à une preuve de remise.
+- La clé d'idempotence empêche un double encaissement ; même clé et payload différent = conflit.
+- Les montants partiels doivent faire évoluer le statut de paiement sans déclarer la commande entièrement payée.
+- Le rapprochement compare les collectes non remises au montant déclaré par le livreur.
+- Tout écart doit avoir une justification écrite.
+- Les preuves COD validées sont immuables ; corrections par événement compensatoire ou procédure autorisée.
+
+La vue Web indique qu'Internet est nécessaire pour valider et conserver la preuve COD. Le mode hors ligne de la livraison n'est donc pas équivalent au mode local POS et ne doit pas être annoncé comme garanti.
+
+### 3.7 Retours, remboursements et inspection
+
+Le domaine définit un retour référencé à une vente POS ou une commande Web, avec motif obligatoire, produits et quantités, contrôle du cumul déjà retourné et montant calculé depuis les lignes d'origine. Un retour Web ne peut pas contourner le cycle livraison/collecte. Les étapes incluent demande, approbation/rejet, inspection, remboursement et réintégration du stock si l'article est revendable. Les droits de remboursement sont plafonnés par membre ; les étapes sensibles sont autorisées et auditées.
+
+**État UI Web :** la navigation back-office des retours est désactivée et l'écran POS ne reçoit pas `allowReturns=true`. Le serveur et le domaine disposent de fonctions plus riches que l'interface Web effectivement exposée. La migration doit donc livrer le workflow complet, pas reproduire cette désactivation.
+
+### 3.8 Rapports, audit et exports
+
+- Tableau de bord ventes et revenus.
+- Rapports marge (revenu HT, coût des ventes, marge brute, pourcentage ; données incomplètes explicitement signalées).
+- Analytics de demande/profit et recommandations de priorité (stock, fréquence, achats, marge).
+- Rapport Z par session, ventes, taxes, moyens de paiement, cash attendu, versements/retraits et écart.
+- Export CSV ventes, stock/mouvements, commandes et audit.
+- Export JSON de sauvegarde du workspace côté Web.
+- Journal des actions, acteur, rôle, entité, résumé et date.
+
+Les rapports ne doivent pas déduire une marge fiable si les coûts produits sont manquants. Le rapport Z d'une session clôturée doit être reproductible et basé sur ses lignes et mouvements persistés.
+
+### 3.9 TVA, fiscalité et établissement
+
+Le panneau TVA Web gère un taux global organisation, des taux par catégorie et des exceptions par article. Les valeurs sont stockées en points de base (ex. 1900 = 19 %). L'absence de taux hérité (`NULL`) doit rester distincte d'une exonération explicite à 0 %. La priorité spécifiée est : override article → catégorie → global organisation → compatibilité historique. Chaque vente doit conserver le taux effectif, sa provenance, la base, le montant et les règles d'arrondi utilisés.
+
+Les exigences de la caisse complète vont au-delà du panneau actuellement visible :
+- raison sociale, nom commercial, forme juridique, secteur, juridiction, langue, fuseau et adresses ;
+- identifiants légaux déterminés par le profil pays (NIF, RC, TVA, etc.) ;
+- devise ISO 4217, précision et format, dates d'effet ;
+- taxes multiples si la juridiction le permet, inclusives/exclusives, exonérations et règles d'arrondi ;
+- numérotation immuable des tickets/factures/avoirs ;
+- modes de paiement, acomptes, paiement fractionné, imprimantes, largeur et mentions sur ticket ;
+- snapshots légaux/fiscaux à la date de la vente.
+
+La conformité légale algérienne doit être validée dans un profil fiscal DZA versionné par un spécialiste et par les textes en vigueur. Il ne faut jamais écrire « certifié fiscalement » sans homologation.
+
+### 3.10 Paramètres boutique et publication
+
+Le Web offre :
+- nom, tagline, titres/sous-titres de vitrine ;
+- logo, couleurs, coordonnées, wilaya/commune/adresse ;
+- téléphone, e-mail, NIF/RC ;
+- notes d'en-tête/pied de ticket, affichage logo sur ticket ;
+- publication explicite de la boutique publique via un slug ;
+- option séparée d'activation du checkout de démonstration.
+
+La publication est gérée par Owner/Admin et doit rester désactivée tant que le catalogue, les informations publiques, les frais et le parcours checkout ne sont pas validés.
+
+### 3.11 Site public multi-boutiques et compte client
+
+Le répertoire public permet de découvrir des boutiques publiées. Une boutique publique expose son catalogue autorisé, catégories, recherche, filtres disponibilité et tri, fiches et images produit, panier persistant (visiteur ou compte), modification des quantités, frais de livraison et progression vers un éventuel seuil de livraison gratuite.
+
+Le checkout public prend en charge les coordonnées client, wilaya, commune, adresse/repère, mode de livraison, paiement COD et demande facultative de facture. La migration récente `20261218120523_web_order_optional_invoice_vat` persiste `requires_invoice` et calcule la TVA de la commande uniquement lorsque la facture est demandée.
+
+Le suivi s'appuie sur un jeton privé aléatoire non devinable. La page compte client expose l'identité, la connexion et l'historique des commandes. Le canal public Web doit rester indépendant de l'API loopback et ne doit jamais recevoir les identifiants PostgreSQL local.
+
+### 3.12 Administration utilisateurs, organisation et compte commercial
+
+Le compte acheteur possède une seule organisation métier. Les unités exploitées sont les boutiques, caisses, serveurs et terminaux, dans les quotas de licence. Les rôles opérationnels sont attribués à l'organisation et aux boutiques autorisées. Les fonctions incluent invitations, acceptation, révocation, statut membre, limites de remise et remboursement, scopes boutique, demandes de changement de rôle, notifications, délégation d'un Admin principal et création de boutiques/caisses par Owner.
+
+Le Founder/éditeur est un rôle de plateforme distinct du Owner client. Les quotas ne doivent jamais être modifiables par un client sans autorisation de licence. Une simple valeur de rôle envoyée par le frontend n'est pas une preuve d'autorisation.
+
+### 3.13 Démo, licences, sauvegarde et récupération
+
+Le Store Server local possède des routes pour l'identité d'installation, le statut de licence, challenge/activation d'un paquet signé, statut/activation Démo, bootstrap du premier Owner, login, changement/réinitialisation mot de passe, gestion utilisateurs, audit, pairing d'appareil, sauvegarde, vérification et restauration.
+
+La spécification locale décrit un essai de 15 jours, utilisable hors ligne, puis un état expiré qui bloque les opérations de démonstration tout en conservant l'export et la restauration. La licence commerciale, l'essai, l'état réseau et l'identité Cloud sont des états distincts.
+
+### 3.14 Affichage dynamique (Digital Signage)
+
+Le dépôt inclut un domaine et une API de signalétique : moniteurs détectés, écrans affectés, playlists, médias, campagnes, fenêtres horaires, priorité, simulation, publication, audit, cache et libération d'écrans. Le player est un processus séparé. Le crash ou le téléchargement d'un média ne doit jamais bloquer la caisse. Les médias doivent être vérifiés SHA-256 et conservés en cache local pour lecture hors ligne.
+
+La console de signalétique a été développée côté client Windows React Native ; elle n'est pas un onglet Web back-office actif. La migration WinUI doit la traiter comme un module natif séparé, optionnel et protégé par `signage.view` / `signage.manage`.
+
+## 4. Règles métier non négociables
+
+1. **Montants** : calculs financiers en unités mineures entières, jamais en flottants comme autorité comptable. Devise et précision viennent des paramètres établis.
+2. **TVA** : priorité article → catégorie → organisation ; `NULL` = hérité, 0 explicite = exemption. Arrondis déterministes et traçables.
+3. **Remises** : permissions et plafonds du membre contrôlés côté serveur ; une UI qui masque un bouton ne suffit pas.
+4. **Ventes finalisées** : immuables pour tous les rôles, y compris Owner/Admin. Toute correction utilise retour/avoir compensatoire.
+5. **Stock** : journal append-only ; soldes calculés depuis les mouvements persistés. Aucun panier ou cache frontend ne constitue le solde officiel.
+6. **Disponibilité** : réservation, stock négatif, ventes offline et concurrence sont décidés par le serveur, pas par le navigateur.
+7. **Tickets** : brouillons persistants, versionnés, scopés à l'utilisateur/magasin/caisse/appareil, idempotence ; suspension ≠ vente.
+8. **Clôture** : ne pas fermer une caisse avec brouillons actifs ; rapport Z reproductible ; tout écart significatif exige justification.
+9. **Commandes** : états commande, livraison et paiement sont trois machines indépendantes.
+10. **COD** : collecte idempotente, OTP et preuve de remise ; rapprochement avec justification d'écart.
+11. **Retours** : limite cumulée par ligne, source d'origine obligatoire, approbation suivant les plafonds, inspection ; seul un article revendable réintègre le stock.
+12. **Achats** : contrôle des transitions, lignes et réception partielle ; réception appliquée une seule fois.
+13. **Isolation** : chaque requête vérifie identité, organisation, boutique, rôle, permission et scope côté serveur/DB.
+14. **Audit** : acteur, date, entité, action, référence et raison pour les opérations sensibles.
+15. **Panne réseau** : pas de faux succès ni d'ACK inventé ; reprise idempotente et traitement des conflits explicite.
+16. **Historique** : changement de fiscalité, prix ou identité boutique n'altère jamais les snapshots des ventes passées.
+
+## 5. Architecture et frontière de données
+
+| Canal | Frontend | Source de données | Autorité |
+|---|---|---|---|
+| Site Web/PWA et boutique publique | React/Vite | Supabase PostgreSQL/Auth/Storage/Realtime | RPC, Edge Functions, RLS |
+| Client natif Windows historique | React Native Windows | API HTTP locale Store Server | Rust + PostgreSQL local |
+| Nouveau Windows | WinUI 3 / C# .NET 10 | À connecter au Store Server | Doit rester Rust + PostgreSQL, pas de DB directe |
+| Signalétique | Console + player natif séparé | API Store Server | Rust/PostgreSQL |
+| Android actuellement publié | Capacitor autour du Web/PWA | Backend Web Supabase | Ne pas le confondre avec un client LAN natif |
+
+**Aucune connexion directe à PostgreSQL depuis WinUI.** Toute commande métier doit passer par l'API Rust authentifiée. Le navigateur ne doit jamais se connecter à PostgreSQL local et le site public ne doit jamais être routé vers `127.0.0.1`.
+
+### Surface API Rust existante
+
+Le Store Server expose déjà des familles de routes pour :
+- santé/readiness, installation, licence et démo ;
+- bootstrap, login/logout, utilisateur courant, mot de passe, utilisateurs, memberships, magasins et audit Auth ;
+- pairing/approbation/révocation des terminaux ;
+- registres, session active, ouverture/clôture, mouvements cash, sessions historiques et rapports Z ;
+- ventes, brouillons persistants, reçus, impressions, retours et transitions retour ;
+- produits, scan, stock, ajustements, inventaires et fournisseurs ;
+- bons d'achat, annulations et réceptions ;
+- zones de livraison, commandes, transitions, tentatives, COD et rapprochements ;
+- marges, analytics, CSV, audit magasin et paramètres ;
+- médias, campagnes et administration Digital Signage ;
+- export, vérification et restauration de sauvegardes ;
+- primitives Outbox/Inbox locales.
+
+La présence d'une route ne prouve pas que l'interface WinUI l'appelle, que toutes les règles sont complètes ou que le workflow est validé sur matériel.
+
+## 6. Sécurité, réseau et état des intégrations
+
+- Supabase applique le contrôle utilisateur/tenant via Auth, RLS, RPC et Storage. Les clés de service doivent rester côté serveur.
+- Le Store Server local utilise des sessions, Argon2 pour les mots de passe, scopes organisation/magasin et contrôles de permissions. Les routes métier passent par les guards d'authentification, d'appareil et d'entitlement.
+- PostgreSQL n'est jamais une API pour le frontend.
+- Le Store Server reste lié à `127.0.0.1:8765`. Pas de TLS/mTLS LAN ni de découverte/pairing réseau complet démontré ; ne pas ouvrir le port au LAN.
+- L'Outbox avec lease, claim token et ACK avec reçu est une primitive locale. Le worker Supabase push/pull complet, les cursors, tombstones, mapping d'événements et conflits bout-en-bout ne sont pas livrés.
+- Les exigences offline Web/PWA sont plus limitées que le POS local : Workbox met en cache les ressources statiques, pas des mutations métier privées pour donner une fausse garantie de caisse hors ligne.
+- Les tests automatisés ne remplacent pas la recette d'une douchette, d'une imprimante, d'un tiroir, de l'USB, du DPI, du multi-écran, du clavier AZERTY ni du RTL.
+
+## 7. Écarts documentaires et contradictions à résoudre
+
+1. **PostgreSQL livré vs objectif autonome** : la matrice RC5 décrit PostgreSQL 17 préinstallé et des identifiants migrateur/runtime distincts. L'objectif utilisateur est un seul EXE hors ligne ne demandant aucune installation manuelle. Il faut embarquer les binaires/outils PostgreSQL et configurer le service de manière sûre, ou prouver une distribution équivalente. Le setup actuel ne doit pas être présenté comme satisfaisant cet objectif.
+2. **Documentation PostgreSQL historique** : `docs/LOCAL_POSTGRESQL.md` décrit un ancien runtime Tauri PostgreSQL 18 limité à `/health`, alors que `apps/store-server` actuel est un serveur Rust métier configuré par URL PostgreSQL et la recette RC5 exige PostgreSQL 17. Cette documentation doit être rebasée sur l'architecture actuellement publiée avant la production.
+3. **WinUI vs client RNW** : le client React Native Windows contient déjà plusieurs écrans métier et un client API ; le nouveau WinUI n'en a pas encore. La migration doit reprendre les contrats et cas d'usage, pas supprimer RNW avant parité.
+4. **Web vs serveur local** : les workflows Web utilisent Supabase tandis que les écrans RNW utilisent Store Server local. Les deux implémentations n'ont pas la même base ni le même état de validation ; une parité UI ne prouve pas une réplication Cloud correcte.
+5. **Retours Web** : domaine/API existent, mais menu de retour caché et `allowReturns` non activé dans le POS Web.
+6. **Suivi client interne** : `ClientTrackingView` existe mais `canAccessSpace` ne permet pas l'espace `client`; vérifier/corriger cette route.
+7. **Modules désactivés** : Sync, Intégrations/Supabase et Ventes & Retours ne doivent pas être qualifiés de modules Web exposés tant que leurs permissions, UI et parcours end-to-end ne sont pas activés.
+8. **Conformité fiscale** : les spécifications fiscales sont des exigences configurables ; aucune homologation légale universelle n'est prouvée dans le dépôt.
+9. **Multi-postes** : la liaison LAN reste bloquée tant que TLS/mTLS, identité de terminal et pairing réseau complet ne sont pas livrés et testés.
+
+## 8. Matrice de parité cible WinUI
+
+| Module | Référence actuelle | Store Server Rust | WinUI 3 actuel | Priorité |
+|---|---|---|---|---|
+| Shell, navigation, thèmes, langues FR/AR/EN, RTL | Web + RNW | Contrats disponibles | Shell placeholder | P0 |
+| First-run, Démo, licence, bootstrap Owner, login, mot de passe | Web Account/AuthGate + RNW LocalAuth | Routes existantes | Absent | P0 |
+| Organisation, magasin, caisse active, scopes | Web AccountPanel + RNW | Routes existantes | Absent | P0 |
+| Caisse : session, multi-tickets, scan, vente, paiement, ticket, Z | Web PosView + RNW PosScreen | Routes existantes | Absent | P0 |
+| Catalogue et prix | Web Backoffice + RNW Catalog | Routes existantes | Absent | P0 |
+| Stock, ledger, ajustements et inventaire | Web StockCount + RNW Stock | Routes existantes | Absent | P0 |
+| Fournisseurs, bons d'achat et réception partielle | Web Backoffice + RNW Stock | Routes existantes | Absent | P1 |
+| Retours POS et Web, approbation, inspection, remboursement | Domaine + API Rust | Routes existantes | Absent | P0 |
+| Commandes Web et zones tarifaires | Storefront + RNW Orders | Routes existantes | Absent | P1 |
+| Espace livreur, OTP, signature, COD | CourierView | Routes existantes | Absent | P1 |
+| Rapports, marges, Z, CSV, audit | Backoffice + RNW Reports | Routes existantes | Absent | P1 |
+| TVA, établissement, ticket, fiscal snapshots | TaxSettings + spécification fiscale | Paramètres partiels côté serveur ; profondeur à valider | Absent | P0 |
+| Équipe, invitations, permissions, limites | AccountPanel + Backoffice | Auth locale/permissions | Absent | P1 |
+| Paramètres boutique et publication | ShopSettings + Publication | Settings local ; publication publique Cloud séparée | Absent | P2 |
+| Backup, vérification et restauration | RNW LocalAuth | Routes existantes | Absent | P1 |
+| Device pairing, révocation et sécurité terminal | RNW LocalAuth | Routes locales, pairing LAN incomplet | Absent | P0 |
+| Outbox/Inbox et Cloud sync complet | Rapports RNW / docs | Primitives, pas de worker Cloud complet | Absent | P2 / bloqué Cloud |
+| Signage multi-écrans | RNW Signage + player | Routes et player séparé | Absent | P2 |
+| E-commerce public multi-boutique et compte client | PublicStorefrontPage | Cloud Supabase, séparé du Store Server | Hors périmètre UI WinUI sans webview | Web maintenu |
+| Android LAN natif | Spécification RN | API portable mais TLS LAN absent | Sans objet WinUI | Bloqué TLS/pairing |
+
+### Définition du P0
+Avant d'utiliser WinUI comme vraie caisse : démarrage local fiable, état licence/démo, première configuration, login, scope magasin/caisse, droits serveur, session d'encaissement, panier multi-tickets, catalogue/scan, paiement, transaction atomique, reçu, clôture Z, stock associé, retours contrôlés, impression, sauvegarde et protections anti-double validation. Aucun module financier ne doit rester en simulation.
+
+## 9. Plan de migration fonctionnelle
+
+### Phase A — Fondation sûre
+- Stabiliser les contrats C# typés pour `/health`, `/ready`, Auth, Device et License.
+- Stocker les sessions et credentials dans Windows Credential Manager/DPAPI, pas dans un fichier texte ou une préférence non protégée.
+- First-run : vérifier le serveur, choisir Démo ou activation, bootstrap Owner seulement sur base non initialisée.
+- Login et sélection organisation/magasin/caisse avec validation de scope depuis `/auth/me`.
+- Ne jamais ouvrir des routes métier avant authentification et pairing autorisé.
+
+### Phase B — Caisse prioritaire
+- Implémenter le design desktop trois zones : tickets, catalogue/scan, ticket/paiement.
+- Persistance serveur des brouillons, versions, autosave, reprise et abandon.
+- Session et mouvements cash ; validation unique côté Rust avec clé d'idempotence ; receipt preview/print.
+- Reprise après erreur réseau et rafraîchissement de l'état serveur avant toute confirmation visuelle.
+
+### Phase C — Catalogue et stock
+- Liste/fiche complète produit, recherche et scan.
+- Stock balance/ledger, ajustements autorisés.
+- Inventaire avec snapshot, comptage multi-lignes, finalisation atomique et export.
+- Fournisseurs et achats complets en deuxième étape.
+
+### Phase D — Contrôle et opérations magasin
+- Retours avec source vente, approbation, inspection, refund et restock.
+- Commandes, livraison, OTP/COD et rapprochement.
+- Équipe, permissions, rapports, audit et CSV.
+- Fiscalité et établissement paramétrables, snapshots historiques.
+
+### Phase E — modules facultatifs
+- Backup/restore testé.
+- Signage player séparé et console native.
+- Publication e-commerce et données cloud restent dans le Web ; intégrer les liens/états Cloud sans créer de deuxième source de vérité.
+- Cloud sync uniquement après protocole complet et tests de conflits.
+
+### Phase F — installation et recette
+- EXE Inno Setup unique contenant WinUI self-contained, Windows App SDK, VC++ si requis, serveur Rust, PostgreSQL, outils de migration et ressources.
+- Installation/réparation/mise à jour/désinstallation sans téléchargement Internet.
+- Préserver le répertoire de données PostgreSQL à chaque upgrade ; sauvegarde vérifiée avant migration.
+- Tester sur Windows propre, hors ligne, sans Visual Studio, Node, Rust, .NET SDK, PostgreSQL ou Windows App Runtime préinstallé.
+- Tester scanner, imprimantes 58/80 mm, tiroir, clavier FR/EN, écrans multiples, DPI, RTL, redémarrage et coupure réseau.
+- Ne retirer RNW qu'après matrice de parité signée.
+
+## 10. Sources de code examinées
+
+- Web : `src/main.tsx`, `src/App.tsx`, `src/PublicStorefrontPage.tsx`, `src/CustomerAccountPage.tsx`, `src/components/PosView.tsx`, `BackofficeView.tsx`, `CourierView.tsx`, `StorefrontView.tsx`, `ClientTrackingView.tsx`, `TaxSettingsPanel.tsx`, `StockCountPanel.tsx`, `AccountPanel.tsx`, `ShopSettingsPanel.tsx`, `StorefrontPublicationPanel.tsx`.
+- Domaine : `src/domain/types.ts`, `rules.ts`, `cart.ts`, `reports.ts`, `idempotency.ts`, `src/lib/posTransactions.ts`.
+- API/serveur : `apps/store-server/src/main.rs`, `auth.rs`, `pos.rs`, `catalog.rs`, `orders.rs`, `reports.rs`, `printer.rs`, `recovery.rs`, `sync.rs`, `license.rs`, `devices.rs`.
+- Client Windows de référence : `apps/desktop-react-native/src/api/storeApi.ts`, `auth/LocalAuthPanel.tsx`, `pos/PosScreen.tsx`, `catalog/CatalogScreen.tsx`, `stock/StockScreen.tsx`, `orders/OrdersScreen.tsx`, `reports/ReportsScreen.tsx`, `signage/SignageScreen.tsx`.
+- Architecture/recette : `docs/CAHIER_DES_CHARGES_FINAL.md`, `docs/POS_CAISSE_FISCALITE_SPEC.md`, `docs/POS_CAISSE_TVA_INVENTAIRE.md`, `docs/WORKLOG.md`, `docs/RELEASE_TEST_MATRIX_2026-12-18.md`, `docs/LOCAL_POSTGRESQL.md`, `docs/POSTGRES_LAN_CLOUD_SYNC_STATUS_2026-12-18.md`, `docs/SIGNAGE_SPEC.md`.
