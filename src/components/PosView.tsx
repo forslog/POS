@@ -6,6 +6,7 @@ import {
   computeInclusiveVatBreakdown,
   computeStockBalance,
   formatMoneyDzd,
+  isFounderBrandedShopName,
   hasPermission,
   resolveProductFromScan,
   shouldIgnoreDuplicateScanBurst,
@@ -1400,6 +1401,7 @@ export function PosView({
                 {brand.showLogoOnReceipt && (
                   <BrandLogo
                     logoUrl={brand.logoUrl}
+                    forceFounder={isFounderBrandedShopName(brand.shopName)}
                     variant="icon"
                     alt={`Logo ${brand.shopName}`}
                     className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
