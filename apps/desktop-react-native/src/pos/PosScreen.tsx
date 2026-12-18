@@ -222,7 +222,17 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         tenderedDzd: draft.tenderedDzd,
         customerName: draft.customerName,
       })));
-      setParkedTickets(restoredDrafts);
+      setParkedTickets((current) => {
+        const merged = new Map(
+          restoredDrafts
+            .filter((draft) => draft.id !== activeTicketIdRef.current)
+            .map((draft) => [draft.id, draft]),
+        );
+        current
+          .filter((draft) => draft.id !== activeTicketIdRef.current)
+          .forEach((draft) => merged.set(draft.id, draft));
+        return [...merged.values()].sort((left, right) => right.updatedAt - left.updatedAt);
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement caisse impossible.');
     } finally {
@@ -300,7 +310,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   }
 
   function startNewTicket() {
-    if (cart.length > 0) {
+    if (activeTicketId || cart.length > 0 || customerName.trim() || discountDzd !== '0' || tenderedDzd.trim() || paymentMethod !== 'cash') {
       const snapshot = snapshotActiveTicket();
       setParkedTickets((previous) => [snapshot, ...previous.filter((ticket) => ticket.id !== snapshot.id)]);
     }
@@ -316,7 +326,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   }
 
   function resumeParkedTicket(ticket: NativeTicketDraft) {
-    if (cart.length > 0) {
+    if (activeTicketId || cart.length > 0 || customerName.trim() || discountDzd !== '0' || tenderedDzd.trim() || paymentMethod !== 'cash') {
       const snapshot = snapshotActiveTicket();
       setParkedTickets((previous) => [snapshot, ...previous.filter((item) => item.id !== snapshot.id)]);
     }
@@ -429,10 +439,15 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
       });
       setLastSale(reply.sale);
+      let draftCleanupFailed = false;
       if (activeTicketId) {
         await draftSavePromisesRef.current.get(activeTicketId);
-        await storeApi.deleteTicketDraft(sessionToken, device, storeId, activeTicketId).catch(() => undefined);
-        savedDraftVersionsRef.current.delete(activeTicketId);
+        try {
+          await storeApi.deleteTicketDraft(sessionToken, device, storeId, activeTicketId);
+          savedDraftVersionsRef.current.delete(activeTicketId);
+        } catch {
+          draftCleanupFailed = true;
+        }
       }
       setCart([]);
       setActiveTicketId(null);
@@ -445,6 +460,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         `Ticket ${reply.sale.receiptNumber} validé (${formatDzd(reply.sale.totalMinor)}, rendu ${formatDzd(reply.sale.changeDueMinor)}).`,
       );
       await refreshAll();
+      if (draftCleanupFailed) {
+        setError('Vente validée, mais le ticket suspendu n’a pas pu être supprimé du serveur. Supprimez-le dès que la connexion revient.');
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Validation de la vente impossible.');
     } finally {
