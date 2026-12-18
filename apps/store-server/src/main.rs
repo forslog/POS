@@ -1533,7 +1533,8 @@ async fn main() -> anyhow::Result<()> {
             );
         };
         db::validate_migration_and_runtime_separation(migration_url, &config.database_url)?;
-        let count = db::run_migrations(migration_url, &config.database_url, &config.app_role).await?;
+        let count =
+            db::run_migrations(migration_url, &config.database_url, &config.app_role).await?;
         eprintln!(
             "Applied/verified {count} local PostgreSQL migrations (runtime role: {}).",
             config.app_role
