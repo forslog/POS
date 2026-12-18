@@ -149,6 +149,32 @@
                                 <Button x:Name="LoginButton" Content="Se connecter"
                                         Click="Login_Click" HorizontalAlignment="Stretch"/>
                             </StackPanel>
+                            <StackPanel x:Name="DevicePairingForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Autoriser ce terminal"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBlock Text="Ce poste doit être approuvé localement avant d'appeler les routes métier. Le justificatif obtenu sera protégé par le Gestionnaire d'identifiants Windows."
+                                           TextWrapping="Wrap" Opacity="0.7"/>
+                                <TextBox x:Name="DeviceNameBox"
+                                         Header="Nom de ce terminal"
+                                         PlaceholderText="Ex. Caisse principale"/>
+                                <PasswordBox x:Name="PairingAdminTokenBox"
+                                             Header="Jeton administrateur local"/>
+                                <Button x:Name="PairDeviceButton" Content="Demander et approuver ce terminal"
+                                        Click="PairDevice_Click" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                            <StackPanel x:Name="StoreSelectionForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Choisir le magasin"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBlock Text="Sélectionnez une boutique autorisée pour cette session. Le serveur vérifie à nouveau les droits et le périmètre du terminal."
+                                           TextWrapping="Wrap" Opacity="0.7"/>
+                                <ComboBox x:Name="StoreComboBox"
+                                          Header="Magasin"
+                                          HorizontalAlignment="Stretch"/>
+                                <Button x:Name="EnterStoreButton" Content="Continuer vers le magasin"
+                                        Click="EnterStore_Click" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
                             <StackPanel x:Name="ChangePasswordForm" Spacing="10"
                                         Visibility="Collapsed">
                                 <TextBlock Text="Changement de mot de passe obligatoire"
