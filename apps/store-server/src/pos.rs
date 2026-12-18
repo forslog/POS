@@ -3916,47 +3916,199 @@ pub async fn transition_return_handler(
 
 
 #[derive(Serialize)]
-pub struct PosTicketDraftDto { pub id: Uuid, pub label: String, pub payload: serde_json::Value, pub revision: i64, pub created_at: String, pub updated_at: String }
+pub struct PosTicketDraftDto {
+    pub id: Uuid,
+    pub label: String,
+    pub payload: serde_json::Value,
+    pub revision: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Deserialize)]
-pub struct SavePosTicketDraftInput { pub id: Uuid, pub label: String, pub payload: serde_json::Value, #[serde(default)] pub expected_revision: i64 }
+pub struct SavePosTicketDraftInput {
+    pub id: Uuid,
+    pub label: String,
+    pub payload: serde_json::Value,
+    #[serde(default)]
+    pub expected_revision: i64,
+}
 
-pub async fn list_ticket_drafts(State(state): State<AppState>, Extension(actor): Extension<AuthenticatedActor>, Path(raw_store_id): Path<String>) -> Response {
-    let scope = match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess]).await { Ok(scope) => scope, Err(resp) => return resp };
-    let rows = sqlx::query_as::<_, (Uuid,String,serde_json::Value,i64,String,String)>("SELECT id,label,payload,revision,created_at::text,updated_at::text FROM pos_local_ticket_drafts WHERE organization_id=$1 AND store_id=$2 AND actor_user_id=$3 ORDER BY updated_at DESC")
-        .bind(scope.organization_id).bind(scope.store_id).bind(actor.user_id).fetch_all(&state.pool).await;
+pub async fn list_ticket_drafts(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path(raw_store_id): Path<String>,
+) -> Response {
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
+
+    let rows = sqlx::query_as::<_, (Uuid, String, serde_json::Value, i64, String, String)>(
+        "SELECT id, label, payload, revision, created_at::text, updated_at::text
+         FROM pos_local_ticket_drafts
+         WHERE organization_id = $1 AND store_id = $2 AND actor_user_id = $3
+         ORDER BY updated_at DESC",
+    )
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(actor.user_id)
+    .fetch_all(&state.pool)
+    .await;
+
     match rows {
-        Ok(rows) => (StatusCode::OK, Json(rows.into_iter().map(|r| PosTicketDraftDto { id:r.0,label:r.1,payload:r.2,revision:r.3,created_at:r.4,updated_at:r.5 }).collect::<Vec<_>>())).into_response(),
-        Err(error) => json_error(StatusCode::SERVICE_UNAVAILABLE,"ticket_drafts_unavailable",&format!("Lecture des tickets suspendus impossible : {error}")),
+        Ok(rows) => (
+            StatusCode::OK,
+            Json(
+                rows.into_iter()
+                    .map(|row| PosTicketDraftDto {
+                        id: row.0,
+                        label: row.1,
+                        payload: row.2,
+                        revision: row.3,
+                        created_at: row.4,
+                        updated_at: row.5,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        )
+            .into_response(),
+        Err(error) => json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ticket_drafts_unavailable",
+            &format!("Lecture des tickets suspendus impossible : {error}"),
+        ),
     }
 }
 
-pub async fn save_ticket_draft(State(state): State<AppState>, Extension(actor): Extension<AuthenticatedActor>, Path(raw_store_id): Path<String>, Json(input): Json<SavePosTicketDraftInput>) -> Response {
-    let scope = match resolve_store_scope(&state.pool,&actor,&raw_store_id,&[Permission::PosAccess]).await { Ok(scope)=>scope,Err(resp)=>return resp };
-    let label=input.label.trim();
-    if label.is_empty() || label.chars().count()>160 || !input.payload.is_object() || input.expected_revision<0 {
-        return json_error(StatusCode::UNPROCESSABLE_ENTITY,"invalid_ticket_draft","Le ticket doit avoir un libellé valide, un contenu objet et une révision valide.");
+pub async fn save_ticket_draft(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path(raw_store_id): Path<String>,
+    Json(input): Json<SavePosTicketDraftInput>,
+) -> Response {
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
+
+    let label = input.label.trim();
+    if label.is_empty()
+        || label.chars().count() > 160
+        || !input.payload.is_object()
+        || input.expected_revision < 0
+    {
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_ticket_draft",
+            "Le ticket doit avoir un libellé valide, un contenu objet et une révision valide.",
+        );
     }
-    let row=sqlx::query_as::<_,(Uuid,String,serde_json::Value,i64,String,String)>(
-        "INSERT INTO pos_local_ticket_drafts (id,organization_id,store_id,actor_user_id,label,payload,revision) VALUES ($1,$2,$3,$4,$5,$6,1)
-         ON CONFLICT (id) DO UPDATE SET label=EXCLUDED.label,payload=EXCLUDED.payload,revision=pos_local_ticket_drafts.revision+1,updated_at=now()
-         WHERE pos_local_ticket_drafts.organization_id=$2 AND pos_local_ticket_drafts.store_id=$3 AND pos_local_ticket_drafts.actor_user_id=$4 AND pos_local_ticket_drafts.revision=$7
-         RETURNING id,label,payload,revision,created_at::text,updated_at::text"
-    ).bind(input.id).bind(scope.organization_id).bind(scope.store_id).bind(actor.user_id).bind(label).bind(input.payload).bind(input.expected_revision).fetch_optional(&state.pool).await;
+
+    let row = sqlx::query_as::<_, (Uuid, String, serde_json::Value, i64, String, String)>(
+        "INSERT INTO pos_local_ticket_drafts
+            (id, organization_id, store_id, actor_user_id, label, payload, revision)
+         VALUES ($1, $2, $3, $4, $5, $6, 1)
+         ON CONFLICT (id) DO UPDATE
+         SET label = EXCLUDED.label,
+             payload = EXCLUDED.payload,
+             revision = pos_local_ticket_drafts.revision + 1,
+             updated_at = now()
+         WHERE pos_local_ticket_drafts.organization_id = $2
+           AND pos_local_ticket_drafts.store_id = $3
+           AND pos_local_ticket_drafts.actor_user_id = $4
+           AND pos_local_ticket_drafts.revision = $7
+         RETURNING id, label, payload, revision, created_at::text, updated_at::text",
+    )
+    .bind(input.id)
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(actor.user_id)
+    .bind(label)
+    .bind(input.payload)
+    .bind(input.expected_revision)
+    .fetch_optional(&state.pool)
+    .await;
+
     match row {
-        Ok(Some(r))=>(StatusCode::OK,Json(PosTicketDraftDto{id:r.0,label:r.1,payload:r.2,revision:r.3,created_at:r.4,updated_at:r.5})).into_response(),
-        Ok(None)=>json_error(StatusCode::CONFLICT,"ticket_draft_revision_conflict","Ce ticket a été modifié ou supprimé ailleurs. Rechargez la liste avant de réessayer."),
-        Err(error)=>json_error(StatusCode::SERVICE_UNAVAILABLE,"ticket_draft_save_failed",&format!("Enregistrement du ticket suspendu impossible : {error}")),
+        Ok(Some(row)) => (
+            StatusCode::OK,
+            Json(PosTicketDraftDto {
+                id: row.0,
+                label: row.1,
+                payload: row.2,
+                revision: row.3,
+                created_at: row.4,
+                updated_at: row.5,
+            }),
+        )
+            .into_response(),
+        Ok(None) => json_error(
+            StatusCode::CONFLICT,
+            "ticket_draft_revision_conflict",
+            "Ce ticket a été modifié ou supprimé ailleurs. Rechargez la liste avant de réessayer.",
+        ),
+        Err(error) => json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ticket_draft_save_failed",
+            &format!("Enregistrement du ticket suspendu impossible : {error}"),
+        ),
     }
 }
 
-pub async fn delete_ticket_draft(State(state): State<AppState>, Extension(actor): Extension<AuthenticatedActor>, Path((raw_store_id,raw_draft_id)): Path<(String,String)>) -> Response {
-    let scope=match resolve_store_scope(&state.pool,&actor,&raw_store_id,&[Permission::PosAccess]).await {Ok(scope)=>scope,Err(resp)=>return resp};
-    let Ok(draft_id)=Uuid::from_str(&raw_draft_id) else {return json_error(StatusCode::BAD_REQUEST,"invalid_ticket_draft_id","Identifiant de ticket suspendu invalide.");};
-    match sqlx::query("DELETE FROM pos_local_ticket_drafts WHERE id=$1 AND organization_id=$2 AND store_id=$3 AND actor_user_id=$4")
-        .bind(draft_id).bind(scope.organization_id).bind(scope.store_id).bind(actor.user_id).execute(&state.pool).await {
-        Ok(result) if result.rows_affected()==1=>(StatusCode::OK,Json(serde_json::json!({"deleted":true}))).into_response(),
-        Ok(_)=>json_error(StatusCode::NOT_FOUND,"ticket_draft_not_found","Ticket suspendu introuvable."),
-        Err(error)=>json_error(StatusCode::SERVICE_UNAVAILABLE,"ticket_draft_delete_failed",&format!("Suppression du ticket suspendu impossible : {error}")),
+pub async fn delete_ticket_draft(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthenticatedActor>,
+    Path((raw_store_id, raw_draft_id)): Path<(String, String)>,
+) -> Response {
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
+
+    let Ok(draft_id) = Uuid::from_str(&raw_draft_id) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_ticket_draft_id",
+            "Identifiant de ticket suspendu invalide.",
+        );
+    };
+
+    match sqlx::query(
+        "DELETE FROM pos_local_ticket_drafts
+         WHERE id = $1 AND organization_id = $2 AND store_id = $3 AND actor_user_id = $4",
+    )
+    .bind(draft_id)
+    .bind(scope.organization_id)
+    .bind(scope.store_id)
+    .bind(actor.user_id)
+    .execute(&state.pool)
+    .await
+    {
+        Ok(result) if result.rows_affected() == 1 => (
+            StatusCode::OK,
+            Json(serde_json::json!({ "deleted": true })),
+        )
+            .into_response(),
+        Ok(_) => json_error(
+            StatusCode::NOT_FOUND,
+            "ticket_draft_not_found",
+            "Ticket suspendu introuvable.",
+        ),
+        Err(error) => json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ticket_draft_delete_failed",
+            &format!("Suppression du ticket suspendu impossible : {error}"),
+        ),
     }
 }
 
