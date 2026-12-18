@@ -20,9 +20,9 @@ export default defineConfig(() => {
         includeAssets: ['favicon-32x32.png', 'apple-touch-icon.png', 'brand-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: pwaBase,
-          name: 'Brico Yaïci — Point de Vente',
-          short_name: 'Brico Yaïci',
-          description: 'Point de vente, gestion commerciale et e-commerce.',
+          name: 'POS — Caisse, Gestion & E-Commerce',
+          short_name: 'POS',
+          description: 'Plateforme universelle de point de vente, gestion commerciale et e-commerce multi-organisations.',
           theme_color: '#082F56',
           background_color: '#F9F7F2',
           display: 'standalone',
@@ -41,7 +41,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/rest\//, /^\/storage\//],
+          navigateFallbackDenylist: [/^\\/auth\\//, /^\\/api\\//, /^\\/rest\\//, /^\\/storage\\//],
           runtimeCaching: [
             {
               // Never cache OAuth callbacks, auth endpoints, RPCs, Edge Functions, or signed private media.
@@ -53,7 +53,7 @@ export default defineConfig(() => {
             },
             {
               urlPattern: ({ url }) =>
-                url.origin === self.location.origin && /\/assets\/.+\.(?:js|css|woff2?)$/i.test(url.pathname),
+                url.origin === self.location.origin && /\\/assets\\/.+\\.(?:js|css|woff2?)$/i.test(url.pathname),
               handler: 'CacheFirst',
               options: {
                 cacheName: 'pos-immutable-assets-v1',
@@ -68,7 +68,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              urlPattern: /^https:\\/\\/fonts\\.googleapis\\.com\\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'google-fonts-stylesheets-v1',
@@ -83,7 +83,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              urlPattern: /^https:\\/\\/fonts\\.gstatic\\.com\\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'gstatic-fonts-webfonts-v1',
@@ -156,7 +156,7 @@ export default defineConfig(() => {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+      // Disable file watching when DISABLE_HMR is true to save CPU during AI agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
