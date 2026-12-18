@@ -113,3 +113,51 @@ No SQL migration or live privilege change was needed for this test correction.
 ## Decision
 
 **Migration baseline is not yet reproducible.** Preserve the live database and migration history. Recover missing source material and build a disposable replay baseline before any reset or migration-history repair.
+
+
+## Follow-up — optional invoice VAT applied and migration inventory reconciled
+
+### Applied migration
+
+- Applied through the connected Supabase project as migration `20261218120523_web_order_optional_invoice_vat`.
+- The migration adds `web_orders.requires_invoice`, updates `pos_create_web_order(jsonb)` to calculate VAT only when requested, adds VAT to the order total only for invoice orders, and exposes the flag in `pos_list_my_web_orders()`.
+- The local source is now `supabase/migrations/20261218120523_web_order_optional_invoice_vat.sql`.
+- The earlier unapplied local file `20261217180000_web_order_optional_invoice_vat.sql` was removed to prevent a stale/out-of-order pending migration.
+- Live verification confirms the column exists and both RPC definitions contain `requires_invoice`.
+
+### Checkout regression tests
+
+- `supabase/tests/web_order_invoice_vat.sql` — **PASS** against the connected project, rollback-only. Covers invoice off/on, line and order tax, total calculation, persistence, idempotent replay, and customer order history.
+- `supabase/tests/web_order_private_tracking_token.sql` — **PASS** after correcting its fixture to use the delivery zone's actual commune instead of a hardcoded value. The test still verifies token hashing, replay, and that the raw token is not persisted in the mutation receipt.
+
+### Updated migration inventory
+
+After adding the applied migration source and removing the stale pending file:
+
+| Measure | Count |
+|---|---:|
+| Local migration files | 154 |
+| Remote migration history entries | 168 |
+| Exact migration-name matches | 154 |
+| Same-name entries with different timestamps | 10 |
+| Remote entries without same-name local source | 14 |
+| Local-only migration files | 0 |
+
+The 14 remote entries without same-name source remain listed above. The current live definition of `public.pos_assign_organization_member_by_email(jsonb)` was normalized and compared with the local `20261217196000_assign_org_store_access_by_email.sql` function body; they are identical. This proves the final function body is represented locally, but does not prove that every side effect of the two separately recorded remote migrations is represented.
+
+### Additional rollback-only test results
+
+The following tests also passed against the connected project:
+
+- `supabase/tests/customer_account_tenancy.sql`
+- `supabase/tests/customer_account_license_lifecycle.sql`
+- `supabase/tests/organization_invitations.sql`
+- `supabase/tests/security_definer_negative_acl.sql`
+- `supabase/tests/security_definer_internal_acl.sql`
+- `supabase/tests/system_owner_security.sql`
+
+No destructive reset, data cleanup, or migration-history repair was performed.
+
+### CI
+
+GitHub Actions for the latest test/documentation commits must still be checked by matching `head_sha`; the connected database tests above do not substitute for CI or native application E2E.
