@@ -579,6 +579,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
           path: all-artifacts
@@ -593,10 +595,33 @@ jobs:
           ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
+      - name: Pin release tag to the source commit
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.build-web.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          TAG_REF="refs/tags/${RELEASE_VERSION}"
+
+          if git ls-remote --exit-code --tags origin "$TAG_REF" >/dev/null 2>&1; then
+            git fetch --no-tags origin "$TAG_REF:$TAG_REF"
+            TAG_SHA="$(git rev-parse "${TAG_REF}^{commit}")"
+            if [[ "$TAG_SHA" != "$SOURCE_SHA" ]]; then
+              echo "::error::Release tag ${RELEASE_VERSION} already points to $TAG_SHA, but this workflow is building $SOURCE_SHA. Refusing to publish mismatched assets."
+              exit 1
+            fi
+            echo "Release tag ${RELEASE_VERSION} already points to $SOURCE_SHA."
+          else
+            git tag "$RELEASE_VERSION" "$SOURCE_SHA"
+            git push origin "$TAG_REF"
+            echo "Created release tag ${RELEASE_VERSION} at $SOURCE_SHA."
+          fi
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build-web.outputs.version }}
+          target_commitish: ${{ github.sha }}
           name: "POS ${{ needs.build-web.outputs.version }}"
           generate_release_notes: true
           draft: false
