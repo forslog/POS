@@ -52,6 +52,14 @@ function makeKey(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function makeUuid(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
 export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props) {
   const { width: viewportWidth } = useWindowDimensions();
   const wideWorkspace = viewportWidth >= 1120;
@@ -310,7 +318,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
   function snapshotActiveTicket(): NativeTicketDraft {
     return {
-      id: activeTicketId ?? makeKey('ticket'),
+      id: activeTicketId ?? makeUuid(),
       label: customerName.trim() || `Ticket ${new Date().toLocaleTimeString()}`,
       cart: cart.map((item) => ({ ...item })),
       discountDzd,
@@ -375,7 +383,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     // Without it, the autosave effect has no active draft to persist until the
     // cashier parks/resumes the ticket.
     if (!activeTicketIdRef.current) {
-      const ticketId = makeKey('ticket');
+      const ticketId = makeUuid();
       activeTicketIdRef.current = ticketId;
       setActiveTicketId(ticketId);
       setActiveTicketRevision(0);
