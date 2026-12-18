@@ -31,7 +31,7 @@
                 </controls:NavigationViewItem>
                 <controls:NavigationViewItem Content="Stock et achats" Tag="stock">
                     <controls:NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="Package"/>
+                        <SymbolIcon Symbol="Folder"/>
                     </controls:NavigationViewItem.Icon>
                 </controls:NavigationViewItem>
                 <controls:NavigationViewItem Content="Commandes" Tag="orders">
@@ -41,7 +41,7 @@
                 </controls:NavigationViewItem>
                 <controls:NavigationViewItem Content="Rapports" Tag="reports">
                     <controls:NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="ReportDocument"/>
+                        <SymbolIcon Symbol="Document"/>
                     </controls:NavigationViewItem.Icon>
                 </controls:NavigationViewItem>
             </controls:NavigationView.MenuItems>
