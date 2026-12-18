@@ -8,6 +8,7 @@ select
   o.id as organization_id,
   s.id as store_id,
   z.regions[1] as wilaya,
+  z.regions[2] as commune,
   null::uuid as product_id,
   0::bigint as unit_price_minor
 from auth.users u
@@ -79,7 +80,7 @@ begin
     'customer_email',f.customer_email,
     'customer_phone','0000000000',
     'wilaya',f.wilaya,
-    'commune','Test rollback',
+    'commune',coalesce(f.commune,'Test rollback'),
     'address_line','Rollback-only test address',
     'fulfillment_mode','home_delivery',
     'items',jsonb_build_array(jsonb_build_object('product_id',f.product_id,'quantity',1))
