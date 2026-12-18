@@ -1,5 +1,6 @@
 using System.Net;
 using ForslogPOS.Desktop.Api;
+using ForslogPOS.Desktop.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -8,14 +9,19 @@ namespace ForslogPOS.Desktop;
 public sealed partial class MainWindow : Window
 {
     private readonly StoreApiClient _storeApi = StoreApiClient.CreateLocal();
+    private readonly DeviceCredentialStore _deviceCredentialStore = new();
     private string? _sessionToken;
     private LocalAuthenticatedActor? _actor;
+    private string? _installationId;
+    private string? _deviceToken;
+    private StoreAccessReply? _activeStoreAccess;
     private bool _rootInitialized;
     private bool _serverReady;
 
     public MainWindow()
     {
         InitializeComponent();
+        DeviceNameBox.Text = Environment.MachineName;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
     }
 
@@ -240,7 +246,224 @@ public sealed partial class MainWindow : Window
             throw new InvalidOperationException("Ce compte ne possède aucune appartenance active à une organisation.");
         }
 
-        EnterWorkspace(actor);
+        await PrepareTerminalAndStoreAsync(actor);
+    }
+
+    private async Task PrepareTerminalAndStoreAsync(LocalAuthenticatedActor actor)
+    {
+        try
+        {
+            var installation = await _storeApi.GetInstallationStatusAsync();
+            if (string.IsNullOrWhiteSpace(installation?.InstallationId))
+            {
+                throw new InvalidOperationException("L'identité locale de cette installation est indisponible.");
+            }
+
+            _installationId = installation.InstallationId;
+            DeviceNameBox.Text = string.IsNullOrWhiteSpace(DeviceNameBox.Text)
+                ? Environment.MachineName
+                : DeviceNameBox.Text;
+
+            _deviceToken = _deviceCredentialStore.Load(_installationId);
+            if (string.IsNullOrWhiteSpace(_deviceToken))
+            {
+                SetAuthPanel(AuthPanelMode.DevicePairing);
+                AuthStatusText.Text = "Ce terminal n'a pas encore de justificatif approuvé. Saisissez le jeton administrateur local pour l'autoriser.";
+                return;
+            }
+
+            await LoadStoreChoicesAsync(actor);
+        }
+        catch (Exception exception)
+        {
+            AuthServerInfoBar.Severity = InfoBarSeverity.Error;
+            AuthServerInfoBar.Title = "Préparation du terminal impossible";
+            AuthServerInfoBar.Message = exception.Message;
+            AuthStatusText.Text = exception.Message;
+            SetAuthPanel(AuthPanelMode.Unavailable);
+        }
+    }
+
+    private async Task LoadStoreChoicesAsync(LocalAuthenticatedActor actor)
+    {
+        if (string.IsNullOrWhiteSpace(_sessionToken))
+        {
+            throw new InvalidOperationException("La session locale est absente.");
+        }
+
+        var organizations = await _storeApi.GetOrganizationsAsync(_sessionToken);
+        var choices = new List<StoreChoice>();
+
+        foreach (var organization in organizations ?? [])
+        {
+            var memberships = actor.Memberships
+                .Where(membership => membership.OrganizationId == organization.Id)
+                .ToArray();
+
+            if (memberships.Length == 0)
+            {
+                continue;
+            }
+
+            var organizationWide = memberships.Any(membership => membership.StoreId is null);
+            var allowedStoreIds = memberships
+                .Where(membership => membership.StoreId is not null)
+                .Select(membership => membership.StoreId!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var store in organization.Stores.Where(store => store.IsActive))
+            {
+                if (organizationWide || allowedStoreIds.Contains(store.Id))
+                {
+                    choices.Add(new StoreChoice(
+                        organization.Id,
+                        organization.Name,
+                        store.Id,
+                        store.Name));
+                }
+            }
+        }
+
+        if (choices.Count == 0)
+        {
+            throw new InvalidOperationException("Aucun magasin actif n'est disponible dans le périmètre de ce compte.");
+        }
+
+        StoreComboBox.Items.Clear();
+        foreach (var choice in choices)
+        {
+            StoreComboBox.Items.Add(new ComboBoxItem
+            {
+                Content = $"{choice.OrganizationName} / {choice.StoreName}",
+                Tag = choice
+            });
+        }
+
+        StoreComboBox.SelectedIndex = 0;
+        SetAuthPanel(AuthPanelMode.StoreSelection);
+        AuthStatusText.Text = "Terminal approuvé. Choisissez le magasin à ouvrir pour cette session.";
+    }
+
+    private async void PairDevice_Click(object sender, RoutedEventArgs e)
+    {
+        if (_actor is null || string.IsNullOrWhiteSpace(_sessionToken) ||
+            string.IsNullOrWhiteSpace(_installationId))
+        {
+            AuthStatusText.Text = "Reconnectez-vous avant d'autoriser ce terminal.";
+            return;
+        }
+
+        var adminToken = PairingAdminTokenBox.Password.Trim();
+        if (adminToken.Length < 32)
+        {
+            AuthStatusText.Text = "Le jeton administrateur local doit contenir au moins 32 caractères.";
+            return;
+        }
+
+        SetBusy(true);
+        AuthStatusText.Text = "Demande d'approbation et vérification de l'administrateur local…";
+        try
+        {
+            await _storeApi.RequestDevicePairingAsync(
+                _installationId,
+                DeviceNameBox.Text.Trim());
+
+            var approval = await _storeApi.ApproveDevicePairingAsync(
+                adminToken,
+                _installationId);
+
+            if (approval is null ||
+                !string.Equals(approval.DeviceId, _installationId, StringComparison.Ordinal) ||
+                string.IsNullOrWhiteSpace(approval.Credential))
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné un justificatif valide pour cette installation.");
+            }
+
+            _deviceCredentialStore.Save(_installationId, approval.Credential);
+            _deviceToken = approval.Credential;
+            PairingAdminTokenBox.Password = string.Empty;
+            await LoadStoreChoicesAsync(_actor);
+        }
+        catch (Exception exception)
+        {
+            AuthStatusText.Text = exception.Message;
+            AuthServerInfoBar.Severity = InfoBarSeverity.Error;
+            AuthServerInfoBar.Title = "Approbation du terminal refusée";
+            AuthServerInfoBar.Message = exception.Message;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void EnterStore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_actor is null || string.IsNullOrWhiteSpace(_sessionToken) ||
+            string.IsNullOrWhiteSpace(_installationId) ||
+            string.IsNullOrWhiteSpace(_deviceToken))
+        {
+            AuthStatusText.Text = "La session ou le justificatif du terminal est manquant.";
+            return;
+        }
+
+        if (StoreComboBox.SelectedItem is not ComboBoxItem selected ||
+            selected.Tag is not StoreChoice choice)
+        {
+            AuthStatusText.Text = "Sélectionnez un magasin autorisé.";
+            return;
+        }
+
+        SetBusy(true);
+        AuthStatusText.Text = "Vérification des droits sur le magasin…";
+        try
+        {
+            var access = await _storeApi.CheckStoreAccessAsync(
+                _sessionToken,
+                _installationId,
+                _deviceToken,
+                choice.StoreId);
+
+            if (access is null ||
+                access.StoreId != choice.StoreId ||
+                access.OrganizationId != choice.OrganizationId ||
+                access.UserId != _actor.UserId)
+            {
+                throw new InvalidOperationException("Le serveur a retourné un périmètre magasin incohérent.");
+            }
+
+            _activeStoreAccess = access;
+            EnterWorkspace(_actor, access);
+        }
+        catch (StoreApiException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            try
+            {
+                _deviceCredentialStore.Delete(_installationId);
+            }
+            catch
+            {
+                // Keep the UI fail-closed even when the local credential could not be deleted.
+            }
+
+            _deviceToken = null;
+            SetAuthPanel(AuthPanelMode.DevicePairing);
+            AuthStatusText.Text = "Le justificatif de ce terminal est invalide ou révoqué. Une nouvelle approbation est nécessaire.";
+            AuthServerInfoBar.Severity = InfoBarSeverity.Error;
+            AuthServerInfoBar.Title = "Terminal non autorisé";
+            AuthServerInfoBar.Message = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            AuthStatusText.Text = exception.Message;
+            AuthServerInfoBar.Severity = InfoBarSeverity.Error;
+            AuthServerInfoBar.Title = "Accès magasin refusé";
+            AuthServerInfoBar.Message = exception.Message;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async void ChangePassword_Click(object sender, RoutedEventArgs e)
@@ -285,7 +508,7 @@ public sealed partial class MainWindow : Window
             }
 
             _actor = actor;
-            EnterWorkspace(actor);
+            await PrepareTerminalAndStoreAsync(actor);
         }
         catch (Exception exception)
         {
@@ -317,6 +540,7 @@ public sealed partial class MainWindow : Window
 
         _sessionToken = null;
         _actor = null;
+        _activeStoreAccess = null;
         ActorSummaryText.Text = "Session non ouverte";
         WorkspaceRoot.Visibility = Visibility.Collapsed;
         AuthOverlay.Visibility = Visibility.Visible;
@@ -327,17 +551,20 @@ public sealed partial class MainWindow : Window
         await RefreshAuthenticationBootstrapAsync();
     }
 
-    private void EnterWorkspace(LocalAuthenticatedActor actor)
+    private void EnterWorkspace(LocalAuthenticatedActor actor, StoreAccessReply storeAccess)
     {
-        ApplyRoleNavigation(actor);
-        var membership = actor.Memberships[0];
+        ApplyRoleNavigation(storeAccess.Permissions);
+        var membership = actor.Memberships.FirstOrDefault(item =>
+            item.OrganizationId == storeAccess.OrganizationId &&
+            (item.StoreId is null || item.StoreId == storeAccess.StoreId));
+        var role = membership?.Role ?? "membre";
+
         ActorSummaryText.Text =
-            $"{actor.DisplayName} · {membership.Role} · {membership.OrganizationName}" +
-            (membership.StoreName is null ? string.Empty : $" / {membership.StoreName}");
+            $"{actor.DisplayName} · {role} · {storeAccess.StoreName}";
 
         PageTitle.Text = "Vue d'ensemble";
         PageDescription.Text =
-            $"Bienvenue {actor.DisplayName}. Le shell WinUI est authentifié ; les écrans métier sont en cours de migration.";
+            $"Bienvenue {actor.DisplayName}. Magasin actif : {storeAccess.StoreName}. Le shell WinUI est authentifié ; les écrans métier sont encore en cours de migration.";
         ServerStatusInfoBar.Severity = InfoBarSeverity.Success;
         ServerStatusInfoBar.Title = "Session locale ouverte";
         ServerStatusInfoBar.Message = "Identité vérifiée par le Store Server Rust. Les autorisations des opérations seront revérifiées côté serveur.";
@@ -347,11 +574,9 @@ public sealed partial class MainWindow : Window
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
     }
 
-    private void ApplyRoleNavigation(LocalAuthenticatedActor actor)
+    private void ApplyRoleNavigation(IEnumerable<string> storePermissions)
     {
-        var permissions = actor.Memberships
-            .SelectMany(membership => membership.Permissions)
-            .ToHashSet(StringComparer.Ordinal);
+        var permissions = storePermissions.ToHashSet(StringComparer.Ordinal);
 
         bool HasAny(params string[] required) =>
             required.Any(permission => permissions.Contains(permission));
@@ -390,6 +615,10 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         ChangePasswordForm.Visibility = mode == AuthPanelMode.ChangePassword
             ? Visibility.Visible : Visibility.Collapsed;
+        DevicePairingForm.Visibility = mode == AuthPanelMode.DevicePairing
+            ? Visibility.Visible : Visibility.Collapsed;
+        StoreSelectionForm.Visibility = mode == AuthPanelMode.StoreSelection
+            ? Visibility.Visible : Visibility.Collapsed;
         RetryServerButton.Visibility = mode == AuthPanelMode.Unavailable
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -399,6 +628,8 @@ public sealed partial class MainWindow : Window
         BootstrapButton.IsEnabled = !busy;
         LoginButton.IsEnabled = !busy;
         ChangePasswordButton.IsEnabled = !busy;
+        PairDeviceButton.IsEnabled = !busy;
+        EnterStoreButton.IsEnabled = !busy;
         RetryServerButton.IsEnabled = !busy;
     }
 
@@ -433,6 +664,14 @@ public sealed partial class MainWindow : Window
         Unavailable,
         Bootstrap,
         Login,
-        ChangePassword
+        ChangePassword,
+        DevicePairing,
+        StoreSelection
     }
+
+    private sealed record StoreChoice(
+        string OrganizationId,
+        string OrganizationName,
+        string StoreId,
+        string StoreName);
 }
