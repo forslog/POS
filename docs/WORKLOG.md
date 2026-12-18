@@ -1,3 +1,19 @@
+## WinUI — identité locale, terminal et périmètre magasin — 19/12/2026
+
+- Premier démarrage : appel à `/api/v1/auth/bootstrap-status`, affichage du bootstrap Owner uniquement si la base locale n'a aucun utilisateur.
+- Authentification : login local, validation de l'acteur par `/api/v1/auth/me`, contrôle du statut actif, changement de mot de passe requis et logout.
+- Terminal : lecture de l'identité d'installation, demande puis approbation via les routes locales `/api/v1/devices/request` et `/api/v1/devices/approve`. Le jeton admin n'est utilisé que pendant l'approbation.
+- Sécurité du terminal : nouveau `DeviceCredentialStore` qui conserve le justificatif dans Windows Credential Manager, pas dans un fichier texte.
+- Périmètre : liste des organisations/boutiques autorisées par les memberships, filtrage des scopes, puis appel à `/api/v1/stores/{id}/access` avec session et identité terminal. Les permissions de navigation sont calculées depuis le résultat du serveur pour le magasin actif.
+- Le token de session utilisateur reste en mémoire uniquement ; reconnexion nécessaire après redémarrage. Ne pas le confondre avec le token terminal protégé.
+- Compilation du premier écran d'authentification (bootstrap/login/password-change) : **PASS** sur le run [50413970228](https://github.com/forslog/POS/actions/runs/50413970228), Debug + Release x64.
+- Pairing, Credential Manager et sélection magasin ajoutés sur `main`; validation du dernier commit `ab234a8229276f8804ea98133b264a3f442962fc` encore en cours au moment de cette entrée.
+- Toujours aucun écran de vente, aucune API de caisse invoquée par WinUI et aucun installateur autonome final. Le backend Rust reste l'autorité métier et PostgreSQL reste conservé.
+
+Audit fonctionnel : [WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md](WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md).
+
+---
+
 ## Audit fonctionnel Web POS et démarrage de la migration WinUI — 19/12/2026
 
 - Audit complet du canal Web/PWA, des pages storefront publiques, du compte client, des espaces staff, des permissions, des règles TypeScript, des routes Store Server Rust, des contrats du client Windows RNW et des spécifications métier.
