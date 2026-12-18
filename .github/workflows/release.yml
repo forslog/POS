@@ -472,6 +472,13 @@ jobs:
           if (!(Test-Path (Join-Path $testInstallDir 'ForslogPOSWindows.exe'))) {
             throw 'Installer smoke test did not deploy the RNW application executable.'
           }
+          $installedStoreServer = Join-Path $testInstallDir 'StoreServer'
+          if (!(Test-Path (Join-Path $installedStoreServer 'pos-store-server.exe') -PathType Leaf)) {
+            throw 'Unified installer smoke test did not deploy the POS Store Server executable.'
+          }
+          if (!(Test-Path (Join-Path $installedStoreServer 'migrations') -PathType Container)) {
+            throw 'Unified installer smoke test did not deploy the Store Server migrations.'
+          }
           $uninstaller = Join-Path $testInstallDir 'unins000.exe'
           if (!(Test-Path $uninstaller)) { throw 'Installer smoke test did not create its uninstaller.' }
           $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
