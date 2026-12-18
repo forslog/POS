@@ -44,6 +44,7 @@ if ($AppRole -ne 'pos_app') {
 # Persist the supplied connection strings for the scheduled task, which starts
 # in a new logon process and does not inherit this installer process environment.
 [Environment]::SetEnvironmentVariable('POS_STORE_DATABASE_URL', $DatabaseUrl, 'User')
+[Environment]::SetEnvironmentVariable('POS_STORE_MIGRATION_DATABASE_URL', $null, 'User')
 [Environment]::SetEnvironmentVariable('POS_STORE_APP_ROLE', $AppRole, 'User')
 $env:POS_STORE_DATABASE_URL = $DatabaseUrl
 $env:POS_STORE_MIGRATION_DATABASE_URL = $MigrationDatabaseUrl
