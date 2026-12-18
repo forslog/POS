@@ -3,7 +3,7 @@ import { Banknote, BookOpen, Check, ChevronLeft, ChevronRight, Copy, Mail, MapPi
 import { supabase, supabaseConfigured } from './auth/supabase';
 import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { BrandLogo } from './components/BrandLogo';
-import { resolveAssetUrl } from './domain/rules';
+import { isFounderBrandedShopName, resolveAssetUrl } from './domain/rules';
 import {
   MAX_CART_QUANTITY,
   addQuantityToCart,
@@ -675,6 +675,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                   <div className="flex items-center gap-3">
                     <BrandLogo
                       logoUrl={brand?.logo_url}
+                      forceFounder={isFounderBrandedShopName(brand?.shop_name || storefront.organization.name)}
                       variant="icon"
                       alt={`Logo ${brand?.shop_name || storefront.organization.name}`}
                       className="h-10 w-10 shrink-0 rounded-xl border border-[#D7D1C3] bg-white object-contain p-1"
