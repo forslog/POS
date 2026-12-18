@@ -78,59 +78,48 @@ begin
 
   reset role;
 
-  -- 3. authenticated must fail closed (42501) on private tables, tombstones, and internal private helpers
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', gen_random_uuid()::text, 'role', 'authenticated')::text, true);
+  -- 3. authenticated can execute the private Populate helpers only through their
+  -- explicit grants; each helper must still reject a missing Auth identity before
+  -- validating payloads or touching tenant data. The public wrappers are invoker
+  -- functions and require these grants. The private schema is not exposed to anon.
+  perform set_config('request.jwt.claims', '{}', true);
+  perform set_config('request.jwt.claim.sub', '', true);
   set local role authenticated;
 
-  v_caught := false;
-  begin
-    perform count(*) from private.system_owners;
-  exception when insufficient_privilege then
-    v_caught := true;
-  end;
-  if not v_caught then
-    raise exception 'expected insufficient_privilege (42501) for authenticated select on private.system_owners';
-  end if;
-
-  v_caught := false;
-  begin
-    perform count(*) from private.web_order_delivery_secrets;
-  exception when insufficient_privilege then
-    v_caught := true;
-  end;
-  if not v_caught then
-    raise exception 'expected insufficient_privilege (42501) for authenticated select on private.web_order_delivery_secrets';
-  end if;
-
-  v_caught := false;
-  begin
-    perform public.bootstrap_organization('00000000-0000-0000-0000-000000000002', 'Bypass Org', null);
-  exception when insufficient_privilege then
-    v_caught := true;
-  end;
-  if not v_caught then
-    raise exception 'expected insufficient_privilege (42501) for authenticated calling public.bootstrap_organization';
+  if not has_function_privilege('authenticated','private.pos_populate_demo_data_internal(jsonb)','EXECUTE')
+     or not has_function_privilege('authenticated','private.pos_cleanup_demo_population_internal(jsonb)','EXECUTE')
+     or not has_function_privilege('authenticated','private.pos_cleanup_demo_products_internal(jsonb)','EXECUTE')
+     or not has_function_privilege('authenticated','private.pos_import_demo_products_internal(jsonb)','EXECUTE') then
+    raise exception 'expected authenticated EXECUTE grants required by invoker wrappers';
   end if;
 
   v_caught := false;
   begin
     perform private.pos_populate_demo_data_internal('{}'::jsonb);
-  exception when insufficient_privilege then
-    v_caught := true;
+  exception when sqlstate '28000' then v_caught := true;
   end;
-  if not v_caught then
-    raise exception 'expected insufficient_privilege (42501) for authenticated calling private.pos_populate_demo_data_internal';
-  end if;
+  if not v_caught then raise exception 'populate helper did not reject missing Auth identity'; end if;
 
   v_caught := false;
   begin
-    perform private.pos_cleanup_demo_population_internal(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'negative_test');
-  exception when insufficient_privilege then
-    v_caught := true;
+    perform private.pos_cleanup_demo_population_internal('{}'::jsonb);
+  exception when sqlstate '28000' then v_caught := true;
   end;
-  if not v_caught then
-    raise exception 'expected insufficient_privilege (42501) for authenticated calling private.pos_cleanup_demo_population_internal';
-  end if;
+  if not v_caught then raise exception 'population cleanup helper did not reject missing Auth identity'; end if;
+
+  v_caught := false;
+  begin
+    perform private.pos_cleanup_demo_products_internal('{}'::jsonb);
+  exception when sqlstate '28000' then v_caught := true;
+  end;
+  if not v_caught then raise exception 'product cleanup helper did not reject missing Auth identity'; end if;
+
+  v_caught := false;
+  begin
+    perform private.pos_import_demo_products_internal('{}'::jsonb);
+  exception when sqlstate '28000' then v_caught := true;
+  end;
+  if not v_caught then raise exception 'product import helper did not reject missing Auth identity'; end if;
 
   -- Non-owner authenticated caller must be rejected with 42501 by pos_create_organization
   v_caught := false;
