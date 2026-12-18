@@ -88,8 +88,8 @@ console.log(`Android version set to ${version} (code ${versionCode})`);
 
 // Generate Android launcher resources directly. Do not delegate to capacitor-assets:
  // Its CLI silently returned success while ignoring the custom asset path in CI.
-const iconSource = path.join(root, 'assets', 'iconbrico.png');
-if (!fs.existsSync(iconSource)) throw new Error(`Canonical Android icon not found: ${iconSource}`);
+const iconSource = path.join(root, 'assets', 'forslog-logo.svg');
+if (!fs.existsSync(iconSource)) throw new Error(`Canonical FORSLOG founder logo not found: ${iconSource}`);
 
 const resRoot = path.join(root, 'android', 'app', 'src', 'main', 'res');
 const densities = [
@@ -166,4 +166,4 @@ for (const density of densities.map(([name]) => name)) {
   const icon = path.join(resRoot, `mipmap-${density}`, 'ic_launcher.png');
   if (!fs.existsSync(icon)) throw new Error(`Missing launcher icon resource: ${icon}`);
 }
-console.log('Verified Android legacy + adaptive launcher icons generated from assets/iconbrico.png');
+console.log('Verified Android legacy + adaptive launcher icons generated from the FORSLOG founder logo');
