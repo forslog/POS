@@ -309,14 +309,19 @@ jobs:
           if-no-files-found: error
 
   build-windows-rnw:
-    name: Build Windows POS desktop (React Native for Windows + MSIX)
-    needs: build-web
+    name: Build Windows POS desktop (React Native for Windows + unified payload)
+    needs: [build-web, build-store-server]
     runs-on: windows-latest
     defaults:
       run:
         working-directory: apps/desktop-react-native
     steps:
       - uses: actions/checkout@v4
+      - name: Download the matching Store Server bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: store-server-win-x64
+          path: store-server-artifact
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -413,6 +418,17 @@ jobs:
           $unpackagedDir = Join-Path $env:GITHUB_WORKSPACE 'windows-rnw-unpackaged'
           if (Test-Path $unpackagedDir) { Remove-Item $unpackagedDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $unpackagedDir | Out-Null
+          $serverArchive = Get-ChildItem 'store-server-artifact' -Filter 'pos-store-server-*-win-x64.zip' | Select-Object -First 1
+          if (-not $serverArchive) { throw "The matching Store Server bundle is missing." }
+          $serverPayload = Join-Path $unpackagedDir 'StoreServer'
+          New-Item -ItemType Directory -Force -Path $serverPayload | Out-Null
+          Expand-Archive -LiteralPath $serverArchive.FullName -DestinationPath $serverPayload -Force
+          if (!(Test-Path (Join-Path $serverPayload 'pos-store-server.exe') -PathType Leaf)) {
+            throw "The Store Server executable was not included in the unified Windows payload."
+          }
+          if (!(Test-Path (Join-Path $serverPayload 'migrations') -PathType Container)) {
+            throw "The Store Server SQL migrations were not included in the unified Windows payload."
+          }
           $unpackagedArgs = @(
             '/m',
             '/restore',
