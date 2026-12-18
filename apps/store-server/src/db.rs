@@ -132,13 +132,12 @@ pub async fn run_migrations(
         .await
         .context("Impossible de se connecter avec le rôle de migration PostgreSQL")?;
 
-    let role_exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)",
-    )
-    .bind(runtime_role)
-    .fetch_one(&pool)
-    .await
-    .context("Vérification de l'existence du rôle runtime PostgreSQL impossible")?;
+    let role_exists =
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+            .bind(runtime_role)
+            .fetch_one(&pool)
+            .await
+            .context("Vérification de l'existence du rôle runtime PostgreSQL impossible")?;
     if !role_exists {
         let create_role_sql = format!(
             "CREATE ROLE {runtime_role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
