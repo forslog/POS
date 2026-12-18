@@ -36,6 +36,12 @@ ON CONFLICT (organization_id, store_id) DO NOTHING;
 
 GRANT SELECT, INSERT, UPDATE ON pos_local_store_settings TO pos_app;
 
+-- Required by the tenant/store/register composite foreign key below.
+-- The register UUID is globally unique, so this index is non-ambiguous and
+-- preserves the organization/store ownership invariant for composite references.
+CREATE UNIQUE INDEX IF NOT EXISTS pos_local_registers_org_store_id_uniq
+    ON pos_local_registers (organization_id, store_id, id);
+
 CREATE TABLE IF NOT EXISTS pos_local_register_cash_movements (
     id UUID PRIMARY KEY,
     organization_id UUID NOT NULL REFERENCES pos_local_organizations(id) ON DELETE CASCADE,
