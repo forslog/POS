@@ -5,7 +5,8 @@
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
     Title="FORSLOG POS">
 
-    <Grid>
+    <Grid Loaded="Root_Loaded">
+        <Grid x:Name="WorkspaceRoot" Visibility="Collapsed">
         <controls:NavigationView
             x:Name="MainNavigation"
             IsBackButtonVisible="Collapsed"
@@ -64,6 +65,12 @@
                                FontSize="30" FontWeight="SemiBold"/>
                     <TextBlock Text="FORSLOG POS · Gestion commerciale"
                                Opacity="0.65" FontSize="13"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock x:Name="ActorSummaryText" Text="Session non ouverte"
+                                   Opacity="0.75" FontSize="13" VerticalAlignment="Center"/>
+                        <Button Content="Se déconnecter" Click="Logout_Click"
+                                Padding="12,6"/>
+                    </StackPanel>
                 </StackPanel>
                 <Border Grid.Row="1" Padding="24" CornerRadius="12"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -86,5 +93,86 @@
                 </Border>
             </Grid>
         </controls:NavigationView>
+        </Grid>
+
+        <Grid x:Name="AuthOverlay" Visibility="Visible" Background="#F2F4F7">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid MinHeight="680" Padding="20">
+                    <Border Width="480" MaxWidth="480" Padding="30"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            CornerRadius="16">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="FORSLOG POS" FontSize="28"
+                                           FontWeight="Bold"/>
+                                <TextBlock Text="Poste de gestion local"
+                                           Opacity="0.65" FontSize="14"/>
+                            </StackPanel>
+                            <InfoBar x:Name="AuthServerInfoBar" IsOpen="True"
+                                     Severity="Informational"
+                                     Title="Vérification du serveur local"
+                                     Message="Connexion à l'API Rust et à PostgreSQL."/>
+                            <TextBlock x:Name="AuthStatusText" Text="Contrôle de l'installation…"
+                                       TextWrapping="Wrap" />
+                            <StackPanel x:Name="BootstrapForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Première configuration"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBlock Text="Créez le propriétaire local et son premier magasin. Cette opération n'est possible que sur une base non initialisée."
+                                           TextWrapping="Wrap" Opacity="0.7"/>
+                                <TextBox x:Name="OrganizationNameBox"
+                                         Header="Nom de l'organisation"
+                                         PlaceholderText="Ex. FORSLOG"/>
+                                <TextBox x:Name="StoreNameBox"
+                                         Header="Nom du magasin"
+                                         PlaceholderText="Ex. Magasin principal"/>
+                                <TextBox x:Name="BootstrapDisplayNameBox"
+                                         Header="Nom complet du propriétaire"/>
+                                <TextBox x:Name="BootstrapUsernameBox"
+                                         Header="Identifiant de connexion"/>
+                                <PasswordBox x:Name="BootstrapPasswordBox"
+                                             Header="Mot de passe"
+                                             PlaceholderText="12 caractères minimum"/>
+                                <Button x:Name="BootstrapButton" Content="Créer le propriétaire"
+                                        Click="Bootstrap_Click" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                            <StackPanel x:Name="LoginForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Connexion locale"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBox x:Name="LoginUsernameBox"
+                                         Header="Identifiant"
+                                         PlaceholderText="Votre identifiant"/>
+                                <PasswordBox x:Name="LoginPasswordBox"
+                                             Header="Mot de passe"/>
+                                <Button x:Name="LoginButton" Content="Se connecter"
+                                        Click="Login_Click" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                            <StackPanel x:Name="ChangePasswordForm" Spacing="10"
+                                        Visibility="Collapsed">
+                                <TextBlock Text="Changement de mot de passe obligatoire"
+                                           FontSize="21" FontWeight="SemiBold"/>
+                                <TextBlock Text="Ce compte doit choisir un nouveau mot de passe avant d'accéder aux modules."
+                                           TextWrapping="Wrap" Opacity="0.7"/>
+                                <PasswordBox x:Name="CurrentPasswordBox"
+                                             Header="Mot de passe actuel"/>
+                                <PasswordBox x:Name="NewPasswordBox"
+                                             Header="Nouveau mot de passe"/>
+                                <PasswordBox x:Name="ConfirmPasswordBox"
+                                             Header="Confirmer le nouveau mot de passe"/>
+                                <Button x:Name="ChangePasswordButton" Content="Mettre à jour le mot de passe"
+                                        Click="ChangePassword_Click" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                            <Button x:Name="RetryServerButton" Content="Réessayer la connexion au serveur"
+                                    Click="RefreshServerStatus_Click"
+                                    HorizontalAlignment="Stretch"/>
+                            <TextBlock Text="La session reste en mémoire pendant cette exécution. Aucun jeton n'est enregistré en clair sur le disque."
+                                       Opacity="0.6" FontSize="12" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>
