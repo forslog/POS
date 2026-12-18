@@ -78,6 +78,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   const [activeTicketRevision, setActiveTicketRevision] = useState(0);
   activeTicketIdRef.current = activeTicketId;
   const savingDraftsRef = useRef(new Set<string>());
+  const draftSavePromisesRef = useRef(new Map<string, Promise<void>>());
   const savedDraftVersionsRef = useRef(new Map<string, string>());
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
@@ -137,7 +138,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       const signature = JSON.stringify(payload);
       if (savedDraftVersionsRef.current.get(ticket.id) === signature || savingDraftsRef.current.has(ticket.id)) continue;
       savingDraftsRef.current.add(ticket.id);
-      void storeApi.saveTicketDraft(sessionToken, device, storeId, {
+      const savePromise = storeApi.saveTicketDraft(sessionToken, device, storeId, {
         id: ticket.id,
         label: ticket.label,
         payload,
@@ -152,7 +153,9 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
         setError(cause instanceof Error ? cause.message : 'Enregistrement du ticket suspendu impossible.');
       }).finally(() => {
         savingDraftsRef.current.delete(ticket.id);
+        draftSavePromisesRef.current.delete(ticket.id);
       });
+      draftSavePromisesRef.current.set(ticket.id, savePromise);
     }
   }, [parkedTickets, activeTicketId, activeTicketRevision, cart, discountDzd, paymentMethod, tenderedDzd, customerName, sessionToken, device.deviceId, storeId]);
 
@@ -331,6 +334,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
   async function discardParkedTicket(ticketId: string) {
     try {
+      await draftSavePromisesRef.current.get(ticketId);
       await storeApi.deleteTicketDraft(sessionToken, device, storeId, ticketId);
       savedDraftVersionsRef.current.delete(ticketId);
       setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== ticketId));
@@ -426,6 +430,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       });
       setLastSale(reply.sale);
       if (activeTicketId) {
+        await draftSavePromisesRef.current.get(activeTicketId);
         await storeApi.deleteTicketDraft(sessionToken, device, storeId, activeTicketId).catch(() => undefined);
         savedDraftVersionsRef.current.delete(activeTicketId);
       }
