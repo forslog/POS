@@ -4013,7 +4013,8 @@ pub async fn save_ticket_draft(
     let row = sqlx::query_as::<_, (Uuid, String, serde_json::Value, i64, String, String)>(
         "INSERT INTO pos_local_ticket_drafts
             (id, organization_id, store_id, actor_user_id, label, payload, revision)
-         VALUES ($1, $2, $3, $4, $5, $6, 1)
+         SELECT $1, $2, $3, $4, $5, $6, 1
+         WHERE $7 = 0
          ON CONFLICT (id) DO UPDATE
          SET label = EXCLUDED.label,
              payload = EXCLUDED.payload,
