@@ -144,7 +144,7 @@ function PublicStoreCard({ listing }: { listing: PublicListing }) {
     <article
       onMouseEnter={() => prefetchStorefrontPayload(listing.slug, images)}
       onFocus={() => prefetchStorefrontPayload(listing.slug, images)}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10"
+      className="pos-directory-store-card group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/95 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#24485A]/10"
     >
       <div className="relative aspect-[5/3] overflow-hidden bg-[#E8E0D2]">
         {hasImages ? (
@@ -633,7 +633,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
   }
 
   return (
-    <main className="min-h-screen bg-[#F9F7F2] pb-24 text-[#1D2420] lg:pb-0" style={{ backgroundImage: `linear-gradient(rgba(249,247,242,.66), rgba(249,247,242,.78)), url(${coastalBackdrop})`, backgroundSize: "cover", backgroundPosition: "center top", backgroundAttachment: "fixed" }}>
+    <main className={`pos-storefront-shell ${slug ? "pos-shop-page" : "pos-directory-page"} min-h-screen bg-[#F9F7F2] pb-24 text-[#1D2420] lg:pb-0`} style={{ backgroundImage: `linear-gradient(rgba(249,247,242,.66), rgba(249,247,242,.78)), url(${coastalBackdrop})`, backgroundSize: "cover", backgroundPosition: "center top", backgroundAttachment: "fixed" }}>
       <a href="#catalogue" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg">Aller au catalogue</a>
       <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
@@ -672,7 +672,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
       <div className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8">
         {slug && storefront ? (
           <>
-            <section className="grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-12">
+            <section className="pos-shop-hero grid grid-cols-1 items-stretch gap-6 sm:gap-8 lg:grid-cols-12">
               <div className="flex flex-col justify-between rounded-2xl border border-[#E2DDD0] bg-[#F3EFE5] p-5 sm:p-8 lg:col-span-6 lg:p-10">
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
@@ -820,7 +820,7 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
                     const outOfStock = isProductOrderBlocked(product);
                     const hasImage = Boolean(product.metadata?.image_url) && !brokenImages[product.id];
                     return (
-                      <article key={product.id} className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md hover:shadow-stone-900/10">
+                      <article key={product.id} className="pos-shop-product-card group flex min-w-0 flex-col overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md hover:shadow-stone-900/10">
                         <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-[#EFECE4] to-[#E4DFD2]">
                           {hasImage ? (
                             <img src={product.metadata?.image_url} alt={product.name} loading="lazy" decoding="async" referrerPolicy="no-referrer"
@@ -1088,17 +1088,158 @@ export function PublicStorefrontPage({ slug, onOpenStaff, onOpenAccount }: {
           </>
         ) : !slug ? (
           <>
-            <section className="relative overflow-hidden rounded-3xl border border-[#D9CBB8] bg-[#F7F0E4]/90 px-5 py-10 text-[#1D2D32] shadow-sm backdrop-blur-sm sm:px-12 sm:py-14">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full border-[22px] border-[#D8C6A9]/50 bg-[#FFF9EE]/70" />
-              <p className="relative text-xs font-semibold uppercase tracking-[0.18em] text-[#A75F3F]">Commerce en ligne · Réseau POS</p>
-              <h1 className="font-display relative mt-2 max-w-3xl text-4xl font-semibold leading-tight text-balance sm:text-5xl">Découvrez les boutiques près de chez vous</h1>
-              <p className="relative mt-3 max-w-2xl text-base leading-relaxed text-[#455A5E]">Parcourez les catalogues publiés, comparez les articles et commandez avec paiement à la livraison.</p>
+            <section className="pos-directory-hero relative isolate overflow-hidden rounded-[2rem] bg-white px-6 py-10 shadow-sm sm:px-10 sm:py-14 lg:grid lg:grid-cols-[1.02fr_.98fr] lg:items-center lg:gap-10 lg:px-14 lg:py-16">
+              <div className="pos-directory-hero-copy relative z-10 max-w-2xl">
+                <p className="inline-flex items-center gap-2 rounded-full bg-[#EAF2FF] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-[#0758D7]">
+                  <span className="h-2 w-2 rounded-full bg-[#0758D7]" aria-hidden="true" />
+                  Le commerce local, en ligne
+                </p>
+                <h1 className="mt-6 max-w-xl text-4xl font-bold leading-[1.08] tracking-tight text-[#101828] text-balance sm:text-5xl lg:text-6xl">
+                  Découvrez les boutiques. Trouvez ce qu’il vous faut.
+                </h1>
+                <p className="mt-5 max-w-lg text-base leading-7 text-[#667085] sm:text-lg">
+                  Explorez les catalogues publiés près de chez vous, vérifiez la disponibilité et commandez simplement avec paiement à la livraison.
+                </p>
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <a href="#boutiques" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#101828] px-6 text-sm font-semibold text-white shadow-lg shadow-[#101828]/15 transition duration-200 hover:-translate-y-0.5 hover:bg-[#0758D7]">
+                    Explorer les boutiques <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                  <button type="button" onClick={onOpenAccount} className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#D0D5DD] bg-white px-6 text-sm font-semibold text-[#344054] transition-colors hover:border-[#0758D7] hover:text-[#0758D7]">
+                    Mon espace client
+                  </button>
+                </div>
+                <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#667085]">
+                  <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#0758D7]" aria-hidden="true" />Commande sécurisée</span>
+                  <span className="inline-flex items-center gap-2"><Truck className="h-4 w-4 text-[#0758D7]" aria-hidden="true" />Paiement à réception</span>
+                </div>
+              </div>
+
+              <div className="pos-directory-visual relative mx-auto mt-10 w-full max-w-[32rem] lg:mt-0" aria-label="Aperçu des boutiques publiées">
+                <div className="pos-directory-orbit pos-directory-orbit-one" aria-hidden="true" />
+                <div className="pos-directory-orbit pos-directory-orbit-two" aria-hidden="true" />
+                <div className="pos-directory-phone">
+                  <div className="pos-directory-phone-notch" aria-hidden="true" />
+                  <div className="flex items-center justify-between px-5 pt-7">
+                    <span className="text-sm font-extrabold tracking-tight text-[#101828]">FORSLOG</span>
+                    <span className="rounded-full bg-[#EAF2FF] px-2.5 py-1 text-[10px] font-bold text-[#0758D7]">BOUTIQUES</span>
+                  </div>
+                  <div className="px-5 pt-5">
+                    <p className="text-xs font-semibold text-[#667085]">À découvrir</p>
+                    <p className="mt-1 text-xl font-bold leading-tight text-[#101828]">Les commerces près de vous</p>
+                  </div>
+                  <div className="mt-4 space-y-3 px-4 pb-5">
+                    {listings.slice(0, 2).map((listing) => {
+                      const preview = (listing.preview_images || []).find((url) => /^https:\/\//i.test(url));
+                      return (
+                        <div key={listing.organization_id} className="flex items-center gap-3 rounded-2xl border border-[#EAECF0] bg-white p-2.5 shadow-sm">
+                          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#EAF2FF]">
+                            {preview ? <img src={preview} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xl font-bold text-[#0758D7]">{listing.organization_name.slice(0, 1).toUpperCase()}</span>}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-bold text-[#101828]">{listing.organization_name}</p>
+                            <p className="mt-1 text-[10px] text-[#667085]">{listing.stores.length} point{listing.stores.length > 1 ? 's' : ''} de vente</p>
+                          </div>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-[#0758D7]" aria-hidden="true" />
+                        </div>
+                      );
+                    })}
+                    {!listings.length ? (
+                      <div className="rounded-2xl border border-dashed border-[#D0D5DD] bg-white p-4 text-center">
+                        <Store className="mx-auto h-6 w-6 text-[#0758D7]" aria-hidden="true" />
+                        <p className="mt-2 text-xs font-semibold text-[#344054]">{loading ? 'Chargement des boutiques…' : 'Les boutiques publiées apparaîtront ici'}</p>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between rounded-xl bg-[#0758D7] px-3.5 py-3 text-white">
+                      <span className="text-[11px] font-semibold">Paiement à la livraison</span>
+                      <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                  </div>
+                </div>
+                <div className="pos-directory-float-card pos-directory-float-card-top"><Store className="h-4 w-4" aria-hidden="true" /><span>Boutiques publiées</span></div>
+                <div className="pos-directory-float-card pos-directory-float-card-bottom"><Truck className="h-4 w-4" aria-hidden="true" /><span>Livraison selon la boutique</span></div>
+              </div>
             </section>
-            <section aria-label="Boutiques disponibles" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {listings.map((listing) => <PublicStoreCard key={listing.organization_id} listing={listing} />)}
-              {loading ? Array.from({ length: 3 }, (_, index) => <div key={`dir-skeleton-${index}`} aria-hidden="true" className="h-72 animate-pulse rounded-2xl border border-[#D8CBB8] bg-[#FFFCF6]/80" />) : null}
+
+            <section className="pos-directory-stats pos-reveal" aria-label="Le réseau de boutiques">
+              <div><strong>{listings.length}</strong><span>Boutiques publiées</span></div>
+              <div><strong>{listings.reduce((total, listing) => total + listing.stores.length, 0)}</strong><span>Points de vente</span></div>
+              <div><strong>COD</strong><span>Paiement à la livraison</span></div>
             </section>
-            {!listings.length && !loading && supabaseConfigured ? <p className="mt-8 text-center text-sm text-stone-500">Aucune boutique publique n'est actuellement disponible.</p> : null}
+
+            <section className="pos-directory-how pos-reveal" aria-labelledby="pos-how-title">
+              <div className="mx-auto max-w-2xl text-center">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0758D7]">Simple du début à la fin</p>
+                <h2 id="pos-how-title" className="mt-3 text-3xl font-bold tracking-tight text-[#101828] text-balance sm:text-4xl">Comment ça marche ?</h2>
+                <p className="mt-3 text-sm leading-6 text-[#667085] sm:text-base">Du catalogue à la réception, les étapes essentielles restent claires.</p>
+              </div>
+              <div className="mt-9 grid gap-4 md:grid-cols-3">
+                <article className="pos-directory-step">
+                  <span className="pos-directory-step-icon"><Store className="h-6 w-6" aria-hidden="true" /></span>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#0758D7]">01 · Découvrir</p>
+                  <h3 className="mt-2 text-lg font-bold text-[#101828]">Choisissez une boutique</h3>
+                  <p className="mt-2 text-sm leading-6 text-[#667085]">Consultez les commerces publiés et ouvrez leur catalogue.</p>
+                </article>
+                <article className="pos-directory-step">
+                  <span className="pos-directory-step-icon"><ShoppingBag className="h-6 w-6" aria-hidden="true" /></span>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#0758D7]">02 · Commander</p>
+                  <h3 className="mt-2 text-lg font-bold text-[#101828]">Composez votre panier</h3>
+                  <p className="mt-2 text-sm leading-6 text-[#667085]">Vérifiez les articles, les quantités et les options de livraison disponibles.</p>
+                </article>
+                <article className="pos-directory-step">
+                  <span className="pos-directory-step-icon"><Truck className="h-6 w-6" aria-hidden="true" /></span>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#0758D7]">03 · Recevoir</p>
+                  <h3 className="mt-2 text-lg font-bold text-[#101828]">Réglez à la réception</h3>
+                  <p className="mt-2 text-sm leading-6 text-[#667085]">Validez votre commande et payez selon les modalités de la boutique.</p>
+                </article>
+              </div>
+            </section>
+
+            <section id="boutiques" className="pos-directory-shops pos-reveal scroll-mt-24" aria-label="Boutiques disponibles">
+              <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0758D7]">Catalogue public</p>
+                  <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#101828] text-balance sm:text-4xl">Les boutiques à découvrir</h2>
+                  <p className="mt-2 text-sm text-[#667085]" aria-live="polite">{listings.length} boutique{listings.length > 1 ? 's' : ''} publiée{listings.length > 1 ? 's' : ''}</p>
+                </div>
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-[#667085]"><ShieldCheck className="h-4 w-4 text-[#0758D7]" aria-hidden="true" />Commandes avec paiement à la livraison</span>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
+                {listings.map((listing) => <PublicStoreCard key={listing.organization_id} listing={listing} />)}
+                {loading ? Array.from({ length: 3 }, (_, index) => <div key={`dir-skeleton-${index}`} aria-hidden="true" className="h-72 animate-pulse rounded-3xl border border-[#EAECF0] bg-white" />) : null}
+              </div>
+              {!listings.length && !loading && supabaseConfigured ? (
+                <div className="mt-8 rounded-3xl border border-dashed border-[#D0D5DD] bg-white px-6 py-12 text-center">
+                  <Store className="mx-auto h-9 w-9 text-[#98A2B3]" aria-hidden="true" />
+                  <p className="mt-3 text-sm font-semibold text-[#344054]">Aucune boutique publique n'est actuellement disponible.</p>
+                  <p className="mt-1 text-sm text-[#667085]">Les boutiques apparaîtront ici dès leur publication.</p>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="pos-directory-faq pos-reveal" aria-labelledby="pos-faq-title">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0758D7]">Besoin d'aide ?</p>
+                <h2 id="pos-faq-title" className="mt-2 text-3xl font-bold tracking-tight text-[#101828] sm:text-4xl">Questions fréquentes</h2>
+              </div>
+              <div className="mt-6 grid gap-3 md:grid-cols-2">
+                <details className="pos-directory-faq-item">
+                  <summary>Comment passer une commande ?</summary>
+                  <p>Ouvrez une boutique, ajoutez les articles souhaités au panier, puis renseignez les informations demandées pour la livraison.</p>
+                </details>
+                <details className="pos-directory-faq-item">
+                  <summary>Comment régler ma commande ?</summary>
+                  <p>Le règlement s'effectue à la réception, selon les modalités proposées par la boutique.</p>
+                </details>
+                <details className="pos-directory-faq-item">
+                  <summary>Dois-je créer un compte ?</summary>
+                  <p>La connexion à l'espace client est nécessaire pour valider une commande et retrouver son suivi.</p>
+                </details>
+                <details className="pos-directory-faq-item">
+                  <summary>La livraison est-elle disponible partout ?</summary>
+                  <p>Les zones couvertes, les frais et les délais dépendent des paramètres de livraison de chaque boutique.</p>
+                </details>
+              </div>
+            </section>
           </>
         ) : null}
         {!supabaseConfigured ? (
