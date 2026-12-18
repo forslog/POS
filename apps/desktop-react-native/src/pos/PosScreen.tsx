@@ -31,6 +31,17 @@ type CartItem = {
   quantity: number;
 };
 
+type NativeTicketDraft = {
+  id: string;
+  label: string;
+  cart: CartItem[];
+  discountDzd: string;
+  paymentMethod: 'cash' | 'card' | 'mixed';
+  tenderedDzd: string;
+  customerName: string;
+  updatedAt: number;
+};
+
 function formatDzd(minor: number): string {
   return `${(minor / 100).toFixed(2)} DA`;
 }
@@ -59,6 +70,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
   searchQueryRef.current = searchQuery;
   const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [parkedTickets, setParkedTickets] = useState<NativeTicketDraft[]>([]);
+  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
@@ -185,6 +198,54 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     }
   }
 
+  function snapshotActiveTicket(): NativeTicketDraft {
+    return {
+      id: activeTicketId ?? makeKey('ticket'),
+      label: customerName.trim() || `Ticket ${new Date().toLocaleTimeString()}`,
+      cart: cart.map((item) => ({ ...item })),
+      discountDzd,
+      paymentMethod,
+      tenderedDzd,
+      customerName,
+      updatedAt: Date.now(),
+    };
+  }
+
+  function startNewTicket() {
+    if (cart.length > 0) {
+      const snapshot = snapshotActiveTicket();
+      setParkedTickets((previous) => [snapshot, ...previous.filter((ticket) => ticket.id !== snapshot.id)]);
+    }
+    setActiveTicketId(null);
+    setCart([]);
+    setDiscountDzd('0');
+    setPaymentMethod('cash');
+    setTenderedDzd('');
+    setCustomerName('');
+    setMessage('Nouveau ticket prêt.');
+    scanInputRef.current?.focus();
+  }
+
+  function resumeParkedTicket(ticket: NativeTicketDraft) {
+    if (cart.length > 0) {
+      const snapshot = snapshotActiveTicket();
+      setParkedTickets((previous) => [snapshot, ...previous.filter((item) => item.id !== snapshot.id)]);
+    }
+    setCart(ticket.cart.map((item) => ({ ...item })));
+    setDiscountDzd(ticket.discountDzd);
+    setPaymentMethod(ticket.paymentMethod);
+    setTenderedDzd(ticket.tenderedDzd);
+    setCustomerName(ticket.customerName);
+    setActiveTicketId(ticket.id);
+    setParkedTickets((previous) => previous.filter((item) => item.id !== ticket.id));
+    setMessage(`Ticket « ${ticket.label} » repris.`);
+    scanInputRef.current?.focus();
+  }
+
+  function discardParkedTicket(ticketId: string) {
+    setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== ticketId));
+  }
+
   function addProductToCart(product: ProductWithStockDto) {
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
@@ -272,6 +333,8 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
       });
       setLastSale(reply.sale);
       setCart([]);
+      setActiveTicketId(null);
+      setParkedTickets((previous) => previous.filter((ticket) => ticket.id !== activeTicketId));
       setDiscountDzd('0');
       setTenderedDzd('');
       setCustomerName('');
@@ -549,6 +612,34 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
           <View style={[styles.panel, wideWorkspace && styles.cartPanel]}>
           <View style={styles.section}>
+            <View style={styles.row}>
+              <Text style={styles.subTitle}>Ticket en cours ({cart.length} ligne(s))</Text>
+              <Pressable onPress={startNewTicket} disabled={busy || cart.length === 0} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>Nouveau ticket</Text>
+              </Pressable>
+            </View>
+            {parkedTickets.length > 0 ? (
+              <View style={styles.highlightBox}>
+                <Text style={styles.subTitle}>Tickets suspendus ({parkedTickets.length})</Text>
+                {parkedTickets.map((ticket) => (
+                  <View key={ticket.id} style={styles.saleRow}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.lineTitle}>{ticket.label}</Text>
+                      <Text style={styles.meta}>{ticket.cart.length} ligne(s) · Modifié {new Date(ticket.updatedAt).toLocaleTimeString()}</Text>
+                    </View>
+                    <View style={styles.row}>
+                      <Pressable onPress={() => resumeParkedTicket(ticket)} disabled={busy} style={styles.smallBtn}>
+                        <Text style={styles.smallBtnText}>Reprendre</Text>
+                      </Pressable>
+                      <Pressable onPress={() => discardParkedTicket(ticket.id)} disabled={busy} style={styles.smallBtn}>
+                        <Text style={styles.smallBtnText}>Supprimer</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <Text style={styles.meta}>Le ticket actif reste indépendant des tickets suspendus.</Text>
             <Text style={styles.subTitle}>Ticket en cours ({cart.length} ligne(s))</Text>
             {cart.length === 0 ? (
               <Text style={styles.meta}>Aucun article dans le panier.</Text>
