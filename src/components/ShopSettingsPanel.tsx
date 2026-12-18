@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ImagePlus, Printer, RotateCcw, Save, Store as StoreIcon } from 'lucide-react';
+import { Printer, RotateCcw, Save, Store as StoreIcon } from 'lucide-react';
 import { formatMoneyDzd, sanitizeShopConfig } from '../domain/rules';
 import type { OrganizationMember, ShopBrandConfig } from '../domain/types';
-import { supabase } from '../auth/supabase';
 import { BrandLogo } from './BrandLogo';
 
 interface ShopSettingsPanelProps {
@@ -21,74 +20,10 @@ export function ShopSettingsPanel({
   const [draft, setDraft] = useState<ShopBrandConfig>(shopConfig);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [pendingLogoPath, setPendingLogoPath] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(shopConfig);
   }, [shopConfig]);
-
-  function managedLogoPath(url: string, organizationId: string): string | null {
-    const marker = '/storage/v1/object/public/product-images/';
-    const index = url.indexOf(marker);
-    if (index < 0) return null;
-    const path = url.slice(index + marker.length).split('?')[0];
-    return path.startsWith(`${organizationId}/brand/`) ? path : null;
-  }
-
-  async function removeManagedLogoPaths(paths: Array<string | null>) {
-    const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
-    if (!uniquePaths.length) return null;
-    const { error } = await supabase.storage.from('product-images').remove(uniquePaths);
-    return error?.message || null;
-  }
-
-  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
-    if (!allowedTypes.has(file.type)) {
-      setStatusMsg({ type: 'err', text: 'Format refusé. Utilisez PNG, JPEG, WebP ou AVIF.' });
-      e.target.value = '';
-      return;
-    }
-    if (file.size > 1_200_000) {
-      setStatusMsg({
-        type: 'err',
-        text: 'Image trop volumineuse (max 1,2 Mo pour un stockage hors ligne rapide).',
-      });
-      e.target.value = '';
-      return;
-    }
-
-    setSaving(true);
-    setStatusMsg(null);
-    try {
-      const extension = file.type === 'image/jpeg' ? 'jpg'
-        : file.type === 'image/png' ? 'png'
-        : file.type === 'image/avif' ? 'avif' : 'webp';
-      const objectPath = `${actor.organizationId}/brand/${crypto.randomUUID()}.${extension}`;
-      const { error } = await supabase.storage
-        .from('product-images')
-        .upload(objectPath, file, {
-          contentType: file.type,
-          cacheControl: '0',
-        });
-      if (error) throw new Error(error.message);
-      const { data } = supabase.storage.from('product-images').getPublicUrl(objectPath);
-      if (pendingLogoPath) await removeManagedLogoPaths([pendingLogoPath]);
-      setPendingLogoPath(objectPath);
-      setDraft((prev) => ({ ...prev, logoUrl: data.publicUrl }));
-      setStatusMsg({ type: 'ok', text: 'Logo envoyé au stockage public. Enregistrez la configuration pour le publier.' });
-    } catch (err) {
-      setStatusMsg({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Échec de l’envoi du logo.',
-      });
-    } finally {
-      setSaving(false);
-      e.target.value = '';
-    }
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -98,18 +33,9 @@ export function ShopSettingsPanel({
     try {
       const sanitized = sanitizeShopConfig(draft, shopConfig, actor, new Date().toISOString());
       await onSaveShopConfig(sanitized);
-      const previousLogoPath = managedLogoPath(shopConfig.logoUrl, actor.organizationId);
-      const savedLogoPath = managedLogoPath(sanitized.logoUrl, actor.organizationId);
-      const cleanupError = await removeManagedLogoPaths([
-        previousLogoPath !== savedLogoPath ? previousLogoPath : null,
-        pendingLogoPath !== savedLogoPath ? pendingLogoPath : null,
-      ]);
-      setPendingLogoPath(null);
-      setStatusMsg({
-        type: cleanupError ? 'err' : 'ok',
-        text: cleanupError
-          ? 'Configuration enregistrée, mais le nettoyage de l’ancien logo a échoué.'
-          : 'Configuration boutique enregistrée sur le serveur.',
+      setStatusMsg({      setStatusMsg({
+        type: 'ok',
+        text: 'Configuration boutique enregistrée sur le serveur.',
       });
     } catch (err) {
       setStatusMsg({
@@ -127,16 +53,9 @@ export function ShopSettingsPanel({
     setStatusMsg(null);
     try {
       await onResetShopConfig();
-      const cleanupError = await removeManagedLogoPaths([
-        managedLogoPath(shopConfig.logoUrl, actor.organizationId),
-        pendingLogoPath,
-      ]);
-      setPendingLogoPath(null);
-      setStatusMsg({
-        type: cleanupError ? 'err' : 'ok',
-        text: cleanupError
-          ? 'Configuration réinitialisée, mais le nettoyage du logo a échoué.'
-          : 'Configuration boutique réinitialisée sur le serveur.',
+      setStatusMsg({      setStatusMsg({
+        type: 'ok',
+        text: 'Configuration boutique réinitialisée sur le serveur.',
       });
     } catch (err) {
       setStatusMsg({
@@ -192,63 +111,32 @@ export function ShopSettingsPanel({
             </div>
           )}
 
-          {/* Logo uploader & URL */}
+          {/* Identité visuelle verrouillée au logo du fondateur FORSLOG */}
           <div className="rounded-xl border border-[#E2DDD0] dark:border-[#26302B] bg-[#F9F7F2] dark:bg-[#121714] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <BrandLogo
-                  logoUrl={draft.logoUrl}
-                  variant="icon"
-                  alt={`Logo ${draft.shopName}`}
-                  className="h-14 w-14 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1.5"
-                />
-                <div>
-                  <div className="text-sm font-semibold">Logo de la boutique</div>
-                  <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
-                    PNG, SVG, JPG ou WebP — affiché dans l’en-tête et sur les tickets 80 mm.
-                  </div>
+            <div className="flex items-center gap-3">
+              <BrandLogo
+                variant="icon"
+                alt="Logo FORSLOG"
+                className="h-14 w-14 rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white object-contain p-1.5"
+              />
+              <div>
+                <div className="text-sm font-semibold">Identité visuelle FORSLOG</div>
+                <div className="text-xs text-[#5F6C64] dark:text-[#94A199]">
+                  Le logiciel, le site, l’application et les tickets utilisent le logo officiel du fondateur. Le logo de boutique personnalisé est désactivé.
                 </div>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1D2420] dark:bg-[#082F56] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-95">
-                <ImagePlus className="h-3.5 w-3.5" />
-                <span>Importer logo</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/avif"
-                  aria-label="Importer un logo boutique"
-                  onChange={handleLogoUpload}
-                  className="sr-only"
-                />
-              </label>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="shop-logo-url" className="block text-xs font-medium mb-1">
-                  URL du logo (HTTPS ou /icon.svg)
-                </label>
-                <input
-                  id="shop-logo-url"
-                  value={draft.logoUrl}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, logoUrl: e.target.value }))}
-                  placeholder="/icon.svg ou https://..."
-                  className="w-full rounded-xl border border-[#D7D1C3] dark:border-[#2C3731] bg-white dark:bg-[#161C19] px-3 py-2 font-mono-tabular text-xs"
-                />
-              </div>
-              <div className="flex items-end pb-1">
-                <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={draft.showLogoOnReceipt}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, showLogoOnReceipt: e.target.checked }))
-                    }
-                    className="h-4 w-4 accent-[#082F56]"
-                  />
-                  <span>Afficher le logo sur les tickets 80 mm (POS &amp; Z)</span>
-                </label>
-              </div>
-            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showLogoOnReceipt}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, showLogoOnReceipt: e.target.checked }))
+                }
+                className="h-4 w-4 accent-[#082F56]"
+              />
+              <span>Afficher le logo FORSLOG sur les tickets 80 mm (POS &amp; Z)</span>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
