@@ -1,3 +1,16 @@
+## Audit fonctionnel Web POS et démarrage de la migration WinUI — 19/12/2026
+
+- Audit complet du canal Web/PWA, des pages storefront publiques, du compte client, des espaces staff, des permissions, des règles TypeScript, des routes Store Server Rust, des contrats du client Windows RNW et des spécifications métier.
+- Rapport de référence : [docs/WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md](docs/WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md).
+- Écarts documentés : espace de suivi client inaccessible par la règle `canAccessSpace`, onglets Back-office Retours/Sync/Intégrations masqués, retour POS non activé dans l'UI Web, séparation stricte Web/Supabase et POS local/Rust/PostgreSQL, listener local loopback-only et synchronisation Cloud complète encore absente.
+- Aucun calcul de stock, de TVA, de remise, de paiement ou de permission ne doit être réimplémenté comme autorité dans WinUI ; le client doit appeler les transactions Rust déjà protégées.
+- WinUI : la compilation Debug et Release x64 est désormais validée par GitHub Actions sur le commit `d4f66892615d87aedfe41b35fd98f99c68c20778` (run [50412992071](https://github.com/forslog/POS/actions/runs/50412992071)).
+- Étape native démarrée : contrôles `/health` et `/ready` affichant l'état du serveur, de PostgreSQL et des migrations. Authentification locale WinUI en cours d'intégration ; les modules métier ne sont pas encore portés.
+- PostgreSQL conservé. Aucun changement sur l'architecture de stockage ou les données métier ; aucune bascule/suppression du client RNW.
+- Les livraisons Web et la boutique publique restent maintenues comme canal séparé, sans WebView ni dépendance à `127.0.0.1`.
+
+---
+
 ## Release candidate RC5 et audit LAN/Cloud — 18/12/2026
 
 - Publication GitHub Release : [v1.0.22-rc.5](https://github.com/forslog/POS/releases/tag/v1.0.22-rc.5), avec APK Android signé, installateur Windows unifié, MSIX, portable, Store Server, bundle Web/PWA et SHA256SUMS.
