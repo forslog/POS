@@ -170,12 +170,12 @@ Le serveur doit écouter sur loopback et la migration signage doit être appliqu
 
 Les tickets en cours/suspendus sont stockés dans PostgreSQL dans `pos_local_ticket_drafts`. L'accès est limité côté serveur à l'utilisateur authentifié, à son organisation et au magasin autorisé. Les écritures utilisent une révision optimiste ; une modification concurrente obsolète reçoit HTTP 409. Les brouillons ne sont pas des ventes fiscales : une vente finalisée reste enregistrée dans le flux des ventes, et le brouillon correspondant est supprimé après finalisation.
 
-La migration `20261218100000_persist_pos_ticket_drafts.sql` est intégrée au binaire Store Server par SQLx et copiée dans le ZIP de release. L'installateur Windows exige désormais les deux variables suivantes avant toute installation :
+Les migrations locales PostgreSQL sont intégrées au binaire Store Server via SQLx. L'installateur Windows exécute `pos-store-server.exe --migrate-only` avant de démarrer le serveur. Les deux connexions doivent viser exactement le même hôte, port et base, avec deux rôles de connexion distincts :
 
-- `POS_STORE_DATABASE_URL` : connexion runtime avec le rôle applicatif non propriétaire `pos_app` (rôle imposé par les grants des migrations versionnées).
-- `POS_STORE_MIGRATION_DATABASE_URL` : connexion distincte avec un rôle autorisé à appliquer les migrations.
+- `POS_STORE_DATABASE_URL` : compte de connexion runtime dédié, membre du rôle applicatif `pos_app` (ex. `GRANT pos_app TO pos_runtime_login`). Le rôle groupé `pos_app` est forcé en `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
+- `POS_STORE_MIGRATION_DATABASE_URL` : compte séparé autorisé à créer/mettre à niveau le schéma et le rôle applicatif.
 
-L'installateur enregistre ces deux valeurs dans l'environnement utilisateur Windows afin que la tâche planifiée puisse les retrouver après fermeture de la session, puis exécute `pos-store-server.exe --migrate-only` avant de démarrer le service. Les deux URL doivent viser la même base, mais utiliser des rôles distincts. Le rôle runtime est actuellement fixé à `pos_app` : les migrations historiques accordent explicitement les droits à ce rôle, et l'installateur refuse une autre valeur. Ne donnez jamais les identifiants du rôle de migration au client POS. Protégez le compte Windows et son environnement utilisateur comme des secrets.
+L'installateur valide la cible PostgreSQL et les noms des rôles sans afficher leurs secrets. Il conserve uniquement l'URL runtime dans l'environnement utilisateur Windows. L'URL du rôle de migration est utilisée pendant l'installation, puis supprimée de l'environnement du processus et n'est jamais persistée pour la tâche planifiée. Ne transmettez jamais les identifiants de migration aux clients POS. Protégez le compte Windows et ses variables d'environnement comme des secrets.
 
 Si la migration échoue, l'installation s'arrête et le serveur n'est pas démarré. Après une mise à niveau, vérifiez l'état de préparation du serveur et testez la reprise d'un ticket avec le même caissier et le même magasin. La migration doit encore être exécutée et vérifiée sur chaque base client réelle ; le succès du build CI ne prouve pas qu'une base de production a été migrée.
 
