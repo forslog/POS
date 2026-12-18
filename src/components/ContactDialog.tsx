@@ -1,5 +1,5 @@
 import {
-  Barcode, Building2, FileText, Github, Mail, MessageCircle, Package,
+  Building2, FileText, Github, Mail, MessageCircle, Package,
   Phone, QrCode, ShoppingCart, Store, Truck, Users, Warehouse, X,
 } from 'lucide-react';
 import forslogLogo from '../../assets/forslog-logo.svg';
