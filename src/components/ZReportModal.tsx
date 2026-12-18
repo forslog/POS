@@ -1,5 +1,5 @@
 import { Printer, X } from 'lucide-react';
-import { formatMoneyDzd } from '../domain/rules';
+import { formatMoneyDzd, isFounderBrandedShopName } from '../domain/rules';
 import { DEFAULT_SHOP_CONFIG } from '../domain/defaults';
 import type { SessionZReport } from '../domain/reports';
 import type { ShopBrandConfig } from '../domain/types';
@@ -53,6 +53,7 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
             {brand.showLogoOnReceipt && (
               <BrandLogo
                 logoUrl={brand.logoUrl}
+                forceFounder={isFounderBrandedShopName(brand.shopName)}
                 variant="icon"
                 alt={`Logo ${brand.shopName}`}
                 className="mx-auto h-11 w-11 rounded-lg object-contain bg-white p-0.5 border border-[#E2DDD0]"
