@@ -1,3 +1,5 @@
+export type PosTicketDraftDto = { id: string; label: string; payload: Record<string, unknown>; revision: number; created_at: string; updated_at: string };
+
 export type HealthResponse = { status: 'ok'; service: string };
 export type MigrationStatus = {
   schema_ready: boolean;
@@ -1259,6 +1261,18 @@ export class StoreApi {
       `/api/v1/stores/${encodeURIComponent(storeId)}/register/sessions/${encodeURIComponent(sessionId)}/z-report`,
       { headers: this.businessHeaders(sessionToken, device) },
     );
+  }
+
+  listTicketDrafts(sessionToken: string, device: DeviceCredentials, storeId: string): Promise<PosTicketDraftDto[]> {
+    return this.request('/api/v1/stores/' + encodeURIComponent(storeId) + '/ticket-drafts', { headers: this.businessHeaders(sessionToken, device) });
+  }
+
+  saveTicketDraft(sessionToken: string, device: DeviceCredentials, storeId: string, payload: { id: string; label: string; payload: Record<string, unknown>; expected_revision: number }): Promise<PosTicketDraftDto> {
+    return this.request('/api/v1/stores/' + encodeURIComponent(storeId) + '/ticket-drafts', { method: 'PUT', headers: this.businessHeaders(sessionToken, device, { 'Content-Type': 'application/json' }), body: JSON.stringify(payload) });
+  }
+
+  deleteTicketDraft(sessionToken: string, device: DeviceCredentials, storeId: string, draftId: string): Promise<{ deleted: boolean }> {
+    return this.request('/api/v1/stores/' + encodeURIComponent(storeId) + '/ticket-drafts/' + encodeURIComponent(draftId), { method: 'DELETE', headers: this.businessHeaders(sessionToken, device) });
   }
 
   listSales(sessionToken: string, device: DeviceCredentials, storeId: string, limit = 40): Promise<SaleDto[]> {
