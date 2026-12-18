@@ -77,8 +77,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 \
-            -c "GRANT pos_app TO pos_runtime_login;"
           cargo run --manifest-path apps/store-server/Cargo.toml > "${RUNNER_TEMP}/pos-store-server.log" 2>&1 &
           server_pid=$!
           cleanup() { kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; }
