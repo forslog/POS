@@ -10,7 +10,7 @@
         <controls:NavigationView
             x:Name="MainNavigation"
             IsBackButtonVisible="Collapsed"
-            IsSettingsVisible="True"
+            IsSettingsVisible="False"
             PaneDisplayMode="Left"
             SelectionChanged="MainNavigation_SelectionChanged">
 
@@ -55,7 +55,7 @@
                 </controls:NavigationViewItem>
             </controls:NavigationView.FooterMenuItems>
 
-            <Grid x:Name="PageHost" Padding="28" Loaded="PageHost_Loaded">
+            <Grid x:Name="PageHost" Padding="28" >
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -97,7 +97,7 @@
 
         <Grid x:Name="AuthOverlay" Visibility="Visible" Background="#F2F4F7">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <Grid MinHeight="680" Padding="20">
+                <Grid MinHeight="680">
                     <Border Width="480" MaxWidth="480" Padding="30"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
