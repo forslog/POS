@@ -62,6 +62,11 @@ pub async fn run_migrations(
     if !valid_sql_role_identifier(runtime_role) {
         anyhow::bail!("POS_STORE_APP_ROLE must be a lowercase SQL identifier");
     }
+    if runtime_role != "pos_app" {
+        anyhow::bail!(
+            "POS_STORE_APP_ROLE must be 'pos_app' because the embedded SQL migrations grant runtime privileges to that role"
+        );
+    }
 
     let pool = PgPoolOptions::new()
         .max_connections(2)
