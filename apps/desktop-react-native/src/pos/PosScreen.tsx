@@ -55,6 +55,7 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 
   const [scanInput, setScanInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('Tous');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
@@ -375,24 +376,26 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
     }
   }
 
+  const categories = useMemo(
+    () => ['Tous', ...Array.from(new Set(products.map((product) => product.category).filter(Boolean)))],
+    [products],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return products.slice(0, 12);
     const identifiers = extractScanIdentifiers(searchQuery).map((id) => id.toLowerCase());
     return products
       .filter((p) => {
+        if (selectedCategory !== 'Tous' && p.category !== selectedCategory) return false;
+        if (!q) return true;
         const nameLower = p.name.toLowerCase();
         const skuLower = p.sku.toLowerCase();
         const barcodeLower = p.barcode.toLowerCase();
-        return (
-          nameLower.includes(q) ||
-          skuLower.includes(q) ||
-          barcodeLower.includes(q) ||
-          identifiers.some((id) => id === barcodeLower || id === skuLower || id === p.id.toLowerCase())
-        );
+        return nameLower.includes(q) || skuLower.includes(q) || barcodeLower.includes(q) ||
+          identifiers.some((id) => id === barcodeLower || id === skuLower || id === p.id.toLowerCase());
       })
-      .slice(0, 12);
-  }, [products, searchQuery]);
+      .slice(0, 60);
+  }, [products, searchQuery, selectedCategory]);
 
   return (
     <View>
@@ -490,7 +493,15 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
             placeholder="Rechercher dans le catalogue local (nom, SKU, code-barres)"
             style={styles.input}
           />
-          <View style={styles.chipGrid}>
+          <View style={styles.categoryRow}>
+            {categories.map((category) => (
+              <Pressable key={category} onPress={() => setSelectedCategory(category)}
+                style={[styles.categoryChip, selectedCategory === category && styles.categoryChipActive]}>
+                <Text style={selectedCategory === category ? styles.categoryChipActiveText : styles.categoryChipText}>{category}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.productGrid}>
             {filteredProducts.map((p) => (
               <Pressable
                 key={p.id}
@@ -787,19 +798,19 @@ export function PosScreen({ sessionToken, device, orgId, storeId, actor }: Props
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: '#fff', borderRadius: 14, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: '#e7ebf1' },
-  posWorkspace: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  panel: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#D7D1C3' },
+  posWorkspace: { flexDirection: 'row-reverse', alignItems: 'flex-start', gap: 12 },
   catalogPanel: { flex: 1, minWidth: 0 },
-  cartPanel: { width: 390, maxWidth: '42%', minWidth: 340 },
-  title: { color: '#1b293d', fontSize: 16, fontWeight: '700', marginBottom: 10 },
-  subTitle: { color: '#1b293d', fontSize: 14, fontWeight: '700', marginBottom: 8 },
+  cartPanel: { width: '66%', maxWidth: '66%', minWidth: 360 },
+  title: { color: '#1D2420', fontSize: 16, fontWeight: '700', marginBottom: 10 },
+  subTitle: { color: '#1D2420', fontSize: 14, fontWeight: '700', marginBottom: 8 },
   notice: { color: '#047857', fontSize: 13, fontWeight: '600', marginBottom: 10 },
   meta: { color: '#637187', fontSize: 12, lineHeight: 18 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 },
   flex1: { flex: 1, minWidth: 160 },
-  input: { borderWidth: 1, borderColor: '#d0d7e2', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: '#172235', backgroundColor: '#fafbfd', marginBottom: 8 },
-  primaryBtn: { backgroundColor: '#3158c9', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 10, alignSelf: 'flex-start' },
-  primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  input: { borderWidth: 1, borderColor: '#D7D1C3', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#1D2420', backgroundColor: '#F9F7F2', marginBottom: 8 },
+  primaryBtn: { backgroundColor: '#FF8500', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12, alignSelf: 'flex-start' },
+  primaryBtnText: { color: '#061F3A', fontSize: 13, fontWeight: '700' },
   secondaryBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#f8fafc', alignSelf: 'flex-start' },
   secondaryBtnText: { color: '#1b293d', fontSize: 12, fontWeight: '700' },
   disabled: { opacity: 0.5 },
@@ -807,20 +818,26 @@ const styles = StyleSheet.create({
   error: { color: '#b91c1c', fontSize: 12, fontWeight: '600', marginTop: 8 },
   success: { color: '#047857', fontSize: 12, fontWeight: '600', marginTop: 8 },
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  productChip: { borderWidth: 1, borderColor: '#dce3ee', borderRadius: 10, padding: 10, backgroundColor: '#f8fafc', minWidth: 170 },
-  productChipName: { color: '#172235', fontSize: 13, fontWeight: '700' },
-  productChipMeta: { color: '#64748b', fontSize: 11, marginTop: 2 },
-  section: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#edf0f4' },
-  cartLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+  categoryChip: { borderWidth: 1, borderColor: '#D7D1C3', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#fff' },
+  categoryChipActive: { backgroundColor: '#1D2420', borderColor: '#1D2420' },
+  categoryChipText: { color: '#5F6C64', fontSize: 12, fontWeight: '600' },
+  categoryChipActiveText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  productChip: { borderWidth: 1, borderColor: '#D7D1C3', borderRadius: 12, padding: 12, backgroundColor: '#fff', minWidth: 170, minHeight: 112, justifyContent: 'space-between' },
+  productChipName: { color: '#1D2420', fontSize: 14, fontWeight: '700' },
+  productChipMeta: { color: '#5F6C64', fontSize: 11, marginTop: 6 },
+  section: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2DDD0' },
+  cartLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0ECE2' },
   lineTitle: { color: '#172235', fontSize: 13, fontWeight: '700' },
-  qtyBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#fff' },
+  qtyBtn: { borderWidth: 1, borderColor: '#D7D1C3', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#fff', minWidth: 36, alignItems: 'center' },
   qtyBtnText: { color: '#172235', fontWeight: '700', fontSize: 14 },
   methodChip: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#fff' },
-  methodChipActive: { borderColor: '#3158c9', backgroundColor: '#e9efff' },
+  methodChipActive: { borderColor: '#082F56', backgroundColor: '#082F56' },
   methodText: { color: '#475569', fontSize: 12, fontWeight: '600' },
-  methodActiveText: { color: '#244fbe', fontSize: 12, fontWeight: '700' },
-  totalLine: { color: '#172235', fontSize: 22, fontWeight: '800', marginVertical: 14 },
-  saleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  methodActiveText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  totalLine: { color: '#1D2420', fontSize: 26, fontWeight: '800', marginVertical: 14 },
+  saleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0ECE2' },
   smallBtn: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#fff' },
   smallBtnText: { color: '#1b293d', fontSize: 11, fontWeight: '700' },
 });
