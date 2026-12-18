@@ -37,12 +37,14 @@ pub struct OutboxEventDto {
     pub last_error: Option<String>,
     pub occurred_at: String,
     pub available_at: String,
+    pub claim_token: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
 pub struct OutboxAckRequest {
     pub organization_id: Uuid,
     pub event_id: Uuid,
+    pub claim_token: Uuid,
     pub result: String,
     pub remote_receipt_id: Option<String>,
     pub error_message: Option<String>,
@@ -100,28 +102,32 @@ pub async fn list_outbox_events(
                 Option<String>,
                 String,
                 String,
+                Option<Uuid>,
             ),
         >(
             "WITH candidate AS (
                 SELECT id
                 FROM pos_outbox_events
                 WHERE tenant_id = $1
-                  AND state IN ('pending', 'conflict')
-                  AND available_at <= now()
                   AND attempts < 10
+                  AND available_at <= now()
+                  AND (state = 'pending' OR (state = 'in_flight' AND (lease_expires_at IS NULL OR lease_expires_at <= now())))
                 ORDER BY occurred_at ASC
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED
              )
              UPDATE pos_outbox_events o
              SET state = 'in_flight',
-                 attempts = o.attempts + 1
+                 attempts = o.attempts + 1,
+                 claim_token = gen_random_uuid(),
+                 lease_expires_at = now() + interval '120 seconds'
              FROM candidate
              WHERE o.id = candidate.id
              RETURNING o.id, o.tenant_id, o.aggregate_type, o.aggregate_id, o.event_type,
                        o.schema_version, o.payload, o.state, o.attempts, o.last_error,
                        to_char(o.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
-                       to_char(o.available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
+                       to_char(o.available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"',
+                       o.claim_token)",
         )
         .bind(query.organization_id)
         .bind(limit)
@@ -162,6 +168,7 @@ pub async fn list_outbox_events(
                 last_error: r.9,
                 occurred_at: r.10,
                 available_at: r.11,
+                claim_token: r.12,
             })
             .collect();
         return (StatusCode::OK, Json(dtos)).into_response();
@@ -189,12 +196,14 @@ pub async fn list_outbox_events(
             Option<String>,
             String,
             String,
+            Option<Uuid>,
         ),
     >(
         "SELECT id, tenant_id, aggregate_type, aggregate_id, event_type,
                 schema_version, payload, state, attempts, last_error,
                 to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
-                to_char(available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                to_char(available_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                claim_token
          FROM pos_outbox_events
          WHERE tenant_id = $1
            AND ($2::text IS NULL OR state = $2)
@@ -225,6 +234,7 @@ pub async fn list_outbox_events(
                         last_error: r.9,
                         occurred_at: r.10,
                         available_at: r.11,
+                        claim_token: r.12,
                     })
                     .collect::<Vec<_>>(),
             ),
@@ -289,24 +299,29 @@ pub async fn ack_outbox_event(
         "acked" => {
             sqlx::query_scalar::<_, String>(
                 "UPDATE pos_outbox_events
-                 SET state = 'acked', last_error = NULL
-                 WHERE tenant_id = $1 AND id = $2
+                 SET state = 'acked', last_error = NULL,
+                     remote_receipt_id = $4, acked_at = now(),
+                     claim_token = NULL, lease_expires_at = NULL
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
                  RETURNING state",
             )
             .bind(input.organization_id)
             .bind(input.event_id)
+            .bind(input.claim_token)
+            .bind(input.remote_receipt_id.as_deref())
             .fetch_optional(&state.pool)
             .await
         }
         "conflict" => {
             sqlx::query_scalar::<_, String>(
                 "UPDATE pos_outbox_events
-                 SET state = 'conflict', last_error = $3
-                 WHERE tenant_id = $1 AND id = $2
+                 SET state = 'conflict', last_error = $4, claim_token = NULL, lease_expires_at = NULL
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
                  RETURNING state",
             )
             .bind(input.organization_id)
             .bind(input.event_id)
+            .bind(input.claim_token)
             .bind(err_note)
             .fetch_optional(&state.pool)
             .await
@@ -314,12 +329,13 @@ pub async fn ack_outbox_event(
         "dead_letter" => {
             sqlx::query_scalar::<_, String>(
                 "UPDATE pos_outbox_events
-                 SET state = 'dead_letter', last_error = $3
-                 WHERE tenant_id = $1 AND id = $2
+                 SET state = 'dead_letter', last_error = $4, claim_token = NULL, lease_expires_at = NULL
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
                  RETURNING state",
             )
             .bind(input.organization_id)
             .bind(input.event_id)
+            .bind(input.claim_token)
             .bind(err_note)
             .fetch_optional(&state.pool)
             .await
@@ -329,12 +345,13 @@ pub async fn ack_outbox_event(
                 "UPDATE pos_outbox_events
                  SET state = CASE WHEN attempts >= 10 THEN 'dead_letter' ELSE 'pending' END,
                      available_at = now() + interval '30 seconds',
-                     last_error = $3
-                 WHERE tenant_id = $1 AND id = $2
+                     last_error = $4, claim_token = NULL, lease_expires_at = NULL
+                 WHERE tenant_id = $1 AND id = $2 AND state = 'in_flight' AND claim_token = $3
                  RETURNING state",
             )
             .bind(input.organization_id)
             .bind(input.event_id)
+            .bind(input.claim_token)
             .bind(err_note)
             .fetch_optional(&state.pool)
             .await
