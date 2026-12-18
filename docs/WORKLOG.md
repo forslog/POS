@@ -1,3 +1,10 @@
+## Sécurité storefront et garde des RPC — 18/12/2026
+
+- `supabase/tests/public_storefront_privacy.sql` **PASS** : le storefront public ne révèle pas les quantités exactes ni les métriques commerciales.
+- `supabase/tests/security_surface_regression.sql` : faux positif du test statique, qui ne reconnaissait pas les helpers d'autorisation de compte acheteur. Les définitions live de `private.has_customer_account_role` et `private.has_customer_account_organization_role` vérifient toutes deux `auth.uid()`, l'appartenance active et le statut actif du compte.
+- Test corrigé : ajout des deux helpers dans la liste des gardes reconnues et assertions explicites sur leur contrôle `auth.uid()`. Résultat après correction : **PASS**.
+- Aucune fonction RPC ni permission SQL n'a été modifiée pour ce point : aucune faille d'autorisation n'a été confirmée.
+
 ## E-commerce checkout — facture et TVA optionnelle — 18/12/2026
 
 - **Écart corrigé** : l'UI envoyait `requires_invoice`, mais la base distante ne stockait pas le flag et le RPC ignorait le paramètre.
