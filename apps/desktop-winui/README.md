@@ -26,9 +26,11 @@ Le pipeline GitHub Actions `.github/workflows/winui3.yml` restaure et compile De
 - [x] Client HTTP typé minimal pour vérifier le Store Server.
 - [x] Vérification réelle du build Windows via GitHub Actions (Debug + Release x64).
 - [x] Contrôle de santé/readiness du Store Server et de PostgreSQL.
-- [ ] Authentification locale et contexte magasin.
+- [x] Première configuration du propriétaire, login local, validation de session et changement obligatoire de mot de passe.
+- [x] Approbation du terminal, stockage de son token dans Windows Credential Manager et vérification du périmètre magasin (validation CI en cours sur le dernier commit).
+- [ ] Sélection de session persistante sécurisée ; actuellement la session utilisateur est conservée uniquement en mémoire.
 - [ ] Design system complet et thèmes.
 - [ ] Écrans métier et parcours de vente.
 - [ ] Périphériques, packaging, mise à jour et signature.
 
-**Important :** le shell n'est pas encore une caisse utilisable. Il n'effectue aucune vente et ne remplace pas l'application Windows actuellement publiée. La session authentifiée, lorsqu'elle sera intégrée, ne devra pas être persistée en clair ; le pairing du terminal reste obligatoire pour les routes métier.
+**Important :** le shell et le socle d'identité ne constituent pas encore une caisse utilisable. Il n'effectue aucune vente et ne remplace pas l'application Windows actuellement publiée. La session authentifiée, lorsqu'elle sera intégrée, ne devra pas être persistée en clair ; le pairing du terminal reste obligatoire pour les routes métier.
