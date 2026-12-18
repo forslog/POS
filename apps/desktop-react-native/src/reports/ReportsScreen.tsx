@@ -88,6 +88,11 @@ export function ReportsScreen({ sessionToken, device, orgId, storeId, actor }: P
   }
 
   async function handleAckOutbox(eventId: string) {
+    const claimToken = outboxEvents.find((event) => event.id === eventId)?.claim_token;
+    if (!claimToken) {
+      setError('Cet événement doit être réservé par ce poste avant acquittement.');
+      return;
+    }
     const receipt = (receiptInputs[eventId] ?? '').trim();
     if (receipt.length < 4) {
       setError('Un remote_receipt_id réel (4+ car.) confirmé par le cloud est obligatoire pour acquitter.');
@@ -99,6 +104,7 @@ export function ReportsScreen({ sessionToken, device, orgId, storeId, actor }: P
       await storeApi.ackOutboxEvent(sessionToken, device, {
         organization_id: orgId,
         event_id: eventId,
+        claim_token: claimToken,
         result: 'acked',
         remote_receipt_id: receipt,
       });
@@ -178,7 +184,7 @@ export function ReportsScreen({ sessionToken, device, orgId, storeId, actor }: P
                   {ev.occurred_at} · {ev.aggregate_type}/{ev.aggregate_id.slice(0, 8)}
                 </Text>
               </View>
-              {ev.state !== 'acked' ? (
+              {ev.state === 'in_flight' && ev.claim_token ? (
                 <View style={styles.row}>
                   <TextInput
                     value={receiptInputs[ev.id] ?? ''}
@@ -190,6 +196,8 @@ export function ReportsScreen({ sessionToken, device, orgId, storeId, actor }: P
                     <Text style={styles.smallBtnText}>Acquitter</Text>
                   </Pressable>
                 </View>
+              ) : ev.state !== 'acked' ? (
+                <Text style={styles.meta}>Réserver cet événement avant acquittement.</Text>
               ) : null}
             </View>
           ))}
