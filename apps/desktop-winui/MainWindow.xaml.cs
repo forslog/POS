@@ -28,6 +28,12 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<TicketDraftOption> _ticketDrafts = new();
     private readonly ObservableCollection<StockBalanceListItem> _stockBalances = new();
     private readonly ObservableCollection<StockCountOption> _stockCounts = new();
+    private readonly ObservableCollection<SupplierListItem> _suppliers = new();
+    private readonly ObservableCollection<PurchaseOrderListItem> _purchaseOrders = new();
+    private readonly ObservableCollection<PurchaseProductOption> _purchaseProducts = new();
+    private readonly ObservableCollection<PurchaseOrderLineOption> _receiptLines = new();
+    private SupplierDto? _selectedSupplier;
+    private PurchaseOrderDto? _selectedPurchaseOrder;
     private ProductWithStockDto? _selectedCatalogProduct;
     private StockBalanceDto? _selectedStockProduct;
     private StockSnapshotDto? _stockSnapshot;
@@ -55,6 +61,11 @@ public sealed partial class MainWindow : Window
         CatalogListView.ItemsSource = _catalogProducts;
         StockBalanceListView.ItemsSource = _stockBalances;
         StockCountComboBox.ItemsSource = _stockCounts;
+        SupplierListView.ItemsSource = _suppliers;
+        PurchaseSupplierComboBox.ItemsSource = _suppliers;
+        PurchaseProductComboBox.ItemsSource = _purchaseProducts;
+        PurchaseOrderListView.ItemsSource = _purchaseOrders;
+        PurchaseReceiptLineComboBox.ItemsSource = _receiptLines;
         PaymentMethodBox.SelectedIndex = 0;
         DiscountBox.IsEnabled = false;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
