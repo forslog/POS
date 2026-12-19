@@ -443,7 +443,7 @@ pub async fn scan_product(
         &state.pool,
         &actor,
         &raw_store_id,
-        &[Permission::PosAccess, Permission::ProductsManage],
+        &[Permission::PosAccess],
     )
     .await
     {
