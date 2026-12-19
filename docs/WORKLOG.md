@@ -1,3 +1,15 @@
+## WinUI — premières vues catalogue et inventaire — 19/12/2026
+
+- Ajout de la vue Catalogue : liste/recherche, fiche sélectionnée, création et modification produit via API Rust avec contrôle `expected_version`; champs prix/coût en centimes, TVA en points de base, visibilité boutique, article actif et indicateur `allow_offline_sale` (qui ne vaut pas vente hors ligne).
+- Ajout de la vue Stock : soldes physique/réservé/disponible, ajustement de stock avec idempotency key et motif, démarrage d'inventaire, enregistrement des lignes comptées, garde locale contre finalisation incomplète et appel serveur de finalisation/annulation.
+- Les contrôles de permissions sont basés sur le magasin sélectionné ; l'API Rust conserve le dernier mot.
+- Le premier build après ces vues a échoué uniquement sur un contrôle XAML `Divider` absent de WinUI 3. Remplacement par un `Border` natif sur le commit `83f2f79e9a8eebe148ba50489632959680afd420`. Nouveau run Windows [50416102189](https://github.com/forslog/POS/actions/runs/50416102189) en cours au dernier contrôle.
+- Le workflow PostgreSQL avait aussi un bloc `DO $` invalide ; correction des délimiteurs SQL en `DO $$ ... $$;` sur le commit `3321db44ea98284f97ed461d597b6fc7d9140a3e`. Le test runtime/grants doit être rejoué.
+- API typed methods for catalogue and inventory were added; C# payload/response contracts are still subject to runtime integration tests.
+- No suppliers/purchasing, orders/delivery/COD, returns, margin/analytics reports, user administration, full tax profile, physical printer, signboard or offline installer in WinUI yet.
+
+---
+
 ## WinUI — identité locale, terminal et périmètre magasin — 19/12/2026
 
 - Premier démarrage : appel à `/api/v1/auth/bootstrap-status`, affichage du bootstrap Owner uniquement si la base locale n'a aucun utilisateur.
