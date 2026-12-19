@@ -99,30 +99,35 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Grid ColumnSpacing="12" Margin="0,0,0,12">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="3">
+                                <StackPanel Grid.Row="0" Spacing="3">
                                     <TextBlock Text="État de la caisse" FontWeight="SemiBold"/>
                                     <TextBlock x:Name="RegisterStatusText"
                                                Text="Chargement de la caisse…" Opacity="0.75"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="3">
+                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
                                     <TextBlock Text="Fond initial / comptage (DZD)" FontSize="12"/>
                                     <TextBox x:Name="RegisterCashBox" Width="150"
                                              PlaceholderText="0,00"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Bottom">
+                                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="3" VerticalAlignment="Bottom">
                                     <Button x:Name="RegisterActionButton" Content="Ouvrir la caisse"
                                             Click="RegisterAction_Click"/>
                                 </StackPanel>
+                                <TextBox Grid.Row="1" Grid.ColumnSpan="3"
+                                         x:Name="VarianceNoteBox"
+                                         Header="Justification de l'écart de clôture (si nécessaire)"
+                                         PlaceholderText="Expliquez l'écart de caisse, le cas échéant."
+                                         Margin="0,8,0,0"/>
                             </Grid>
-                            <TextBox x:Name="VarianceNoteBox"
-                                     Header="Justification de l'écart de clôture (si nécessaire)"
-                                     PlaceholderText="Expliquez l'écart de caisse, le cas échéant."
-                                     Margin="0,0,0,8"/>
 
                             <Grid Grid.Row="1" ColumnSpacing="14">
                                 <Grid.ColumnDefinitions>
