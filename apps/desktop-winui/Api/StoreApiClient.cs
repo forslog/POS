@@ -470,6 +470,23 @@ public sealed class StoreApiClient(HttpClient httpClient)
         }
     }
 
+
+    public Task<StoreSettingsDto?> GetStoreSettingsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<StoreSettingsDto>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/settings",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<StoreSettingsDto?> UpdateStoreSettingsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        UpdateStoreSettingsRequest payload, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<StoreSettingsDto>(
+            HttpMethod.Put,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/settings",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
     public Task<RegisterOverviewReply?> GetCurrentRegisterAsync(
         string sessionToken,
         string deviceId,
@@ -725,6 +742,29 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
 
+
+
+public sealed record StoreSettingsDto(
+    [property: JsonPropertyName("receipt_header")] string? ReceiptHeader,
+    [property: JsonPropertyName("receipt_footer")] string? ReceiptFooter,
+    [property: JsonPropertyName("nif")] string? Nif,
+    [property: JsonPropertyName("rc")] string? Rc,
+    [property: JsonPropertyName("nis")] string? Nis,
+    [property: JsonPropertyName("art")] string? Art,
+    [property: JsonPropertyName("phone")] string? Phone,
+    [property: JsonPropertyName("address")] string? Address,
+    [property: JsonPropertyName("default_tax_bps")] long DefaultTaxBps);
+
+public sealed record UpdateStoreSettingsRequest(
+    [property: JsonPropertyName("receipt_header")] string ReceiptHeader,
+    [property: JsonPropertyName("receipt_footer")] string ReceiptFooter,
+    [property: JsonPropertyName("nif")] string Nif,
+    [property: JsonPropertyName("rc")] string Rc,
+    [property: JsonPropertyName("nis")] string Nis,
+    [property: JsonPropertyName("art")] string Art,
+    [property: JsonPropertyName("phone")] string Phone,
+    [property: JsonPropertyName("address")] string Address,
+    [property: JsonPropertyName("default_tax_bps")] long DefaultTaxBps);
 
 public sealed record MarginReportDto(
     [property: JsonPropertyName("store_id")] string StoreId,
