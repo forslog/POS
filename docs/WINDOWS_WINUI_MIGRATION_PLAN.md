@@ -72,7 +72,8 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 - [ ] Catalogue complet : variantes, images et gestion étendue des codes-barres.
 - Fournisseurs, achats et réceptions partielles.
 - Commandes, livraison, COD, OTP et retours.
-- Rapports, exports, audit et backoffice.
+- [x] Première vue Rapports : sessions, rapport Z, marges, analyse rentabilité et export CSV (compilation/test fonctionnel à confirmer).
+- [ ] Rapports avancés, filtres complets, exports audit et backoffice.
 - Administration du Signage Player.
 
 ### W5 — Matériel et performances
