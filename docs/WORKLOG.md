@@ -1,3 +1,14 @@
+## WinUI — fournisseurs, achats et rapports — 19/12/2026
+
+- Ajout des contrats API typés pour fournisseurs, bons d'achat et réceptions partielles.
+- Ajout du premier volet fournisseur/achat dans Stock : lecture fournisseurs, création et modification, création de bon, réception partielle d'une ligne avec clé d'idempotence et option de mise à jour du coût, annulation seulement si le bon n'a pas reçu de quantité.
+- Ajout des API rapports : sessions de caisse, marge, analyse demande/profit et export CSV ; la vue WinUI affiche aussi les coûts manquants et signale explicitement une marge incomplète.
+- Les permissions `suppliers.manage`, `stock.adjust` et `sales.view_all` sont vérifiées avant les actions ; le Store Server applique les contrôles définitifs.
+- La compilation Windows doit encore être vérifiée sur le dernier commit et les parcours doivent être testés contre une base PostgreSQL de test.
+- La première version d'écran Achat ne couvre pas encore un brouillon multi-lignes avancé ni la facturation fournisseur ; les écrans commandes/livraison/COD et retours ne sont pas encore portés.
+ 
+---
+
 ## WinUI — premières vues catalogue et inventaire — 19/12/2026
 
 - Ajout de la vue Catalogue : liste/recherche, fiche sélectionnée, création et modification produit via API Rust avec contrôle `expected_version`; champs prix/coût en centimes, TVA en points de base, visibilité boutique, article actif et indicateur `allow_offline_sale` (qui ne vaut pas vente hors ligne).
