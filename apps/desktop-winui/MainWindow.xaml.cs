@@ -23,8 +23,16 @@ public sealed partial class MainWindow : Window
     private RegisterOverviewReply? _registerOverview;
     private RegisterSessionDto? _openRegisterSession;
     private readonly ObservableCollection<PosProductListItem> _posProducts = new();
+    private readonly ObservableCollection<PosProductListItem> _catalogProducts = new();
     private readonly ObservableCollection<PosCartLine> _posCart = new();
     private readonly ObservableCollection<TicketDraftOption> _ticketDrafts = new();
+    private readonly ObservableCollection<StockBalanceListItem> _stockBalances = new();
+    private readonly ObservableCollection<StockCountOption> _stockCounts = new();
+    private ProductWithStockDto? _selectedCatalogProduct;
+    private StockBalanceDto? _selectedStockProduct;
+    private StockSnapshotDto? _stockSnapshot;
+    private bool _isLoadingCatalog;
+    private bool _isLoadingStock;
     private string? _currentDraftId;
     private long _currentDraftRevision;
     private string? _pendingSaleSignature;
@@ -43,6 +51,9 @@ public sealed partial class MainWindow : Window
         ProductListView.ItemsSource = _posProducts;
         CartListView.ItemsSource = _posCart;
         TicketDraftComboBox.ItemsSource = _ticketDrafts;
+        CatalogListView.ItemsSource = _catalogProducts;
+        StockBalanceListView.ItemsSource = _stockBalances;
+        StockCountComboBox.ItemsSource = _stockCounts;
         PaymentMethodBox.SelectedIndex = 0;
         DiscountBox.IsEnabled = false;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
@@ -922,11 +933,25 @@ public sealed partial class MainWindow : Window
         PageTitle.Text = title;
         PageDescription.Text = description;
         var isPos = key == "pos";
+        var isCatalog = key == "catalog";
+        var isStock = key == "stock";
         PosWorkspacePanel.Visibility = isPos ? Visibility.Visible : Visibility.Collapsed;
-        OverviewContent.Visibility = isPos ? Visibility.Collapsed : Visibility.Visible;
+        CatalogWorkspacePanel.Visibility = isCatalog ? Visibility.Visible : Visibility.Collapsed;
+        StockWorkspacePanel.Visibility = isStock ? Visibility.Visible : Visibility.Collapsed;
+        OverviewContent.Visibility = isPos || isCatalog || isStock
+            ? Visibility.Collapsed : Visibility.Visible;
+
         if (isPos)
         {
             await LoadPosWorkspaceAsync();
+        }
+        else if (isCatalog)
+        {
+            await LoadCatalogWorkspaceAsync();
+        }
+        else if (isStock)
+        {
+            await LoadStockWorkspaceAsync();
         }
     }
 
@@ -1727,6 +1752,665 @@ public sealed partial class MainWindow : Window
     private static string FormatMoney(long minor) =>
         (minor / 100m).ToString("#,##0.00", CultureInfo.GetCultureInfo("fr-DZ")) + " DZD";
 
+    private async Task LoadCatalogWorkspaceAsync()
+    {
+        if (_isLoadingCatalog)
+        {
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            CatalogStatusText.Text = "Session, terminal et magasin autorisés requis.";
+            return;
+        }
+
+        if (_activeStoreAccess?.Permissions.Contains("products.manage", StringComparer.Ordinal) != true)
+        {
+            CatalogStatusText.Text = "Permission products.manage requise pour administrer le catalogue.";
+            return;
+        }
+
+        _isLoadingCatalog = true;
+        CatalogStatusText.Text = "Chargement du catalogue…";
+        try
+        {
+            var products = await _storeApi.ListProductsAsync(
+                sessionToken, deviceId, deviceToken, storeId, CatalogSearchBox.Text.Trim());
+            ReplaceCatalogProducts(products ?? []);
+            CatalogStatusText.Text = $"{_catalogProducts.Count} article(s) actif(s) dans ce magasin.";
+        }
+        catch (Exception exception)
+        {
+            CatalogStatusText.Text = $"Chargement catalogue impossible : {exception.Message}";
+        }
+        finally
+        {
+            _isLoadingCatalog = false;
+        }
+    }
+
+    private void ReplaceCatalogProducts(IEnumerable<ProductWithStockDto> products)
+    {
+        _catalogProducts.Clear();
+        foreach (var product in products.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            _catalogProducts.Add(new PosProductListItem(product));
+        }
+    }
+
+    private async void CatalogSearch_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadCatalogWorkspaceAsync();
+    }
+
+    private async void CatalogRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        CatalogSearchBox.Text = string.Empty;
+        await LoadCatalogWorkspaceAsync();
+    }
+
+    private async void CatalogSearch_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await LoadCatalogWorkspaceAsync();
+        }
+    }
+
+    private void CatalogProduct_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not PosProductListItem item)
+        {
+            return;
+        }
+
+        _selectedCatalogProduct = item.Product;
+        ProductSkuBox.Text = item.Product.Sku;
+        ProductBarcodeBox.Text = item.Product.Barcode;
+        ProductNameBox.Text = item.Product.Name;
+        ProductCategoryBox.Text = item.Product.Category;
+        ProductUnitBox.Text = item.Product.Unit;
+        ProductPriceBox.Text = (item.Product.UnitPriceMinor / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+        ProductCostBox.Text = (item.Product.CostPriceMinor / 100m).ToString("0.00", CultureInfo.InvariantCulture);
+        ProductTaxBox.Text = item.Product.TaxBps.ToString(CultureInfo.InvariantCulture);
+        ProductActiveCheckBox.IsChecked = item.Product.IsActive;
+        ProductPublicCheckBox.IsChecked = item.Product.IsPublic;
+        ProductOfflineCheckBox.IsChecked = item.Product.AllowOfflineSale;
+        ProductInitialStockBox.Text = string.Empty;
+        CatalogStatusText.Text = $"Produit sélectionné · version {item.Product.Version}. Les modifications concurrentes seront refusées.";
+    }
+
+    private async void CreateProduct_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        if (!HasStorePermission("products.manage"))
+        {
+            CatalogStatusText.Text = "Permission products.manage requise.";
+            return;
+        }
+
+        if (!TryReadProductForm(out var priceMinor, out var costMinor, out var taxBps, out var initialStock))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ProductSkuBox.Text) ||
+            string.IsNullOrWhiteSpace(ProductNameBox.Text))
+        {
+            CatalogStatusText.Text = "Le SKU et le nom du produit sont obligatoires.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var created = await _storeApi.CreateProductAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                new CreateProductRequest(
+                    ProductSkuBox.Text.Trim(),
+                    ProductBarcodeBox.Text.Trim(),
+                    ProductNameBox.Text.Trim(),
+                    null,
+                    ProductCategoryBox.Text.Trim(),
+                    string.Empty,
+                    string.IsNullOrWhiteSpace(ProductUnitBox.Text) ? "unit" : ProductUnitBox.Text.Trim(),
+                    priceMinor,
+                    costMinor,
+                    taxBps,
+                    ProductOfflineCheckBox.IsChecked == true,
+                    ProductPublicCheckBox.IsChecked == true,
+                    initialStock));
+
+            if (created is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le produit créé.");
+            }
+
+            CatalogStatusText.Text = $"Produit {created.Sku} créé · stock initial : {created.QuantityOnHand:0.###}.";
+            ClearProductForm();
+            await LoadCatalogWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            CatalogStatusText.Text = $"Création impossible : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void UpdateProduct_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCatalogProduct is null)
+        {
+            CatalogStatusText.Text = "Sélectionnez un produit avant d'enregistrer ses modifications.";
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        if (!HasStorePermission("products.manage"))
+        {
+            CatalogStatusText.Text = "Permission products.manage requise.";
+            return;
+        }
+
+        if (!TryReadProductForm(out var priceMinor, out var costMinor, out var taxBps, out _))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ProductSkuBox.Text) ||
+            string.IsNullOrWhiteSpace(ProductNameBox.Text))
+        {
+            CatalogStatusText.Text = "Le SKU et le nom du produit sont obligatoires.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var updated = await _storeApi.UpdateProductAsync(
+                sessionToken, deviceId, deviceToken, storeId, _selectedCatalogProduct.Id,
+                new UpdateProductRequest(
+                    _selectedCatalogProduct.Version,
+                    ProductSkuBox.Text.Trim(),
+                    ProductBarcodeBox.Text.Trim(),
+                    ProductNameBox.Text.Trim(),
+                    null,
+                    ProductCategoryBox.Text.Trim(),
+                    _selectedCatalogProduct.Description,
+                    string.IsNullOrWhiteSpace(ProductUnitBox.Text) ? "unit" : ProductUnitBox.Text.Trim(),
+                    priceMinor,
+                    costMinor,
+                    taxBps,
+                    ProductOfflineCheckBox.IsChecked == true,
+                    ProductPublicCheckBox.IsChecked == true,
+                    ProductActiveCheckBox.IsChecked == true));
+
+            if (updated is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le produit modifié.");
+            }
+
+            _selectedCatalogProduct = updated;
+            CatalogStatusText.Text = $"Produit {updated.Sku} enregistré · nouvelle version {updated.Version}.";
+            await LoadCatalogWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            CatalogStatusText.Text = $"Modification refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private void ClearProductForm_Click(object sender, RoutedEventArgs e) => ClearProductForm();
+
+    private void ClearProductForm()
+    {
+        _selectedCatalogProduct = null;
+        ProductSkuBox.Text = string.Empty;
+        ProductBarcodeBox.Text = string.Empty;
+        ProductNameBox.Text = string.Empty;
+        ProductCategoryBox.Text = string.Empty;
+        ProductUnitBox.Text = "unit";
+        ProductPriceBox.Text = string.Empty;
+        ProductCostBox.Text = string.Empty;
+        ProductTaxBox.Text = string.Empty;
+        ProductInitialStockBox.Text = string.Empty;
+        ProductActiveCheckBox.IsChecked = true;
+        ProductPublicCheckBox.IsChecked = true;
+        ProductOfflineCheckBox.IsChecked = true;
+    }
+
+    private bool TryReadProductForm(
+        out long priceMinor,
+        out long costMinor,
+        out long? taxBps,
+        out double? initialStock)
+    {
+        priceMinor = 0;
+        costMinor = 0;
+        taxBps = null;
+        initialStock = null;
+
+        if (!TryParseDzdToMinor(ProductPriceBox.Text, out priceMinor) ||
+            !TryParseDzdToMinor(ProductCostBox.Text, out costMinor))
+        {
+            CatalogStatusText.Text = "Prix et coût doivent être des montants DZD valides.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ProductTaxBox.Text))
+        {
+            if (!long.TryParse(ProductTaxBox.Text.Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out var parsedTax) ||
+                parsedTax < 0 || parsedTax > 10000)
+            {
+                CatalogStatusText.Text = "La TVA doit être exprimée en points de base entre 0 et 10000. Laissez vide pour conserver la valeur par défaut du serveur.";
+                return false;
+            }
+            taxBps = parsedTax;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ProductInitialStockBox.Text))
+        {
+            if (!TryParseQuantity(ProductInitialStockBox.Text, out var parsedStock) || parsedStock < 0)
+            {
+                CatalogStatusText.Text = "Le stock initial doit être une quantité positive ou nulle.";
+                return false;
+            }
+            initialStock = parsedStock;
+        }
+
+        return true;
+    }
+
+    private async Task LoadStockWorkspaceAsync()
+    {
+        if (_isLoadingStock)
+        {
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            StockActionStatusText.Text = "Session, terminal et magasin autorisés requis.";
+            return;
+        }
+
+        if (!HasStorePermission("stock.adjust", "products.manage", "pos.access"))
+        {
+            StockActionStatusText.Text = "Aucune permission de lecture du stock n'est disponible.";
+            return;
+        }
+
+        _isLoadingStock = true;
+        StockCountStatusText.Text = "Chargement des soldes, mouvements et inventaires…";
+        try
+        {
+            var snapshotTask = _storeApi.GetStockSnapshotAsync(
+                sessionToken, deviceId, deviceToken, storeId);
+            var countsTask = _storeApi.ListStockCountsAsync(
+                sessionToken, deviceId, deviceToken, storeId);
+            await Task.WhenAll(snapshotTask, countsTask);
+
+            _stockSnapshot = await snapshotTask;
+            var counts = await countsTask ?? [];
+            _stockBalances.Clear();
+            foreach (var balance in _stockSnapshot?.Balances ?? [])
+            {
+                _stockBalances.Add(new StockBalanceListItem(balance));
+            }
+
+            ReplaceStockCounts(counts);
+            StockSummaryText.Text =
+                $"{_stockBalances.Count} référence(s) · " +
+                $"Solde physique : {_stockBalances.Sum(item => item.Balance.QuantityOnHand):0.###} · " +
+                $"Réservé : {_stockBalances.Sum(item => item.Balance.QuantityReserved):0.###}";
+            StockCountStatusText.Text = _stockSnapshot?.StockCountInProgress == true
+                ? "Inventaire en cours : les ajustements directs sont bloqués par le serveur."
+                : "Aucun inventaire actif sur l'entrepôt.";
+            if (_selectedStockProduct is not null)
+            {
+                var refreshed = _stockSnapshot?.Balances.FirstOrDefault(
+                    balance => balance.ProductId == _selectedStockProduct.ProductId);
+                if (refreshed is not null)
+                {
+                    _selectedStockProduct = refreshed;
+                    SelectedStockProductText.Text =
+                        $"{refreshed.Name} · disponible {refreshed.AvailableQuantity:0.###} {refreshed.Unit}";
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Chargement du stock impossible : {exception.Message}";
+        }
+        finally
+        {
+            _isLoadingStock = false;
+        }
+    }
+
+    private void ReplaceStockCounts(IEnumerable<StockCountDto> counts)
+    {
+        _stockCounts.Clear();
+        foreach (var count in counts.OrderByDescending(item => item.CreatedAt, StringComparer.Ordinal))
+        {
+            _stockCounts.Add(new StockCountOption(count));
+        }
+
+        var activeIndex = _stockCounts.ToList().FindIndex(item => item.Count.Status == "in_progress");
+        if (activeIndex >= 0)
+        {
+            StockCountComboBox.SelectedIndex = activeIndex;
+        }
+        else if (_stockCounts.Count > 0)
+        {
+            StockCountComboBox.SelectedIndex = 0;
+        }
+    }
+
+    private async void RefreshStock_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadStockWorkspaceAsync();
+    }
+
+    private void StockProduct_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not StockBalanceListItem item)
+        {
+            return;
+        }
+
+        _selectedStockProduct = item.Balance;
+        SelectedStockProductText.Text =
+            $"{item.Balance.Name} · SKU {item.Balance.Sku} · physique {item.Balance.QuantityOnHand:0.###} · réservé {item.Balance.QuantityReserved:0.###} · disponible {item.Balance.AvailableQuantity:0.###} {item.Balance.Unit}";
+    }
+
+    private async void AdjustStock_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedStockProduct is null)
+        {
+            StockActionStatusText.Text = "Sélectionnez un article avant l'ajustement.";
+            return;
+        }
+
+        if (!HasStorePermission("stock.adjust"))
+        {
+            StockActionStatusText.Text = "Permission stock.adjust requise.";
+            return;
+        }
+
+        if (!TryParseQuantity(StockAdjustmentDeltaBox.Text, out var delta) || delta == 0)
+        {
+            StockActionStatusText.Text = "La variation doit être une quantité non nulle valide.";
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var result = await _storeApi.AdjustStockAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                new StockAdjustmentRequest(
+                    Guid.NewGuid().ToString("N"),
+                    _selectedStockProduct.ProductId,
+                    delta,
+                    "adjustment",
+                    StockAdjustmentReasonBox.Text.Trim()));
+
+            if (result is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le nouveau solde.");
+            }
+
+            StockActionStatusText.Text =
+                $"Ajustement enregistré · {result.Name} · disponible {result.AvailableQuantity:0.###}.";
+            StockAdjustmentDeltaBox.Text = string.Empty;
+            StockAdjustmentReasonBox.Text = string.Empty;
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Ajustement refusé : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void StartStockCount_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasStorePermission("stock.adjust"))
+        {
+            StockActionStatusText.Text = "Permission stock.adjust requise pour démarrer un inventaire.";
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var count = await _storeApi.StartStockCountAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                string.IsNullOrWhiteSpace(StockCountNotesBox.Text)
+                    ? null : StockCountNotesBox.Text.Trim());
+
+            if (count is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné l'inventaire.");
+            }
+
+            StockActionStatusText.Text =
+                $"Inventaire {count.CountNumber} démarré · {count.Lines.Length} ligne(s) à compter.";
+            StockCountNotesBox.Text = string.Empty;
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Démarrage inventaire refusé : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void RecordStockCountLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedStockProduct is null)
+        {
+            StockActionStatusText.Text = "Sélectionnez d'abord un article dans la liste de stock.";
+            return;
+        }
+
+        if (StockCountComboBox.SelectedItem is not StockCountOption option ||
+            option.Count.Status != "in_progress")
+        {
+            StockActionStatusText.Text = "Sélectionnez un inventaire en cours.";
+            return;
+        }
+
+        if (!TryParseQuantity(StockCountQuantityBox.Text, out var counted) || counted < 0)
+        {
+            StockActionStatusText.Text = "La quantité comptée doit être positive ou nulle.";
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var result = await _storeApi.RecordStockCountLineAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                option.Count.Id,
+                new RecordStockCountLineRequest(
+                    _selectedStockProduct.ProductId,
+                    counted,
+                    string.IsNullOrWhiteSpace(StockCountLineNoteBox.Text)
+                        ? null : StockCountLineNoteBox.Text.Trim()));
+
+            if (result?.Recorded != true)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas confirmé l'enregistrement de cette ligne.");
+            }
+
+            StockActionStatusText.Text =
+                $"Comptage enregistré · {_selectedStockProduct.Name} : {counted:0.###}.";
+            StockCountQuantityBox.Text = string.Empty;
+            StockCountLineNoteBox.Text = string.Empty;
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Enregistrement comptage refusé : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void FinalizeStockCount_Click(object sender, RoutedEventArgs e)
+    {
+        if (StockCountComboBox.SelectedItem is not StockCountOption option ||
+            option.Count.Status != "in_progress")
+        {
+            StockActionStatusText.Text = "Sélectionnez un inventaire en cours.";
+            return;
+        }
+
+        var missingLines = option.Count.Lines.Count(line => line.CountedQuantity is null);
+        if (missingLines > 0)
+        {
+            StockActionStatusText.Text =
+                $"Finalisation bloquée dans l'interface : {missingLines} article(s) ne sont pas encore comptés.";
+            return;
+        }
+
+        if (!HasStorePermission("stock.adjust") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            StockActionStatusText.Text = "Permission ou accès terminal insuffisant.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var result = await _storeApi.FinalizeStockCountAsync(
+                sessionToken, deviceId, deviceToken, storeId, option.Count.Id);
+
+            StockActionStatusText.Text =
+                $"Inventaire {result?.CountNumber ?? option.Count.CountNumber} finalisé · " +
+                $"{result?.Adjustments ?? 0} mouvement(s) de correction créé(s).";
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Finalisation inventaire refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void CancelStockCount_Click(object sender, RoutedEventArgs e)
+    {
+        if (StockCountComboBox.SelectedItem is not StockCountOption option ||
+            option.Count.Status != "in_progress")
+        {
+            StockActionStatusText.Text = "Sélectionnez un inventaire en cours.";
+            return;
+        }
+
+        if (!HasStorePermission("stock.adjust") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            StockActionStatusText.Text = "Permission ou accès terminal insuffisant.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var result = await _storeApi.CancelStockCountAsync(
+                sessionToken, deviceId, deviceToken, storeId, option.Count.Id);
+            StockActionStatusText.Text =
+                $"Inventaire {option.Count.CountNumber} : {result?.Status ?? "annulé"}.";
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Annulation inventaire refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private bool HasStorePermission(params string[] permissions) =>
+        _activeStoreAccess?.Permissions.Any(allowed =>
+            permissions.Contains(allowed, StringComparer.Ordinal)) == true;
+
+    private static bool TryParseQuantity(string? value, out double quantity)
+    {
+        quantity = 0;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var styles = NumberStyles.Number;
+        if (double.TryParse(value.Trim(), styles, CultureInfo.GetCultureInfo("fr-DZ"), out quantity) ||
+            double.TryParse(value.Trim(), styles, CultureInfo.InvariantCulture, out quantity))
+        {
+            return double.IsFinite(quantity);
+        }
+
+        return false;
+    }
+
     private enum AuthPanelMode
     {
         Unavailable,
@@ -1787,5 +2471,17 @@ public sealed partial class MainWindow : Window
     private sealed record TicketDraftOption(PosTicketDraftDto Draft)
     {
         public string DisplayLabel => $"{Draft.Label} · {Draft.UpdatedAt}";
+    }
+
+    private sealed record StockBalanceListItem(StockBalanceDto Balance)
+    {
+        public string DisplayLabel =>
+            $"{Balance.Name} · {Balance.Sku} · Dispo {Balance.AvailableQuantity:0.###} / Physique {Balance.QuantityOnHand:0.###} {Balance.Unit}";
+    }
+
+    private sealed record StockCountOption(StockCountDto Count)
+    {
+        public string DisplayLabel =>
+            $"{Count.CountNumber} · {Count.Status} · {Count.Lines.Count(line => line.CountedQuantity is not null)}/{Count.Lines.Length} lignes";
     }
 }
