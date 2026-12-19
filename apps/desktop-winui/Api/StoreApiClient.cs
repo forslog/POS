@@ -211,6 +211,66 @@ public sealed class StoreApiClient(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation("x-pos-session-token", sessionToken);
     }
 
+    public Task<SupplierDto[]?> ListSuppliersAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<SupplierDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/suppliers",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<SupplierDto?> CreateSupplierAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CreateSupplierRequest payload, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<SupplierDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/suppliers",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<SupplierDto?> UpdateSupplierAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string supplierId, UpdateSupplierRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<SupplierDto>(
+            HttpMethod.Patch,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/suppliers/{Uri.EscapeDataString(supplierId)}",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<PurchaseOrderDto[]?> ListPurchaseOrdersAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<PurchaseOrderDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/purchase-orders",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<PurchaseOrderDto?> CreatePurchaseOrderAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CreatePurchaseOrderRequest payload, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<PurchaseOrderDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/purchase-orders",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<PurchaseOrderDto?> CancelPurchaseOrderAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string purchaseOrderId, string? reason,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<PurchaseOrderDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/purchase-orders/{Uri.EscapeDataString(purchaseOrderId)}/cancel",
+            sessionToken, deviceId, deviceToken,
+            new CancelPurchaseOrderRequest(reason), cancellationToken);
+
+    public Task<PurchaseOrderDto?> ReceivePurchaseOrderAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string purchaseOrderId, ReceivePurchaseOrderRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<PurchaseOrderDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/purchase-orders/{Uri.EscapeDataString(purchaseOrderId)}/receive",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
     public Task<ProductWithStockDto?> CreateProductAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         CreateProductRequest payload, CancellationToken cancellationToken = default) =>
@@ -600,6 +660,87 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+public sealed record SupplierDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("organization_id")] string OrganizationId,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("contact_name")] string ContactName,
+    [property: JsonPropertyName("phone")] string Phone,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("wilaya")] string Wilaya,
+    [property: JsonPropertyName("nif")] string? Nif,
+    [property: JsonPropertyName("is_active")] bool IsActive);
+
+public sealed record CreateSupplierRequest(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("contact_name")] string? ContactName,
+    [property: JsonPropertyName("phone")] string? Phone,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("wilaya")] string? Wilaya,
+    [property: JsonPropertyName("nif")] string? Nif);
+
+public sealed record UpdateSupplierRequest(
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("contact_name")] string? ContactName,
+    [property: JsonPropertyName("phone")] string? Phone,
+    [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("wilaya")] string? Wilaya,
+    [property: JsonPropertyName("nif")] string? Nif,
+    [property: JsonPropertyName("is_active")] bool? IsActive);
+
+public sealed record PurchaseOrderDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("poNumber")] string PoNumber,
+    [property: JsonPropertyName("organizationId")] string OrganizationId,
+    [property: JsonPropertyName("storeId")] string StoreId,
+    [property: JsonPropertyName("warehouseId")] string WarehouseId,
+    [property: JsonPropertyName("supplierId")] string SupplierId,
+    [property: JsonPropertyName("supplierName")] string SupplierName,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("lines")] PurchaseOrderLineDto[] Lines,
+    [property: JsonPropertyName("totalCostMinor")] long TotalCostMinor,
+    [property: JsonPropertyName("createdByUid")] string CreatedByUid,
+    [property: JsonPropertyName("createdAt")] string CreatedAt,
+    [property: JsonPropertyName("receivedAt")] string? ReceivedAt,
+    [property: JsonPropertyName("note")] string? Note,
+    [property: JsonPropertyName("updatedAt")] string? UpdatedAt,
+    [property: JsonPropertyName("cancellationReason")] string? CancellationReason,
+    [property: JsonPropertyName("cancelledAt")] string? CancelledAt);
+
+public sealed record PurchaseOrderLineDto(
+    [property: JsonPropertyName("id")] string? Id,
+    [property: JsonPropertyName("productId")] string ProductId,
+    [property: JsonPropertyName("snapshotName")] string SnapshotName,
+    [property: JsonPropertyName("snapshotSku")] string SnapshotSku,
+    [property: JsonPropertyName("quantity")] double Quantity,
+    [property: JsonPropertyName("receivedQuantity")] double? ReceivedQuantity,
+    [property: JsonPropertyName("unitCostMinor")] long UnitCostMinor)
+{
+    public double RemainingQuantity => Math.Max(0, Quantity - (ReceivedQuantity ?? 0));
+}
+
+public sealed record CreatePurchaseOrderRequest(
+    [property: JsonPropertyName("supplier_id")] string SupplierId,
+    [property: JsonPropertyName("note")] string? Note,
+    [property: JsonPropertyName("lines")] CreatePurchaseOrderLineRequest[] Lines);
+
+public sealed record CreatePurchaseOrderLineRequest(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("quantity")] double Quantity,
+    [property: JsonPropertyName("unit_cost_minor")] long UnitCostMinor);
+
+public sealed record CancelPurchaseOrderRequest(
+    [property: JsonPropertyName("reason")] string? Reason);
+
+public sealed record ReceivePurchaseOrderRequest(
+    [property: JsonPropertyName("lines")] ReceivePurchaseOrderLineRequest[]? Lines,
+    [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
+    [property: JsonPropertyName("update_product_cost")] bool UpdateProductCost);
+
+public sealed record ReceivePurchaseOrderLineRequest(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("quantity")] double Quantity);
 
 public sealed record CreateProductRequest(
     [property: JsonPropertyName("sku")] string Sku,
