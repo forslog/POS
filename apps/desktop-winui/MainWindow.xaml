@@ -72,24 +72,138 @@
                                 Padding="12,6"/>
                     </StackPanel>
                 </StackPanel>
-                <Border Grid.Row="1" Padding="24" CornerRadius="12"
+                <Border Grid.Row="1" Padding="18" CornerRadius="12"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                    <StackPanel Spacing="12" VerticalAlignment="Center">
-                        <TextBlock x:Name="PageDescription"
-                                   Text="Bienvenue dans FORSLOG POS."
-                                   FontSize="20" FontWeight="SemiBold"/>
-                        <TextBlock Text="Le nouveau client Windows natif est initialisé. Les écrans métier seront migrés par étapes depuis le client existant."
-                                   TextWrapping="Wrap" MaxWidth="720" Opacity="0.7"/>
-                        <InfoBar x:Name="ServerStatusInfoBar" IsOpen="True"
-                                 Severity="Informational"
-                                 Title="Serveur local : vérification…"
-                                 Message="Connexion au service FORSLOG POS sur cet ordinateur."/>
-                        <TextBlock x:Name="DatabaseStatusText"
-                                   Text="Base de données : en attente de vérification"
-                                   Opacity="0.7" TextWrapping="Wrap"/>
-                        <Button Content="Vérifier à nouveau" Click="RefreshServerStatus_Click"
-                                HorizontalAlignment="Left"/>
-                    </StackPanel>
+                    <Grid>
+                        <StackPanel x:Name="OverviewContent" Spacing="12"
+                                    VerticalAlignment="Center">
+                            <TextBlock x:Name="PageDescription"
+                                       Text="Bienvenue dans FORSLOG POS."
+                                       FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="Le poste Windows natif communique avec le serveur Rust et PostgreSQL local. Les transactions métier sont validées côté serveur."
+                                       TextWrapping="Wrap" MaxWidth="720" Opacity="0.7"/>
+                            <InfoBar x:Name="ServerStatusInfoBar" IsOpen="True"
+                                     Severity="Informational"
+                                     Title="Serveur local : vérification…"
+                                     Message="Connexion au service FORSLOG POS sur cet ordinateur."/>
+                            <TextBlock x:Name="DatabaseStatusText"
+                                       Text="Base de données : en attente de vérification"
+                                       Opacity="0.7" TextWrapping="Wrap"/>
+                            <Button Content="Vérifier à nouveau" Click="RefreshServerStatus_Click"
+                                    HorizontalAlignment="Left"/>
+                        </StackPanel>
+
+                        <Grid x:Name="PosWorkspacePanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="12" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="État de la caisse" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="RegisterStatusText"
+                                               Text="Chargement de la caisse…" Opacity="0.75"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="3">
+                                    <TextBlock Text="Fond initial / comptage (DZD)" FontSize="12"/>
+                                    <TextBox x:Name="RegisterCashBox" Width="150"
+                                             PlaceholderText="0,00"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Bottom">
+                                    <Button x:Name="RegisterActionButton" Content="Ouvrir la caisse"
+                                            Click="RegisterAction_Click"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Grid.Row="1" ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.25*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Catalogue et scan code-barres"
+                                               FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <Grid Grid.Row="1" ColumnSpacing="8" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ProductSearchBox"
+                                                 PlaceholderText="Nom, SKU ou code-barres"
+                                                 KeyDown="ProductSearch_KeyDown"/>
+                                        <Button Grid.Column="1" Content="Rechercher / Scanner"
+                                                Click="SearchProducts_Click"/>
+                                    </Grid>
+                                    <ListView x:Name="ProductListView" Grid.Row="2"
+                                              IsItemClickEnabled="True"
+                                              ItemClick="Product_ItemClick"
+                                              DisplayMemberPath="DisplayLabel"/>
+                                </Grid>
+
+                                <Grid Grid.Column="1">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Spacing="4" Margin="0,0,0,8">
+                                        <TextBlock Text="Ticket en cours"
+                                                   FontSize="18" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="CartSummaryText"
+                                                   Text="Aucun article" Opacity="0.7"/>
+                                    </StackPanel>
+                                    <ListView x:Name="CartListView" Grid.Row="1"
+                                              DisplayMemberPath="DisplayLabel"
+                                              SelectionMode="Single"/>
+                                    <StackPanel Grid.Row="2" Spacing="8" Margin="0,8,0,0">
+                                        <Button Content="Retirer la ligne sélectionnée"
+                                                Click="RemoveCartLine_Click"
+                                                HorizontalAlignment="Stretch"/>
+                                        <TextBox x:Name="CustomerNameBox"
+                                                 Header="Client (facultatif)"
+                                                 PlaceholderText="Nom du client"/>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="DiscountBox" Header="Remise (DZD)"
+                                                     PlaceholderText="0,00"/>
+                                            <ComboBox x:Name="PaymentMethodBox"
+                                                      Grid.Column="1" Header="Paiement"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBoxItem Content="Espèces" Tag="cash"/>
+                                                <ComboBoxItem Content="Carte" Tag="card"/>
+                                                <ComboBoxItem Content="Mixte" Tag="mixed"/>
+                                            </ComboBox>
+                                        </Grid>
+                                        <TextBox x:Name="TenderedBox" Header="Montant reçu (DZD)"
+                                                 PlaceholderText="Montant encaissé"/>
+                                        <TextBlock x:Name="CartTotalText" Text="Total estimé : 0,00 DZD"
+                                                   FontSize="20" FontWeight="SemiBold"/>
+                                        <Button x:Name="CheckoutButton" Content="Valider la vente"
+                                                Click="Checkout_Click"
+                                                HorizontalAlignment="Stretch"/>
+                                        <Button Content="Charger le rapport Z de la session"
+                                                Click="LoadZReport_Click"
+                                                HorizontalAlignment="Stretch"/>
+                                        <TextBlock x:Name="SaleResultText" Text=""
+                                                   TextWrapping="Wrap" FontSize="12"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Grid>
+                    </Grid>
                 </Border>
             </Grid>
         </controls:NavigationView>
