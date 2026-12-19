@@ -532,6 +532,37 @@
                                      VerticalScrollBarVisibility="Auto"/>
                         </Grid>
 
+
+                        <Grid x:Name="SettingsWorkspacePanel" Visibility="Collapsed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Spacing="12" MaxWidth="780">
+                                    <TextBlock Text="Paramètres du magasin et fiscalité"
+                                               FontSize="22" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Ces valeurs sont enregistrées dans le Store Server local. Elles ne modifient pas les snapshots fiscaux des ventes déjà validées."
+                                               TextWrapping="Wrap" Opacity="0.7"/>
+                                    <TextBox x:Name="DefaultTaxBpsBox"
+                                             Header="TVA par défaut (points de base)"
+                                             PlaceholderText="1900 = 19 %, 900 = 9 %, 0 = exonération"/>
+                                    <TextBox x:Name="StoreAddressBox" Header="Adresse du magasin"/>
+                                    <TextBox x:Name="StorePhoneBox" Header="Téléphone"/>
+                                    <TextBox x:Name="StoreNifBox" Header="NIF"/>
+                                    <TextBox x:Name="StoreRcBox" Header="Registre du commerce (RC)"/>
+                                    <TextBox x:Name="StoreNisBox" Header="NIS"/>
+                                    <TextBox x:Name="StoreArtBox" Header="Article d'imposition (ART)"/>
+                                    <TextBox x:Name="ReceiptHeaderBox" Header="En-tête de ticket"
+                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"/>
+                                    <TextBox x:Name="ReceiptFooterBox" Header="Pied de ticket"
+                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"/>
+                                    <Button Content="Charger les paramètres"
+                                            Click="RefreshSettings_Click"/>
+                                    <Button x:Name="SaveSettingsButton" Content="Enregistrer les paramètres"
+                                            Click="SaveSettings_Click"/>
+                                    <TextBlock x:Name="SettingsStatusText"
+                                               Text="La modification exige store.manage."
+                                               TextWrapping="Wrap" Opacity="0.75"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
             </Grid>
             </Border>
         </controls:NavigationView>
