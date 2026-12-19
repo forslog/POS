@@ -406,6 +406,70 @@ public sealed class StoreApiClient(HttpClient httpClient)
             deviceToken,
             cancellationToken);
 
+
+    public Task<RegisterSessionDto[]?> ListRegisterSessionsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<RegisterSessionDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/register/sessions",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<MarginReportDto?> GetMarginReportAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string? from = null, string? to = null, string? sessionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(from)) query.Add($"from={Uri.EscapeDataString(from.Trim())}");
+        if (!string.IsNullOrWhiteSpace(to)) query.Add($"to={Uri.EscapeDataString(to.Trim())}");
+        if (!string.IsNullOrWhiteSpace(sessionId)) query.Add($"session_id={Uri.EscapeDataString(sessionId.Trim())}");
+        var suffix = query.Count == 0 ? string.Empty : "?" + string.Join("&", query);
+        return SendBusinessAsync<MarginReportDto>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/reports/margins{suffix}",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+    }
+
+    public Task<AnalyticsReportDto?> GetDemandProfitAnalyticsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<AnalyticsReportDto>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/reports/analytics",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public async Task<string> ExportSalesCsvAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string? from = null, string? to = null, string? sessionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(from)) query.Add($"from={Uri.EscapeDataString(from.Trim())}");
+        if (!string.IsNullOrWhiteSpace(to)) query.Add($"to={Uri.EscapeDataString(to.Trim())}");
+        if (!string.IsNullOrWhiteSpace(sessionId)) query.Add($"session_id={Uri.EscapeDataString(sessionId.Trim())}");
+        var suffix = query.Count == 0 ? string.Empty : "?" + string.Join("&", query);
+        var request = CreateBusinessRequest(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/reports/sales.csv{suffix}",
+            sessionToken, deviceId, deviceToken);
+        request.Headers.Accept.ParseAdd("text/csv");
+        using (request)
+        using (var response = await _httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                var error = TryReadError(body);
+                throw new StoreApiException(
+                    error?.Message ?? $"Le serveur a répondu HTTP {(int)response.StatusCode}.",
+                    response.StatusCode, error?.Code);
+            }
+            return await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+    }
+
     public Task<RegisterOverviewReply?> GetCurrentRegisterAsync(
         string sessionToken,
         string deviceId,
@@ -660,6 +724,76 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+
+public sealed record MarginReportDto(
+    [property: JsonPropertyName("store_id")] string StoreId,
+    [property: JsonPropertyName("from")] string? From,
+    [property: JsonPropertyName("to")] string? To,
+    [property: JsonPropertyName("session_id")] string? SessionId,
+    [property: JsonPropertyName("ticket_count")] int TicketCount,
+    [property: JsonPropertyName("revenue_ttc_minor")] long RevenueTtcMinor,
+    [property: JsonPropertyName("vat_minor")] long VatMinor,
+    [property: JsonPropertyName("revenue_ht_minor")] long RevenueHtMinor,
+    [property: JsonPropertyName("cogs_minor")] long CogsMinor,
+    [property: JsonPropertyName("gross_margin_minor")] long GrossMarginMinor,
+    [property: JsonPropertyName("margin_percent")] double MarginPercent,
+    [property: JsonPropertyName("cost_data_complete")] bool CostDataComplete,
+    [property: JsonPropertyName("cost_missing_products")] int CostMissingProducts,
+    [property: JsonPropertyName("by_method")] SalesMarginByMethodDto ByMethod,
+    [property: JsonPropertyName("returns_count")] long ReturnsCount,
+    [property: JsonPropertyName("refunded_total_minor")] long RefundedTotalMinor,
+    [property: JsonPropertyName("net_revenue_ttc_minor")] long NetRevenueTtcMinor);
+
+public sealed record SalesMarginByMethodDto(
+    [property: JsonPropertyName("cash_minor")] long CashMinor,
+    [property: JsonPropertyName("card_minor")] long CardMinor,
+    [property: JsonPropertyName("mixed_minor")] long MixedMinor);
+
+public sealed record ProductAnalyticsRowDto(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("category")] string Category,
+    [property: JsonPropertyName("available_stock")] double AvailableStock,
+    [property: JsonPropertyName("active_order_units")] double ActiveOrderUnits,
+    [property: JsonPropertyName("pos_order_frequency")] int PosOrderFrequency,
+    [property: JsonPropertyName("web_order_frequency")] int WebOrderFrequency,
+    [property: JsonPropertyName("total_order_frequency")] int TotalOrderFrequency,
+    [property: JsonPropertyName("units_purchased")] double UnitsPurchased,
+    [property: JsonPropertyName("revenue_ttc_minor")] long RevenueTtcMinor,
+    [property: JsonPropertyName("revenue_ht_minor")] long RevenueHtMinor,
+    [property: JsonPropertyName("cogs_minor")] long CogsMinor,
+    [property: JsonPropertyName("profit_minor")] long ProfitMinor,
+    [property: JsonPropertyName("margin_percent")] double MarginPercent,
+    [property: JsonPropertyName("cost_data_complete")] bool CostDataComplete,
+    [property: JsonPropertyName("stock_cover_ratio")] double StockCoverRatio);
+
+public sealed record AnalyticsRecommendationDto(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("priority")] string Priority,
+    [property: JsonPropertyName("available_stock")] double AvailableStock,
+    [property: JsonPropertyName("active_order_units")] double ActiveOrderUnits,
+    [property: JsonPropertyName("total_order_frequency")] int TotalOrderFrequency,
+    [property: JsonPropertyName("units_purchased")] double UnitsPurchased,
+    [property: JsonPropertyName("profit_minor")] long ProfitMinor,
+    [property: JsonPropertyName("margin_percent")] double MarginPercent,
+    [property: JsonPropertyName("recommended_increase_units")] double RecommendedIncreaseUnits,
+    [property: JsonPropertyName("reason")] string Reason);
+
+public sealed record AnalyticsReportDto(
+    [property: JsonPropertyName("store_id")] string StoreId,
+    [property: JsonPropertyName("warehouse_id")] string WarehouseId,
+    [property: JsonPropertyName("total_profit_minor")] long TotalProfitMinor,
+    [property: JsonPropertyName("cost_missing_products")] int CostMissingProducts,
+    [property: JsonPropertyName("total_revenue_ht_minor")] long TotalRevenueHtMinor,
+    [property: JsonPropertyName("total_units_purchased")] double TotalUnitsPurchased,
+    [property: JsonPropertyName("total_orders_count")] int TotalOrdersCount,
+    [property: JsonPropertyName("rows")] ProductAnalyticsRowDto[] Rows,
+    [property: JsonPropertyName("recommendations")] AnalyticsRecommendationDto[] Recommendations);
 
 public sealed record SupplierDto(
     [property: JsonPropertyName("id")] string Id,
