@@ -1,5 +1,6 @@
 using System.Net;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using ForslogPOS.Desktop.Api;
@@ -954,7 +955,6 @@ public sealed partial class MainWindow : Window
 
         _isLoadingPos = true;
         RegisterStatusText.Text = "Chargement de la caisse, du catalogue et des tickets suspendus…";
-        SaleResultText.Text = string.Empty;
         try
         {
             var registerTask = _storeApi.GetCurrentRegisterAsync(
@@ -1218,6 +1218,11 @@ public sealed partial class MainWindow : Window
         RefreshCartSummary();
     }
 
+    private void PaymentMethod_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RefreshCartSummary();
+    }
+
     private void RefreshCartSummary()
     {
         var itemCount = _posCart.Sum(line => line.Quantity);
@@ -1346,6 +1351,22 @@ public sealed partial class MainWindow : Window
                 $"Vente confirmée · Ticket {sale.Receipt} · Total {FormatMoney(sale.Total)} · " +
                 $"Rendu {FormatMoney(sale.ChangeDue)}" +
                 (result.Replayed ? " · Réponse idempotente récupérée." : ".");
+
+            var completedDraftId = _currentDraftId;
+            if (!string.IsNullOrWhiteSpace(completedDraftId))
+            {
+                try
+                {
+                    await _storeApi.DeleteTicketDraftAsync(
+                        sessionToken, deviceId, deviceToken, storeId, completedDraftId);
+                }
+                catch (Exception draftCleanupException)
+                {
+                    SaleResultText.Text +=
+                        Environment.NewLine +
+                        $"Attention : le ticket suspendu d'origine n'a pas pu être supprimé : {draftCleanupException.Message}";
+                }
+            }
 
             try
             {
@@ -1496,7 +1517,7 @@ public sealed partial class MainWindow : Window
         ReplaceTicketDrafts(drafts ?? []);
     }
 
-    private void LoadDraft_Click(object sender, RoutedEventArgs e)
+    private async void LoadDraft_Click(object sender, RoutedEventArgs e)
     {
         if (TicketDraftComboBox.SelectedItem is not TicketDraftOption option)
         {
@@ -1519,6 +1540,24 @@ public sealed partial class MainWindow : Window
         try
         {
             var items = option.Draft.Payload.GetProperty("items");
+            var requiredProductIds = items.EnumerateArray()
+                .Select(entry => entry.GetProperty("product_id").GetString())
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .ToHashSet(StringComparer.Ordinal);
+            if (requiredProductIds.Any(id =>
+                    !_posProducts.Any(item => item.Product.Id == id)))
+            {
+                if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                        out var deviceToken, out var storeId))
+                {
+                    return;
+                }
+
+                var fullCatalog = await _storeApi.ListProductsAsync(
+                    sessionToken, deviceId, deviceToken, storeId);
+                ReplaceProducts(fullCatalog ?? []);
+            }
+
             var restored = new List<PosCartLine>();
             foreach (var entry in items.EnumerateArray())
             {
@@ -1590,6 +1629,11 @@ public sealed partial class MainWindow : Window
             await _storeApi.DeleteTicketDraftAsync(
                 sessionToken, deviceId, deviceToken, storeId, option.Draft.Id);
             await RefreshTicketDraftsAsync(sessionToken, deviceId, deviceToken, storeId);
+            if (_currentDraftId == option.Draft.Id)
+            {
+                _currentDraftId = null;
+                _currentDraftRevision = 0;
+            }
             SaleResultText.Text = $"Ticket suspendu « {option.Draft.Label} » supprimé.";
         }
         catch (Exception exception)
@@ -1706,12 +1750,38 @@ public sealed partial class MainWindow : Window
             $"{Product.Name} · {Product.Sku} · Stock {Product.AvailableQuantity:0.###} · {FormatMoney(Product.UnitPriceMinor)}";
     }
 
-    private sealed class PosCartLine(ProductWithStockDto product, int quantity)
+    private sealed class PosCartLine : INotifyPropertyChanged
     {
-        public ProductWithStockDto Product { get; } = product;
-        public int Quantity { get; set; } = quantity;
+        private int _quantity;
+
+        public PosCartLine(ProductWithStockDto product, int quantity)
+        {
+            Product = product;
+            _quantity = quantity;
+        }
+
+        public ProductWithStockDto Product { get; }
+
+        public int Quantity
+        {
+            get => _quantity;
+            set
+            {
+                if (_quantity == value)
+                {
+                    return;
+                }
+
+                _quantity = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Quantity)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayLabel)));
+            }
+        }
+
         public string DisplayLabel =>
             $"{Product.Name} × {Quantity} · {FormatMoney(Product.UnitPriceMinor * Quantity)}";
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed record TicketDraftOption(PosTicketDraftDto Draft)
