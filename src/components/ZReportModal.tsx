@@ -112,14 +112,28 @@ export function ZReportModal({ report, storeName, shopConfig, onClose }: ZReport
               <span>Espèces encaissées</span>
               <span>{formatMoneyDzd(report.cashSalesMinor)}</span>
             </div>
+            {report.mixedCashPartMinor > 0 && (
+              <div className="flex justify-between text-[11px] opacity-80 pl-2">
+                <span>— dont part espèces (mixte)</span>
+                <span>{formatMoneyDzd(report.mixedCashPartMinor)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span>Carte bancaire</span>
               <span>{formatMoneyDzd(report.cardSalesMinor)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>Mixte</span>
-              <span>{formatMoneyDzd(report.mixedSalesMinor)}</span>
-            </div>
+            {report.mixedCardPartMinor > 0 && (
+              <div className="flex justify-between text-[11px] opacity-80 pl-2">
+                <span>— dont part carte (mixte)</span>
+                <span>{formatMoneyDzd(report.mixedCardPartMinor)}</span>
+              </div>
+            )}
+            {report.mixedSalesMinor > 0 && (
+              <div className="flex justify-between text-amber-700 dark:text-amber-300">
+                <span>Mixte non ventilé ({report.unreconciledMixedCount})</span>
+                <span>{formatMoneyDzd(report.mixedSalesMinor)}</span>
+              </div>
+            )}
           </div>
 
           <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 space-y-1">

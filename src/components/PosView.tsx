@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Minus, Plus, Printer, RotateCcw, ScanBarcode, Search, Trash2, X } from 'lucide-react';
-import { computeSessionZReport, type SessionZReport } from '../domain/reports';
+import { computeSessionZReport, resolveMixedPaymentSplit, type SessionZReport } from '../domain/reports';
 import {
   attemptMutateFinalizedSale,
   computeInclusiveVatBreakdown,
@@ -63,6 +63,8 @@ interface PosViewProps {
     discountMinor: number;
     paymentMethod: 'cash' | 'card' | 'mixed';
     amountTenderedMinor: number;
+    cashAmountMinor?: number;
+    cardAmountMinor?: number;
     customerName?: string;
     idempotencyKey: string;
     draftId?: string;
@@ -126,6 +128,8 @@ export function PosView({
   const [discountDzd, setDiscountDzd] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'mixed'>('cash');
   const [tenderedDzd, setTenderedDzd] = useState('');
+  const [mixedCashDzd, setMixedCashDzd] = useState('');
+  const [mixedCardDzd, setMixedCardDzd] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -495,6 +499,8 @@ export function PosView({
     setCart([]);
     setDiscountDzd('0');
     setTenderedDzd('');
+    setMixedCashDzd('');
+    setMixedCardDzd('');
     setCustomerName('');
     setPaymentMethod('cash');
     setActiveDraftId(null);
@@ -657,13 +663,34 @@ export function PosView({
       return;
     }
     setErrorMsg(null);
-    setIsSubmitting(true);
-    const tenderedMinor = tenderedDzd.trim()
+    const tenderedMinor = paymentMethod === 'cash' && tenderedDzd.trim()
       ? Math.round(Number(tenderedDzd) * 100)
       : totalMinor;
+    let cashAmountMinor: number | undefined;
+    let cardAmountMinor: number | undefined;
+    if (paymentMethod === 'mixed') {
+      const parsedCash = mixedCashDzd.trim() ? Number(mixedCashDzd) : NaN;
+      const parsedCard = mixedCardDzd.trim() ? Number(mixedCardDzd) : NaN;
+      if (!Number.isFinite(parsedCash) || !Number.isFinite(parsedCard) || parsedCash < 0 || parsedCard < 0) {
+        setErrorMsg('Saisissez les montants espèces et carte du paiement mixte (valeurs positives ou nulles).');
+        return;
+      }
+      cashAmountMinor = Math.round(parsedCash * 100);
+      cardAmountMinor = Math.round(parsedCard * 100);
+      if (cashAmountMinor + cardAmountMinor !== totalMinor) {
+        setErrorMsg(
+          `La somme espèces (${formatMoneyDzd(cashAmountMinor)}) + carte (${formatMoneyDzd(cardAmountMinor)}) doit égaler exactement le total (${formatMoneyDzd(totalMinor)}).`,
+        );
+        return;
+      }
+    }
+    setIsSubmitting(true);
     const customer = customerName.trim() || undefined;
     const signature = currentCartSignature();
-    if (!pendingSaleRef.current || pendingSaleRef.current.signature !== signature) {
+    const saleSignature = paymentMethod === 'mixed'
+      ? `${signature}|cash=${cashAmountMinor}|card=${cardAmountMinor}`
+      : signature;
+    if (!pendingSaleRef.current || pendingSaleRef.current.signature !== saleSignature) {
       const persistedDraft = await saveCurrentDraft('open');
       if (!persistedDraft) {
         setIsSubmitting(false);
@@ -673,7 +700,7 @@ export function PosView({
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       pendingSaleRef.current = {
-        signature,
+        signature: saleSignature,
         key: `pos-${randomPart}`,
         draftId: persistedDraft.id,
         draftVersion: persistedDraft.version,
@@ -687,6 +714,8 @@ export function PosView({
         discountMinor,
         paymentMethod,
         amountTenderedMinor: tenderedMinor,
+        cashAmountMinor,
+        cardAmountMinor,
         customerName: customer,
         idempotencyKey: pendingSale.key,
         draftId: pendingSale.draftId,
@@ -697,6 +726,8 @@ export function PosView({
       setCart([]);
       setDiscountDzd('0');
       setTenderedDzd('');
+      setMixedCashDzd('');
+      setMixedCardDzd('');
       setCustomerName('');
       setActiveDraftId(null);
       setActiveDraftVersion(0);
@@ -965,7 +996,27 @@ export function PosView({
                   <tr key={s.id}>
                     <td className="py-3 pr-4 font-mono-tabular font-semibold whitespace-nowrap">{s.receiptNumber}</td>
                     <td className="py-3 pr-4">{s.cashierName}</td>
-                    <td className="py-3 pr-4 capitalize">{s.paymentMethod}</td>
+                    <td className="py-3 pr-4">
+                      {(() => {
+                        if (s.paymentMethod !== 'mixed') {
+                          return <span className="capitalize">{s.paymentMethod}</span>;
+                        }
+                        const split = resolveMixedPaymentSplit(s);
+                        return split.reconciled ? (
+                          <div className="space-y-0.5">
+                            <span className="capitalize font-medium">mixte</span>
+                            <div className="text-[11px] font-mono-tabular text-[#5F6C64] dark:text-[#94A199]">
+                              {formatMoneyDzd(split.cashMinor)} esp. / {formatMoneyDzd(split.cardMinor)} carte
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span className="capitalize font-medium">mixte</span>
+                            <div className="text-[11px] text-amber-700 dark:text-amber-300">Non ventilé</div>
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="py-3 pr-4 text-xs">{s.syncState}</td>
                     <td className="py-3 pr-4 text-right font-mono-tabular font-semibold whitespace-nowrap">
                       {formatMoneyDzd(s.totalMinor)}
@@ -1315,7 +1366,14 @@ export function PosView({
                   <button
                     key={method}
                     type="button"
-                    onClick={() => setPaymentMethod(method)}
+                    onClick={() => {
+                      setPaymentMethod(method);
+                      if (method === 'mixed' && !mixedCashDzd.trim() && !mixedCardDzd.trim() && totalMinor > 0) {
+                        const defaultCash = Math.floor(totalMinor / 2);
+                        setMixedCashDzd(String(defaultCash / 100));
+                        setMixedCardDzd(String((totalMinor - defaultCash) / 100));
+                      }
+                    }}
                     className={`min-h-[38px] rounded-lg py-2 text-xs font-medium border ${
                       paymentMethod === method
                         ? 'border-[#082F56] bg-[#082F56]/10 text-[#082F56] dark:text-[#FFD29A]'
@@ -1341,6 +1399,75 @@ export function PosView({
                     placeholder={String(totalMinor / 100)}
                     className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
                   />
+                </div>
+              )}
+
+              {paymentMethod === 'mixed' && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="pos-mixed-cash" className="block text-[11px] font-medium mb-1">
+                        Part espèces (DZD)
+                      </label>
+                      <input
+                        id="pos-mixed-cash"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={mixedCashDzd}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setMixedCashDzd(raw);
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed) && parsed >= 0) {
+                            const cashMinor = Math.round(parsed * 100);
+                            if (cashMinor <= totalMinor) {
+                              setMixedCardDzd(String((totalMinor - cashMinor) / 100));
+                            }
+                          }
+                        }}
+                        className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="pos-mixed-card" className="block text-[11px] font-medium mb-1">
+                        Part carte (DZD)
+                      </label>
+                      <input
+                        id="pos-mixed-card"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={mixedCardDzd}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setMixedCardDzd(raw);
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed) && parsed >= 0) {
+                            const cardMinor = Math.round(parsed * 100);
+                            if (cardMinor <= totalMinor) {
+                              setMixedCashDzd(String((totalMinor - cardMinor) / 100));
+                            }
+                          }
+                        }}
+                        className="min-h-[40px] w-full rounded-lg border border-[#D7D1C3] dark:border-[#2C3731] bg-[#F9F7F2] dark:bg-[#121714] px-2.5 py-1.5 font-mono-tabular text-sm"
+                      />
+                    </div>
+                  </div>
+                  {(() => {
+                    const c = Math.round((Number(mixedCashDzd) || 0) * 100);
+                    const k = Math.round((Number(mixedCardDzd) || 0) * 100);
+                    const diff = totalMinor - (c + k);
+                    return diff !== 0 ? (
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        Écart de ventilation : {diff > 0 ? `${formatMoneyDzd(diff)} restant` : `${formatMoneyDzd(-diff)} en trop`}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[#2F684E] dark:text-emerald-300">
+                        Ventilation équilibrée · espèces comptées dans le tiroir.
+                      </p>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1469,6 +1596,25 @@ export function PosView({
                 <span>Règlement ({lastReceipt.paymentMethod})</span>
                 <span>{formatMoneyDzd(lastReceipt.amountTenderedMinor)}</span>
               </div>
+              {lastReceipt.paymentMethod === 'mixed' && (() => {
+                const split = resolveMixedPaymentSplit(lastReceipt);
+                return split.reconciled ? (
+                  <>
+                    <div className="flex justify-between text-[11px] opacity-80 pl-2">
+                      <span>— Part espèces</span>
+                      <span>{formatMoneyDzd(split.cashMinor)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] opacity-80 pl-2">
+                      <span>— Part carte</span>
+                      <span>{formatMoneyDzd(split.cardMinor)}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                    Ventilation espèces / carte non renseignée (vente historique).
+                  </div>
+                );
+              })()}
               {lastReceipt.changeDueMinor > 0 && (
                 <div className="flex justify-between">
                   <span>Monnaie rendue</span>
@@ -1476,7 +1622,7 @@ export function PosView({
                 </div>
               )}
               <div className="border-t border-dashed border-[#D7D1C3] dark:border-[#2C3731] pt-2 text-center text-[10px] opacity-75">
-                {brand.receiptFooterNote || 'Merci de votre visite · Document immuable certifié'}
+                {brand.receiptFooterNote || 'Merci de votre visite · Document immuable'}
               </div>
             </div>
           </div>
@@ -1497,6 +1643,17 @@ export function PosView({
                 <span>Ventes espèces ({liveZPreview.ticketCount} ticket(s))</span>
                 <span>{formatMoneyDzd(liveZPreview.cashSalesMinor)}</span>
               </div>
+              {liveZPreview.mixedCashPartMinor > 0 && (
+                <div className="flex justify-between text-[11px] opacity-80 pl-2">
+                  <span>dont part espèces (mixte)</span>
+                  <span>{formatMoneyDzd(liveZPreview.mixedCashPartMinor)}</span>
+                </div>
+              )}
+              {liveZPreview.unreconciledMixedCount > 0 && (
+                <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-200">
+                  {liveZPreview.unreconciledMixedCount} vente(s) mixte(s) non ventilée(s) ({formatMoneyDzd(liveZPreview.mixedSalesMinor)}) exclue(s) des espèces attendues.
+                </div>
+              )}
               <div className="flex justify-between font-bold border-t border-[#E2DDD0] dark:border-[#26302B] pt-1.5">
                 <span>Total attendu en tiroir</span>
                 <span>{formatMoneyDzd(liveZPreview.expectedCashMinor)}</span>

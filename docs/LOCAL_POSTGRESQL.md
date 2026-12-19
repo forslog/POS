@@ -1,10 +1,29 @@
 # PostgreSQL local — runtime livré et architecture multiposte cible
 
-## État réel au 13 décembre 2026
+## État actuel au 19 décembre 2026 (rebasé sur `apps/store-server`)
 
-Le dépôt contient désormais un runtime PostgreSQL 18 embarqué dans l'application Tauri/Rust. Il ne s'agit pas encore du service Windows multi-postes décrit dans la cible historique.
+> **Note historique :** les sections décrivant un runtime Tauri embarqué PostgreSQL 18 limité à `GET /health` (`src-tauri/`) correspondent à une ancienne architecture remplacée. Le runtime local actif dans ce dépôt est le serveur Rust autonome `apps/store-server` configuré par URL PostgreSQL (recette RC5 sur **PostgreSQL 17**).
 
 | Élément | État vérifié dans `main` |
+|---|---|
+| Serveur local | `apps/store-server` (Rust / Axum) écoutant sur `127.0.0.1:8765` |
+| Base PostgreSQL locale | PostgreSQL 17 configuré par URL (`DATABASE_URL`) ; **non embarqué** dans un installateur offline autonome à ce jour |
+| Rôles PostgreSQL | Compte migrateur et rôle runtime séparés requis en production |
+| Migrations | SQLx applique les migrations versionnées de `apps/store-server/migrations/` |
+| Routes HTTP | Santé (`/health`, `/ready`), installation, licence/démo, Auth locale, pairing appareils, caisse/ventes/brouillons/Z, catalogue/scan/stock/inventaire, achats, commandes/COD, rapports, signalétique, sauvegarde/restauration et primitives outbox |
+| Authentification locale | Implémentée (Argon2, sessions révocables, scopes organisation/magasin, permissions) |
+| Écoute LAN / TLS / mTLS | **Non livré** — le serveur reste strictement lié à `127.0.0.1:8765` |
+| Synchronisation Supabase | Primitives Outbox/Inbox avec leases présentes ; worker push/pull bout-en-bout **non livré** |
+| Clients desktop | React Native Windows (`apps/desktop-react-native`) branché ; WinUI 3 (`apps/desktop-winui`) en cours de migration |
+| Installateur EXE unique offline | **Objectif ouvert** : embarquement de PostgreSQL 17 et de tous les prérequis non démontré |
+
+---
+
+## Archive historique (13 décembre 2026 — ancienne architecture Tauri)
+
+Les sections ci-dessous sont conservées uniquement pour traçabilité de l'ancien prototype `src-tauri/` (superseded par `apps/store-server`).
+
+| Élément | État historique vérifié |
 |---|---|
 | PostgreSQL local | PostgreSQL 18 provisionné au démarrage par `postgresql_embedded` |
 | Données durables | Répertoire de données sous le dossier local de l'application ; installation non temporaire |
@@ -17,11 +36,11 @@ Le dépôt contient désormais un runtime PostgreSQL 18 embarqué dans l'applica
 | Authentification locale | Non implémentée |
 | API métier ventes/stock/paiements/retours | Non implémentée |
 | Écoute LAN / pairing / TLS | Non implémentés |
-| Service Windows indépendant | Non implémenté ; le runtime est supervisé par le shell Tauri |
+| Service Windows indépendant | Non implémenté ; le runtime est supervisé par le shell Tauri |
 | Sauvegarde/restauration automatisée | Non implémentée et non certifiée |
 | Synchronisation Supabase | Pas de protocole de réplication POS complet livré |
 
-**Conséquence :** le moteur PostgreSQL local est un socle technique réel, mais le POS local n'est pas encore opérationnel pour encaisser des ventes. La route de santé ne doit jamais être interprétée comme une disponibilité métier.
+**Conséquence :** dans l'architecture actuelle (`apps/store-server`), les routes métier existent sur loopback, mais l'ouverture LAN/TLS, le worker Cloud sync complet et l'installateur unique embarquant PostgreSQL 17 restent à livrer et valider.
 
 ## Portée réelle par plateforme
 

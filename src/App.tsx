@@ -504,6 +504,10 @@ export default function App() {
         const cashierUid = String(row.created_by || '');
         const cashierName = memberRows.find((member) => member.firebase_uid === cashierUid)?.display_name || '';
         const paymentMethod = snapshot.payment_method === 'card' || snapshot.payment_method === 'mixed' ? snapshot.payment_method : 'cash';
+        const rawCash = snapshot.cash_amount_minor;
+        const rawCard = snapshot.card_amount_minor;
+        const cashAmountMinor = paymentMethod === 'mixed' && rawCash !== undefined && Number.isInteger(Number(rawCash)) ? Number(rawCash) : undefined;
+        const cardAmountMinor = paymentMethod === 'mixed' && rawCard !== undefined && Number.isInteger(Number(rawCard)) ? Number(rawCard) : undefined;
         return {
           id: String(row.id),
           receiptNumber: String(row.sale_number),
@@ -518,6 +522,7 @@ export default function App() {
           currency: 'DZD' as const,
           paymentMethod,
           amountTenderedMinor: Number(snapshot.amount_tendered_minor ?? row.total_minor),
+          ...(cashAmountMinor !== undefined && cardAmountMinor !== undefined ? { cashAmountMinor, cardAmountMinor } : {}),
           changeDueMinor: Number(snapshot.change_due_minor ?? 0),
           subtotalMinor: Number(row.subtotal_minor),
           discountMinor: Number(row.discount_minor),
@@ -957,6 +962,8 @@ export default function App() {
     discountMinor: number;
     paymentMethod: 'cash' | 'card' | 'mixed';
     amountTenderedMinor: number;
+    cashAmountMinor?: number;
+    cardAmountMinor?: number;
     customerName?: string;
     idempotencyKey: string;
     draftId?: string;
@@ -976,6 +983,8 @@ export default function App() {
       discountMinor: payload.discountMinor,
       paymentMethod: payload.paymentMethod,
       amountTenderedMinor: payload.amountTenderedMinor,
+      cashAmountMinor: payload.cashAmountMinor,
+      cardAmountMinor: payload.cardAmountMinor,
       customerName: payload.customerName,
       idempotencyKey: payload.idempotencyKey,
       draftId: payload.draftId,
@@ -2173,7 +2182,12 @@ export default function App() {
             onPlaceOrder={handlePlaceWebOrder}
             onOpenTracking={(tok) => {
               setTrackingToken(tok);
-              if (canAccessSpace(roleKey, 'client')) setSpace('client');
+              if (canAccessSpace(roleKey, 'client')) {
+                setSpace('client');
+              } else {
+                // Public customer order tracking lives at #/account; never escalate a customer into staff spaces.
+                window.location.hash = '#/account';
+              }
             }}
             shopConfig={shopConfig}
           />

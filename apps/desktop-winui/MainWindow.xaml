@@ -6,7 +6,7 @@
     Title="FORSLOG POS">
 
     <Grid Loaded="Root_Loaded">
-        <Grid x:Name="WorkspaceRoot" Visibility="Collapsed">
+        <Grid x:Name="WorkspaceRoot" Visibility="Collapsed" KeyDown="Workspace_KeyDown">
         <controls:NavigationView
             x:Name="MainNavigation"
             IsBackButtonVisible="Collapsed"
@@ -37,7 +37,7 @@
                 </controls:NavigationViewItem>
                 <controls:NavigationViewItem Content="Commandes" Tag="orders">
                     <controls:NavigationViewItem.Icon>
-                        <SymbolIcon Symbol="AllApps"/>
+                        <SymbolIcon Symbol="List"/>
                     </controls:NavigationViewItem.Icon>
                 </controls:NavigationViewItem>
                 <controls:NavigationViewItem Content="Rapports" Tag="reports">
@@ -94,140 +94,347 @@
                         </StackPanel>
 
                         <Grid x:Name="PosWorkspacePanel" Visibility="Collapsed">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <Grid ColumnSpacing="12" Margin="0,0,0,12">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Row="0" Spacing="3">
-                                    <TextBlock Text="État de la caisse" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="RegisterStatusText"
-                                               Text="Chargement de la caisse…" Opacity="0.75"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Fond initial / comptage (DZD)" FontSize="12"/>
-                                    <TextBox x:Name="RegisterCashBox" Width="150"
-                                             PlaceholderText="0,00"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="3" VerticalAlignment="Bottom">
-                                    <Button x:Name="RegisterActionButton" Content="Ouvrir la caisse"
-                                            Click="RegisterAction_Click"/>
-                                </StackPanel>
-                                <TextBox Grid.Row="1" Grid.ColumnSpan="3"
-                                         x:Name="VarianceNoteBox"
-                                         Header="Justification de l'écart de clôture (si nécessaire)"
-                                         PlaceholderText="Expliquez l'écart de caisse, le cas échéant."
-                                         Margin="0,8,0,0"/>
-                            </Grid>
-
-                            <Grid Grid.Row="1" ColumnSpacing="14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.25*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="Catalogue et scan code-barres"
-                                               FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                    <Grid Grid.Row="1" ColumnSpacing="8" Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="ProductSearchBox"
-                                                 PlaceholderText="Nom, SKU ou code-barres"
-                                                 KeyDown="ProductSearch_KeyDown"/>
-                                        <Button Grid.Column="1" Content="Rechercher / Scanner"
-                                                Click="SearchProducts_Click"/>
-                                    </Grid>
-                                    <ListView x:Name="ProductListView" Grid.Row="2"
-                                              IsItemClickEnabled="True"
-                                              ItemClick="Product_ItemClick"
-                                              DisplayMemberPath="DisplayLabel"/>
-                                </Grid>
-
-                                <Grid Grid.Column="1">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <StackPanel Spacing="6" Margin="0,0,0,8">
-                                        <TextBlock Text="Ticket en cours"
-                                                   FontSize="18" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="CartSummaryText"
-                                                   Text="Aucun article" Opacity="0.7"/>
-                                        <ComboBox x:Name="TicketDraftComboBox"
-                                                  Header="Tickets suspendus"
-                                                  DisplayMemberPath="DisplayLabel"
-                                                  HorizontalAlignment="Stretch"/>
-                                        <Grid ColumnSpacing="6">
+                            <controls:Pivot>
+                                <controls:PivotItem Header="Vente">
+                                    <Grid Padding="0,8,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <InfoBar x:Name="PosFeedbackInfoBar" IsOpen="False" IsClosable="True"
+                                                 Margin="0,0,0,8" Severity="Informational"/>
+                                        <Grid Grid.Row="1" ColumnSpacing="12" Margin="0,0,0,12">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Button Content="Suspendre" Click="SuspendTicket_Click"/>
-                                            <Button Grid.Column="1" Content="Reprendre"
-                                                    Click="LoadDraft_Click"/>
-                                            <Button Grid.Column="2" Content="Supprimer"
-                                                    Click="DeleteDraft_Click"/>
+                                            <StackPanel Grid.Row="0" Spacing="3">
+                                                <TextBlock Text="État de la caisse" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="RegisterStatusText"
+                                                           Text="Chargement de la caisse…" Opacity="0.75"
+                                                           TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
+                                                <TextBox x:Name="RegisterCashBox" Width="170"
+                                                         Header="Fond initial (DZD)"
+                                                         PlaceholderText="0,00"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="0" Grid.Column="2" Spacing="3" VerticalAlignment="Bottom">
+                                                <Button x:Name="RegisterActionButton" Content="Ouvrir la caisse"
+                                                        Click="RegisterAction_Click"/>
+                                            </StackPanel>
+                                            <TextBox Grid.Row="1" Grid.ColumnSpan="3"
+                                                     x:Name="VarianceNoteBox"
+                                                     Header="Justification de l'écart de clôture (obligatoire si écart ≠ 0)"
+                                                     PlaceholderText="Expliquez l'écart de caisse, le cas échéant."
+                                                     Margin="0,8,0,0"/>
                                         </Grid>
-                                    </StackPanel>
-                                    <ListView x:Name="CartListView" Grid.Row="1"
-                                              DisplayMemberPath="DisplayLabel"
-                                              SelectionMode="Single"/>
-                                    <StackPanel Grid.Row="2" Spacing="8" Margin="0,8,0,0">
-                                        <Button Content="Retirer la ligne sélectionnée"
-                                                Click="RemoveCartLine_Click"
-                                                HorizontalAlignment="Stretch"/>
-                                        <TextBox x:Name="CustomerNameBox"
-                                                 Header="Client (facultatif)"
-                                                 PlaceholderText="Nom du client"/>
-                                        <Grid ColumnSpacing="8">
+
+                                        <Grid Grid.Row="2" ColumnSpacing="14">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="1.2*"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="DiscountBox" Header="Remise (DZD)" TextChanged="CartTotals_TextChanged"
-                                                     PlaceholderText="0,00"/>
-                                            <ComboBox x:Name="PaymentMethodBox"
-                                                      Grid.Column="1" Header="Paiement"
-                                                      SelectionChanged="PaymentMethod_SelectionChanged"
-                                                      HorizontalAlignment="Stretch">
-                                                <ComboBoxItem Content="Espèces" Tag="cash"/>
-                                                <ComboBoxItem Content="Carte" Tag="card"/>
-                                                <ComboBoxItem Content="Mixte" Tag="mixed"/>
-                                            </ComboBox>
+                                            <Grid Grid.Column="0">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Text="Catalogue et scan (code-barres / QR · /)"
+                                                           FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                                <Grid Grid.Row="1" ColumnSpacing="8" Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="ProductSearchBox"
+                                                             PlaceholderText="Nom, SKU, code-barres ou QR (Entrée)"
+                                                             TextChanged="ProductSearch_TextChanged"
+                                                             KeyDown="ProductSearch_KeyDown"/>
+                                                    <Button Grid.Column="1" Content="Scanner / Chercher"
+                                                            Click="SearchProducts_Click"/>
+                                                </Grid>
+                                                <ComboBox x:Name="PosCategoryFilterBox" Grid.Row="2"
+                                                          Header="Catégorie"
+                                                          SelectionChanged="PosCategory_SelectionChanged"
+                                                          HorizontalAlignment="Stretch"
+                                                          Margin="0,0,0,6"/>
+                                                <ListView x:Name="ProductListView" Grid.Row="3"
+                                                          IsItemClickEnabled="True"
+                                                          ItemClick="Product_ItemClick"
+                                                          DisplayMemberPath="DisplayLabel"/>
+                                            </Grid>
+
+                                            <Grid Grid.Column="1">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto"/>
+                                                    <RowDefinition Height="*"/>
+                                                    <RowDefinition Height="Auto"/>
+                                                </Grid.RowDefinitions>
+                                                <StackPanel Spacing="6" Margin="0,0,0,6">
+                                                    <TextBlock Text="Ticket en cours"
+                                                               FontSize="17" FontWeight="SemiBold"/>
+                                                    <TextBlock x:Name="CartSummaryText"
+                                                               Text="Aucun article" Opacity="0.75" TextWrapping="Wrap"/>
+                                                    <ComboBox x:Name="TicketDraftComboBox"
+                                                              Header="Tickets suspendus"
+                                                              DisplayMemberPath="DisplayLabel"
+                                                              HorizontalAlignment="Stretch"/>
+                                                    <Grid ColumnSpacing="6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Button Content="Suspendre" Click="SuspendTicket_Click" HorizontalAlignment="Stretch"/>
+                                                        <Button Grid.Column="1" Content="Reprendre"
+                                                                Click="LoadDraft_Click" HorizontalAlignment="Stretch"/>
+                                                        <Button Grid.Column="2" Content="Supprimer"
+                                                                Click="DeleteDraft_Click"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                                <ListView x:Name="CartListView" Grid.Row="1"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectionMode="Single"/>
+                                                <ScrollViewer Grid.Row="2" MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel Spacing="6" Margin="0,8,0,0">
+                                                        <Grid ColumnSpacing="6">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Button Content="- 1" Click="DecreaseCartLine_Click" HorizontalAlignment="Stretch"/>
+                                                            <Button Grid.Column="1" Content="+ 1" Click="IncreaseCartLine_Click" HorizontalAlignment="Stretch"/>
+                                                            <Button Grid.Column="2" Content="Retirer" Click="RemoveCartLine_Click" HorizontalAlignment="Stretch"/>
+                                                            <Button Grid.Column="3" Content="Vider" Click="ClearCart_Click" HorizontalAlignment="Stretch"/>
+                                                        </Grid>
+                                                        <TextBox x:Name="CustomerNameBox"
+                                                                 Header="Client (facultatif)"
+                                                                 PlaceholderText="Client comptoir"/>
+                                                        <Grid ColumnSpacing="8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBox x:Name="DiscountBox" Header="Remise (DZD)" TextChanged="CartTotals_TextChanged"
+                                                                     PlaceholderText="0,00"/>
+                                                            <ComboBox x:Name="PaymentMethodBox"
+                                                                      Grid.Column="1" Header="Paiement"
+                                                                      SelectionChanged="PaymentMethod_SelectionChanged"
+                                                                      HorizontalAlignment="Stretch">
+                                                                <ComboBoxItem Content="Espèces" Tag="cash"/>
+                                                                <ComboBoxItem Content="Carte" Tag="card"/>
+                                                                <ComboBoxItem Content="Mixte" Tag="mixed"/>
+                                                            </ComboBox>
+                                                        </Grid>
+                                                        <TextBlock x:Name="MixedPaymentNoticeText"
+                                                                   Visibility="Collapsed"
+                                                                   TextWrapping="Wrap"
+                                                                   FontSize="12"
+                                                                   Opacity="0.85"
+                                                                   Text="Note : le serveur local Rust n'enregistre pas encore la ventilation détaillée espèces/carte pour un paiement mixte."/>
+                                                        <TextBox x:Name="TenderedBox" Header="Montant reçu (DZD — vide = exact)" TextChanged="CartTotals_TextChanged"
+                                                                 PlaceholderText="Montant encaissé"/>
+                                                        <TextBlock x:Name="CartTaxBreakdownText"
+                                                                   Text="Net HT : 0,00 DZD · TVA incluse : 0,00 DZD · Rendu : 0,00 DZD"
+                                                                   FontSize="12" Opacity="0.8" TextWrapping="Wrap"/>
+                                                        <TextBlock x:Name="CartTotalText" Text="Total estimé : 0,00 DZD"
+                                                                   FontSize="20" FontWeight="SemiBold"/>
+                                                        <Button x:Name="CheckoutButton" Content="Valider la vente (F2)"
+                                                                Click="Checkout_Click"
+                                                                HorizontalAlignment="Stretch"/>
+                                                        <Grid ColumnSpacing="6">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Button Content="Rapport Z" Click="LoadZReport_Click" HorizontalAlignment="Stretch"/>
+                                                            <Button Grid.Column="1" Content="Dernier ticket" Click="ViewLastReceipt_Click" HorizontalAlignment="Stretch"/>
+                                                            <Button Grid.Column="2" Content="Imprimer" Click="PrintLastReceipt_Click" HorizontalAlignment="Stretch"/>
+                                                        </Grid>
+                                                        <TextBlock x:Name="SaleResultText" Text=""
+                                                                   TextWrapping="Wrap" FontSize="12"/>
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                                            </Grid>
                                         </Grid>
-                                        <TextBox x:Name="TenderedBox" Header="Montant reçu (DZD)" TextChanged="CartTotals_TextChanged"
-                                                 PlaceholderText="Montant encaissé"/>
-                                        <TextBlock x:Name="CartTotalText" Text="Total estimé : 0,00 DZD"
-                                                   FontSize="20" FontWeight="SemiBold"/>
-                                        <Button x:Name="CheckoutButton" Content="Valider la vente"
-                                                Click="Checkout_Click"
-                                                HorizontalAlignment="Stretch"/>
-                                        <Button Content="Charger le rapport Z de la session"
-                                                Click="LoadZReport_Click"
-                                                HorizontalAlignment="Stretch"/>
-                                        <TextBlock x:Name="SaleResultText" Text=""
-                                                   TextWrapping="Wrap" FontSize="12"/>
-                                    </StackPanel>
-                                </Grid>
-                            </Grid>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Tickets &amp; Retours">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.2*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid ColumnSpacing="6" Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.4*"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="SalesHistorySearchBox" PlaceholderText="Rechercher ticket, caissier, client"
+                                                         TextChanged="SalesHistoryFilter_Changed"/>
+                                                <ComboBox x:Name="SalesHistoryPaymentFilterBox" Grid.Column="1"
+                                                          SelectionChanged="SalesHistoryPayment_SelectionChanged"
+                                                          HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Tous" Tag="all"/>
+                                                    <ComboBoxItem Content="Espèces" Tag="cash"/>
+                                                    <ComboBoxItem Content="Carte" Tag="card"/>
+                                                    <ComboBoxItem Content="Mixte" Tag="mixed"/>
+                                                </ComboBox>
+                                                <TextBox x:Name="SalesHistoryFromBox" Grid.Column="2" PlaceholderText="De (YYYY-MM-DD)"
+                                                         TextChanged="SalesHistoryFilter_Changed"/>
+                                                <TextBox x:Name="SalesHistoryToBox" Grid.Column="3" PlaceholderText="À (YYYY-MM-DD)"
+                                                         TextChanged="SalesHistoryFilter_Changed"/>
+                                                <Button Grid.Column="4" Content="Actualiser" Click="RefreshPosExtended_Click"/>
+                                            </Grid>
+                                            <TextBlock x:Name="SalesHistoryStatusText" Grid.Row="1" Margin="0,0,0,6"
+                                                       Opacity="0.75" TextWrapping="Wrap"
+                                                       Text="Les ventes finalisées sont immuables."/>
+                                            <ListView x:Name="PosSalesListView" Grid.Row="2"
+                                                      IsItemClickEnabled="True"
+                                                      ItemClick="PosSale_ItemClick"
+                                                      DisplayMemberPath="DisplayLabel"/>
+                                            <StackPanel Grid.Row="3" Spacing="6" Margin="0,8,0,0">
+                                                <TextBlock x:Name="SelectedSaleDetailText" TextWrapping="Wrap" FontSize="12"
+                                                           Text="Sélectionnez un ticket pour afficher le détail."/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="Voir le ticket" Click="ViewSelectedSaleReceipt_Click"/>
+                                                    <Button Content="Imprimer (ESC/POS)" Click="PrintSelectedSaleReceipt_Click"/>
+                                                    <Button Content="Vérifier verrou" Click="VerifySaleImmutability_Click"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Créer un retour compensatoire" FontSize="17" FontWeight="SemiBold"/>
+                                                <ComboBox x:Name="ReturnLineComboBox" Header="Article de la vente sélectionnée"
+                                                          DisplayMemberPath="DisplayLabel" HorizontalAlignment="Stretch"/>
+                                                <TextBox x:Name="ReturnQuantityBox" Header="Quantité retournée"/>
+                                                <TextBox x:Name="ReturnReasonBox" Header="Motif (obligatoire)"/>
+                                                <ComboBox x:Name="ReturnConditionBox" Header="État de l'article" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Revendable" Tag="resellable"/>
+                                                    <ComboBoxItem Content="Endommagé" Tag="damaged"/>
+                                                    <ComboBoxItem Content="Incomplet" Tag="incomplete"/>
+                                                    <ComboBoxItem Content="À inspecter" Tag="to_inspect"/>
+                                                </ComboBox>
+                                                <CheckBox x:Name="ReturnRestockCheckBox" Content="Réintégrer au stock si revendable" IsChecked="True"/>
+                                                <CheckBox x:Name="ReturnAutoProcessCheckBox" Content="Traiter automatiquement le retour" IsChecked="False"/>
+                                                <Button Content="Enregistrer le retour" Click="CreateReturn_Click" HorizontalAlignment="Stretch"/>
+
+                                                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,6"/>
+                                                <TextBlock Text="Dossiers de retour" FontSize="17" FontWeight="SemiBold"/>
+                                                <ListView x:Name="ReturnsListView" Height="180"
+                                                          IsItemClickEnabled="True"
+                                                          ItemClick="Return_ItemClick"
+                                                          DisplayMemberPath="DisplayLabel"/>
+                                                <ComboBox x:Name="ReturnNextStatusBox" Header="Nouveau statut" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Approuvé" Tag="approved"/>
+                                                    <ComboBoxItem Content="Refusé" Tag="rejected"/>
+                                                    <ComboBoxItem Content="Remboursé" Tag="refunded"/>
+                                                    <ComboBoxItem Content="Réintégré" Tag="restocked"/>
+                                                    <ComboBoxItem Content="Clôturé" Tag="closed"/>
+                                                </ComboBox>
+                                                <TextBox x:Name="ReturnTransitionNoteBox" Header="Note de transition (facultatif)"/>
+                                                <Button Content="Appliquer la transition" Click="TransitionReturn_Click" HorizontalAlignment="Stretch"/>
+                                                <TextBlock x:Name="ReturnStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Mouvements de caisse">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="380"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="10">
+                                            <TextBlock Text="Entrée / sortie d'espèces" FontSize="17" FontWeight="SemiBold"/>
+                                            <ComboBox x:Name="CashMovementTypeBox" Header="Type de mouvement" HorizontalAlignment="Stretch">
+                                                <ComboBoxItem Content="Entrée de caisse (pay_in)" Tag="pay_in"/>
+                                                <ComboBoxItem Content="Sortie de caisse (pay_out)" Tag="pay_out"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="CashMovementAmountBox" Header="Montant (DZD)"/>
+                                            <TextBox x:Name="CashMovementReasonBox" Header="Motif (obligatoire)"
+                                                     PlaceholderText="Ex. apport monnaie, prélèvement coffre"/>
+                                            <Button Content="Enregistrer le mouvement" Click="RecordCashMovement_Click" HorizontalAlignment="Stretch"/>
+                                            <TextBlock x:Name="CashMovementStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                        </StackPanel>
+                                        <Grid Grid.Column="1">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                                                <TextBlock Text="Mouvements de la session" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <Button Content="Actualiser" Click="RefreshPosExtended_Click"/>
+                                            </StackPanel>
+                                            <ListView x:Name="CashMovementsListView" Grid.Row="1"
+                                                      DisplayMemberPath="DisplayLabel"/>
+                                        </Grid>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Clôture &amp; Rapports Z">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="1.1*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                                                <TextBlock Text="Historique des sessions" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <Button Content="Actualiser" Click="RefreshPosExtended_Click"/>
+                                            </StackPanel>
+                                            <ListView x:Name="RegisterSessionsListView" Grid.Row="1"
+                                                      IsItemClickEnabled="True"
+                                                      ItemClick="RegisterSession_ItemClick"
+                                                      DisplayMemberPath="DisplayLabel"/>
+                                        </Grid>
+                                        <StackPanel Grid.Column="1" Spacing="10">
+                                            <TextBlock Text="Détail Rapport Z" FontSize="17" FontWeight="SemiBold"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Content="Ouvrir le ticket Z" Click="ViewSelectedZReport_Click"/>
+                                                <Button Content="Imprimer Z (ESC/POS)" Click="PrintSelectedZReport_Click"/>
+                                            </StackPanel>
+                                            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                                                <TextBlock x:Name="ZReportSummaryText"
+                                                           FontFamily="Consolas"
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap"
+                                                           Text="Sélectionnez une session pour consulter ou imprimer son ticket Z."/>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Grid>
+                                </controls:PivotItem>
+                            </controls:Pivot>
                         </Grid>
 
                         <Grid x:Name="CatalogWorkspacePanel" Visibility="Collapsed">
@@ -266,11 +473,13 @@
                                         <TextBox x:Name="ProductSkuBox" Header="SKU"/>
                                         <TextBox x:Name="ProductBarcodeBox" Header="Code-barres"/>
                                         <TextBox x:Name="ProductNameBox" Header="Nom"/>
+                                        <TextBox x:Name="ProductNameArBox" Header="Nom arabe (RTL)" FlowDirection="RightToLeft"/>
                                         <TextBox x:Name="ProductCategoryBox" Header="Catégorie"/>
+                                        <TextBox x:Name="ProductDescriptionBox" Header="Description" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"/>
                                         <TextBox x:Name="ProductUnitBox" Header="Unité"/>
                                         <TextBox x:Name="ProductPriceBox" Header="Prix de vente (DZD)"/>
                                         <TextBox x:Name="ProductCostBox" Header="Coût d'achat (DZD)"/>
-                                        <TextBox x:Name="ProductTaxBox" Header="TVA (points de base, ex. 1900)"/>
+                                        <TextBox x:Name="ProductTaxBox" Header="TVA produit (points de base, ex. 1900)"/>
                                         <TextBox x:Name="ProductInitialStockBox" Header="Stock initial (création uniquement)"/>
                                         <CheckBox x:Name="ProductActiveCheckBox" Content="Article actif" IsChecked="True"/>
                                         <CheckBox x:Name="ProductPublicCheckBox" Content="Visible dans la boutique publique" IsChecked="True"/>
@@ -320,16 +529,34 @@
                                     <ColumnDefinition Width="1.15*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0">
+                                <Grid Grid.Column="0" RowSpacing="6">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="175"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="Soldes disponibles et mouvements récents"
-                                               FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                    <ListView x:Name="StockBalanceListView" Grid.Row="1"
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Soldes disponibles"
+                                                   FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="Exporter Stock CSV"
+                                                Click="ExportStockCsv_Click"/>
+                                    </Grid>
+                                    <TextBox x:Name="StockSearchBox" Grid.Row="1"
+                                             PlaceholderText="Filtrer stock &amp; mouvements (nom, SKU, motif…)"
+                                             TextChanged="StockSearch_TextChanged"/>
+                                    <ListView x:Name="StockBalanceListView" Grid.Row="2"
                                               IsItemClickEnabled="True"
                                               ItemClick="StockProduct_ItemClick"
+                                              DisplayMemberPath="DisplayLabel"/>
+                                    <TextBlock Text="Mouvements récents (ledger serveur · 100 derniers)"
+                                               Grid.Row="3" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                                    <ListView x:Name="StockMovementsListView" Grid.Row="4"
                                               DisplayMemberPath="DisplayLabel"/>
                                 </Grid>
                                 <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
@@ -352,9 +579,12 @@
                                         <Button Content="Démarrer un inventaire"
                                                 Click="StartStockCount_Click"/>
                                         <ComboBox x:Name="StockCountComboBox"
-                                                  Header="Inventaire en cours"
+                                                  Header="Inventaire sélectionné"
                                                   DisplayMemberPath="DisplayLabel"
+                                                  SelectionChanged="StockCount_SelectionChanged"
                                                   HorizontalAlignment="Stretch"/>
+                                        <ListView x:Name="StockCountLinesListView" Height="110"
+                                                  DisplayMemberPath="DisplayLabel"/>
                                         <TextBox x:Name="StockCountQuantityBox"
                                                  Header="Quantité comptée"/>
                                         <TextBox x:Name="StockCountLineNoteBox"
@@ -365,11 +595,14 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Button Content="Finaliser l'inventaire"
-                                                    Click="FinalizeStockCount_Click"/>
-                                            <Button Grid.Column="1" Content="Annuler l'inventaire"
-                                                    Click="CancelStockCount_Click"/>
+                                            <Button Content="Finaliser"
+                                                    Click="FinalizeStockCount_Click" HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="1" Content="Annuler"
+                                                    Click="CancelStockCount_Click" HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="2" Content="CSV"
+                                                    Click="ExportStockCountCsv_Click"/>
                                         </Grid>
                                         <TextBlock x:Name="StockActionStatusText"
                                                    Text="Les ajustements sont journalisés par Rust."
@@ -416,8 +649,23 @@
                                             <TextBox x:Name="PurchaseUnitCostBox" Grid.Column="1"
                                                      Header="Coût unitaire (DZD)"/>
                                         </Grid>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="Ajouter ligne au brouillon"
+                                                    Click="AddPoDraftLine_Click" HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="1" Content="Retirer"
+                                                    Click="RemovePoDraftLine_Click"/>
+                                            <Button Grid.Column="2" Content="Vider"
+                                                    Click="ClearPoDraftLines_Click"/>
+                                        </Grid>
+                                        <ListView x:Name="PoDraftLinesListView" Height="88"
+                                                  DisplayMemberPath="DisplayLabel"/>
                                         <Button Content="Créer le bon d'achat"
-                                                Click="CreatePurchaseOrder_Click"/>
+                                                Click="CreatePurchaseOrder_Click" HorizontalAlignment="Stretch"/>
                                         <ListView x:Name="PurchaseOrderListView" Height="170"
                                                   IsItemClickEnabled="True"
                                                   ItemClick="PurchaseOrder_ItemClick"
@@ -434,8 +682,16 @@
                                         <CheckBox x:Name="UpdateProductCostCheckBox"
                                                   Content="Mettre à jour le coût du produit à réception"
                                                   IsChecked="False"/>
-                                        <Button Content="Enregistrer la réception partielle/totale"
-                                                Click="ReceivePurchaseOrder_Click"/>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="Réceptionner ligne"
+                                                    Click="ReceivePurchaseOrder_Click" HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="1" Content="Tout réceptionner"
+                                                    Click="ReceiveAllPurchaseOrder_Click" HorizontalAlignment="Stretch"/>
+                                        </Grid>
                                         <TextBox x:Name="PurchaseCancelReasonBox"
                                                  Header="Motif d'annulation"/>
                                         <Button Content="Annuler le bon non reçu"
@@ -446,7 +702,183 @@
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
+                        </Grid>
 
+                        <Grid x:Name="OrdersWorkspacePanel" Visibility="Collapsed">
+                            <controls:Pivot>
+                                <controls:PivotItem Header="Commandes &amp; Livraisons">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.15*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="0">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                                                <TextBlock x:Name="OrdersStatusText" Text="Chargement…" VerticalAlignment="Center" Opacity="0.8"/>
+                                                <Button Content="Actualiser" Click="RefreshOrders_Click"/>
+                                                <Button Content="Exporter CSV" Click="ExportOrdersCsv_Click"/>
+                                            </StackPanel>
+                                            <ListView x:Name="OrdersListView" Grid.Row="1"
+                                                      IsItemClickEnabled="True"
+                                                      ItemClick="Order_ItemClick"
+                                                      DisplayMemberPath="DisplayLabel"/>
+                                            <TextBlock x:Name="SelectedOrderDetailText" Grid.Row="2" Margin="0,8,0,0"
+                                                       TextWrapping="Wrap" FontSize="12"
+                                                       Text="Sélectionnez une commande pour afficher ses statuts indépendants."/>
+                                        </Grid>
+                                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Transitions indépendantes" FontSize="17" FontWeight="SemiBold"/>
+                                                <ComboBox x:Name="OrderNextStatusBox" Header="Statut commande" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Acceptée" Tag="accepted"/>
+                                                    <ComboBoxItem Content="En préparation" Tag="preparing"/>
+                                                    <ComboBoxItem Content="Prête à expédier" Tag="ready_for_dispatch"/>
+                                                    <ComboBoxItem Content="Terminée" Tag="completed"/>
+                                                    <ComboBoxItem Content="Annulée" Tag="cancelled"/>
+                                                    <ComboBoxItem Content="Refusée" Tag="rejected"/>
+                                                </ComboBox>
+                                                <TextBox x:Name="OrderTransitionNoteBox" Header="Note (facultatif)"/>
+                                                <Button Content="Appliquer statut commande" Click="TransitionOrder_Click" HorizontalAlignment="Stretch"/>
+
+                                                <ComboBox x:Name="DeliveryNextStatusBox" Header="Statut livraison" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Planifiée" Tag="scheduled"/>
+                                                    <ComboBoxItem Content="Assignée" Tag="assigned"/>
+                                                    <ComboBoxItem Content="Récupérée" Tag="picked_up"/>
+                                                    <ComboBoxItem Content="En transit" Tag="in_transit"/>
+                                                    <ComboBoxItem Content="En cours de livraison" Tag="out_for_delivery"/>
+                                                    <ComboBoxItem Content="Livrée" Tag="delivered"/>
+                                                    <ComboBoxItem Content="Échec livraison" Tag="delivery_failed"/>
+                                                    <ComboBoxItem Content="Retour en cours" Tag="return_in_progress"/>
+                                                    <ComboBoxItem Content="Retournée boutique" Tag="returned_to_store"/>
+                                                </ComboBox>
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="DeliveryCourierUidBox" Header="UID livreur"/>
+                                                    <TextBox x:Name="DeliveryCourierNameBox" Grid.Column="1" Header="Nom livreur"/>
+                                                </Grid>
+                                                <Button Content="Appliquer statut livraison" Click="TransitionDelivery_Click" HorizontalAlignment="Stretch"/>
+
+                                                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4"/>
+                                                <TextBlock Text="Tentative échouée" FontWeight="SemiBold"/>
+                                                <ComboBox x:Name="DeliveryAttemptOutcomeBox" Header="Résultat" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="attempt_failed" Tag="attempt_failed"/>
+                                                    <ComboBoxItem Content="failed" Tag="failed"/>
+                                                </ComboBox>
+                                                <TextBox x:Name="DeliveryAttemptReasonBox" Header="Motif (obligatoire)"/>
+                                                <Button Content="Enregistrer la tentative" Click="RecordDeliveryAttempt_Click" HorizontalAlignment="Stretch"/>
+
+                                                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4"/>
+                                                <TextBlock Text="Nouvelle commande" FontSize="17" FontWeight="SemiBold"/>
+                                                <ComboBox x:Name="OrderProductComboBox" Header="Article" DisplayMemberPath="DisplayLabel" HorizontalAlignment="Stretch"/>
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="OrderQuantityBox" Header="Quantité"/>
+                                                    <ComboBox x:Name="OrderFulfillmentBox" Grid.Column="1" Header="Mode" HorizontalAlignment="Stretch">
+                                                        <ComboBoxItem Content="Livraison" Tag="delivery"/>
+                                                        <ComboBoxItem Content="Retrait magasin" Tag="pickup"/>
+                                                    </ComboBox>
+                                                </Grid>
+                                                <TextBox x:Name="OrderCustomerNameBox" Header="Nom client"/>
+                                                <TextBox x:Name="OrderCustomerPhoneBox" Header="Téléphone"/>
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="OrderWilayaBox" Header="Wilaya"/>
+                                                    <TextBox x:Name="OrderCommuneBox" Grid.Column="1" Header="Commune"/>
+                                                </Grid>
+                                                <TextBox x:Name="OrderAddressBox" Header="Adresse"/>
+                                                <Button Content="Créer la commande" Click="CreateOrder_Click" HorizontalAlignment="Stretch"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="COD &amp; Rapprochements">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Encaisser un COD (sur commande sélectionnée)" FontSize="17" FontWeight="SemiBold"/>
+                                                <TextBox x:Name="CodAmountBox" Header="Montant encaissé (DZD)"/>
+                                                <TextBox x:Name="CodRecipientBox" Header="Nom du réceptionnaire"/>
+                                                <TextBox x:Name="CodOtpBox" Header="Code OTP de livraison"/>
+                                                <TextBox x:Name="CodSignatureDataUrlBox" Header="Signature PNG (data:image/png;base64,...)"
+                                                         PlaceholderText="data:image/png;base64,..."/>
+                                                <Button Content="Enregistrer l'encaissement COD" Click="RecordCodCollection_Click" HorizontalAlignment="Stretch"/>
+
+                                                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,6"/>
+                                                <TextBlock Text="Rapprochement livreur" FontSize="17" FontWeight="SemiBold"/>
+                                                <TextBox x:Name="ReconcileCourierUidBox" Header="UID livreur"/>
+                                                <TextBox x:Name="ReconcileCourierNameBox" Header="Nom livreur (facultatif)"/>
+                                                <TextBox x:Name="ReconcileHandedOverBox" Header="Montant remis (DZD)"/>
+                                                <TextBox x:Name="ReconcileJustificationBox" Header="Justification si écart"/>
+                                                <Button Content="Rapprocher le COD" Click="ReconcileCod_Click" HorizontalAlignment="Stretch"/>
+                                                <TextBlock x:Name="CodStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                        <Grid Grid.Column="1" RowSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Text="Encaissements COD" FontWeight="SemiBold"/>
+                                            <ListView x:Name="CodCollectionsListView" Grid.Row="1" DisplayMemberPath="DisplayLabel"/>
+                                            <TextBlock Text="Rapprochements effectués" Grid.Row="2" FontWeight="SemiBold"/>
+                                            <ListView x:Name="CodReconciliationsListView" Grid.Row="3" DisplayMemberPath="DisplayLabel"/>
+                                        </Grid>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Zones de livraison">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="380"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListView x:Name="DeliveryZonesListView"
+                                                  IsItemClickEnabled="True"
+                                                  ItemClick="DeliveryZone_ItemClick"
+                                                  DisplayMemberPath="DisplayLabel"/>
+                                        <StackPanel Grid.Column="1" Spacing="8">
+                                            <TextBlock Text="Ajouter / Modifier une zone" FontSize="17" FontWeight="SemiBold"/>
+                                            <TextBox x:Name="ZoneWilayaBox" Header="Wilaya"/>
+                                            <TextBox x:Name="ZoneCommuneBox" Header="Commune"/>
+                                            <TextBox x:Name="ZoneFeeBox" Header="Frais de livraison (DZD)"/>
+                                            <TextBox x:Name="ZoneMinOrderBox" Header="Commande minimum (DZD)"/>
+                                            <TextBox x:Name="ZoneFreeThresholdBox" Header="Gratuit à partir de (DZD, optionnel)"/>
+                                            <TextBox x:Name="ZoneDelayBox" Header="Délai estimé (ex. 24-48h)"/>
+                                            <CheckBox x:Name="ZoneActiveCheckBox" Content="Zone active" IsChecked="True"/>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button Content="Enregistrer" Click="SaveDeliveryZone_Click" HorizontalAlignment="Stretch"/>
+                                                <Button Grid.Column="1" Content="Nouveau" Click="ClearDeliveryZoneForm_Click" HorizontalAlignment="Stretch"/>
+                                            </Grid>
+                                            <TextBlock x:Name="ZoneStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </controls:PivotItem>
+                            </controls:Pivot>
                         </Grid>
 
                         <Grid x:Name="ReportsWorkspacePanel" Visibility="Collapsed">
@@ -454,117 +886,226 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <StackPanel Spacing="8" Margin="0,0,0,12">
-                                <TextBlock Text="Rapports, marges et clôtures"
-                                           FontSize="20" FontWeight="SemiBold"/>
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ReportFromBox" Header="Du (AAAA-MM-JJ)"/>
-                                    <TextBox x:Name="ReportToBox" Grid.Column="1" Header="Au (AAAA-MM-JJ)"/>
-                                    <Button Grid.Column="2" Content="Actualiser"
-                                            Click="RefreshReports_Click" VerticalAlignment="Bottom"/>
-                                    <Button Grid.Column="3" Content="Exporter ventes CSV"
-                                            Click="ExportSalesCsv_Click" VerticalAlignment="Bottom"/>
-                                </Grid>
-                                <TextBlock x:Name="ReportsStatusText"
-                                           Text="Les indicateurs sont calculés par le serveur Rust."
-                                           TextWrapping="Wrap" Opacity="0.75"/>
-                            </StackPanel>
-                            <Grid Grid.Row="1" ColumnSpacing="12">
+                            <Grid ColumnSpacing="8" Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.1*"/>
-                                    <ColumnDefinition Width="1.3*"/>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Sessions de caisse"
-                                                   FontSize="18" FontWeight="SemiBold"/>
-                                        <ListView x:Name="ReportSessionsListView"
-                                                  Height="220"
-                                                  IsItemClickEnabled="True"
-                                                  ItemClick="ReportSession_ItemClick"
-                                                  DisplayMemberPath="DisplayLabel"/>
-                                        <TextBlock Text="Rapport Z sélectionné"
-                                                   FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="ReportZText"
-                                                   Text="Sélectionnez une session pour afficher son rapport Z."
-                                                   TextWrapping="Wrap"/>
-                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,6"/>
-                                        <TextBlock Text="Marge commerciale"
-                                                   FontSize="18" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="MarginReportText"
-                                                   Text="Aucune donnée chargée."
-                                                   TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </ScrollViewer>
-                                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Analyse demande et rentabilité"
-                                                   FontSize="18" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="AnalyticsSummaryText"
-                                                   Text="Chargement des indicateurs…"
-                                                   TextWrapping="Wrap"/>
-                                        <TextBlock Text="Recommandations de réapprovisionnement"
-                                                   FontWeight="SemiBold"/>
-                                        <ListView x:Name="AnalyticsRecommendationsListView"
-                                                  Height="220"
-                                                  DisplayMemberPath="DisplayLabel"/>
-                                        <TextBlock Text="Meilleures lignes produits"
-                                                   FontWeight="SemiBold"/>
-                                        <ListView x:Name="AnalyticsRowsListView"
-                                                  Height="260"
-                                                  DisplayMemberPath="DisplayLabel"/>
-                                    </StackPanel>
-                                </ScrollViewer>
+                                <TextBox x:Name="ReportFromBox" PlaceholderText="De (YYYY-MM-DD)"/>
+                                <TextBox x:Name="ReportToBox" Grid.Column="1" PlaceholderText="À (YYYY-MM-DD)"/>
+                                <TextBox x:Name="ReportSessionIdBox" Grid.Column="2" PlaceholderText="ID session (facultatif)"/>
+                                <Button Grid.Column="3" Content="Actualiser" Click="RefreshReports_Click"/>
+                                <Button Grid.Column="4" Content="Exporter CSV" Click="ExportSalesCsv_Click"/>
                             </Grid>
-                            <TextBox x:Name="SalesCsvPreviewBox"
-                                     Grid.Row="1"
-                                     Visibility="Collapsed"
-                                     AcceptsReturn="True"
-                                     IsReadOnly="True"
-                                     TextWrapping="NoWrap"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                            <controls:Pivot Grid.Row="1">
+                                <controls:PivotItem Header="Marges">
+                                    <StackPanel Spacing="10" Padding="0,8,0,0">
+                                        <TextBlock x:Name="MarginReportSummaryText"
+                                                   FontFamily="Consolas"
+                                                   FontSize="13"
+                                                   TextWrapping="Wrap"
+                                                   Text="Chargez le rapport pour consulter le CA HT/TTC, la TVA, les retours et la marge."/>
+                                        <TextBlock x:Name="ReportsStatusText" Opacity="0.75" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </controls:PivotItem>
+                                <controls:PivotItem Header="Analytics &amp; Recommandations">
+                                    <Grid Padding="0,8,0,0" RowSpacing="8">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="180"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock x:Name="AnalyticsSummaryText" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <ListView x:Name="AnalyticsRowsListView" Grid.Row="1" DisplayMemberPath="DisplayLabel"/>
+                                        <TextBlock Text="Recommandations" Grid.Row="2" FontWeight="SemiBold"/>
+                                        <ListView x:Name="AnalyticsRecommendationsListView" Grid.Row="3" DisplayMemberPath="DisplayLabel"/>
+                                    </Grid>
+                                </controls:PivotItem>
+                                <controls:PivotItem Header="Audit magasin">
+                                    <Grid Padding="0,8,0,0" RowSpacing="8">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="StoreAuditActionFilterBox" PlaceholderText="Filtrer par action (ex. sale.finalized)"/>
+                                            <Button Grid.Column="1" Content="Filtrer" Click="RefreshReports_Click"/>
+                                            <Button Grid.Column="2" Content="Exporter CSV" Click="ExportStoreAuditCsv_Click"/>
+                                        </Grid>
+                                        <ListView x:Name="StoreAuditListView" Grid.Row="1" DisplayMemberPath="DisplayLabel"/>
+                                    </Grid>
+                                </controls:PivotItem>
+                            </controls:Pivot>
                         </Grid>
-
 
                         <Grid x:Name="SettingsWorkspacePanel" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Spacing="12" MaxWidth="780">
-                                    <TextBlock Text="Paramètres du magasin et fiscalité"
-                                               FontSize="22" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Ces valeurs sont enregistrées dans le Store Server local. Elles ne modifient pas les snapshots fiscaux des ventes déjà validées."
-                                               TextWrapping="Wrap" Opacity="0.7"/>
-                                    <TextBox x:Name="DefaultTaxBpsBox"
-                                             Header="TVA par défaut (points de base)"
-                                             PlaceholderText="1900 = 19 %, 900 = 9 %, 0 = exonération"/>
-                                    <TextBox x:Name="StoreAddressBox" Header="Adresse du magasin"/>
-                                    <TextBox x:Name="StorePhoneBox" Header="Téléphone"/>
-                                    <TextBox x:Name="StoreNifBox" Header="NIF"/>
-                                    <TextBox x:Name="StoreRcBox" Header="Registre du commerce (RC)"/>
-                                    <TextBox x:Name="StoreNisBox" Header="NIS"/>
-                                    <TextBox x:Name="StoreArtBox" Header="Article d'imposition (ART)"/>
-                                    <TextBox x:Name="ReceiptHeaderBox" Header="En-tête de ticket"
-                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"/>
-                                    <TextBox x:Name="ReceiptFooterBox" Header="Pied de ticket"
-                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70"/>
-                                    <Button Content="Charger les paramètres"
-                                            Click="RefreshSettings_Click"/>
-                                    <Button x:Name="SaveSettingsButton" Content="Enregistrer les paramètres"
-                                            Click="SaveSettings_Click"/>
-                                    <TextBlock x:Name="SettingsStatusText"
-                                               Text="La modification exige store.manage."
-                                               TextWrapping="Wrap" Opacity="0.75"/>
-                                </StackPanel>
-                            </ScrollViewer>
+                            <controls:Pivot>
+                                <controls:PivotItem Header="Boutique &amp; Ticket">
+                                    <ScrollViewer Padding="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Spacing="8" MaxWidth="620">
+                                            <TextBox x:Name="SettingReceiptHeaderBox" Header="En-tête du ticket"/>
+                                            <TextBox x:Name="SettingReceiptFooterBox" Header="Pied de page du ticket"/>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="SettingNifBox" Header="NIF"/>
+                                                <TextBox x:Name="SettingRcBox" Grid.Column="1" Header="RC"/>
+                                            </Grid>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="SettingNisBox" Header="NIS"/>
+                                                <TextBox x:Name="SettingArtBox" Grid.Column="1" Header="ART"/>
+                                            </Grid>
+                                            <TextBox x:Name="SettingPhoneBox" Header="Téléphone"/>
+                                            <TextBox x:Name="SettingAddressBox" Header="Adresse"/>
+                                            <TextBox x:Name="SettingDefaultTaxBox" Header="TVA par défaut (points de base, ex. 1900)"/>
+                                            <TextBlock Text="Note TVA : ce poste configure le taux par défaut du magasin et les taux individuels par article dans le Catalogue. La hiérarchie par catégorie (global → catégorie → article) est actuellement disponible uniquement sur le Web/Supabase."
+                                                       FontSize="12" Opacity="0.7" TextWrapping="Wrap"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Content="Enregistrer les paramètres" Click="SaveStoreSettings_Click"/>
+                                                <Button Content="Actualiser" Click="RefreshSettings_Click"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="SettingsStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Caisses">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="340"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ListView x:Name="RegistersListView" DisplayMemberPath="DisplayLabel"/>
+                                        <StackPanel Grid.Column="1" Spacing="8">
+                                            <TextBlock Text="Ajouter une caisse" FontSize="17" FontWeight="SemiBold"/>
+                                            <TextBox x:Name="NewRegisterNameBox" Header="Nom de la caisse"/>
+                                            <CheckBox x:Name="NewRegisterDefaultCheckBox" Content="Définir comme caisse principale"/>
+                                            <Button Content="Créer la caisse" Click="CreateRegister_Click" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Équipe &amp; Audit">
+                                    <Grid Padding="0,8,0,0" ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="380"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid RowSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="180"/>
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Text="Utilisateurs locaux" FontWeight="SemiBold"/>
+                                            <ListView x:Name="UsersListView" Grid.Row="1"
+                                                      IsItemClickEnabled="True"
+                                                      ItemClick="User_ItemClick"
+                                                      DisplayMemberPath="DisplayLabel"/>
+                                            <TextBlock Text="Audit authentification" Grid.Row="2" FontWeight="SemiBold"/>
+                                            <ListView x:Name="AuthAuditListView" Grid.Row="3" DisplayMemberPath="DisplayLabel"/>
+                                        </Grid>
+                                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="Actions sur le compte sélectionné" FontWeight="SemiBold"/>
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Content="Activer" Click="ActivateSelectedUser_Click" HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="1" Content="Suspendre" Click="SuspendSelectedUser_Click" HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="2" Content="Désactiver" Click="DisableSelectedUser_Click" HorizontalAlignment="Stretch"/>
+                                                </Grid>
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Content="Révoquer sessions" Click="RevokeSelectedUserSessions_Click" HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="1" Content="Réinitialiser MDP" Click="ResetSelectedUserPassword_Click" HorizontalAlignment="Stretch"/>
+                                                </Grid>
+                                                <TextBlock x:Name="UsersStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+
+                                                <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,6"/>
+                                                <TextBlock Text="Créer un utilisateur" FontSize="17" FontWeight="SemiBold"/>
+                                                <TextBox x:Name="NewUserUsernameBox" Header="Identifiant"/>
+                                                <TextBox x:Name="NewUserDisplayNameBox" Header="Nom complet"/>
+                                                <PasswordBox x:Name="NewUserPasswordBox" Header="Mot de passe (12 car. min.)"/>
+                                                <ComboBox x:Name="NewUserRoleBox" Header="Rôle" HorizontalAlignment="Stretch">
+                                                    <ComboBoxItem Content="Owner" Tag="owner"/>
+                                                    <ComboBoxItem Content="Admin" Tag="admin"/>
+                                                    <ComboBoxItem Content="Manager" Tag="manager"/>
+                                                    <ComboBoxItem Content="Caissier" Tag="cashier"/>
+                                                    <ComboBoxItem Content="Livreur" Tag="courier"/>
+                                                </ComboBox>
+                                                <CheckBox x:Name="NewUserMustChangePasswordCheckBox"
+                                                          Content="Exiger changement de mot de passe" IsChecked="True"/>
+                                                <Button Content="Créer le compte" Click="CreateLocalUser_Click" HorizontalAlignment="Stretch"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Imprimante ESC/POS">
+                                    <StackPanel Spacing="8" Padding="0,8,0,0" MaxWidth="520">
+                                        <ComboBox x:Name="PrinterKindBox" Header="Type de connexion" HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Réseau TCP/IP (port 9100)" Tag="tcp"/>
+                                            <ComboBoxItem Content="Spouleur Windows" Tag="windows_spooler"/>
+                                        </ComboBox>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="120"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="PrinterHostBox" Header="Adresse IP / Hôte (TCP)" PlaceholderText="192.168.1.50"/>
+                                            <TextBox x:Name="PrinterPortBox" Grid.Column="1" Header="Port" PlaceholderText="9100"/>
+                                        </Grid>
+                                        <TextBox x:Name="PrinterSpoolerNameBox" Header="Nom de l'imprimante Windows (Spouleur)"/>
+                                        <TextBox x:Name="PrinterPaperWidthBox" Header="Largeur caractères (défaut 42)"/>
+                                        <CheckBox x:Name="PrinterOpenDrawerCheckBox" Content="Impulsion ouverture tiroir-caisse"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Enregistrer les préférences" Click="SavePrinterPreferences_Click"/>
+                                            <Button Content="Imprimer un ticket de test" Click="TestPrint_Click"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="PrinterStatusText" TextWrapping="Wrap" Opacity="0.8"/>
+                                    </StackPanel>
+                                </controls:PivotItem>
+
+                                <controls:PivotItem Header="Sauvegarde">
+                                    <StackPanel Spacing="10" Padding="0,8,0,0" MaxWidth="620">
+                                        <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                                                   Text="Exporte, vérifie et restaure l'enveloppe JSON gérée par le serveur local Rust. Les exports sont enregistrés dans Documents\FORSLOG-POS\backups."/>
+                                        <TextBox x:Name="BackupFilePathBox" Header="Chemin du fichier de sauvegarde JSON"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Content="Exporter sauvegarde" Click="ExportBackup_Click"/>
+                                            <Button Content="Vérifier" Click="VerifyBackup_Click"/>
+                                            <Button Content="Restaurer" Click="RestoreBackup_Click"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="BackupStatusText" TextWrapping="Wrap" Opacity="0.85"/>
+                                    </StackPanel>
+                                </controls:PivotItem>
+                            </controls:Pivot>
                         </Grid>
-            </Grid>
-            </Border>
+                    </Grid>
+                </Border>
             </Grid>
         </controls:NavigationView>
         </Grid>

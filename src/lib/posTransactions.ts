@@ -89,6 +89,8 @@ export async function finalizeSaleTransaction(input: {
   discountMinor: number;
   paymentMethod: 'cash' | 'card' | 'mixed';
   amountTenderedMinor: number;
+  cashAmountMinor?: number;
+  cardAmountMinor?: number;
   customerName?: string;
   idempotencyKey: string;
   draftId?: string;
@@ -97,6 +99,20 @@ export async function finalizeSaleTransaction(input: {
   if (!input.items.length) throw new Error('Le panier est vide.');
   if (Boolean(input.draftId) !== Number.isInteger(input.draftVersion)) {
     throw new Error('Version du ticket brouillon invalide.');
+  }
+  const hasMixedSplit =
+    input.paymentMethod === 'mixed' &&
+    input.cashAmountMinor !== undefined &&
+    input.cardAmountMinor !== undefined;
+  if (hasMixedSplit) {
+    if (
+      !Number.isInteger(input.cashAmountMinor) ||
+      !Number.isInteger(input.cardAmountMinor) ||
+      (input.cashAmountMinor as number) < 0 ||
+      (input.cardAmountMinor as number) < 0
+    ) {
+      throw new Error('La ventilation espèces / carte du paiement mixte est invalide.');
+    }
   }
   const { data, error } = await rpc.rpc('pos_finalize_sale', {
     p_request: {
@@ -110,6 +126,12 @@ export async function finalizeSaleTransaction(input: {
       payment_method: input.paymentMethod,
       discount_minor: input.discountMinor,
       amount_tendered_minor: input.amountTenderedMinor,
+      ...(hasMixedSplit
+        ? {
+            cash_amount_minor: input.cashAmountMinor,
+            card_amount_minor: input.cardAmountMinor,
+          }
+        : {}),
       customer_name: input.customerName || '',
       items: input.items.map(({ product, quantity }) => ({
         product_id: product.id,
@@ -152,6 +174,8 @@ export async function finalizeSaleTransaction(input: {
       tax_minor: persisted.tax_minor,
       total_minor: persisted.total_minor,
       amount_tendered_minor: snapshot.amount_tendered_minor ?? persisted.total_minor,
+      cash_amount_minor: snapshot.cash_amount_minor,
+      card_amount_minor: snapshot.card_amount_minor,
       change_due_minor: snapshot.change_due_minor ?? 0,
       payment_method: snapshot.payment_method ?? input.paymentMethod,
       finalized_at: persisted.finalized_at ?? persisted.created_at,
@@ -174,6 +198,13 @@ export async function finalizeSaleTransaction(input: {
   if (!lines.length) throw new Error('La vente a été enregistrée, mais les lignes du ticket sont absentes de la réponse.');
   const totalMinor = requiredNumber(row, 'total_minor');
   const amountTenderedMinor = requiredNumber(row, 'amount_tendered_minor');
+  const rawCash = row.cash_amount_minor ?? (hasMixedSplit ? input.cashAmountMinor : undefined);
+  const rawCard = row.card_amount_minor ?? (hasMixedSplit ? input.cardAmountMinor : undefined);
+  const cashAmountMinor = rawCash !== undefined && Number.isInteger(Number(rawCash)) ? Number(rawCash) : undefined;
+  const cardAmountMinor = rawCard !== undefined && Number.isInteger(Number(rawCard)) ? Number(rawCard) : undefined;
+  const effectiveMethod = row.payment_method === 'card' || row.payment_method === 'mixed' || row.payment_method === 'cash'
+    ? row.payment_method
+    : input.paymentMethod;
   return {
     id: requiredString(row, 'sale_id'),
     receiptNumber: requiredString(row, 'sale_number'),
@@ -185,8 +216,11 @@ export async function finalizeSaleTransaction(input: {
     cashierName: input.cashierName,
     customerName: input.customerName,
     currency: 'DZD',
-    paymentMethod: input.paymentMethod,
+    paymentMethod: effectiveMethod,
     amountTenderedMinor,
+    ...(effectiveMethod === 'mixed' && cashAmountMinor !== undefined && cardAmountMinor !== undefined
+      ? { cashAmountMinor, cardAmountMinor }
+      : {}),
     changeDueMinor: requiredNumber(row, 'change_due_minor'),
     subtotalMinor: requiredNumber(row, 'subtotal_minor'),
     discountMinor: requiredNumber(row, 'discount_minor'),

@@ -254,6 +254,35 @@ export interface SalesMarginReport {
     cardMinor: number;
     mixedMinor: number;
   };
+  unreconciledMixedCount: number;
+}
+
+export interface MixedPaymentSplit {
+  reconciled: boolean;
+  cashMinor: number;
+  cardMinor: number;
+}
+
+export function resolveMixedPaymentSplit(
+  sale: Pick<Sale, 'paymentMethod' | 'totalMinor' | 'cashAmountMinor' | 'cardAmountMinor'>,
+): MixedPaymentSplit {
+  if (sale.paymentMethod !== 'mixed') {
+    return { reconciled: false, cashMinor: 0, cardMinor: 0 };
+  }
+  const cash = sale.cashAmountMinor;
+  const card = sale.cardAmountMinor;
+  if (
+    typeof cash === 'number' &&
+    typeof card === 'number' &&
+    Number.isInteger(cash) &&
+    Number.isInteger(card) &&
+    cash >= 0 &&
+    card >= 0 &&
+    cash + card === sale.totalMinor
+  ) {
+    return { reconciled: true, cashMinor: cash, cardMinor: card };
+  }
+  return { reconciled: false, cashMinor: 0, cardMinor: 0 };
 }
 
 export function computeSalesMarginReport(sales: Sale[], products: Product[]): SalesMarginReport {
@@ -265,13 +294,25 @@ export function computeSalesMarginReport(sales: Sale[], products: Product[]): Sa
   let cashMinor = 0;
   let cardMinor = 0;
   let mixedMinor = 0;
+  let unreconciledMixedCount = 0;
 
   for (const sale of sales) {
     revenueTtcMinor += sale.totalMinor;
     vatMinor += sale.taxMinor;
-    if (sale.paymentMethod === 'cash') cashMinor += sale.totalMinor;
-    else if (sale.paymentMethod === 'card') cardMinor += sale.totalMinor;
-    else mixedMinor += sale.totalMinor;
+    if (sale.paymentMethod === 'cash') {
+      cashMinor += sale.totalMinor;
+    } else if (sale.paymentMethod === 'card') {
+      cardMinor += sale.totalMinor;
+    } else {
+      const split = resolveMixedPaymentSplit(sale);
+      if (split.reconciled) {
+        cashMinor += split.cashMinor;
+        cardMinor += split.cardMinor;
+      } else {
+        mixedMinor += sale.totalMinor;
+        unreconciledMixedCount += 1;
+      }
+    }
 
     for (const line of sale.lines) {
       const unitCost = costMap.get(line.productId);
@@ -305,6 +346,7 @@ export function computeSalesMarginReport(sales: Sale[], products: Product[]): Sa
       cardMinor,
       mixedMinor,
     },
+    unreconciledMixedCount,
   };
 }
 
@@ -341,6 +383,10 @@ export interface SessionZReport {
   cashSalesMinor: number;
   cardSalesMinor: number;
   mixedSalesMinor: number;
+  mixedCashPartMinor: number;
+  mixedCardPartMinor: number;
+  mixedCount: number;
+  unreconciledMixedCount: number;
   expectedCashMinor: number;
   countedCashMinor?: number;
   varianceMinor: number;
@@ -366,14 +412,32 @@ export function computeSessionZReport(
   let cashSalesMinor = 0;
   let cardSalesMinor = 0;
   let mixedSalesMinor = 0;
+  let mixedCashPartMinor = 0;
+  let mixedCardPartMinor = 0;
+  let mixedCount = 0;
+  let unreconciledMixedCount = 0;
 
   for (const s of sessionSales) {
     grossTtcMinor += s.totalMinor;
     discountMinor += s.discountMinor;
     vatMinor += s.taxMinor;
-    if (s.paymentMethod === 'cash') cashSalesMinor += s.totalMinor;
-    else if (s.paymentMethod === 'card') cardSalesMinor += s.totalMinor;
-    else mixedSalesMinor += s.totalMinor;
+    if (s.paymentMethod === 'cash') {
+      cashSalesMinor += s.totalMinor;
+    } else if (s.paymentMethod === 'card') {
+      cardSalesMinor += s.totalMinor;
+    } else {
+      mixedCount += 1;
+      const split = resolveMixedPaymentSplit(s);
+      if (split.reconciled) {
+        cashSalesMinor += split.cashMinor;
+        cardSalesMinor += split.cardMinor;
+        mixedCashPartMinor += split.cashMinor;
+        mixedCardPartMinor += split.cardMinor;
+      } else {
+        mixedSalesMinor += s.totalMinor;
+        unreconciledMixedCount += 1;
+      }
+    }
   }
 
   const netHtMinor = Math.max(0, grossTtcMinor - vatMinor);
@@ -397,6 +461,10 @@ export function computeSessionZReport(
     cashSalesMinor,
     cardSalesMinor,
     mixedSalesMinor,
+    mixedCashPartMinor,
+    mixedCardPartMinor,
+    mixedCount,
+    unreconciledMixedCount,
     expectedCashMinor,
     countedCashMinor: session.closingCashMinor,
     varianceMinor,

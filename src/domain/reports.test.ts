@@ -141,3 +141,63 @@ test('dashboard product analytics separates available stock, active orders and d
   assert.equal(row.totalOrderFrequency, 3);
   assert.equal(row.costDataComplete, true);
 });
+
+test('mixed payment split reconciles cash and card totals accurately in margin and Z reports', async () => {
+  const { computeSessionZReport, resolveMixedPaymentSplit } = await import('./reports.ts');
+  const product = { id: 'product-1', costPriceMinor: 4_000 } as Product;
+  const reconciledMixed = {
+    ...makeSale(product.id, 10_000, 1_597),
+    id: 'sale-mixed-ok',
+    paymentMethod: 'mixed' as const,
+    cashAmountMinor: 3_500,
+    cardAmountMinor: 6_500,
+  };
+  const legacyMixed = {
+    ...makeSale(product.id, 5_000, 798),
+    id: 'sale-mixed-legacy',
+    paymentMethod: 'mixed' as const,
+  };
+  const invalidMixed = {
+    ...makeSale(product.id, 4_000, 639),
+    id: 'sale-mixed-bad',
+    paymentMethod: 'mixed' as const,
+    cashAmountMinor: 1_000,
+    cardAmountMinor: 2_000,
+  };
+
+  assert.deepEqual(resolveMixedPaymentSplit(reconciledMixed), {
+    reconciled: true,
+    cashMinor: 3_500,
+    cardMinor: 6_500,
+  });
+  assert.equal(resolveMixedPaymentSplit(legacyMixed).reconciled, false);
+  assert.equal(resolveMixedPaymentSplit(invalidMixed).reconciled, false);
+
+  const margin = computeSalesMarginReport([reconciledMixed, legacyMixed, invalidMixed], [product]);
+  assert.equal(margin.byMethod.cashMinor, 3_500);
+  assert.equal(margin.byMethod.cardMinor, 6_500);
+  assert.equal(margin.byMethod.mixedMinor, 9_000);
+  assert.equal(margin.unreconciledMixedCount, 2);
+
+  const z = computeSessionZReport(
+    {
+      id: 'session-1',
+      registerId: 'reg-1',
+      openedByName: 'Ali',
+      openedAt: '2026-12-19T08:00:00.000Z',
+      status: 'open',
+      openingCashMinor: 10_000,
+    },
+    [reconciledMixed, legacyMixed],
+  );
+  assert.equal(z.cashSalesMinor, 3_500);
+  assert.equal(z.cardSalesMinor, 6_500);
+  assert.equal(z.mixedCashPartMinor, 3_500);
+  assert.equal(z.mixedCardPartMinor, 6_500);
+  assert.equal(z.mixedSalesMinor, 5_000);
+  assert.equal(z.mixedCount, 2);
+  assert.equal(z.unreconciledMixedCount, 1);
+  assert.equal(z.expectedCashMinor, 13_500);
+  assert.equal(z.cashSalesMinor + z.cardSalesMinor + z.mixedSalesMinor, z.grossTtcMinor);
+});
+

@@ -2,6 +2,8 @@ using System.Net;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Text.Json;
 using ForslogPOS.Desktop.Api;
 using ForslogPOS.Desktop.Services;
@@ -23,25 +25,22 @@ public sealed partial class MainWindow : Window
     private RegisterOverviewReply? _registerOverview;
     private RegisterSessionDto? _openRegisterSession;
     private readonly ObservableCollection<PosProductListItem> _posProducts = new();
+    private readonly List<ProductWithStockDto> _allPosProducts = [];
+    private readonly ObservableCollection<string> _posCategories = new();
     private readonly ObservableCollection<PosProductListItem> _catalogProducts = new();
     private readonly ObservableCollection<PosCartLine> _posCart = new();
     private readonly ObservableCollection<TicketDraftOption> _ticketDrafts = new();
     private readonly ObservableCollection<StockBalanceListItem> _stockBalances = new();
+    private readonly ObservableCollection<StockMovementListItem> _stockMovements = new();
     private readonly ObservableCollection<StockCountOption> _stockCounts = new();
-    private readonly ObservableCollection<SupplierListItem> _suppliers = new();
-    private readonly ObservableCollection<PurchaseOrderListItem> _purchaseOrders = new();
-    private readonly ObservableCollection<PurchaseProductOption> _purchaseProducts = new();
-    private readonly ObservableCollection<PurchaseOrderLineOption> _receiptLines = new();
-    private readonly ObservableCollection<ReportSessionListItem> _reportSessions = new();
-    private readonly ObservableCollection<AnalyticsRowListItem> _analyticsRows = new();
-    private readonly ObservableCollection<AnalyticsRecommendationListItem> _analyticsRecommendations = new();
-    private SupplierDto? _selectedSupplier;
-    private PurchaseOrderDto? _selectedPurchaseOrder;
+    private readonly ObservableCollection<StockCountLineListItem> _stockCountLines = new();
     private ProductWithStockDto? _selectedCatalogProduct;
     private StockBalanceDto? _selectedStockProduct;
     private StockSnapshotDto? _stockSnapshot;
+    private SaleDto? _lastCompletedSale;
     private bool _isLoadingCatalog;
     private bool _isLoadingStock;
+    private bool _suppressPosFilter;
     private string? _currentDraftId;
     private long _currentDraftRevision;
     private string? _pendingSaleSignature;
@@ -59,19 +58,19 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
         ProductListView.ItemsSource = _posProducts;
+        PosCategoryFilterBox.ItemsSource = _posCategories;
         CartListView.ItemsSource = _posCart;
         TicketDraftComboBox.ItemsSource = _ticketDrafts;
         CatalogListView.ItemsSource = _catalogProducts;
         StockBalanceListView.ItemsSource = _stockBalances;
+        StockMovementsListView.ItemsSource = _stockMovements;
         StockCountComboBox.ItemsSource = _stockCounts;
-        SupplierListView.ItemsSource = _suppliers;
-        PurchaseSupplierComboBox.ItemsSource = _suppliers;
-        PurchaseProductComboBox.ItemsSource = _purchaseProducts;
-        PurchaseOrderListView.ItemsSource = _purchaseOrders;
-        PurchaseReceiptLineComboBox.ItemsSource = _receiptLines;
-        ReportSessionsListView.ItemsSource = _reportSessions;
-        AnalyticsRowsListView.ItemsSource = _analyticsRows;
-        AnalyticsRecommendationsListView.ItemsSource = _analyticsRecommendations;
+        StockCountLinesListView.ItemsSource = _stockCountLines;
+        InitializePurchasingCollections();
+        InitializePosExtendedCollections();
+        InitializeOrdersCollections();
+        InitializeReportsCollections();
+        InitializeSettingsCollections();
         PaymentMethodBox.SelectedIndex = 0;
         DiscountBox.IsEnabled = false;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
@@ -824,6 +823,33 @@ public sealed partial class MainWindow : Window
         _sessionToken = null;
         _actor = null;
         _activeStoreAccess = null;
+        _activeStoreId = null;
+        _registerOverview = null;
+        _openRegisterSession = null;
+        _lastCompletedSale = null;
+        _currentDraftId = null;
+        _currentDraftRevision = 0;
+        _pendingSaleSignature = null;
+        _pendingSaleIdempotencyKey = null;
+        _allPosProducts.Clear();
+        _posProducts.Clear();
+        _posCategories.Clear();
+        _posCart.Clear();
+        _ticketDrafts.Clear();
+        _catalogProducts.Clear();
+        _stockBalances.Clear();
+        _stockMovements.Clear();
+        _stockCounts.Clear();
+        _stockCountLines.Clear();
+        StockSearchBox.Text = string.Empty;
+        _selectedCatalogProduct = null;
+        _selectedStockProduct = null;
+        _stockSnapshot = null;
+        ResetPurchasingState();
+        ResetPosExtendedState();
+        ResetOrdersState();
+        ResetReportsState();
+        ResetSettingsState();
         ActorSummaryText.Text = "Session non ouverte";
         WorkspaceRoot.Visibility = Visibility.Collapsed;
         AuthOverlay.Visibility = Visibility.Visible;
@@ -953,14 +979,16 @@ public sealed partial class MainWindow : Window
         var isPos = key == "pos";
         var isCatalog = key == "catalog";
         var isStock = key == "stock";
+        var isOrders = key == "orders";
         var isReports = key == "reports";
         var isSettings = key == "settings";
         PosWorkspacePanel.Visibility = isPos ? Visibility.Visible : Visibility.Collapsed;
         CatalogWorkspacePanel.Visibility = isCatalog ? Visibility.Visible : Visibility.Collapsed;
         StockWorkspacePanel.Visibility = isStock ? Visibility.Visible : Visibility.Collapsed;
+        OrdersWorkspacePanel.Visibility = isOrders ? Visibility.Visible : Visibility.Collapsed;
         ReportsWorkspacePanel.Visibility = isReports ? Visibility.Visible : Visibility.Collapsed;
         SettingsWorkspacePanel.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
-        OverviewContent.Visibility = isPos || isCatalog || isStock || isReports || isSettings
+        OverviewContent.Visibility = isPos || isCatalog || isStock || isOrders || isReports || isSettings
             ? Visibility.Collapsed : Visibility.Visible;
 
         if (isPos)
@@ -975,6 +1003,10 @@ public sealed partial class MainWindow : Window
         {
             await LoadStockWorkspaceAsync();
         }
+        else if (isOrders)
+        {
+            await LoadOrdersWorkspaceAsync();
+        }
         else if (isReports)
         {
             await LoadReportsWorkspaceAsync();
@@ -982,6 +1014,33 @@ public sealed partial class MainWindow : Window
         else if (isSettings)
         {
             await LoadSettingsWorkspaceAsync();
+        }
+    }
+
+    private void Workspace_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (PosWorkspacePanel.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        if (e.Key == Windows.System.VirtualKey.F2)
+        {
+            e.Handled = true;
+            Checkout_Click(sender, new RoutedEventArgs());
+        }
+        else if (e.Key == Windows.System.VirtualKey.Escape &&
+                 Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) == ProductSearchBox)
+        {
+            ProductSearchBox.Text = string.Empty;
+            ApplyPosProductFilter();
+            e.Handled = true;
+        }
+        else if (e.Key == (Windows.System.VirtualKey)191 &&
+                 Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox and not PasswordBox)
+        {
+            ProductSearchBox.Focus(FocusState.Programmatic);
+            e.Handled = true;
         }
     }
 
@@ -1026,6 +1085,7 @@ public sealed partial class MainWindow : Window
             ReplaceTicketDrafts(await draftsTask ?? []);
             UpdateRegisterStatus();
             RefreshCartSummary();
+            await LoadPosExtendedDataAsync();
         }
         catch (Exception exception)
         {
@@ -1040,10 +1100,83 @@ public sealed partial class MainWindow : Window
 
     private void ReplaceProducts(IEnumerable<ProductWithStockDto> products)
     {
+        _allPosProducts.Clear();
+        _allPosProducts.AddRange(products.Where(product => product.IsActive));
+
+        var previousCategory = PosCategoryFilterBox.SelectedItem as string;
+        _suppressPosFilter = true;
+        try
+        {
+            _posCategories.Clear();
+            _posCategories.Add("Toutes catégories");
+            foreach (var category in _allPosProducts
+                         .Select(p => p.Category?.Trim())
+                         .Where(c => !string.IsNullOrWhiteSpace(c))
+                         .Distinct(StringComparer.CurrentCultureIgnoreCase)
+                         .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase))
+            {
+                _posCategories.Add(category!);
+            }
+
+            if (!string.IsNullOrWhiteSpace(previousCategory) && _posCategories.Contains(previousCategory))
+            {
+                PosCategoryFilterBox.SelectedItem = previousCategory;
+            }
+            else
+            {
+                PosCategoryFilterBox.SelectedIndex = 0;
+            }
+        }
+        finally
+        {
+            _suppressPosFilter = false;
+        }
+
+        ApplyPosProductFilter();
+    }
+
+    private void ApplyPosProductFilter()
+    {
+        var term = ProductSearchBox.Text.Trim();
+        var selectedCategory = PosCategoryFilterBox.SelectedItem as string;
+        var filterCategory = !string.IsNullOrWhiteSpace(selectedCategory) &&
+                             selectedCategory != "Toutes catégories";
+
+        IEnumerable<ProductWithStockDto> query = _allPosProducts;
+        if (filterCategory)
+        {
+            query = query.Where(p => string.Equals(p.Category?.Trim(), selectedCategory, StringComparison.CurrentCultureIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            query = query.Where(p =>
+                p.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(p.NameAr) && p.NameAr.Contains(term, StringComparison.CurrentCultureIgnoreCase)) ||
+                p.Sku.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                p.Barcode.Contains(term, StringComparison.CurrentCultureIgnoreCase));
+        }
+
         _posProducts.Clear();
-        foreach (var product in products.Where(product => product.IsActive))
+        foreach (var product in query.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             _posProducts.Add(new PosProductListItem(product));
+        }
+    }
+
+    private void ProductSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_suppressPosFilter)
+        {
+            ApplyPosProductFilter();
+        }
+    }
+
+    private void PosCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressPosFilter)
+        {
+            ApplyPosProductFilter();
         }
     }
 
@@ -1255,6 +1388,54 @@ public sealed partial class MainWindow : Window
         RefreshCartSummary();
     }
 
+    private void DecreaseCartLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (CartListView.SelectedItem is not PosCartLine selected)
+        {
+            SaleResultText.Text = "Sélectionnez une ligne du ticket.";
+            return;
+        }
+
+        if (selected.Quantity <= 1)
+        {
+            _posCart.Remove(selected);
+        }
+        else
+        {
+            selected.Quantity -= 1;
+        }
+
+        _pendingSaleSignature = null;
+        RefreshCartSummary();
+    }
+
+    private void IncreaseCartLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (CartListView.SelectedItem is not PosCartLine selected)
+        {
+            SaleResultText.Text = "Sélectionnez une ligne du ticket.";
+            return;
+        }
+
+        selected.Quantity += 1;
+        _pendingSaleSignature = null;
+        RefreshCartSummary();
+    }
+
+    private void ClearCart_Click(object sender, RoutedEventArgs e)
+    {
+        _posCart.Clear();
+        _currentDraftId = null;
+        _currentDraftRevision = 0;
+        _pendingSaleSignature = null;
+        _pendingSaleIdempotencyKey = null;
+        DiscountBox.Text = string.Empty;
+        TenderedBox.Text = string.Empty;
+        CustomerNameBox.Text = string.Empty;
+        RefreshCartSummary();
+        SaleResultText.Text = "Ticket vidé.";
+    }
+
     private void RemoveCartLine_Click(object sender, RoutedEventArgs e)
     {
         if (CartListView.SelectedItem is not PosCartLine selected)
@@ -1275,27 +1456,68 @@ public sealed partial class MainWindow : Window
 
     private void PaymentMethod_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        var method = (PaymentMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "cash";
+        MixedPaymentNoticeText.Visibility = method == "mixed" ? Visibility.Visible : Visibility.Collapsed;
         RefreshCartSummary();
     }
 
     private void RefreshCartSummary()
     {
         var itemCount = _posCart.Sum(line => line.Quantity);
-        var subtotal = _posCart.Sum(line => checked(line.Product.UnitPriceMinor * line.Quantity));
+        var subtotal = _posCart.Sum(line => checked((long)Math.Round(line.Product.UnitPriceMinor * line.Quantity, 0, MidpointRounding.AwayFromZero)));
         var discount = 0L;
         if (_canApplyDiscount && !string.IsNullOrWhiteSpace(DiscountBox.Text))
         {
             if (!TryParseDzdToMinor(DiscountBox.Text, out discount))
             {
-                CartSummaryText.Text = $"{itemCount} article(s) · Remise invalide";
+                CartSummaryText.Text = $"{itemCount:0.###} article(s) · Remise invalide";
                 CartTotalText.Text = "Vérifiez la remise saisie.";
+                CartTaxBreakdownText.Text = "Net HT : — · TVA incluse : — · Rendu : —";
                 return;
             }
         }
 
-        var total = subtotal - discount;
-        CartSummaryText.Text = $"{itemCount} article(s) · Sous-total estimé : {FormatMoney(subtotal)}";
-        CartTotalText.Text = $"Total provisoire : {FormatMoney(total)}";
+        var clampedDiscount = Math.Clamp(discount, 0L, Math.Max(0L, subtotal));
+        var total = Math.Max(0L, subtotal - clampedDiscount);
+
+        // Inclusive VAT breakdown with proportional discount allocation per line (integer minor units).
+        long totalVat = 0;
+        long remainingDiscount = clampedDiscount;
+        for (var i = 0; i < _posCart.Count; i++)
+        {
+            var line = _posCart[i];
+            var lineGross = (long)Math.Round(line.Product.UnitPriceMinor * line.Quantity, 0, MidpointRounding.AwayFromZero);
+            long lineDiscount = 0;
+            if (subtotal > 0 && clampedDiscount > 0)
+            {
+                lineDiscount = i == _posCart.Count - 1
+                    ? remainingDiscount
+                    : (long)Math.Round((decimal)clampedDiscount * lineGross / subtotal, 0, MidpointRounding.AwayFromZero);
+                lineDiscount = Math.Clamp(lineDiscount, 0L, Math.Min(lineGross, remainingDiscount));
+                remainingDiscount -= lineDiscount;
+            }
+
+            var netLineGross = lineGross - lineDiscount;
+            var taxBps = Math.Max(0L, line.Product.TaxBps);
+            if (taxBps > 0 && netLineGross > 0)
+            {
+                var lineHt = (long)Math.Round((decimal)netLineGross * 10000m / (10000m + taxBps), 0, MidpointRounding.AwayFromZero);
+                totalVat += netLineGross - lineHt;
+            }
+        }
+
+        var netHt = Math.Max(0L, total - totalVat);
+        var changeDue = 0L;
+        var method = (PaymentMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "cash";
+        if (method == "cash" && !string.IsNullOrWhiteSpace(TenderedBox.Text) &&
+            TryParseDzdToMinor(TenderedBox.Text, out var tendered) && tendered > total)
+        {
+            changeDue = tendered - total;
+        }
+
+        CartSummaryText.Text = $"{itemCount:0.###} article(s) · Sous-total estimé : {FormatMoney(subtotal)}";
+        CartTaxBreakdownText.Text = $"Net HT : {FormatMoney(netHt)} · TVA incluse : {FormatMoney(totalVat)} · Rendu : {FormatMoney(changeDue)}";
+        CartTotalText.Text = $"Total estimé : {FormatMoney(total)}";
     }
 
     private async void Checkout_Click(object sender, RoutedEventArgs e)
@@ -1329,7 +1551,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var subtotal = _posCart.Sum(line => checked(line.Product.UnitPriceMinor * line.Quantity));
+        var subtotal = _posCart.Sum(line => checked((long)Math.Round(line.Product.UnitPriceMinor * line.Quantity, 0, MidpointRounding.AwayFromZero)));
         if (!TryGetDiscountMinor(out var discountMinor, out var discountError))
         {
             SaleResultText.Text = discountError;
@@ -1402,6 +1624,7 @@ public sealed partial class MainWindow : Window
             }
 
             var sale = result.Sale;
+            _lastCompletedSale = sale;
             SaleResultText.Text =
                 $"Vente confirmée · Ticket {sale.Receipt} · Total {FormatMoney(sale.Total)} · " +
                 $"Rendu {FormatMoney(sale.ChangeDue)}" +
@@ -1477,6 +1700,10 @@ public sealed partial class MainWindow : Window
         {
             var report = await _storeApi.GetSessionZReportAsync(
                 sessionToken, deviceId, deviceToken, storeId, _openRegisterSession.Id);
+            if (report is not null)
+            {
+                await ShowZReportDialogAsync(report);
+            }
             SaleResultText.Text =
                 $"Rapport Z provisoire · {report?.TicketCount ?? 0} ticket(s) · " +
                 $"TTC : {FormatMoney(report?.GrossTtcMinor ?? 0)} · " +
@@ -1487,6 +1714,28 @@ public sealed partial class MainWindow : Window
         {
             SaleResultText.Text = $"Rapport Z indisponible : {exception.Message}";
         }
+    }
+
+    private async void ViewLastReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastCompletedSale is null)
+        {
+            SaleResultText.Text = "Aucun ticket finalisé dans cette session. Sélectionnez une vente dans Tickets & Retours.";
+            return;
+        }
+
+        await ShowReceiptDialogAsync(_lastCompletedSale.Id, _lastCompletedSale.Receipt);
+    }
+
+    private async void PrintLastReceipt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastCompletedSale is null)
+        {
+            SaleResultText.Text = "Aucun ticket finalisé à imprimer dans cette session.";
+            return;
+        }
+
+        await PrintSaleViaConfiguredPrinterAsync(_lastCompletedSale.Id, _lastCompletedSale.Receipt, SaleResultText);
     }
 
     private async void SuspendTicket_Click(object sender, RoutedEventArgs e)
@@ -1558,6 +1807,12 @@ public sealed partial class MainWindow : Window
             RefreshCartSummary();
             SaleResultText.Text = $"Ticket « {saved.Label} » suspendu et enregistré localement.";
         }
+        catch (StoreApiException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            await RefreshTicketDraftsAsync(sessionToken, deviceId, deviceToken, storeId);
+            SaleResultText.Text =
+                "Conflit de révision sur ce ticket suspendu : la liste des brouillons a été actualisée. Vérifiez et suspendez à nouveau (votre panier est conservé).";
+        }
         catch (Exception exception)
         {
             SaleResultText.Text = $"Impossible de suspendre le ticket : {exception.Message}";
@@ -1617,14 +1872,14 @@ public sealed partial class MainWindow : Window
             foreach (var entry in items.EnumerateArray())
             {
                 var productId = entry.GetProperty("product_id").GetString();
-                var quantity = entry.GetProperty("quantity").GetInt32();
-                var product = _posProducts.FirstOrDefault(item => item.Product.Id == productId)?.Product;
+                var quantity = entry.GetProperty("quantity").GetDouble();
+                var product = _allPosProducts.FirstOrDefault(item => item.Id == productId);
                 if (product is null)
                 {
                     throw new InvalidOperationException(
                         $"Le produit {productId} du ticket suspendu n'est plus disponible dans le catalogue actif.");
                 }
-                if (quantity <= 0)
+                if (!double.IsFinite(quantity) || quantity <= 0)
                 {
                     throw new InvalidOperationException("Une quantité du ticket suspendu est invalide.");
                 }
@@ -1861,7 +2116,9 @@ public sealed partial class MainWindow : Window
         ProductSkuBox.Text = item.Product.Sku;
         ProductBarcodeBox.Text = item.Product.Barcode;
         ProductNameBox.Text = item.Product.Name;
+        ProductNameArBox.Text = item.Product.NameAr ?? string.Empty;
         ProductCategoryBox.Text = item.Product.Category;
+        ProductDescriptionBox.Text = item.Product.Description ?? string.Empty;
         ProductUnitBox.Text = item.Product.Unit;
         ProductPriceBox.Text = (item.Product.UnitPriceMinor / 100m).ToString("0.00", CultureInfo.InvariantCulture);
         ProductCostBox.Text = (item.Product.CostPriceMinor / 100m).ToString("0.00", CultureInfo.InvariantCulture);
@@ -1908,9 +2165,9 @@ public sealed partial class MainWindow : Window
                     ProductSkuBox.Text.Trim(),
                     ProductBarcodeBox.Text.Trim(),
                     ProductNameBox.Text.Trim(),
-                    null,
+                    string.IsNullOrWhiteSpace(ProductNameArBox.Text) ? null : ProductNameArBox.Text.Trim(),
                     ProductCategoryBox.Text.Trim(),
-                    string.Empty,
+                    ProductDescriptionBox.Text.Trim(),
                     string.IsNullOrWhiteSpace(ProductUnitBox.Text) ? "unit" : ProductUnitBox.Text.Trim(),
                     priceMinor,
                     costMinor,
@@ -1980,9 +2237,9 @@ public sealed partial class MainWindow : Window
                     ProductSkuBox.Text.Trim(),
                     ProductBarcodeBox.Text.Trim(),
                     ProductNameBox.Text.Trim(),
-                    null,
+                    ProductNameArBox.Text.Trim(),
                     ProductCategoryBox.Text.Trim(),
-                    _selectedCatalogProduct.Description,
+                    ProductDescriptionBox.Text.Trim(),
                     string.IsNullOrWhiteSpace(ProductUnitBox.Text) ? "unit" : ProductUnitBox.Text.Trim(),
                     priceMinor,
                     costMinor,
@@ -2018,7 +2275,9 @@ public sealed partial class MainWindow : Window
         ProductSkuBox.Text = string.Empty;
         ProductBarcodeBox.Text = string.Empty;
         ProductNameBox.Text = string.Empty;
+        ProductNameArBox.Text = string.Empty;
         ProductCategoryBox.Text = string.Empty;
+        ProductDescriptionBox.Text = string.Empty;
         ProductUnitBox.Text = "unit";
         ProductPriceBox.Text = string.Empty;
         ProductCostBox.Text = string.Empty;
@@ -2100,39 +2359,23 @@ public sealed partial class MainWindow : Window
                 sessionToken, deviceId, deviceToken, storeId);
             var countsTask = _storeApi.ListStockCountsAsync(
                 sessionToken, deviceId, deviceToken, storeId);
-            var canViewPurchasing = HasStorePermission("suppliers.manage", "stock.adjust");
-            Task<SupplierDto[]?> suppliersTask = canViewPurchasing
-                ? _storeApi.ListSuppliersAsync(sessionToken, deviceId, deviceToken, storeId)
-                : Task.FromResult<SupplierDto[]?>([]);
-            Task<PurchaseOrderDto[]?> ordersTask = canViewPurchasing
-                ? _storeApi.ListPurchaseOrdersAsync(sessionToken, deviceId, deviceToken, storeId)
-                : Task.FromResult<PurchaseOrderDto[]?>([]);
-            await Task.WhenAll(snapshotTask, countsTask, suppliersTask, ordersTask);
+            await Task.WhenAll(snapshotTask, countsTask);
 
             _stockSnapshot = await snapshotTask;
             var counts = await countsTask ?? [];
-            ReplaceSuppliers(await suppliersTask ?? []);
-            ReplacePurchaseOrders(await ordersTask ?? []);
-            _stockBalances.Clear();
-            foreach (var balance in _stockSnapshot?.Balances ?? [])
-            {
-                _stockBalances.Add(new StockBalanceListItem(balance));
-            }
+            ApplyStockFilter();
 
-            _purchaseProducts.Clear();
-            foreach (var balance in _stockSnapshot?.Balances ?? [])
+            if (HasStorePermission("suppliers.manage", "stock.adjust", "products.manage"))
             {
-                _purchaseProducts.Add(new PurchaseProductOption(balance));
-            }
-            if (_purchaseProducts.Count > 0 && PurchaseProductComboBox.SelectedItem is null)
-            {
-                PurchaseProductComboBox.SelectedIndex = 0;
+                await LoadPurchasingDataAsync();
             }
             ReplaceStockCounts(counts);
+            var allBalances = _stockSnapshot?.Balances ?? [];
             StockSummaryText.Text =
-                $"{_stockBalances.Count} référence(s) · " +
-                $"Solde physique : {_stockBalances.Sum(item => item.Balance.QuantityOnHand):0.###} · " +
-                $"Réservé : {_stockBalances.Sum(item => item.Balance.QuantityReserved):0.###}";
+                $"{allBalances.Length} référence(s) · " +
+                $"Solde physique : {allBalances.Sum(item => item.QuantityOnHand):0.###} · " +
+                $"Réservé : {allBalances.Sum(item => item.QuantityReserved):0.###} · " +
+                $"Mouvements : {(_stockSnapshot?.RecentMovements ?? _stockSnapshot?.Movements ?? []).Length}";
             StockCountStatusText.Text = _stockSnapshot?.StockCountInProgress == true
                 ? "Inventaire en cours : les ajustements directs sont bloqués par le serveur."
                 : "Aucun inventaire actif sur l'entrepôt.";
@@ -2175,6 +2418,195 @@ public sealed partial class MainWindow : Window
         {
             StockCountComboBox.SelectedIndex = 0;
         }
+        RefreshSelectedStockCountLines();
+    }
+
+    private void ApplyStockFilter()
+    {
+        var term = StockSearchBox.Text.Trim();
+        IEnumerable<StockBalanceDto> balances = _stockSnapshot?.Balances ?? [];
+        IEnumerable<StockMovementDto> movements = _stockSnapshot?.RecentMovements ?? _stockSnapshot?.Movements ?? [];
+
+        if (!string.IsNullOrWhiteSpace(term))
+        {
+            balances = balances.Where(b =>
+                b.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                b.Sku.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                b.Barcode.Contains(term, StringComparison.CurrentCultureIgnoreCase));
+            movements = movements.Where(m =>
+                m.ProductName.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                m.Sku.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                m.Reason.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+                m.ReferenceType.Contains(term, StringComparison.CurrentCultureIgnoreCase));
+        }
+
+        _stockBalances.Clear();
+        foreach (var b in balances)
+        {
+            _stockBalances.Add(new StockBalanceListItem(b));
+        }
+
+        _stockMovements.Clear();
+        foreach (var m in movements)
+        {
+            _stockMovements.Add(new StockMovementListItem(m));
+        }
+    }
+
+    private void StockSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyStockFilter();
+    }
+
+    private void StockCount_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RefreshSelectedStockCountLines();
+    }
+
+    private void RefreshSelectedStockCountLines()
+    {
+        _stockCountLines.Clear();
+        if (StockCountComboBox.SelectedItem is not StockCountOption option)
+        {
+            return;
+        }
+
+        foreach (var line in option.Count.Lines.OrderBy(l => l.SnapshotName, StringComparer.CurrentCultureIgnoreCase))
+        {
+            _stockCountLines.Add(new StockCountLineListItem(line));
+        }
+    }
+
+    private async void ExportStockCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (_stockSnapshot is null)
+        {
+            StockActionStatusText.Text = "Chargez d'abord le stock avant d'exporter.";
+            return;
+        }
+
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("row_type,sku,name,quantity_on_hand,quantity_reserved,available_quantity,unit,delta,reason,reference_type,reference_id,actor_uid,occurred_or_updated_at");
+            foreach (var b in _stockSnapshot.Balances)
+            {
+                sb.AppendLine(string.Join(",",
+                    "balance",
+                    EscapeCsvCell(b.Sku),
+                    EscapeCsvCell(b.Name),
+                    b.QuantityOnHand.ToString("0.###", CultureInfo.InvariantCulture),
+                    b.QuantityReserved.ToString("0.###", CultureInfo.InvariantCulture),
+                    b.AvailableQuantity.ToString("0.###", CultureInfo.InvariantCulture),
+                    EscapeCsvCell(b.Unit),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    EscapeCsvCell(b.UpdatedAt)));
+            }
+
+            foreach (var m in _stockSnapshot.RecentMovements ?? _stockSnapshot.Movements ?? [])
+            {
+                sb.AppendLine(string.Join(",",
+                    "movement",
+                    EscapeCsvCell(m.Sku),
+                    EscapeCsvCell(m.ProductName),
+                    "",
+                    "",
+                    "",
+                    "",
+                    m.Delta.ToString("0.###", CultureInfo.InvariantCulture),
+                    EscapeCsvCell(m.Reason),
+                    EscapeCsvCell(m.ReferenceType),
+                    EscapeCsvCell(m.ReferenceId),
+                    EscapeCsvCell(m.ActorUid),
+                    EscapeCsvCell(m.CreatedAt)));
+            }
+
+            var path = await SaveAndCopyCsvAsync("stock-ledger", sb.ToString());
+            StockActionStatusText.Text = $"Export stock CSV enregistré : {path}.";
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Export stock CSV impossible : {exception.Message}";
+        }
+    }
+
+    private async void ExportStockCountCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (StockCountComboBox.SelectedItem is not StockCountOption option)
+        {
+            StockActionStatusText.Text = "Sélectionnez un inventaire à exporter.";
+            return;
+        }
+
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("count_number,status,sku,product_name,expected_quantity,counted_quantity,variance,note");
+            foreach (var line in option.Count.Lines)
+            {
+                var countedStr = line.CountedQuantity?.ToString("0.###", CultureInfo.InvariantCulture) ?? string.Empty;
+                var varianceStr = line.CountedQuantity is double c
+                    ? (c - line.ExpectedQuantity).ToString("0.###", CultureInfo.InvariantCulture)
+                    : string.Empty;
+                sb.AppendLine(string.Join(",",
+                    EscapeCsvCell(option.Count.CountNumber),
+                    EscapeCsvCell(option.Count.Status),
+                    EscapeCsvCell(line.SnapshotSku),
+                    EscapeCsvCell(line.SnapshotName),
+                    line.ExpectedQuantity.ToString("0.###", CultureInfo.InvariantCulture),
+                    countedStr,
+                    varianceStr,
+                    EscapeCsvCell(line.Note)));
+            }
+
+            var path = await SaveAndCopyCsvAsync($"inventaire-{option.Count.CountNumber}", sb.ToString());
+            StockActionStatusText.Text = $"Export inventaire CSV enregistré : {path}.";
+        }
+        catch (Exception exception)
+        {
+            StockActionStatusText.Text = $"Export inventaire CSV impossible : {exception.Message}";
+        }
+    }
+
+    private static string EscapeCsvCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var safe = value;
+        if (safe.StartsWith('=') || safe.StartsWith('+') || safe.StartsWith('-') ||
+            safe.StartsWith('@') || safe.StartsWith('\t') || safe.StartsWith('\r'))
+        {
+            safe = "'" + safe;
+        }
+
+        if (safe.Contains('"') || safe.Contains(',') || safe.Contains('\n') || safe.Contains('\r'))
+        {
+            return "\"" + safe.Replace("\"", "\"\"") + "\"";
+        }
+
+        return safe;
+    }
+
+    private static async Task<string> SaveAndCopyCsvAsync(string prefix, string csvContent)
+    {
+        var exportDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "FORSLOG-POS",
+            "exports");
+        Directory.CreateDirectory(exportDir);
+        var safePrefix = new string(prefix.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
+        var fileName = $"{(string.IsNullOrWhiteSpace(safePrefix) ? "export" : safePrefix)}-{DateTime.Now:yyyyMMdd-HHmmss}.csv";
+        var fullPath = Path.Combine(exportDir, fileName);
+        await File.WriteAllTextAsync(fullPath, csvContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        CopyTextToClipboard(csvContent);
+        return fullPath;
     }
 
     private async void RefreshStock_Click(object sender, RoutedEventArgs e)
@@ -2460,436 +2892,6 @@ public sealed partial class MainWindow : Window
     }
 
 
-    private void ReplaceSuppliers(IEnumerable<SupplierDto> suppliers)
-    {
-        _suppliers.Clear();
-        foreach (var supplier in suppliers.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
-            _suppliers.Add(new SupplierListItem(supplier));
-
-        if (_selectedSupplier is not null)
-            _selectedSupplier = suppliers.FirstOrDefault(item => item.Id == _selectedSupplier.Id);
-        if (_selectedSupplier is not null)
-            PurchaseSupplierComboBox.SelectedItem = _suppliers.FirstOrDefault(item => item.Supplier.Id == _selectedSupplier.Id);
-        else if (_suppliers.Count > 0)
-            PurchaseSupplierComboBox.SelectedIndex = 0;
-    }
-
-    private void ReplacePurchaseOrders(IEnumerable<PurchaseOrderDto> orders)
-    {
-        _purchaseOrders.Clear();
-        foreach (var order in orders.OrderByDescending(item => item.CreatedAt, StringComparer.Ordinal))
-            _purchaseOrders.Add(new PurchaseOrderListItem(order));
-
-        if (_selectedPurchaseOrder is not null)
-        {
-            var updated = orders.FirstOrDefault(item => item.Id == _selectedPurchaseOrder.Id);
-            if (updated is not null) SelectPurchaseOrder(updated);
-        }
-    }
-
-    private void Supplier_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is not SupplierListItem item) return;
-        _selectedSupplier = item.Supplier;
-        SupplierNameBox.Text = item.Supplier.Name;
-        SupplierContactBox.Text = item.Supplier.ContactName;
-        SupplierPhoneBox.Text = item.Supplier.Phone;
-        SupplierEmailBox.Text = item.Supplier.Email;
-        SupplierWilayaBox.Text = item.Supplier.Wilaya;
-        SupplierNifBox.Text = item.Supplier.Nif ?? string.Empty;
-        SupplierActiveCheckBox.IsChecked = item.Supplier.IsActive;
-        PurchaseSupplierComboBox.SelectedItem = item;
-    }
-
-    private async void CreateSupplier_Click(object sender, RoutedEventArgs e)
-    {
-        if (!HasStorePermission("suppliers.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(SupplierNameBox.Text))
-        {
-            PurchaseOrderStatusText.Text = "Le nom du fournisseur est obligatoire.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var created = await _storeApi.CreateSupplierAsync(
-                sessionToken, deviceId, deviceToken, storeId,
-                new CreateSupplierRequest(
-                    SupplierNameBox.Text.Trim(), SupplierContactBox.Text.Trim(),
-                    SupplierPhoneBox.Text.Trim(), SupplierEmailBox.Text.Trim(),
-                    SupplierWilayaBox.Text.Trim(),
-                    string.IsNullOrWhiteSpace(SupplierNifBox.Text) ? null : SupplierNifBox.Text.Trim()));
-            if (created is null) throw new InvalidOperationException("Le serveur n'a pas retourné le fournisseur créé.");
-            _selectedSupplier = created;
-            PurchaseOrderStatusText.Text = $"Fournisseur « {created.Name} » créé.";
-            await LoadStockWorkspaceAsync();
-        }
-        catch (Exception exception) { PurchaseOrderStatusText.Text = $"Création fournisseur refusée : {exception.Message}"; }
-        finally { SetBusy(false); }
-    }
-
-    private async void UpdateSupplier_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedSupplier is null ||
-            !HasStorePermission("suppliers.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            PurchaseOrderStatusText.Text = "Sélectionnez un fournisseur et vérifiez la permission suppliers.manage.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var updated = await _storeApi.UpdateSupplierAsync(
-                sessionToken, deviceId, deviceToken, storeId, _selectedSupplier.Id,
-                new UpdateSupplierRequest(
-                    SupplierNameBox.Text.Trim(), SupplierContactBox.Text.Trim(),
-                    SupplierPhoneBox.Text.Trim(), SupplierEmailBox.Text.Trim(),
-                    SupplierWilayaBox.Text.Trim(),
-                    string.IsNullOrWhiteSpace(SupplierNifBox.Text) ? null : SupplierNifBox.Text.Trim(),
-                    SupplierActiveCheckBox.IsChecked == true));
-            if (updated is null) throw new InvalidOperationException("Le serveur n'a pas retourné le fournisseur modifié.");
-            _selectedSupplier = updated;
-            PurchaseOrderStatusText.Text = $"Fournisseur « {updated.Name} » modifié.";
-            await LoadStockWorkspaceAsync();
-        }
-        catch (Exception exception) { PurchaseOrderStatusText.Text = $"Modification fournisseur refusée : {exception.Message}"; }
-        finally { SetBusy(false); }
-    }
-
-    private async void CreatePurchaseOrder_Click(object sender, RoutedEventArgs e)
-    {
-        if (!HasStorePermission("suppliers.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId) ||
-            PurchaseSupplierComboBox.SelectedItem is not SupplierListItem supplier ||
-            PurchaseProductComboBox.SelectedItem is not PurchaseProductOption product)
-        {
-            PurchaseOrderStatusText.Text = "Permission suppliers.manage, fournisseur et article requis.";
-            return;
-        }
-        if (!TryParseQuantity(PurchaseQuantityBox.Text, out var quantity) || quantity <= 0 ||
-            !TryParseDzdToMinor(PurchaseUnitCostBox.Text, out var costMinor) || costMinor < 0)
-        {
-            PurchaseOrderStatusText.Text = "Quantité ou coût unitaire invalide.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var created = await _storeApi.CreatePurchaseOrderAsync(
-                sessionToken, deviceId, deviceToken, storeId,
-                new CreatePurchaseOrderRequest(
-                    supplier.Supplier.Id,
-                    string.IsNullOrWhiteSpace(PurchaseOrderNoteBox.Text) ? null : PurchaseOrderNoteBox.Text.Trim(),
-                    [new CreatePurchaseOrderLineRequest(product.Balance.ProductId, quantity, costMinor)]));
-            if (created is null) throw new InvalidOperationException("Le serveur n'a pas retourné le bon créé.");
-            PurchaseOrderStatusText.Text = $"Bon {created.PoNumber} créé · {FormatMoney(created.TotalCostMinor)}.";
-            PurchaseQuantityBox.Text = string.Empty;
-            PurchaseUnitCostBox.Text = string.Empty;
-            await LoadStockWorkspaceAsync();
-            SelectPurchaseOrder(created);
-        }
-        catch (Exception exception) { PurchaseOrderStatusText.Text = $"Création du bon refusée : {exception.Message}"; }
-        finally { SetBusy(false); }
-    }
-
-    private void PurchaseOrder_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is PurchaseOrderListItem item) SelectPurchaseOrder(item.Order);
-    }
-
-    private void SelectPurchaseOrder(PurchaseOrderDto order)
-    {
-        _selectedPurchaseOrder = order;
-        PurchaseOrderLinesText.Text =
-            $"{order.PoNumber} · {order.SupplierName} · {order.Status} · {FormatMoney(order.TotalCostMinor)}" +
-            Environment.NewLine +
-            string.Join(Environment.NewLine, order.Lines.Select(line =>
-                $"{line.SnapshotName} : {(line.ReceivedQuantity ?? 0):0.###}/{line.Quantity:0.###} reçu(s), reste {line.RemainingQuantity:0.###}"));
-        _receiptLines.Clear();
-        foreach (var line in order.Lines.Where(line => line.RemainingQuantity > 0))
-            _receiptLines.Add(new PurchaseOrderLineOption(line));
-        PurchaseReceiptLineComboBox.SelectedIndex = _receiptLines.Count > 0 ? 0 : -1;
-        if (PurchaseReceiptLineComboBox.SelectedItem is PurchaseOrderLineOption selected)
-            PurchaseReceiptQuantityBox.Text = selected.Line.RemainingQuantity.ToString("0.###", CultureInfo.InvariantCulture);
-        else
-            PurchaseReceiptQuantityBox.Text = string.Empty;
-    }
-
-    private void PurchaseReceiptLine_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (PurchaseReceiptLineComboBox.SelectedItem is PurchaseOrderLineOption selected)
-            PurchaseReceiptQuantityBox.Text = selected.Line.RemainingQuantity.ToString("0.###", CultureInfo.InvariantCulture);
-    }
-
-    private async void ReceivePurchaseOrder_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedPurchaseOrder is null ||
-            !HasStorePermission("suppliers.manage", "stock.adjust") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId) ||
-            PurchaseReceiptLineComboBox.SelectedItem is not PurchaseOrderLineOption line)
-        {
-            PurchaseOrderStatusText.Text = "Sélectionnez une ligne et vérifiez les droits de réception.";
-            return;
-        }
-        if (!TryParseQuantity(PurchaseReceiptQuantityBox.Text, out var quantity) ||
-            quantity <= 0 || quantity > line.Line.RemainingQuantity)
-        {
-            PurchaseOrderStatusText.Text = $"La quantité doit être entre 0 et le restant ({line.Line.RemainingQuantity:0.###}).";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var updated = await _storeApi.ReceivePurchaseOrderAsync(
-                sessionToken, deviceId, deviceToken, storeId, _selectedPurchaseOrder.Id,
-                new ReceivePurchaseOrderRequest(
-                    [new ReceivePurchaseOrderLineRequest(line.Line.ProductId, quantity)],
-                    Guid.NewGuid().ToString("N"),
-                    UpdateProductCostCheckBox.IsChecked == true));
-            if (updated is null) throw new InvalidOperationException("Aucune confirmation du serveur après réception.");
-            PurchaseOrderStatusText.Text = $"Réception enregistrée · {updated.PoNumber} · {updated.Status}.";
-            await LoadStockWorkspaceAsync();
-            SelectPurchaseOrder(updated);
-        }
-        catch (Exception exception)
-        {
-            PurchaseOrderStatusText.Text = $"Réception non confirmée : {exception.Message}. Rafraîchissez le bon avant de retenter.";
-        }
-        finally { SetBusy(false); }
-    }
-
-    private async void CancelPurchaseOrder_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedPurchaseOrder is null || !HasStorePermission("suppliers.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
-            return;
-        }
-        if (_selectedPurchaseOrder.Lines.Any(line => (line.ReceivedQuantity ?? 0) > 0))
-        {
-            PurchaseOrderStatusText.Text = "Un bon réceptionné en tout ou partie ne peut pas être annulé.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var cancelled = await _storeApi.CancelPurchaseOrderAsync(
-                sessionToken, deviceId, deviceToken, storeId, _selectedPurchaseOrder.Id,
-                string.IsNullOrWhiteSpace(PurchaseCancelReasonBox.Text) ? null : PurchaseCancelReasonBox.Text.Trim());
-            if (cancelled is null) throw new InvalidOperationException("Le serveur n'a pas confirmé l'annulation.");
-            PurchaseOrderStatusText.Text = $"Bon {cancelled.PoNumber} annulé.";
-            await LoadStockWorkspaceAsync();
-            SelectPurchaseOrder(cancelled);
-        }
-        catch (Exception exception) { PurchaseOrderStatusText.Text = $"Annulation refusée : {exception.Message}"; }
-        finally { SetBusy(false); }
-    }
-
-    private async Task LoadReportsWorkspaceAsync()
-    {
-        if (!HasStorePermission("sales.view_all") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            ReportsStatusText.Text = "Permission sales.view_all et terminal autorisé requis.";
-            return;
-        }
-
-        ReportsStatusText.Text = "Chargement des sessions, marges et analyses…";
-        SalesCsvPreviewBox.Visibility = Visibility.Collapsed;
-        try
-        {
-            var sessionsTask = _storeApi.ListRegisterSessionsAsync(sessionToken, deviceId, deviceToken, storeId);
-            var marginTask = _storeApi.GetMarginReportAsync(
-                sessionToken, deviceId, deviceToken, storeId,
-                ReportFromBox.Text, ReportToBox.Text);
-            var analyticsTask = _storeApi.GetDemandProfitAnalyticsAsync(sessionToken, deviceId, deviceToken, storeId);
-            await Task.WhenAll(sessionsTask, marginTask, analyticsTask);
-
-            _reportSessions.Clear();
-            foreach (var session in await sessionsTask ?? [])
-                _reportSessions.Add(new ReportSessionListItem(session));
-
-            var margin = await marginTask;
-            MarginReportText.Text = margin is null
-                ? "Le serveur n'a retourné aucun rapport de marge."
-                : $"Tickets : {margin.TicketCount}{Environment.NewLine}" +
-                  $"CA TTC : {FormatMoney(margin.RevenueTtcMinor)}{Environment.NewLine}" +
-                  $"TVA : {FormatMoney(margin.VatMinor)}{Environment.NewLine}" +
-                  $"CA HT : {FormatMoney(margin.RevenueHtMinor)}{Environment.NewLine}" +
-                  $"Coût des ventes : {FormatMoney(margin.CogsMinor)}{Environment.NewLine}" +
-                  $"Marge brute : {FormatMoney(margin.GrossMarginMinor)} ({margin.MarginPercent:0.##}%){Environment.NewLine}" +
-                  $"Retours : {margin.ReturnsCount} · Remboursé : {FormatMoney(margin.RefundedTotalMinor)}{Environment.NewLine}" +
-                  $"Net TTC : {FormatMoney(margin.NetRevenueTtcMinor)}{Environment.NewLine}" +
-                  $"Paiements : espèces {FormatMoney(margin.ByMethod.CashMinor)} · carte {FormatMoney(margin.ByMethod.CardMinor)} · mixte {FormatMoney(margin.ByMethod.MixedMinor)}{Environment.NewLine}" +
-                  (margin.CostDataComplete
-                    ? "Données de coût complètes."
-                    : $"Attention : coûts manquants pour {margin.CostMissingProducts} produit(s) ; marge incomplète.");
-
-            var analytics = await analyticsTask;
-            _analyticsRows.Clear();
-            _analyticsRecommendations.Clear();
-            if (analytics is not null)
-            {
-                AnalyticsSummaryText.Text =
-                    $"Commandes : {analytics.TotalOrdersCount}{Environment.NewLine}" +
-                    $"Unités vendues/achetées : {analytics.TotalUnitsPurchased:0.###}{Environment.NewLine}" +
-                    $"CA HT : {FormatMoney(analytics.TotalRevenueHtMinor)}{Environment.NewLine}" +
-                    $"Profit estimé : {FormatMoney(analytics.TotalProfitMinor)}{Environment.NewLine}" +
-                    $"Produits avec coût manquant : {analytics.CostMissingProducts}";
-                foreach (var row in analytics.Rows)
-                    _analyticsRows.Add(new AnalyticsRowListItem(row));
-                foreach (var recommendation in analytics.Recommendations)
-                    _analyticsRecommendations.Add(new AnalyticsRecommendationListItem(recommendation));
-            }
-            ReportsStatusText.Text =
-                $"{_reportSessions.Count} session(s) chargée(s). Les résultats proviennent du Store Server.";
-        }
-        catch (Exception exception)
-        {
-            ReportsStatusText.Text = $"Chargement des rapports impossible : {exception.Message}";
-        }
-    }
-
-    private async void RefreshReports_Click(object sender, RoutedEventArgs e)
-    {
-        await LoadReportsWorkspaceAsync();
-    }
-
-    private async void ReportSession_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is not ReportSessionListItem item ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            return;
-        }
-        try
-        {
-            var report = await _storeApi.GetSessionZReportAsync(
-                sessionToken, deviceId, deviceToken, storeId, item.Session.Id);
-            ReportZText.Text = report is null
-                ? "Rapport Z indisponible."
-                : $"Session : {report.SessionId}{Environment.NewLine}" +
-                  $"Tickets : {report.TicketCount}{Environment.NewLine}" +
-                  $"Ouverture : {FormatMoney(report.OpeningCashMinor)}{Environment.NewLine}" +
-                  $"CA TTC : {FormatMoney(report.GrossTtcMinor)}{Environment.NewLine}" +
-                  $"Remises : {FormatMoney(report.DiscountMinor)}{Environment.NewLine}" +
-                  $"TVA : {FormatMoney(report.VatMinor)}{Environment.NewLine}" +
-                  $"CA HT : {FormatMoney(report.NetHtMinor)}{Environment.NewLine}" +
-                  $"Espèces attendues : {FormatMoney(report.ExpectedCashMinor)}{Environment.NewLine}" +
-                  $"Écart : {FormatMoney(report.VarianceMinor)}";
-        }
-        catch (Exception exception) { ReportZText.Text = $"Rapport Z indisponible : {exception.Message}"; }
-    }
-
-    private async void ExportSalesCsv_Click(object sender, RoutedEventArgs e)
-    {
-        if (!HasStorePermission("sales.view_all") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            ReportsStatusText.Text = "Permission sales.view_all requise.";
-            return;
-        }
-        try
-        {
-            var csv = await _storeApi.ExportSalesCsvAsync(
-                sessionToken, deviceId, deviceToken, storeId, ReportFromBox.Text, ReportToBox.Text);
-            SalesCsvPreviewBox.Text = csv;
-            SalesCsvPreviewBox.Visibility = Visibility.Visible;
-            ReportsStatusText.Text = $"Export CSV généré · {csv.Split('\n').Length - 1} ligne(s) de données.";
-        }
-        catch (Exception exception) { ReportsStatusText.Text = $"Export CSV impossible : {exception.Message}"; }
-    }
-
-
-    private async Task LoadSettingsWorkspaceAsync()
-    {
-        if (!HasStorePermission("store.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            SettingsStatusText.Text = "Permission store.manage et terminal autorisé requis.";
-            SaveSettingsButton.IsEnabled = false;
-            return;
-        }
-
-        SaveSettingsButton.IsEnabled = true;
-        SettingsStatusText.Text = "Chargement des paramètres du magasin…";
-        try
-        {
-            var settings = await _storeApi.GetStoreSettingsAsync(
-                sessionToken, deviceId, deviceToken, storeId);
-            if (settings is null)
-                throw new InvalidOperationException("Le serveur n'a retourné aucun paramètre.");
-
-            DefaultTaxBpsBox.Text = settings.DefaultTaxBps.ToString(CultureInfo.InvariantCulture);
-            StoreAddressBox.Text = settings.Address ?? string.Empty;
-            StorePhoneBox.Text = settings.Phone ?? string.Empty;
-            StoreNifBox.Text = settings.Nif ?? string.Empty;
-            StoreRcBox.Text = settings.Rc ?? string.Empty;
-            StoreNisBox.Text = settings.Nis ?? string.Empty;
-            StoreArtBox.Text = settings.Art ?? string.Empty;
-            ReceiptHeaderBox.Text = settings.ReceiptHeader ?? string.Empty;
-            ReceiptFooterBox.Text = settings.ReceiptFooter ?? string.Empty;
-            SettingsStatusText.Text = "Paramètres chargés depuis le Store Server.";
-        }
-        catch (Exception exception)
-        {
-            SettingsStatusText.Text = $"Chargement des paramètres impossible : {exception.Message}";
-        }
-    }
-
-    private async void RefreshSettings_Click(object sender, RoutedEventArgs e)
-    {
-        await LoadSettingsWorkspaceAsync();
-    }
-
-    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
-    {
-        if (!HasStorePermission("store.manage") ||
-            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
-        {
-            SettingsStatusText.Text = "Permission store.manage requise.";
-            return;
-        }
-
-        if (!long.TryParse(DefaultTaxBpsBox.Text.Trim(), NumberStyles.Integer,
-                CultureInfo.InvariantCulture, out var taxBps) ||
-            taxBps < 0 || taxBps > 10000)
-        {
-            SettingsStatusText.Text = "Le taux doit être un nombre de points de base compris entre 0 et 10000.";
-            return;
-        }
-
-        SetBusy(true);
-        try
-        {
-            var updated = await _storeApi.UpdateStoreSettingsAsync(
-                sessionToken, deviceId, deviceToken, storeId,
-                new UpdateStoreSettingsRequest(
-                    ReceiptHeaderBox.Text, ReceiptFooterBox.Text,
-                    StoreNifBox.Text, StoreRcBox.Text, StoreNisBox.Text, StoreArtBox.Text,
-                    StorePhoneBox.Text, StoreAddressBox.Text, taxBps));
-            if (updated is null)
-                throw new InvalidOperationException("Le serveur n'a pas confirmé la mise à jour.");
-
-            SettingsStatusText.Text =
-                $"Paramètres enregistrés · TVA par défaut {updated.DefaultTaxBps} points de base. Les ventes déjà validées conservent leurs snapshots.";
-        }
-        catch (Exception exception)
-        {
-            SettingsStatusText.Text = $"Enregistrement refusé : {exception.Message}";
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-    }
 
     private enum AuthPanelMode
     {
@@ -2916,9 +2918,9 @@ public sealed partial class MainWindow : Window
 
     private sealed class PosCartLine : INotifyPropertyChanged
     {
-        private int _quantity;
+        private double _quantity;
 
-        public PosCartLine(ProductWithStockDto product, int quantity)
+        public PosCartLine(ProductWithStockDto product, double quantity)
         {
             Product = product;
             _quantity = quantity;
@@ -2926,12 +2928,12 @@ public sealed partial class MainWindow : Window
 
         public ProductWithStockDto Product { get; }
 
-        public int Quantity
+        public double Quantity
         {
             get => _quantity;
             set
             {
-                if (_quantity == value)
+                if (Math.Abs(_quantity - value) < 0.000001)
                 {
                     return;
                 }
@@ -2942,8 +2944,14 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        public string DisplayLabel =>
-            $"{Product.Name} × {Quantity} · {FormatMoney(Product.UnitPriceMinor * Quantity)}";
+        public string DisplayLabel
+        {
+            get
+            {
+                var lineTotal = (long)Math.Round(Product.UnitPriceMinor * Quantity, 0, MidpointRounding.AwayFromZero);
+                return $"{Product.Name} × {Quantity:0.###} · {FormatMoney(lineTotal)}";
+            }
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
     }
@@ -2965,35 +2973,29 @@ public sealed partial class MainWindow : Window
             $"{Count.CountNumber} · {Count.Status} · {Count.Lines.Count(line => line.CountedQuantity is not null)}/{Count.Lines.Length} lignes";
     }
 
-    private sealed record SupplierListItem(SupplierDto Supplier)
+    private sealed record StockMovementListItem(StockMovementDto Movement)
     {
-        public string DisplayLabel => $"{Supplier.Name} · {Supplier.Wilaya}" +
-            (Supplier.IsActive ? string.Empty : " · Inactif");
-    }
-    private sealed record PurchaseProductOption(StockBalanceDto Balance)
-    {
-        public string DisplayLabel => $"{Balance.Name} · {Balance.Sku}";
-    }
-    private sealed record PurchaseOrderListItem(PurchaseOrderDto Order)
-    {
-        public string DisplayLabel => $"{Order.PoNumber} · {Order.SupplierName} · {Order.Status} · {FormatMoney(Order.TotalCostMinor)}";
-    }
-    private sealed record PurchaseOrderLineOption(PurchaseOrderLineDto Line)
-    {
-        public string DisplayLabel => $"{Line.SnapshotName} · reste {Line.RemainingQuantity:0.###} · {FormatMoney(Line.UnitCostMinor)}/u";
-    }
-    private sealed record ReportSessionListItem(RegisterSessionDto Session)
-    {
-        public string DisplayLabel => $"{Session.OpenedAt} · {Session.Status} · {Session.OpenedByName}";
-    }
-    private sealed record AnalyticsRowListItem(ProductAnalyticsRowDto Row)
-    {
-        public string DisplayLabel => $"{Row.Name} · profit {FormatMoney(Row.ProfitMinor)} · stock {Row.AvailableStock:0.###}" +
-            (Row.CostDataComplete ? string.Empty : " · coût manquant");
-    }
-    private sealed record AnalyticsRecommendationListItem(AnalyticsRecommendationDto Recommendation)
-    {
-        public string DisplayLabel => $"{Recommendation.Priority} · {Recommendation.Name} · +{Recommendation.RecommendedIncreaseUnits:0.###} · {Recommendation.Reason}";
+        public string DisplayLabel
+        {
+            get
+            {
+                var sign = Movement.Delta >= 0 ? "+" : string.Empty;
+                return $"{Movement.CreatedAt} · {Movement.ProductName} ({Movement.Sku}) · {sign}{Movement.Delta:0.###} · {Movement.Reason} · {Movement.ReferenceType}";
+            }
+        }
     }
 
+    private sealed record StockCountLineListItem(StockCountLineDto Line)
+    {
+        public string DisplayLabel
+        {
+            get
+            {
+                var counted = Line.CountedQuantity is double c
+                    ? $"{c:0.###} (écart {(c - Line.ExpectedQuantity):+0.###;-0.###;0})"
+                    : "non compté";
+                return $"{Line.SnapshotName} ({Line.SnapshotSku}) · Attendu {Line.ExpectedQuantity:0.###} · Compté : {counted}";
+            }
+        }
+    }
 }

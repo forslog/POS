@@ -180,6 +180,8 @@ export interface Sale {
   currency: 'DZD';
   paymentMethod: 'cash' | 'card' | 'mixed';
   amountTenderedMinor: number;
+  cashAmountMinor?: number;
+  cardAmountMinor?: number;
   changeDueMinor: number;
   subtotalMinor: number;
   discountMinor: number;
