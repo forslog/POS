@@ -15,7 +15,11 @@ for (const file of packageFiles) {
   fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 }
 
-const cargoFiles = ['apps/store-server/Cargo.toml', 'crates/pos-core/Cargo.toml'];
+const cargoFiles = [
+  'apps/store-server/Cargo.toml',
+  'crates/pos-core/Cargo.toml',
+  'crates/pos-signage/Cargo.toml',
+];
 for (const file of cargoFiles) {
   if (!fs.existsSync(file)) continue;
   const cargo = fs
@@ -37,6 +41,26 @@ if (fs.existsSync(csproj)) {
     );
   }
   fs.writeFileSync(csproj, xml);
+}
+
+const winuiCsproj = 'apps/desktop-winui/ForslogPOS.Desktop.csproj';
+if (fs.existsSync(winuiCsproj)) {
+  const numericVersion = version.split('-')[0];
+  const assemblyVersion = `${numericVersion}.0`;
+  let xml = fs.readFileSync(winuiCsproj, 'utf8');
+  const setTag = (tag, value) => {
+    const regex = new RegExp(`<${tag}>.*?</${tag}>`);
+    if (regex.test(xml)) {
+      xml = xml.replace(regex, `<${tag}>${value}</${tag}>`);
+    } else {
+      xml = xml.replace(/<\/PropertyGroup>/, `    <${tag}>${value}</${tag}>\n  </PropertyGroup>`);
+    }
+  };
+  setTag('Version', version);
+  setTag('InformationalVersion', version);
+  setTag('AssemblyVersion', assemblyVersion);
+  setTag('FileVersion', assemblyVersion);
+  fs.writeFileSync(winuiCsproj, xml);
 }
 
 console.log(`Release version set to ${version}`);

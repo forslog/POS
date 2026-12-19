@@ -44,3 +44,14 @@ jobs:
       - name: Build Release
         working-directory: apps/desktop-winui
         run: dotnet build .\ForslogPOS.Desktop.csproj -c Release -p:Platform=x64 --no-restore
+
+      - name: Publish self-contained WinUI 3 x64
+        working-directory: apps/desktop-winui
+        run: dotnet publish .\ForslogPOS.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true --no-restore -o .\publish-win-x64
+
+      - name: Upload WinUI 3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: winui3-desktop-win-x64
+          path: apps/desktop-winui/publish-win-x64/**
+          if-no-files-found: error

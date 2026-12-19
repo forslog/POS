@@ -84,6 +84,8 @@ public sealed partial class MainWindow : Window
         }
 
         _rootInitialized = true;
+        InitializeCompanion3D();
+        AnimateFadeSlideIn(AuthOverlay, 12d, 280);
         await RefreshServerStatusAsync();
     }
 
@@ -105,6 +107,10 @@ public sealed partial class MainWindow : Window
         ServerStatusInfoBar.Title = "Serveur local : vérification…";
         ServerStatusInfoBar.Message = "Vérification du service FORSLOG POS.";
         DatabaseStatusText.Text = "PostgreSQL : vérification…";
+        if (_companionInitialized)
+        {
+            SetCompanionMood(CompanionMood.Thinking, 2.0f);
+        }
 
         try
         {
@@ -146,6 +152,7 @@ public sealed partial class MainWindow : Window
             AuthServerInfoBar.Severity = InfoBarSeverity.Success;
             AuthServerInfoBar.Title = "Serveur et base de données prêts";
             AuthServerInfoBar.Message = $"PostgreSQL connecté · {migrations!.AppliedCount}/{migrations.ExpectedCount} migrations.";
+            SetCompanionMood(CompanionMood.Ready);
 
             await RefreshAuthenticationBootstrapAsync();
         }
@@ -162,6 +169,7 @@ public sealed partial class MainWindow : Window
             AuthServerInfoBar.Message = exception.Message;
             AuthStatusText.Text = "Démarrez le service local FORSLOG POS, puis réessayez.";
             SetAuthPanel(AuthPanelMode.Unavailable);
+            ShowCompanionMessage("Serveur local hors ligne.", CompanionMood.Offline, 6f);
         }
     }
 
@@ -857,6 +865,7 @@ public sealed partial class MainWindow : Window
         NewPasswordBox.Password = string.Empty;
         ConfirmPasswordBox.Password = string.Empty;
         AuthStatusText.Text = "Vous êtes déconnecté.";
+        ShowCompanionMessage("À bientôt ! Session fermée.", CompanionMood.Idle, 3.5f);
         await RefreshAuthenticationBootstrapAsync();
     }
 
@@ -877,13 +886,15 @@ public sealed partial class MainWindow : Window
 
         PageTitle.Text = "Vue d'ensemble";
         PageDescription.Text =
-            $"Bienvenue {actor.DisplayName}. Magasin actif : {storeAccess.StoreName}. Le shell WinUI est authentifié ; les écrans métier sont encore en cours de migration.";
+            $"Bienvenue {actor.DisplayName}. Magasin actif : {storeAccess.StoreName}. Toutes les opérations métier sont vérifiées par le serveur local Rust.";
         ServerStatusInfoBar.Severity = InfoBarSeverity.Success;
         ServerStatusInfoBar.Title = "Session locale ouverte";
         ServerStatusInfoBar.Message = "Identité vérifiée par le Store Server Rust. Les autorisations des opérations seront revérifiées côté serveur.";
 
         AuthOverlay.Visibility = Visibility.Collapsed;
         WorkspaceRoot.Visibility = Visibility.Visible;
+        AnimateFadeSlideIn(WorkspaceRoot, 14d, 300);
+        ShowCompanionMessage($"Bienvenue {actor.DisplayName} ! Bon service.", CompanionMood.Happy, 4.8f);
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
     }
 
@@ -990,6 +1001,15 @@ public sealed partial class MainWindow : Window
         SettingsWorkspacePanel.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
         OverviewContent.Visibility = isPos || isCatalog || isStock || isOrders || isReports || isSettings
             ? Visibility.Collapsed : Visibility.Visible;
+
+        UIElement activePanel = isPos ? PosWorkspacePanel
+            : isCatalog ? CatalogWorkspacePanel
+            : isStock ? StockWorkspacePanel
+            : isOrders ? OrdersWorkspacePanel
+            : isReports ? ReportsWorkspacePanel
+            : isSettings ? SettingsWorkspacePanel
+            : OverviewContent;
+        AnimateFadeSlideIn(activePanel, 12d, 220);
 
         if (isPos)
         {
@@ -1386,6 +1406,8 @@ public sealed partial class MainWindow : Window
 
         _pendingSaleSignature = null;
         RefreshCartSummary();
+        AnimateBounceY(CartTotalText, -5d, 210);
+        SetCompanionMood(CompanionMood.Happy, 1.0f);
     }
 
     private void DecreaseCartLine_Click(object sender, RoutedEventArgs e)
@@ -1434,6 +1456,7 @@ public sealed partial class MainWindow : Window
         CustomerNameBox.Text = string.Empty;
         RefreshCartSummary();
         SaleResultText.Text = "Ticket vidé.";
+        ShowCompanionMessage("Ticket vidé. Prêt pour le suivant !", CompanionMood.Idle, 2.8f);
     }
 
     private void RemoveCartLine_Click(object sender, RoutedEventArgs e)
@@ -1602,6 +1625,7 @@ public sealed partial class MainWindow : Window
         _checkoutInProgress = true;
         SetBusy(true);
         SaleResultText.Text = "Validation de la vente par le serveur local…";
+        SetCompanionMood(CompanionMood.Thinking, 3.0f);
         try
         {
             var result = await _storeApi.FinalizeSaleAsync(
@@ -1629,6 +1653,7 @@ public sealed partial class MainWindow : Window
                 $"Vente confirmée · Ticket {sale.Receipt} · Total {FormatMoney(sale.Total)} · " +
                 $"Rendu {FormatMoney(sale.ChangeDue)}" +
                 (result.Replayed ? " · Réponse idempotente récupérée." : ".");
+            TriggerCompanionCelebration($"Ticket {sale.Receipt} validé ! Total {FormatMoney(sale.Total)}.");
 
             var completedDraftId = _currentDraftId;
             if (!string.IsNullOrWhiteSpace(completedDraftId))
@@ -1678,6 +1703,7 @@ public sealed partial class MainWindow : Window
             SaleResultText.Text =
                 $"Vente non confirmée : {exception.Message}. Le ticket est conservé ; " +
                 "réessayez sans modifier son contenu pour utiliser la même clé d'idempotence.";
+            ShowCompanionMessage("Vente non confirmée : le ticket est conservé.", CompanionMood.Error, 5.5f);
         }
         finally
         {

@@ -68,6 +68,8 @@
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                         <TextBlock x:Name="ActorSummaryText" Text="Session non ouverte"
                                    Opacity="0.75" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SidebarVersionText" Text="FORSLOG POS"
+                                   Opacity="0.55" FontSize="12" VerticalAlignment="Center"/>
                         <Button Content="Se déconnecter" Click="Logout_Click"
                                 Padding="12,6"/>
                     </StackPanel>
@@ -1240,12 +1242,76 @@
                             <Button x:Name="RetryServerButton" Content="Réessayer la connexion au serveur"
                                     Click="RefreshServerStatus_Click"
                                     HorizontalAlignment="Stretch"/>
+                            <TextBlock x:Name="AuthVersionText" Text="Version locale"
+                                       Opacity="0.55" FontSize="11" HorizontalAlignment="Right"/>
                             <TextBlock Text="La session reste en mémoire pendant cette exécution. Aucun jeton n'est enregistré en clair sur le disque."
                                        Opacity="0.6" FontSize="12" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </ScrollViewer>
+        </Grid>
+
+        <!-- Compagnon figurine 3D interactif (100% natif WinUI 3, hors-ligne) -->
+        <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18">
+            <StackPanel x:Name="CompanionCard" Spacing="6" HorizontalAlignment="Right" Width="196">
+                <Border x:Name="CompanionBubbleBorder"
+                        Visibility="Collapsed"
+                        Padding="10,8"
+                        CornerRadius="12"
+                        BorderThickness="1"
+                        BorderBrush="#3300A9E8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <TextBlock x:Name="CompanionMessageText"
+                               Text="Bonjour ! Prêt pour votre service."
+                               FontSize="12"
+                               TextWrapping="Wrap"/>
+                </Border>
+                <Border CornerRadius="16"
+                        Padding="8"
+                        BorderThickness="1"
+                        BorderBrush="#2E343487"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="4">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Ellipse x:Name="CompanionMoodIndicator" Width="8" Height="8" Fill="#10B981"/>
+                                <TextBlock x:Name="CompanionMoodLabel" Text="Prêt" FontSize="11" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+                                <Button Content="?" Padding="6,2" FontSize="11" Click="CompanionTip_Click"
+                                        ToolTipService.ToolTip="Astuce du compagnon"/>
+                                <Button x:Name="CompanionPauseButton" Content="Pause" Padding="6,2" FontSize="10"
+                                        Click="PauseCompanion_Click"
+                                        ToolTipService.ToolTip="Mettre en pause l'animation 3D"/>
+                                <Button Content="−" Padding="6,2" FontSize="11" Click="ToggleCompanion_Click"
+                                        ToolTipService.ToolTip="Réduire le compagnon 3D"/>
+                            </StackPanel>
+                        </Grid>
+                        <Border CornerRadius="12" Background="#1400A9E8" Height="156">
+                            <Canvas x:Name="CompanionCanvas"
+                                    Width="178"
+                                    Height="156"
+                                    Background="Transparent"
+                                    PointerPressed="CompanionCanvas_PointerPressed"
+                                    PointerMoved="CompanionCanvas_PointerMoved"
+                                    PointerReleased="CompanionCanvas_PointerReleased"
+                                    ToolTipService.ToolTip="Glissez pour faire pivoter · Cliquez pour saluer"/>
+                        </Border>
+                        <TextBlock Text="Compagnon 3D · glisser / cliquer"
+                                   FontSize="10" Opacity="0.6" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <Button x:Name="CompanionMiniButton"
+                    Visibility="Collapsed"
+                    Click="ToggleCompanion_Click"
+                    Padding="12,8"
+                    CornerRadius="18"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Content="Compagnon 3D"/>
         </Grid>
     </Grid>
 </Window>

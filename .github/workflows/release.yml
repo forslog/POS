@@ -573,9 +573,143 @@ jobs:
             release-rnw-artifacts/*.exe
           if-no-files-found: error
 
+  build-windows-winui3:
+    name: Build Windows POS desktop (WinUI 3 + unified StoreServer payload)
+    needs: [build-web, build-store-server]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Download the matching Store Server bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: store-server-win-x64
+          path: store-server-artifact
+      - name: Download the matching Web/PWA bundle for founder branding
+        uses: actions/download-artifact@v4
+        with:
+          name: web-bundle
+          path: web-artifact
+      - name: Stamp release version
+        env:
+          APP_VERSION: ${{ needs.build-web.outputs.version }}
+        run: node scripts/set-release-version.mjs
+      - name: Generate founder icon, publish WinUI 3, bundle StoreServer and compile installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appVersion = "${{ needs.build-web.outputs.version }}" -replace '^v', ''
+          $webArchive = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'web-artifact') -Filter 'pos-web-*.zip' | Select-Object -First 1
+          if (-not $webArchive) { throw 'Matching Web/PWA ZIP is missing from the release artifacts.' }
+          $webDist = Join-Path $env:RUNNER_TEMP 'pos-winui3-brand-assets'
+          if (Test-Path $webDist) { Remove-Item $webDist -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $webDist | Out-Null
+          Expand-Archive -LiteralPath $webArchive.FullName -DestinationPath $webDist -Force
+
+          Add-Type -AssemblyName System.Drawing
+          $brandBitmap = [System.Drawing.Bitmap]::FromFile((Join-Path $webDist 'brand-icon.png'))
+          $brandHandle = $brandBitmap.GetHicon()
+          $brandIcon = [System.Drawing.Icon]::FromHandle($brandHandle)
+          $founderIcon = Join-Path $env:RUNNER_TEMP 'forslog-winui3.ico'
+          $iconStream = [System.IO.File]::Create($founderIcon)
+          try { $brandIcon.Save($iconStream) } finally {
+            $iconStream.Dispose()
+            $brandIcon.Dispose()
+            $brandBitmap.Dispose()
+          }
+
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE 'windows-winui3-publish'
+          if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
+
+          dotnet restore apps/desktop-winui/ForslogPOS.Desktop.csproj
+          if ($LASTEXITCODE -ne 0) { throw "WinUI 3 restore failed ($LASTEXITCODE)" }
+          dotnet publish apps/desktop-winui/ForslogPOS.Desktop.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:Platform=x64 `
+            -p:WindowsPackageType=None `
+            -p:WindowsAppSDKSelfContained=true `
+            "-p:ApplicationIcon=$founderIcon" `
+            --no-restore `
+            -o $publishDir
+          if ($LASTEXITCODE -ne 0) { throw "WinUI 3 publish failed ($LASTEXITCODE)" }
+
+          $appExe = Join-Path $publishDir 'ForslogPOS.Desktop.exe'
+          if (!(Test-Path $appExe -PathType Leaf)) { throw 'ForslogPOS.Desktop.exe was not produced.' }
+          Copy-Item $founderIcon (Join-Path $publishDir 'forslog.ico') -Force
+
+          $serverArchive = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'store-server-artifact') -Filter 'pos-store-server-*-win-x64.zip' | Select-Object -First 1
+          if (-not $serverArchive) { throw 'The matching Store Server bundle is missing.' }
+          $serverPayload = Join-Path $publishDir 'StoreServer'
+          New-Item -ItemType Directory -Force -Path $serverPayload | Out-Null
+          Expand-Archive -LiteralPath $serverArchive.FullName -DestinationPath $serverPayload -Force
+          if (!(Test-Path (Join-Path $serverPayload 'pos-store-server.exe') -PathType Leaf)) {
+            throw 'The Store Server executable is missing from the WinUI 3 payload.'
+          }
+          if (!(Test-Path (Join-Path $serverPayload 'migrations') -PathType Container)) {
+            throw 'The Store Server SQL migrations are missing from the WinUI 3 payload.'
+          }
+          if (!(Test-Path (Join-Path $serverPayload 'signage-player/SignagePlayer.exe') -PathType Leaf)) {
+            throw 'The bundled SignagePlayer.exe is missing from the WinUI 3 payload.'
+          }
+
+          $outDir = Join-Path $env:GITHUB_WORKSPACE 'release-winui3-artifacts'
+          if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
+          $iscc = Join-Path $programFilesX86 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+
+          $env:POS_APP_VERSION = $appVersion
+          $env:POS_SOURCE_DIR = $publishDir
+          $env:POS_OUTPUT_DIR = $outDir
+          $env:POS_ICON_FILE = Join-Path $publishDir 'forslog.ico'
+          & $iscc (Join-Path $env:GITHUB_WORKSPACE 'installer/windows-winui.iss')
+          if ($LASTEXITCODE -ne 0) { throw "WinUI 3 installer compilation failed ($LASTEXITCODE)" }
+
+          $installer = Join-Path $outDir "POS-WinUI3-Setup-v$appVersion.exe"
+          if (!(Test-Path $installer -PathType Leaf)) { throw 'WinUI 3 setup EXE was not produced.' }
+
+          $testInstallDir = Join-Path $env:RUNNER_TEMP 'POS-WinUI3-Installer-Smoke'
+          if (Test-Path $testInstallDir) { Remove-Item $testInstallDir -Recurse -Force }
+          $install = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$testInstallDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent WinUI 3 installer smoke test failed ($($install.ExitCode))." }
+          if (!(Test-Path (Join-Path $testInstallDir 'ForslogPOS.Desktop.exe') -PathType Leaf)) {
+            throw 'WinUI 3 installer smoke test did not deploy ForslogPOS.Desktop.exe.'
+          }
+          if (!(Test-Path (Join-Path $testInstallDir 'StoreServer/pos-store-server.exe') -PathType Leaf)) {
+            throw 'WinUI 3 installer smoke test did not deploy StoreServer/pos-store-server.exe.'
+          }
+          $uninstaller = Join-Path $testInstallDir 'unins000.exe'
+          if (!(Test-Path $uninstaller -PathType Leaf)) { throw 'WinUI 3 installer smoke test did not create unins000.exe.' }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Silent WinUI 3 uninstaller smoke test failed ($($uninstall.ExitCode))." }
+          if (Test-Path (Join-Path $testInstallDir 'ForslogPOS.Desktop.exe')) {
+            throw 'WinUI 3 uninstaller smoke test left ForslogPOS.Desktop.exe behind.'
+          }
+
+          Compress-Archive -Path "$publishDir/*" -DestinationPath "$outDir/pos-windows-winui3-portable-v$appVersion-win-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-winui3-release
+          path: |
+            release-winui3-artifacts/*.zip
+            release-winui3-artifacts/*.exe
+          if-no-files-found: error
+
   publish-github-release:
     name: Publish versioned GitHub Release
-    needs: [build-web, build-android-apk, build-signage-player, build-store-server, build-windows-rnw]
+    needs: [build-web, build-android-apk, build-signage-player, build-store-server, build-windows-rnw, build-windows-winui3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -591,7 +725,8 @@ jobs:
           find all-artifacts -type f \( -name "*.apk" -o -name "*.tar.gz" -o -name "*.zip" -o -name "*.exe" \) -exec cp {} final-release/ \;
           cd final-release
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1 || { echo "::error::Expected exactly one signed Android APK"; exit 1; }
-          test "$(find . -maxdepth 1 -type f -name 'POS-Setup-*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows POS setup EXE"; exit 1; }
+          test "$(find . -maxdepth 1 -type f -name 'POS-Setup-*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows POS RNW setup EXE"; exit 1; }
+          test "$(find . -maxdepth 1 -type f -name 'POS-WinUI3-Setup-*.exe' | wc -l)" -eq 1 || { echo "::error::Expected exactly one Windows POS WinUI 3 setup EXE"; exit 1; }
           ! find . -maxdepth 1 -type f -iname '*debug*' | grep -q . || { echo "::error::Debug artifact found in release"; exit 1; }
           sha256sum * > SHA256SUMS.txt
           ls -lh
