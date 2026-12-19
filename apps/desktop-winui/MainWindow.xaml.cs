@@ -2141,6 +2141,394 @@ public sealed partial class MainWindow : Window
         }
     }
 
+
+    private void ReplaceSuppliers(IEnumerable<SupplierDto> suppliers)
+    {
+        _suppliers.Clear();
+        foreach (var supplier in suppliers.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            _suppliers.Add(new SupplierListItem(supplier));
+        }
+
+        if (_selectedSupplier is not null)
+        {
+            _selectedSupplier = suppliers.FirstOrDefault(item => item.Id == _selectedSupplier.Id);
+        }
+
+        PurchaseSupplierComboBox.SelectedItem = _selectedSupplier is null
+            ? null
+            : _suppliers.FirstOrDefault(item => item.Supplier.Id == _selectedSupplier.Id);
+
+        if (PurchaseSupplierComboBox.SelectedItem is null && _suppliers.Count > 0)
+        {
+            PurchaseSupplierComboBox.SelectedIndex = 0;
+        }
+    }
+
+    private void ReplacePurchaseOrders(IEnumerable<PurchaseOrderDto> orders)
+    {
+        _purchaseOrders.Clear();
+        foreach (var order in orders.OrderByDescending(item => item.CreatedAt, StringComparer.Ordinal))
+        {
+            _purchaseOrders.Add(new PurchaseOrderListItem(order));
+        }
+
+        if (_selectedPurchaseOrder is not null)
+        {
+            var refreshed = orders.FirstOrDefault(item => item.Id == _selectedPurchaseOrder.Id);
+            _selectedPurchaseOrder = refreshed;
+            if (refreshed is not null)
+            {
+                SelectPurchaseOrder(refreshed);
+            }
+        }
+    }
+
+    private void RefreshPurchaseProductChoices()
+    {
+        _purchaseProducts.Clear();
+        foreach (var item in _stockBalances.OrderBy(item => item.Balance.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            _purchaseProducts.Add(new PurchaseProductOption(item.Balance));
+        }
+
+        if (_purchaseProducts.Count > 0 && PurchaseProductComboBox.SelectedItem is null)
+        {
+            PurchaseProductComboBox.SelectedIndex = 0;
+        }
+    }
+
+    private void Supplier_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not SupplierListItem item)
+        {
+            return;
+        }
+
+        _selectedSupplier = item.Supplier;
+        SupplierNameBox.Text = item.Supplier.Name;
+        SupplierContactBox.Text = item.Supplier.ContactName;
+        SupplierPhoneBox.Text = item.Supplier.Phone;
+        SupplierEmailBox.Text = item.Supplier.Email;
+        SupplierWilayaBox.Text = item.Supplier.Wilaya;
+        SupplierNifBox.Text = item.Supplier.Nif ?? string.Empty;
+        SupplierActiveCheckBox.IsChecked = item.Supplier.IsActive;
+        PurchaseSupplierComboBox.SelectedItem = item;
+    }
+
+    private async void CreateSupplier_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasStorePermission("suppliers.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
+            return;
+        }
+
+        var name = SupplierNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            PurchaseOrderStatusText.Text = "Le nom du fournisseur est obligatoire.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var created = await _storeApi.CreateSupplierAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                new CreateSupplierRequest(
+                    name,
+                    SupplierContactBox.Text.Trim(),
+                    SupplierPhoneBox.Text.Trim(),
+                    SupplierEmailBox.Text.Trim(),
+                    SupplierWilayaBox.Text.Trim(),
+                    string.IsNullOrWhiteSpace(SupplierNifBox.Text) ? null : SupplierNifBox.Text.Trim()));
+
+            if (created is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le fournisseur créé.");
+            }
+
+            _selectedSupplier = created;
+            PurchaseOrderStatusText.Text = $"Fournisseur « {created.Name} » créé.";
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            PurchaseOrderStatusText.Text = $"Création fournisseur refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void UpdateSupplier_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedSupplier is null)
+        {
+            PurchaseOrderStatusText.Text = "Sélectionnez un fournisseur à modifier.";
+            return;
+        }
+
+        if (!HasStorePermission("suppliers.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
+            return;
+        }
+
+        var name = SupplierNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            PurchaseOrderStatusText.Text = "Le nom du fournisseur est obligatoire.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var updated = await _storeApi.UpdateSupplierAsync(
+                sessionToken, deviceId, deviceToken, storeId, _selectedSupplier.Id,
+                new UpdateSupplierRequest(
+                    name,
+                    SupplierContactBox.Text.Trim(),
+                    SupplierPhoneBox.Text.Trim(),
+                    SupplierEmailBox.Text.Trim(),
+                    SupplierWilayaBox.Text.Trim(),
+                    string.IsNullOrWhiteSpace(SupplierNifBox.Text) ? null : SupplierNifBox.Text.Trim(),
+                    SupplierActiveCheckBox.IsChecked == true));
+
+            if (updated is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le fournisseur modifié.");
+            }
+
+            _selectedSupplier = updated;
+            PurchaseOrderStatusText.Text = $"Fournisseur « {updated.Name} » enregistré.";
+            await LoadStockWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            PurchaseOrderStatusText.Text = $"Modification fournisseur refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void CreatePurchaseOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasStorePermission("suppliers.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
+            return;
+        }
+
+        if (PurchaseSupplierComboBox.SelectedItem is not SupplierListItem supplierItem ||
+            PurchaseProductComboBox.SelectedItem is not PurchaseProductOption productItem)
+        {
+            PurchaseOrderStatusText.Text = "Sélectionnez un fournisseur et un article.";
+            return;
+        }
+
+        if (!TryParseQuantity(PurchaseQuantityBox.Text, out var quantity) || quantity <= 0 ||
+            !TryParseDzdToMinor(PurchaseUnitCostBox.Text, out var unitCostMinor) || unitCostMinor < 0)
+        {
+            PurchaseOrderStatusText.Text = "Quantité ou coût unitaire invalide.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var created = await _storeApi.CreatePurchaseOrderAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                new CreatePurchaseOrderRequest(
+                    supplierItem.Supplier.Id,
+                    string.IsNullOrWhiteSpace(PurchaseOrderNoteBox.Text)
+                        ? null : PurchaseOrderNoteBox.Text.Trim(),
+                    [new CreatePurchaseOrderLineRequest(
+                        productItem.Balance.ProductId, quantity, unitCostMinor)]));
+
+            if (created is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le bon d'achat créé.");
+            }
+
+            PurchaseOrderNoteBox.Text = string.Empty;
+            PurchaseQuantityBox.Text = string.Empty;
+            PurchaseUnitCostBox.Text = string.Empty;
+            PurchaseOrderStatusText.Text =
+                $"Bon {created.PoNumber} créé · {created.Lines.Length} ligne(s) · {FormatMoney(created.TotalCostMinor)}.";
+            await LoadStockWorkspaceAsync();
+            SelectPurchaseOrder(created);
+        }
+        catch (Exception exception)
+        {
+            PurchaseOrderStatusText.Text = $"Création du bon refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private void PurchaseOrder_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PurchaseOrderListItem item)
+        {
+            SelectPurchaseOrder(item.Order);
+        }
+    }
+
+    private void SelectPurchaseOrder(PurchaseOrderDto order)
+    {
+        _selectedPurchaseOrder = order;
+        PurchaseOrderLinesText.Text =
+            $"{order.PoNumber} · {order.SupplierName} · {order.Status} · Total {FormatMoney(order.TotalCostMinor)}" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, order.Lines.Select(line =>
+                $"{line.SnapshotName} ({line.SnapshotSku}) : {(line.ReceivedQuantity ?? 0):0.###}/{line.Quantity:0.###} reçu(s) · reste {line.RemainingQuantity:0.###}"));
+
+        _receiptLines.Clear();
+        foreach (var line in order.Lines.Where(line => line.RemainingQuantity > 0))
+        {
+            _receiptLines.Add(new PurchaseOrderLineOption(line));
+        }
+
+        PurchaseReceiptLineComboBox.SelectedIndex = _receiptLines.Count > 0 ? 0 : -1;
+        if (PurchaseReceiptLineComboBox.SelectedItem is PurchaseOrderLineOption selected)
+        {
+            PurchaseReceiptQuantityBox.Text = selected.Line.RemainingQuantity
+                .ToString("0.###", CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            PurchaseReceiptQuantityBox.Text = string.Empty;
+        }
+    }
+
+    private void PurchaseReceiptLine_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PurchaseReceiptLineComboBox.SelectedItem is PurchaseOrderLineOption selected)
+        {
+            PurchaseReceiptQuantityBox.Text = selected.Line.RemainingQuantity
+                .ToString("0.###", CultureInfo.InvariantCulture);
+        }
+    }
+
+    private async void ReceivePurchaseOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedPurchaseOrder is null ||
+            !HasStorePermission("suppliers.manage", "stock.adjust") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            PurchaseOrderStatusText.Text = "Sélectionnez un bon ouvert et vérifiez la permission fournisseurs/stock.";
+            return;
+        }
+
+        if (PurchaseReceiptLineComboBox.SelectedItem is not PurchaseOrderLineOption lineOption)
+        {
+            PurchaseOrderStatusText.Text = "Aucune ligne ne reste à réceptionner.";
+            return;
+        }
+
+        if (!TryParseQuantity(PurchaseReceiptQuantityBox.Text, out var quantity) ||
+            quantity <= 0 || quantity > lineOption.Line.RemainingQuantity)
+        {
+            PurchaseOrderStatusText.Text =
+                $"La quantité doit être supérieure à 0 et ne pas dépasser le restant ({lineOption.Line.RemainingQuantity:0.###}).";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var received = await _storeApi.ReceivePurchaseOrderAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                _selectedPurchaseOrder.Id,
+                new ReceivePurchaseOrderRequest(
+                    [new ReceivePurchaseOrderLineRequest(lineOption.Line.ProductId, quantity)],
+                    Guid.NewGuid().ToString("N"),
+                    UpdateProductCostCheckBox.IsChecked == true));
+
+            if (received is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le bon après réception.");
+            }
+
+            _selectedPurchaseOrder = received;
+            PurchaseOrderStatusText.Text =
+                $"Réception enregistrée · {received.PoNumber} · {received.Status}. Le stock a été mis à jour par Rust.";
+            await LoadStockWorkspaceAsync();
+            SelectPurchaseOrder(received);
+        }
+        catch (Exception exception)
+        {
+            PurchaseOrderStatusText.Text =
+                $"Réception non confirmée : {exception.Message}. Rafraîchissez le bon avant de retenter.";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void CancelPurchaseOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedPurchaseOrder is null ||
+            !HasStorePermission("suppliers.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            PurchaseOrderStatusText.Text = "Permission suppliers.manage requise.";
+            return;
+        }
+
+        if (_selectedPurchaseOrder.Status is "received" or "cancelled" ||
+            _selectedPurchaseOrder.Lines.Any(line => (line.ReceivedQuantity ?? 0) > 0))
+        {
+            PurchaseOrderStatusText.Text =
+                "Un bon déjà réceptionné, même partiellement, ne peut pas être annulé par cette action.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var cancelled = await _storeApi.CancelPurchaseOrderAsync(
+                sessionToken, deviceId, deviceToken, storeId, _selectedPurchaseOrder.Id,
+                string.IsNullOrWhiteSpace(PurchaseCancelReasonBox.Text)
+                    ? null : PurchaseCancelReasonBox.Text.Trim());
+
+            if (cancelled is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas confirmé l'annulation du bon.");
+            }
+
+            PurchaseOrderStatusText.Text =
+                $"Bon {cancelled.PoNumber} annulé. Raison : {cancelled.CancellationReason ?? "non précisée"}.";
+            await LoadStockWorkspaceAsync();
+            SelectPurchaseOrder(cancelled);
+        }
+        catch (Exception exception)
+        {
+            PurchaseOrderStatusText.Text = $"Annulation refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
     private void ReplaceStockCounts(IEnumerable<StockCountDto> counts)
     {
         _stockCounts.Clear();
@@ -2514,5 +2902,28 @@ public sealed partial class MainWindow : Window
     {
         public string DisplayLabel =>
             $"{Count.CountNumber} · {Count.Status} · {Count.Lines.Count(line => line.CountedQuantity is not null)}/{Count.Lines.Length} lignes";
+    }
+
+    private sealed record SupplierListItem(SupplierDto Supplier)
+    {
+        public string DisplayLabel => $"{Supplier.Name} · {Supplier.Wilaya}" +
+            (Supplier.IsActive ? string.Empty : " · Inactif");
+    }
+
+    private sealed record PurchaseProductOption(StockBalanceDto Balance)
+    {
+        public string DisplayLabel => $"{Balance.Name} · {Balance.Sku}";
+    }
+
+    private sealed record PurchaseOrderListItem(PurchaseOrderDto Order)
+    {
+        public string DisplayLabel =>
+            $"{Order.PoNumber} · {Order.SupplierName} · {Order.Status} · {FormatMoney(Order.TotalCostMinor)}";
+    }
+
+    private sealed record PurchaseOrderLineOption(PurchaseOrderLineDto Line)
+    {
+        public string DisplayLabel =>
+            $"{Line.SnapshotName} · reste {Line.RemainingQuantity:0.###} · {FormatMoney(Line.UnitCostMinor)}/u";
     }
 }
