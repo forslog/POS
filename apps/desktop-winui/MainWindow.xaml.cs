@@ -37,15 +37,6 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<AnalyticsRecommendationListItem> _analyticsRecommendations = new();
     private SupplierDto? _selectedSupplier;
     private PurchaseOrderDto? _selectedPurchaseOrder;
-    private readonly ObservableCollection<SupplierListItem> _suppliers = new();
-    private readonly ObservableCollection<PurchaseOrderListItem> _purchaseOrders = new();
-    private readonly ObservableCollection<PurchaseProductOption> _purchaseProducts = new();
-    private readonly ObservableCollection<PurchaseOrderLineOption> _receiptLines = new();
-    private readonly ObservableCollection<ReportSessionListItem> _reportSessions = new();
-    private readonly ObservableCollection<AnalyticsRowListItem> _analyticsRows = new();
-    private readonly ObservableCollection<AnalyticsRecommendationListItem> _analyticsRecommendations = new();
-    private SupplierDto? _selectedSupplier;
-    private PurchaseOrderDto? _selectedPurchaseOrder;
     private ProductWithStockDto? _selectedCatalogProduct;
     private StockBalanceDto? _selectedStockProduct;
     private StockSnapshotDto? _stockSnapshot;
