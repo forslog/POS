@@ -2,7 +2,7 @@
 
 FORSLOG POS est une solution de point de vente et de gestion multi-organisation. Le chantier Windows actif migre l'interface de caisse vers **WinUI 3 natif (C# / .NET 10 / XAML)**. Le moteur métier reste le **Store Server Rust** et la base durable locale reste **PostgreSQL**.
 
-> **État du chantier au 19/12/2026 :** le client WinUI contient une première version de l'authentification locale, de l'appairage de terminal, de la caisse, du catalogue, du stock/inventaire, des fournisseurs/achats, des rapports et des paramètres du magasin. La migration est en cours et la parité fonctionnelle n'est pas atteinte. Les commandes/livraisons/COD, les retours, l'impression physique, la gestion d'équipe et les sauvegardes ne sont pas encore portés dans WinUI. Le build Windows du commit 85ec469 est en cours de validation.
+> **État du chantier au 19/12/2026 :** le client WinUI contient une première version de l'authentification locale, de l'appairage de terminal, de la caisse, du catalogue, du stock/inventaire, des fournisseurs/achats, des rapports et des paramètres du magasin. La migration est en cours et la parité fonctionnelle n'est pas atteinte. Les commandes/livraisons/COD, les retours, l'impression physique, la gestion d'équipe et les sauvegardes ne sont pas encore portés dans WinUI. Le build Windows du commit 76a53c40 (workflow 50418385266) a réussi en Debug et Release x64 ; l'exécution sur un poste Windows propre reste à valider.
 
 ## Architecture de référence
 
