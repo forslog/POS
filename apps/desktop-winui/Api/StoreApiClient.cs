@@ -236,10 +236,10 @@ public sealed class StoreApiClient(HttpClient httpClient)
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock",
             sessionToken, deviceId, deviceToken, cancellationToken);
 
-    public Task<StockAdjustmentReply?> AdjustStockAsync(
+    public Task<StockBalanceDto?> AdjustStockAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         StockAdjustmentRequest payload, CancellationToken cancellationToken = default) =>
-        SendBusinessJsonAsync<StockAdjustmentReply>(
+        SendBusinessJsonAsync<StockBalanceDto>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock/adjust",
             sessionToken, deviceId, deviceToken, payload, cancellationToken);
@@ -255,13 +255,13 @@ public sealed class StoreApiClient(HttpClient httpClient)
     public Task<StockCountDto?> StartStockCountAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string? notes, CancellationToken cancellationToken = default) =>
-        SendBusinessJsonAsync<StockCountDto>(
+         
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts",
             sessionToken, deviceId, deviceToken,
             new StartStockCountRequest(notes), cancellationToken);
 
-    public Task<StockCountDto?> RecordStockCountLineAsync(
+    public Task<RecordedStockCountLineReply?> RecordStockCountLineAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string countId, RecordStockCountLineRequest payload,
         CancellationToken cancellationToken = default) =>
@@ -270,18 +270,18 @@ public sealed class StoreApiClient(HttpClient httpClient)
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/lines",
             sessionToken, deviceId, deviceToken, payload, cancellationToken);
 
-    public Task<JsonElement> FinalizeStockCountAsync(
+    public Task<FinalizedStockCountReply?> FinalizeStockCountAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string countId, CancellationToken cancellationToken = default) =>
-        SendBusinessAsync<JsonElement>(
+        SendBusinessAsync<FinalizedStockCountReply>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/finalize",
             sessionToken, deviceId, deviceToken, cancellationToken)!;
 
-    public Task<JsonElement> CancelStockCountAsync(
+    public Task<CancelledStockCountReply?> CancelStockCountAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string countId, CancellationToken cancellationToken = default) =>
-        SendBusinessAsync<JsonElement>(
+        SendBusinessAsync<CancelledStockCountReply>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/cancel",
             sessionToken, deviceId, deviceToken, cancellationToken)!;
@@ -670,10 +670,16 @@ public sealed record StockAdjustmentRequest(
     [property: JsonPropertyName("reason")] string? Reason,
     [property: JsonPropertyName("note")] string? Note);
 
-public sealed record StockAdjustmentReply(
-    [property: JsonPropertyName("replayed")] bool Replayed,
-    [property: JsonPropertyName("movement")] StockMovementDto Movement,
-    [property: JsonPropertyName("balance")] StockBalanceDto Balance);
+public sealed record RecordedStockCountLineReply(
+    [property: JsonPropertyName("recorded")] bool Recorded);
+
+public sealed record FinalizedStockCountReply(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("count_number")] string CountNumber,
+    [property: JsonPropertyName("adjustments")] int Adjustments);
+
+public sealed record CancelledStockCountReply(
+    [property: JsonPropertyName("status")] string Status);
 
 public sealed record StockCountDto(
     [property: JsonPropertyName("id")] string Id,
