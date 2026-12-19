@@ -674,10 +674,10 @@ public sealed record SupplierDto(
 
 public sealed record CreateSupplierRequest(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("contact_name")] string? ContactName,
-    [property: JsonPropertyName("phone")] string? Phone,
-    [property: JsonPropertyName("email")] string? Email,
-    [property: JsonPropertyName("wilaya")] string? Wilaya,
+    [property: JsonPropertyName("contact_name")] string ContactName,
+    [property: JsonPropertyName("phone")] string Phone,
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("wilaya")] string Wilaya,
     [property: JsonPropertyName("nif")] string? Nif);
 
 public sealed record UpdateSupplierRequest(
