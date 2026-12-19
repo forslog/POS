@@ -106,11 +106,12 @@ Pour vérifier le certificat local : cd android && ./gradlew signingReport.
 
 ## CI/CD et Releases
 
-- .github/workflows/ci.yml : TypeScript, tests domaine, build Web (racine et sous-chemin GitHub Pages), tests Rust Windows et build Android debug et vérification du certificat, sans émulateur.
-- .github/workflows/pages.yml : déploiement PWA sur GitHub Pages.
-- .github/workflows/release.yml : build Web/PWA, exécutable Windows natif Rust/egui, archive portable Windows (ZIP), APK Android signé et publication des binaires + SHA-256 dans GitHub Releases. Le workflow actuel ne produit pas d'installateur Tauri NSIS.
-- Application Windows native Rust (egui, sans WebView) : exe publié en release, voir [Migration Rust desktop](docs/RUST_DESKTOP_MIGRATION.md).
-- Toutes les versions distribuables doivent être publiées en GitHub Release, y compris alpha/beta/RC.
+- `.github/workflows/ci.yml` : validation du Web/TypeScript, tests de domaine, Rust et cibles historiques ; son résultat global doit être vérifié sur le commit courant.
+- `.github/workflows/pages.yml` : déploiement du site Web/PWA sur GitHub Pages.
+- `.github/workflows/winui3.yml` : restauration et compilation Debug/Release x64 du client natif WinUI 3 sur runner Windows lors des changements dans `apps/desktop-winui`.
+- `.github/workflows/release.yml` : pipeline de publication des artefacts actuellement configurés, dont des composants historiques et le player Signage. Il ne doit pas être interprété comme la preuve que le nouvel installateur WinUI + PostgreSQL autonome est prêt.
+- Les builds CI ne remplacent ni le test d'exécution sur Windows propre, ni les essais de périphériques, ni les tests d'installation/mise à niveau hors ligne.
+- Le package final attendu reste un seul EXE Inno Setup contenant tous les composants requis, sans téléchargement au moment de l'installation.
 
 Variables GitHub Actions :
 - Repository variables : VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, VITE_GOOGLE_WEB_CLIENT_ID.
@@ -121,12 +122,16 @@ Variables GitHub Actions :
 
 ## Données et sécurité
 
-- Les données métier ne doivent pas être codées en dur dans le bundle. Les données du POS local sont persistées dans PostgreSQL local ; les données du site Web sont persistées dans Supabase.
-- Les données de démonstration, si activées, doivent être créées dans PostgreSQL dans une organisation isolée et accessibles via RLS ; elles ne doivent jamais être injectées dans les données réelles.
-- Les écritures de vente, stock, retour et paiement doivent être transactionnelles côté PostgreSQL.
-- Un événement ne peut être acquitté comme synchronisé qu'après commit durable.
-- Toutes les routes et fonctions privilégiées doivent vérifier le JWT et les permissions en base.
-- Les écrans métier restent verrouillés tant que les repositories réels ne remplacent pas les jeux de données historiques.
+- **Site Web/Supabase :** les sessions Auth sont vérifiées par Supabase ; RLS et RPC contrôlent l'accès aux données cloud. Les clés service_role et secrets ne doivent jamais entrer dans le bundle client.
+- **Client Windows local :** l'identité est fournie par une session locale du Store Server Rust. Le terminal doit être approuvé et envoyer ses éléments d'identité ; les routes métier contrôlent membership actif, organisation, magasin, permission, plafonds et états de licence/démo.
+- **Séparation des secrets :** jetons de session, jetons de terminal, jeton administrateur local, clé de licence et secrets Cloud ont des usages distincts. Un secret privilégié n'est jamais codé dans WinUI.
+- **PostgreSQL :** seul le Store Server Rust ouvre des connexions SQL. Aucun navigateur ou client WinUI ne se connecte à la base.
+- **Multi-tenant :** chaque lecture et écriture doit être limitée par organisation et magasin. Tester les refus cross-tenant, cross-store et accès compte suspendu.
+- **Transactions :** vente, paiement, mouvement stock, audit et outbox doivent préserver une cohérence transactionnelle. Les réponses idempotentes doivent permettre une reprise sûre après timeout.
+- **Immutabilité :** une vente terminée ne se modifie pas ; les retours/remboursements sont des documents compensatoires distincts.
+- **Démo :** les données de test sont isolées des transactions réelles, marquées par lot et nettoyées de façon ciblée ; le checkout démo ne doit pas devenir un vrai paiement.
+- **Sauvegarde :** vérifier l'intégrité et la version de schéma avant toute restauration ; ne jamais écraser les données magasin sans sauvegarde validée et choix explicite.
+- **Audit/sync :** un événement ne peut être acquitté comme synchronisé qu'après persistance distante vérifiée. L'outbox/inbox locale est un socle, pas une preuve que la réplication cloud est achevée.
 
 ## Documentation
 
