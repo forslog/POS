@@ -344,7 +344,7 @@
                                                  Header="Motif" PlaceholderText="Ex. casse, correction"/>
                                         <Button Content="Enregistrer l'ajustement"
                                                 Click="AdjustStock_Click"/>
-                                        <Divider/>
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,6"/>
                                         <TextBlock Text="Inventaire physique"
                                                    FontSize="17" FontWeight="SemiBold"/>
                                         <TextBox x:Name="StockCountNotesBox"
