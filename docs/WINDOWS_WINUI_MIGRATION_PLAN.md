@@ -193,7 +193,7 @@ Cette section actualise les estimations de phases précédentes à partir du cod
 - Le build de base WinUI du run 50374387206 avait compilé Debug et Release.
 - Le développement ultérieur des écrans a révélé un défaut XAML : grille PageHost non refermée, corrigé au commit 0bd1d0be.
 - La compilation suivante a révélé des propriétés de défilement invalides directement sur TextBox ; corrigées au commit 85ec469 en propriétés attachées ScrollViewer.
-- Run de validation courant au commit 85ec469 : 50418189434, à confirmer ; ne pas annoncer le build vert avant que Debug ET Release réussissent.
+- Validation du commit 76a53c40 : workflow Windows Desktop — WinUI 3 run 50418385266, **PASS** ; Restore, Build Debug et Build Release x64 terminés avec succès. Cela valide la compilation, pas encore l'exécution sur Windows propre.
 - Le commit d'audit fonctionnel détaillé est d3ad0d0 ; le README a été aligné sur ADR-003 au commit da1bfab.
 - L'installateur autonome et le test sur machine Windows propre restent non livrés.
 
