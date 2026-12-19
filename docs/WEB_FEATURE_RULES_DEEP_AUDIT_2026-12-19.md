@@ -378,3 +378,10 @@ Le rapport ci-dessus décrit l'état de référence observé dans le Web et le b
 **Validation :** les socles d'authentification et de pairing ont passé les builds Windows Debug/Release sur les runs `50413970228` et `50414385315`. La compilation de la caisse WinUI et les validations Rust du dernier correctif sont en cours ; ne pas les présenter comme réussies avant résultat vert.
 
 **État de la migration après les développements du 19 décembre :** l'interface WinUI contient maintenant les premières vues Catalogue (consultation, création et modification de produit) et Stock/Inventaire (soldes, ajustements, comptage, finalisation/annulation). La compilation Windows de ces dernières vues est en cours de validation au run 50416102189 ; leur exécution et leurs flux en situation réelle ne sont pas encore testés. Les fonctions fournisseurs/achats, commandes/livraison/COD, retours, rapports complets, équipe/permissions et réglages fiscaux avancés ne sont pas encore portées dans WinUI. L'exécution sur poste Windows propre, les périphériques réels et l'installateur offline unique restent à tester. Le site Web/PWA et son e-commerce public doivent rester indépendants et maintenus.
+
+
+## 12. Parité WinUI — achats et rapports — 19 décembre 2026
+
+La branche `main` contient maintenant les contrats typés de fournisseurs, bons d'achat, réceptions partielles, sessions de caisse, rapports de marge, analyse demande/rentabilité et export CSV. La première interface WinUI expose la gestion des fournisseurs, la création de bons d'achat (première version mono-ligne), les réceptions partielles par ligne avec idempotence et le volet de rapports de caisse/marge/analyse.
+
+**Validation à ne pas anticiper :** la compilation Windows et les tests fonctionnels de ces derniers ajouts doivent encore être contrôlés. Les endpoints Rust restent l'autorité pour les permissions, les transitions, la réception et les calculs. Les écrans achats avancés (multi-lignes avec brouillon, retours fournisseurs, factures/avoirs) restent à compléter suivant les capacités serveur.
