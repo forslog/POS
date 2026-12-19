@@ -119,6 +119,10 @@
                                             Click="RegisterAction_Click"/>
                                 </StackPanel>
                             </Grid>
+                            <TextBox x:Name="VarianceNoteBox"
+                                     Header="Justification de l'écart de clôture (si nécessaire)"
+                                     PlaceholderText="Expliquez l'écart de caisse, le cas échéant."
+                                     Margin="0,0,0,8"/>
 
                             <Grid Grid.Row="1" ColumnSpacing="14">
                                 <Grid.ColumnDefinitions>
