@@ -255,7 +255,7 @@ public sealed class StoreApiClient(HttpClient httpClient)
     public Task<StockCountDto?> StartStockCountAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string? notes, CancellationToken cancellationToken = default) =>
-         
+        SendBusinessJsonAsync<StockCountDto>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts",
             sessionToken, deviceId, deviceToken,
@@ -265,7 +265,7 @@ public sealed class StoreApiClient(HttpClient httpClient)
         string sessionToken, string deviceId, string deviceToken, string storeId,
         string countId, RecordStockCountLineRequest payload,
         CancellationToken cancellationToken = default) =>
-        SendBusinessJsonAsync<StockCountDto>(
+        SendBusinessJsonAsync<RecordedStockCountLineReply>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/lines",
             sessionToken, deviceId, deviceToken, payload, cancellationToken);
@@ -276,7 +276,7 @@ public sealed class StoreApiClient(HttpClient httpClient)
         SendBusinessAsync<FinalizedStockCountReply>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/finalize",
-            sessionToken, deviceId, deviceToken, cancellationToken)!;
+            sessionToken, deviceId, deviceToken, cancellationToken);
 
     public Task<CancelledStockCountReply?> CancelStockCountAsync(
         string sessionToken, string deviceId, string deviceToken, string storeId,
