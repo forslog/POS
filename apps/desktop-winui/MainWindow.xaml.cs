@@ -15,6 +15,9 @@ public sealed partial class MainWindow : Window
     private string? _installationId;
     private string? _deviceToken;
     private StoreAccessReply? _activeStoreAccess;
+    private StoreChoice? _selectedStore;
+    private StoreLicenseStatus? _licenseStatus;
+    private StoreDemoStatus? _demoStatus;
     private bool _rootInitialized;
     private bool _serverReady;
 
@@ -433,7 +436,8 @@ public sealed partial class MainWindow : Window
             }
 
             _activeStoreAccess = access;
-            EnterWorkspace(_actor, access);
+            _selectedStore = choice;
+            await RefreshEntitlementAndContinueAsync();
         }
         catch (StoreApiException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
         {
@@ -459,6 +463,233 @@ public sealed partial class MainWindow : Window
             AuthServerInfoBar.Severity = InfoBarSeverity.Error;
             AuthServerInfoBar.Title = "Accès magasin refusé";
             AuthServerInfoBar.Message = exception.Message;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void RefreshEntitlement_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshEntitlementAndContinueAsync();
+    }
+
+    private async Task RefreshEntitlementAndContinueAsync()
+    {
+        if (_activeStoreAccess is null || _actor is null ||
+            string.IsNullOrWhiteSpace(_sessionToken))
+        {
+            AuthStatusText.Text = "Sélectionnez et authentifiez un magasin avant de vérifier la licence.";
+            return;
+        }
+
+        SetBusy(true);
+        EntitlementStatusText.Text = "Vérification de la licence et de la période d'essai…";
+        try
+        {
+            var licenseTask = _storeApi.GetLicenseStatusAsync();
+            var demoTask = _storeApi.GetDemoStatusAsync();
+            await Task.WhenAll(licenseTask, demoTask);
+            _licenseStatus = await licenseTask;
+            _demoStatus = await demoTask;
+
+            if (_licenseStatus?.Entitled == true ||
+                string.Equals(_demoStatus?.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                EnterWorkspace(_actor, _activeStoreAccess);
+                return;
+            }
+
+            SetAuthPanel(AuthPanelMode.Entitlement);
+            UpdateEntitlementPanel();
+            AuthStatusText.Text = "Une licence valide ou une période de démonstration active est nécessaire pour utiliser les modules métier.";
+        }
+        catch (Exception exception)
+        {
+            EntitlementStatusText.Text = $"Impossible de vérifier les droits commerciaux : {exception.Message}";
+            EntitlementDetailText.Text = "L'accès métier reste verrouillé jusqu'à ce que le Store Server puisse vérifier l'état de licence.";
+            SetAuthPanel(AuthPanelMode.Entitlement);
+            AuthServerInfoBar.Severity = InfoBarSeverity.Error;
+            AuthServerInfoBar.Title = "Vérification des droits impossible";
+            AuthServerInfoBar.Message = exception.Message;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private void UpdateEntitlementPanel()
+    {
+        var license = _licenseStatus;
+        var demo = _demoStatus;
+        var canManageEntitlement = _activeStoreAccess?.Permissions.Any(permission =>
+            permission is "store.manage" or "users.manage") == true;
+
+        EntitlementStatusText.Text =
+            $"Licence : {license?.Status ?? "inconnue"} · Démo : {demo?.Status ?? "inconnue"}";
+
+        var details = new List<string>();
+        if (!string.IsNullOrWhiteSpace(license?.Message))
+        {
+            details.Add(license.Message);
+        }
+
+        details.Add(license?.Entitled == true
+            ? "Droit commercial valide."
+            : "Aucune licence commerciale valide sur cette installation.");
+
+        if (demo?.Status == "active" && demo.RemainingSeconds is long remaining)
+        {
+            details.Add($"Démo locale active — temps restant : {FormatRemaining(remaining)}.");
+        }
+        else if (demo?.Status == "expired")
+        {
+            details.Add("La période de démonstration locale est expirée. Elle ne peut pas être redémarrée.");
+        }
+        else if (demo?.Status == "not_started")
+        {
+            details.Add("La période de démonstration n'a pas encore été démarrée.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(license?.LicenseId))
+        {
+            details.Add($"Licence : {license.LicenseId}");
+        }
+        if (license?.ExpiresAt is long expiresAt)
+        {
+            details.Add($"Échéance : {DateTimeOffset.FromUnixTimeSeconds(expiresAt).ToLocalTime():g}");
+        }
+
+        EntitlementDetailText.Text = string.Join(Environment.NewLine, details);
+        StartDemoButton.Visibility = canManageEntitlement && demo?.Status == "not_started"
+            ? Visibility.Visible : Visibility.Collapsed;
+        RequestChallengeButton.Visibility = canManageEntitlement
+            ? Visibility.Visible : Visibility.Collapsed;
+        ActivateLicenseButton.Visibility = canManageEntitlement
+            ? Visibility.Visible : Visibility.Collapsed;
+        LicenseChallengeTextBox.Text = BuildLicenseChallengeText(license);
+    }
+
+    private static string FormatRemaining(long seconds)
+    {
+        var safe = Math.Max(0, seconds);
+        var span = TimeSpan.FromSeconds(safe);
+        return span.TotalDays >= 1
+            ? $"{(int)span.TotalDays} j {span.Hours:D2} h {span.Minutes:D2} min"
+            : $"{(int)span.TotalHours:D2} h {span.Minutes:D2} min {span.Seconds:D2} s";
+    }
+
+    private static string BuildLicenseChallengeText(StoreLicenseStatus? license)
+    {
+        if (license is null)
+        {
+            return string.Empty;
+        }
+
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine($"Installation : {license.InstallationId}");
+        builder.AppendLine($"Empreinte appareil : {license.DeviceKeyFingerprint}");
+        if (!string.IsNullOrWhiteSpace(license.PendingChallengeNonce))
+        {
+            builder.AppendLine($"Défi : {license.PendingChallengeNonce}");
+        }
+        if (license.PendingChallengeExpiresAt is long expiry)
+        {
+            builder.AppendLine($"Valable jusqu'au : {DateTimeOffset.FromUnixTimeSeconds(expiry).ToLocalTime():g}");
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    private async void StartDemo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeStoreAccess?.Permissions.Any(permission =>
+                permission is "store.manage" or "users.manage") != true)
+        {
+            EntitlementStatusText.Text = "Permission store.manage ou users.manage requise pour démarrer la démo.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            _demoStatus = await _storeApi.StartDemoAsync();
+            await RefreshEntitlementAndContinueAsync();
+        }
+        catch (Exception exception)
+        {
+            EntitlementStatusText.Text = $"Démarrage de la démo refusé : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void RequestLicenseChallenge_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_sessionToken) ||
+            _activeStoreAccess?.Permissions.Any(permission =>
+                permission is "store.manage" or "users.manage") != true)
+        {
+            EntitlementStatusText.Text = "Permission store.manage ou users.manage requise pour générer un défi.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            _licenseStatus = await _storeApi.RequestLicenseChallengeAsync(_sessionToken);
+            UpdateEntitlementPanel();
+            EntitlementStatusText.Text = "Défi d'activation généré. Transmettez les informations ci-dessous à FORSLOG pour obtenir une licence signée.";
+        }
+        catch (Exception exception)
+        {
+            EntitlementStatusText.Text = $"Génération du défi impossible : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void ActivateLicense_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_sessionToken) ||
+            _activeStoreAccess?.Permissions.Any(permission =>
+                permission is "store.manage" or "users.manage") != true)
+        {
+            EntitlementStatusText.Text = "Permission store.manage ou users.manage requise pour activer une licence.";
+            return;
+        }
+
+        var envelope = LicenseEnvelopeTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(envelope))
+        {
+            EntitlementStatusText.Text = "Collez l'enveloppe de licence signée avant l'activation.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            _licenseStatus = await _storeApi.ActivateLicenseAsync(_sessionToken, envelope);
+            LicenseEnvelopeTextBox.Text = string.Empty;
+            if (_licenseStatus?.Entitled != true)
+            {
+                UpdateEntitlementPanel();
+                EntitlementStatusText.Text =
+                    _licenseStatus?.Message ?? "Le serveur n'a pas confirmé de droit commercial valide.";
+                return;
+            }
+
+            await RefreshEntitlementAndContinueAsync();
+        }
+        catch (Exception exception)
+        {
+            EntitlementStatusText.Text = $"Activation refusée : {exception.Message}";
         }
         finally
         {
@@ -619,6 +850,8 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         StoreSelectionForm.Visibility = mode == AuthPanelMode.StoreSelection
             ? Visibility.Visible : Visibility.Collapsed;
+        EntitlementForm.Visibility = mode == AuthPanelMode.Entitlement
+            ? Visibility.Visible : Visibility.Collapsed;
         RetryServerButton.Visibility = mode == AuthPanelMode.Unavailable
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -630,6 +863,9 @@ public sealed partial class MainWindow : Window
         ChangePasswordButton.IsEnabled = !busy;
         PairDeviceButton.IsEnabled = !busy;
         EnterStoreButton.IsEnabled = !busy;
+        StartDemoButton.IsEnabled = !busy;
+        RequestChallengeButton.IsEnabled = !busy;
+        ActivateLicenseButton.IsEnabled = !busy;
         RetryServerButton.IsEnabled = !busy;
     }
 
@@ -666,7 +902,8 @@ public sealed partial class MainWindow : Window
         Login,
         ChangePassword,
         DevicePairing,
-        StoreSelection
+        StoreSelection,
+        Entitlement
     }
 
     private sealed record StoreChoice(
