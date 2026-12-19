@@ -81,7 +81,7 @@ Fonctions présentes dans `src/components/PosView.tsx` et ses appels métier :
 - Résolution de codes à partir des identifiants reconnus (SKU, code-barres, ID ou URL interne autorisée), détection des rafales en double et message explicite pour un scan invalide.
 - Tickets multiples, brouillons persistants, statuts ouverts/suspendus/payés, reprise d'un ticket, abandon, autosauvegarde et contrôle de version.
 - Prix, remise panier, plafond de remise du membre, motif/contrôle côté métier.
-- Paiements cash, card et mixed ; montant reçu et rendu monnaie selon la méthode.
+- Paiements cash, card et mixed ; montant reçu et rendu monnaie selon la méthode. **Limite comptable identifiée :** le contrat conserve un seul `amount_tendered_minor` et un enum `payment_method=mixed`, sans deux montants distincts (part espèces et part carte). Le Web/RNW exposent donc `Mixte` comme catégorie, mais ne permettent pas de rapprocher les deux composantes. Cette ventilation devra être ajoutée au modèle de vente et au rapport Z avant de qualifier le paiement mixte de réconciliable.
 - Validation de vente via mutation serveur ; historique, recherche et filtres par période/paiement.
 - Aperçu/impression du ticket et rapport Z ; journal d'opération et test d'immutabilité.
 - Clôture de session avec comptage du cash et justification d'écart.
@@ -232,6 +232,7 @@ La console de signalétique a été développée côté client Windows React Nat
 14. **Audit** : acteur, date, entité, action, référence et raison pour les opérations sensibles.
 15. **Panne réseau** : pas de faux succès ni d'ACK inventé ; reprise idempotente et traitement des conflits explicite.
 16. **Historique** : changement de fiscalité, prix ou identité boutique n'altère jamais les snapshots des ventes passées.
+17. **Paiement mixte** : les montants espèces/carte doivent être séparément persistés et totaliser le reste dû ; tant que ce contrat n'existe pas, le statut `mixed` n'est pas une ventilation comptable.
 
 ## 5. Architecture et frontière de données
 
