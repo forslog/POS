@@ -2618,3 +2618,17 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
 - L'espace « Affichage » de la console Windows est aussi visible aux administrateurs dont le droit `store.manage` est limité au magasin sélectionné, et pas uniquement aux memberships d'organisation.
 - **Limites non masquées :** la PWA/Android n'a toujours pas de console Signage. Le serveur local reste loopback-only ; aucun pilotage mobile LAN ou cloud, aucune synchronisation cloud des campagnes/médias n'est livré. Le câblage de la release Windows doit être validé par le job de release (non déclenché pendant cette modification) et la recette multi-écrans reste à faire sur matériel réel.
 - **Statut : WINDOWS_PLAYER_BUNDLED / STORE_SCOPED_NAVIGATION_FIXED / MOBILE_AND_CLOUD_SIGNAGE_OPEN / HARDWARE_E2E_BLOCKED_EXTERNAL.**
+
+
+## Audit complet Web/POS et reprise de stabilité WinUI — 19/12/2026
+
+- Audit de bout en bout actualisé dans `docs/WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md` : espaces Web/public, rôles et permissions, caisse, tickets, catalogue, TVA, stock/inventaire, fournisseurs/achats, commandes, livraison/COD, retours, rapports, équipe, publication boutique, licences, sécurité, backup/sync et matrice de parité WinUI.
+- Mise à jour de `docs/WINDOWS_WINUI_MIGRATION_PLAN.md` avec l'état réel par module et les priorités P0/P1/P2. Mise à jour du README pour retirer les affirmations obsolètes qui décrivaient RNW/egui/Tauri comme architecture Windows cible.
+- Le contrôle CI WinUI a révélé trois groupes de problèmes et ils ont été corrigés sur `main` :
+  1. fermeture manquante de la grille PageHost XAML (`0bd1d0be`) ;
+  2. propriétés de défilement attachées incorrectement au TextBox (`85ec469b`) ;
+  3. huit champs fournisseurs/achats/rapports déclarés deux fois dans MainWindow (`76a53c40`).
+- La validation précédente `50418189434` a échoué sur les doublons C# ; le workflow dédié courant est `50418385266` sur le commit `76a53c40`, et son résultat doit être vérifié avant toute déclaration de build réussi.
+- Constats majeurs : l'onglet Commandes WinUI est encore sans panneau ; retours, livraison/COD, impression physique, mouvements de caisse, équipe, backup et Signage ne sont pas portés dans WinUI ; la TVA WinUI est globale seulement ; le paiement mixte n'enregistre pas encore les montants espèces/carte séparés ; les achats API acceptent plusieurs lignes mais l'écran courant ne crée qu'une ligne.
+- PostgreSQL reste la base cible. L'installateur final EXE hors ligne n'est pas produit et les packages historiques demandant PostgreSQL installé séparément ne satisfont pas l'exigence de distribution.
+- **Statut : WEB_AND_BUSINESS_RULES_AUDITED / WINUI_PARITY_GAPS_DOCUMENTED / README_AND_MIGRATION_PLAN_ALIGNED / XAML_AND_DUPLICATE_FIELDS_FIXED / WINDOWS_BUILD_PENDING.**
