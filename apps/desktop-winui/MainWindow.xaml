@@ -202,17 +202,18 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="DiscountBox" Header="Remise (DZD)"
+                                            <TextBox x:Name="DiscountBox" Header="Remise (DZD)" TextChanged="CartTotals_TextChanged"
                                                      PlaceholderText="0,00"/>
                                             <ComboBox x:Name="PaymentMethodBox"
                                                       Grid.Column="1" Header="Paiement"
+                                                      SelectionChanged="PaymentMethod_SelectionChanged"
                                                       HorizontalAlignment="Stretch">
                                                 <ComboBoxItem Content="Espèces" Tag="cash"/>
                                                 <ComboBoxItem Content="Carte" Tag="card"/>
                                                 <ComboBoxItem Content="Mixte" Tag="mixed"/>
                                             </ComboBox>
                                         </Grid>
-                                        <TextBox x:Name="TenderedBox" Header="Montant reçu (DZD)"
+                                        <TextBox x:Name="TenderedBox" Header="Montant reçu (DZD)" TextChanged="CartTotals_TextChanged"
                                                  PlaceholderText="Montant encaissé"/>
                                         <TextBlock x:Name="CartTotalText" Text="Total estimé : 0,00 DZD"
                                                    FontSize="20" FontWeight="SemiBold"/>
