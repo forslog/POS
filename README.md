@@ -1,17 +1,41 @@
-# POS universel — serveur magasin Rust, React Native natif et architecture local-first
+# FORSLOG POS — Caisse Windows native, gestion commerciale et Web/PWA
 
-Application universelle de point de vente, gestion commerciale et e-commerce multi-organisation, configurable pour tout secteur d'activité. Chaque compte acheteur possède une organisation unique, avec plusieurs boutiques, serveurs locaux et caisses. La décision cible est un serveur magasin Rust indépendant avec PostgreSQL local comme autorité des opérations, API LAN sécurisée, appairage des postes et synchronisation cloud centralisée par le serveur. La caisse cible une interface React Native partagée, native sur Windows (React Native for Windows, sans WebView) et Android. La bascule est progressive : le binaire Windows publié est encore egui et Android reste Capacitor tant que la migration n'est pas validée. Voir `docs/ADR-002-STORE-SERVER-REACT-NATIVE.md`.
+FORSLOG POS est une solution de point de vente et de gestion multi-organisation. Le chantier Windows actif migre l'interface de caisse vers **WinUI 3 natif (C# / .NET 10 / XAML)**. Le moteur métier reste le **Store Server Rust** et la base durable locale reste **PostgreSQL**.
 
-> **État de livraison :** PostgreSQL local 18, l'identité d'installation, le service de santé et une première session locale (jeton opaque, hash persistant, expiration et révocation) sont implémentés. Le frontend Tauri échange une identité Supabase vérifiée contre cette session. En revanche, la session n'accorde pas encore de tenant/magasin/rôle ; l'API Rust reste limitée à `127.0.0.1:8765` et `/health`, sans routes métier ni accès LAN. Les ventes, stocks, paiements et retours ne sont donc pas encore déclarés opérationnels local-first. Les tests d'intégration PostgreSQL et les recettes physiques restent ouverts.
+> **État du chantier au 19/12/2026 :** le client WinUI contient une première version de l'authentification locale, de l'appairage de terminal, de la caisse, du catalogue, du stock/inventaire, des fournisseurs/achats, des rapports et des paramètres du magasin. La migration est en cours et la parité fonctionnelle n'est pas atteinte. Les commandes/livraisons/COD, les retours, l'impression physique, la gestion d'équipe et les sauvegardes ne sont pas encore portés dans WinUI. Le build Windows du commit 85ec469 est en cours de validation.
 
-## Stack
+## Architecture de référence
 
-- React 19 + TypeScript + Vite 8.
-- Supabase Auth (Google), PostgreSQL, RLS, Storage et Realtime pour les fonctions cloud configurées par organisation. La synchronisation des données du magasin sera exclusivement pilotée par le serveur Rust local.
-- Windows publié actuellement (transition) : Rust/egui natif, sans WebView. Cible de migration : `apps/desktop-react-native` (React Native 0.85.3 + RNW 0.85.4, Fabric). Le shell RNW est raccordé à `/health`, `/ready`, `/api/v1/demo/status` et `/api/v1/demo/start` du serveur Rust. Le projet natif `windows/` et la compilation MSBuild doivent encore être générés/validés ; les écrans métier restent à porter. egui ne sera retiré qu'après parité et validation de la release.
-- Android actuel : Capacitor 8, @capgo/capacitor-social-login v8, Google Credential Manager. Cible acceptée : React Native natif partageant l'interface métier Windows.
-- Web : PWA et GitHub Pages.
-- SQLite est exclu. PostgreSQL local est la base durable et l'autorité des opérations en magasin. Supabase n'est pas requis pour finaliser une vente locale déjà autorisée.
+- **Windows Desktop :** WinUI 3, C#, .NET 10, XAML. Application native sans navigateur embarqué, WebView ou runtime JavaScript.
+- **Métier local :** service Rust (Axum), seul composant autorisé à exécuter les règles métier et à accéder à PostgreSQL.
+- **Base locale :** PostgreSQL. SQLite est exclu. La base est l'autorité durable pour les ventes, les stocks, les sessions et les données magasin.
+- **Web/PWA :** application React/TypeScript/Vite, qui conserve les fonctions publiques de la boutique, le catalogue e-commerce, le compte client et les espaces Web déjà disponibles. Son canal Supabase/Cloud est séparé du client Windows local.
+- **Anciennes interfaces :** React Native Windows et les anciens binaires egui/Tauri sont des éléments de transition et de référence jusqu'à validation de la parité WinUI. Ils ne remplacent pas la décision ADR-003.
+- **Signage :** player Windows compagnon, avec sa propre évolution ; sa présence dans les releases ne signifie pas qu'il est intégré à l'installateur Windows POS final.
+
+## Invariants d'architecture
+
+1. Le client WinUI ne se connecte jamais directement à PostgreSQL : il appelle le Store Server Rust sur loopback.
+2. Le serveur vérifie l'identité, le terminal, le tenant, le magasin, les permissions, les plafonds et les états métier.
+3. Une vente n'est déclarée confirmée qu'après commit serveur durable ; la clé d'idempotence permet de reprendre un appel dont la réponse a été perdue.
+4. Une vente finalisée est immuable. Les corrections passent par les processus de retour/remboursement.
+5. Le ledger stock est autoritaire ; ne jamais modifier le stock uniquement dans l'interface.
+6. L'écoute réseau reste limitée à loopback tant que TLS/mTLS, identité LAN, pairing réseau et tests de sécurité ne sont pas livrés.
+7. Le cloud ne doit pas être requis pour les opérations locales que le client Windows a déjà le droit d'exécuter.
+8. Le parcours Web POS actuel dépend de Supabase pour son checkout ; ne pas confondre cette limite avec l'objectif offline du client Windows local.
+
+## Distribution Windows — objectif non encore livré
+
+L'objectif produit est un **unique installateur EXE hors ligne** contenant le client WinUI, .NET/Windows App SDK nécessaires, le serveur Rust, PostgreSQL et ses outils, les migrations, les ressources, les notices de licences et les scripts de cycle de vie. L'installation ne doit télécharger aucun prérequis et doit préserver les données sous `%PROGRAMDATA%\Forslog\POS`.
+
+**Cet installateur autonome final n'est pas encore produit.** L'actuel `installer/windows-pos.iss` référence encore l'ancien exécutable Windows ; les anciennes releases qui demandent PostgreSQL installé séparément ne satisfont pas la nouvelle exigence. Voir [ADR-003](docs/ADR-003-WINUI3-DESKTOP.md) et [plan de migration WinUI](docs/WINDOWS_WINUI_MIGRATION_PLAN.md).
+
+## Audit fonctionnel de référence
+
+- [Audit détaillé Web/POS, caisse, e-commerce, rôles, permissions, options et règles métier](docs/WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md).
+- [Plan de parité et migration Windows](docs/WINDOWS_WINUI_MIGRATION_PLAN.md).
+- [Décision architecture WinUI 3](docs/ADR-003-WINUI3-DESKTOP.md).
+- [État PostgreSQL local, LAN et synchronisation Cloud](docs/POSTGRES_LAN_CLOUD_SYNC_STATUS_2026-12-18.md).
 
 ## Configuration
 
