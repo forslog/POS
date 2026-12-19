@@ -1,4 +1,7 @@
 using System.Net;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
 using ForslogPOS.Desktop.Api;
 using ForslogPOS.Desktop.Services;
 using Microsoft.UI.Xaml;
@@ -15,6 +18,18 @@ public sealed partial class MainWindow : Window
     private string? _installationId;
     private string? _deviceToken;
     private StoreAccessReply? _activeStoreAccess;
+    private string? _activeStoreId;
+    private RegisterOverviewReply? _registerOverview;
+    private RegisterSessionDto? _openRegisterSession;
+    private readonly ObservableCollection<PosProductListItem> _posProducts = new();
+    private readonly ObservableCollection<PosCartLine> _posCart = new();
+    private readonly ObservableCollection<TicketDraftOption> _ticketDrafts = new();
+    private string? _currentDraftId;
+    private long _currentDraftRevision;
+    private string? _pendingSaleSignature;
+    private string? _pendingSaleIdempotencyKey;
+    private bool _canApplyDiscount;
+    private bool _isLoadingPos;
     private StoreLicenseStatus? _licenseStatus;
     private StoreDemoStatus? _demoStatus;
     private bool _rootInitialized;
@@ -24,6 +39,11 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         DeviceNameBox.Text = Environment.MachineName;
+        ProductListView.ItemsSource = _posProducts;
+        CartListView.ItemsSource = _posCart;
+        TicketDraftComboBox.ItemsSource = _ticketDrafts;
+        PaymentMethodBox.SelectedIndex = 0;
+        DiscountBox.IsEnabled = false;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
     }
 
@@ -786,6 +806,10 @@ public sealed partial class MainWindow : Window
 
     private void EnterWorkspace(LocalAuthenticatedActor actor, StoreAccessReply storeAccess)
     {
+        _activeStoreId = storeAccess.StoreId;
+        _canApplyDiscount = storeAccess.Permissions.Contains("discount.apply", StringComparer.Ordinal);
+        DiscountBox.IsEnabled = _canApplyDiscount;
+        CheckoutButton.IsEnabled = storeAccess.Permissions.Contains("sales.create", StringComparer.Ordinal);
         ApplyRoleNavigation(storeAccess.Permissions);
         var membership = actor.Memberships.FirstOrDefault(item =>
             item.OrganizationId == storeAccess.OrganizationId &&
@@ -872,7 +896,7 @@ public sealed partial class MainWindow : Window
         RetryServerButton.IsEnabled = !busy;
     }
 
-    private void MainNavigation_SelectionChanged(
+    private async void MainNavigation_SelectionChanged(
         NavigationView sender,
         NavigationViewSelectionChangedEventArgs args)
     {
@@ -896,7 +920,768 @@ public sealed partial class MainWindow : Window
 
         PageTitle.Text = title;
         PageDescription.Text = description;
+        var isPos = key == "pos";
+        PosWorkspacePanel.Visibility = isPos ? Visibility.Visible : Visibility.Collapsed;
+        OverviewContent.Visibility = isPos ? Visibility.Collapsed : Visibility.Visible;
+        if (isPos)
+        {
+            await LoadPosWorkspaceAsync();
+        }
     }
+
+    private async Task LoadPosWorkspaceAsync()
+    {
+        if (_isLoadingPos)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_sessionToken) ||
+            string.IsNullOrWhiteSpace(_deviceToken) ||
+            string.IsNullOrWhiteSpace(_installationId) ||
+            string.IsNullOrWhiteSpace(_activeStoreId))
+        {
+            RegisterStatusText.Text = "Connexion et autorisation du terminal requises.";
+            return;
+        }
+
+        if (_activeStoreAccess?.Permissions.Contains("pos.access", StringComparer.Ordinal) != true)
+        {
+            RegisterStatusText.Text = "Votre rôle ne possède pas la permission pos.access.";
+            CheckoutButton.IsEnabled = false;
+            return;
+        }
+
+        _isLoadingPos = true;
+        RegisterStatusText.Text = "Chargement de la caisse, du catalogue et des tickets suspendus…";
+        SaleResultText.Text = string.Empty;
+        try
+        {
+            var registerTask = _storeApi.GetCurrentRegisterAsync(
+                _sessionToken, _installationId, _deviceToken, _activeStoreId);
+            var productsTask = _storeApi.ListProductsAsync(
+                _sessionToken, _installationId, _deviceToken, _activeStoreId);
+            var draftsTask = _storeApi.ListTicketDraftsAsync(
+                _sessionToken, _installationId, _deviceToken, _activeStoreId);
+
+            await Task.WhenAll(registerTask, productsTask, draftsTask);
+            _registerOverview = await registerTask;
+            _openRegisterSession = _registerOverview?.OpenSession;
+            ReplaceProducts(await productsTask ?? []);
+            ReplaceTicketDrafts(await draftsTask ?? []);
+            UpdateRegisterStatus();
+            RefreshCartSummary();
+        }
+        catch (Exception exception)
+        {
+            RegisterStatusText.Text = $"Chargement du POS impossible : {exception.Message}";
+            SaleResultText.Text = "Aucune vente n'a été envoyée. Vérifiez le service local et réessayez.";
+        }
+        finally
+        {
+            _isLoadingPos = false;
+        }
+    }
+
+    private void ReplaceProducts(IEnumerable<ProductWithStockDto> products)
+    {
+        _posProducts.Clear();
+        foreach (var product in products.Where(product => product.IsActive))
+        {
+            _posProducts.Add(new PosProductListItem(product));
+        }
+    }
+
+    private void ReplaceTicketDrafts(IEnumerable<PosTicketDraftDto> drafts)
+    {
+        _ticketDrafts.Clear();
+        foreach (var draft in drafts.OrderByDescending(draft => draft.UpdatedAt, StringComparer.Ordinal))
+        {
+            _ticketDrafts.Add(new TicketDraftOption(draft));
+        }
+    }
+
+    private void UpdateRegisterStatus()
+    {
+        if (_registerOverview is null)
+        {
+            RegisterStatusText.Text = "La caisse principale est indisponible.";
+            RegisterActionButton.Content = "Actualiser";
+            return;
+        }
+
+        if (_openRegisterSession is null)
+        {
+            RegisterStatusText.Text =
+                $"{_registerOverview.RegisterName} · fermée · ouvrez une session avant d'encaisser.";
+            RegisterActionButton.Content = "Ouvrir la caisse";
+            RegisterCashBox.Header = "Fond initial (DZD)";
+        }
+        else
+        {
+            RegisterStatusText.Text =
+                $"{_registerOverview.RegisterName} · ouverte par {_openRegisterSession.OpenedByName} · " +
+                $"fond initial : {FormatMoney(_openRegisterSession.OpeningCashMinor)}";
+            RegisterActionButton.Content = "Clôturer la caisse";
+            RegisterCashBox.Header = "Espèces comptées (DZD)";
+        }
+    }
+
+    private async void RegisterAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        if (!TryParseDzdToMinor(RegisterCashBox.Text, out var cashMinor) || cashMinor < 0)
+        {
+            RegisterStatusText.Text = "Saisissez un montant DZD valide et positif.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            if (_openRegisterSession is null)
+            {
+                _openRegisterSession = await _storeApi.OpenRegisterAsync(
+                    sessionToken, deviceId, deviceToken, storeId, cashMinor);
+                RegisterCashBox.Text = string.Empty;
+                SaleResultText.Text = "Session de caisse ouverte. Les ventes seront enregistrées localement dans PostgreSQL.";
+            }
+            else
+            {
+                if (_posCart.Count > 0)
+                {
+                    RegisterStatusText.Text =
+                        "Clôture bloquée : encaissez, suspendez ou abandonnez le ticket actif avant de fermer la caisse.";
+                    return;
+                }
+
+                var close = await _storeApi.CloseRegisterAsync(
+                    sessionToken,
+                    deviceId,
+                    deviceToken,
+                    storeId,
+                    _openRegisterSession.Id,
+                    cashMinor,
+                    string.IsNullOrWhiteSpace(VarianceNoteBox.Text)
+                        ? null
+                        : VarianceNoteBox.Text.Trim());
+
+                _openRegisterSession = null;
+                _currentDraftId = null;
+                _currentDraftRevision = 0;
+                RegisterCashBox.Text = string.Empty;
+                VarianceNoteBox.Text = string.Empty;
+                SaleResultText.Text =
+                    $"Clôture enregistrée · {close?.ZReport.TicketCount ?? 0} ticket(s) · " +
+                    $"CA TTC : {FormatMoney(close?.ZReport.GrossTtcMinor ?? 0)} · " +
+                    $"Écart : {FormatMoney(close?.ZReport.VarianceMinor ?? 0)}.";
+            }
+
+            await RefreshRegisterAfterMutationAsync(sessionToken, deviceId, deviceToken, storeId);
+        }
+        catch (Exception exception)
+        {
+            RegisterStatusText.Text = $"Opération de caisse refusée : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async Task RefreshRegisterAfterMutationAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId)
+    {
+        _registerOverview = await _storeApi.GetCurrentRegisterAsync(
+            sessionToken, deviceId, deviceToken, storeId);
+        _openRegisterSession = _registerOverview?.OpenSession;
+        UpdateRegisterStatus();
+    }
+
+    private async void SearchProducts_Click(object sender, RoutedEventArgs e)
+    {
+        await SearchProductsAsync();
+    }
+
+    private async void ProductSearch_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await SearchProductsAsync();
+        }
+    }
+
+    private async Task SearchProductsAsync()
+    {
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        var query = ProductSearchBox.Text.Trim();
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !query.Any(char.IsWhiteSpace))
+            {
+                try
+                {
+                    var scanned = await _storeApi.ScanProductAsync(
+                        sessionToken, deviceId, deviceToken, storeId, query);
+                    if (scanned is not null)
+                    {
+                        AddProductToTicket(scanned);
+                        ProductSearchBox.Text = string.Empty;
+                        return;
+                    }
+                }
+                catch (StoreApiException exception) when (
+                    exception.StatusCode == HttpStatusCode.NotFound)
+                {
+                    // No exact barcode match: fall back to catalog search.
+                }
+            }
+
+            var products = await _storeApi.ListProductsAsync(
+                sessionToken, deviceId, deviceToken, storeId, query);
+            ReplaceProducts(products ?? []);
+            RegisterStatusText.Text =
+                $"{products?.Length ?? 0} article(s) trouvé(s) dans {_registerOverview?.StoreName ?? "le magasin"}.";
+        }
+        catch (Exception exception)
+        {
+            SaleResultText.Text = $"Recherche catalogue impossible : {exception.Message}";
+        }
+    }
+
+    private void Product_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PosProductListItem item)
+        {
+            AddProductToTicket(item.Product);
+        }
+    }
+
+    private void AddProductToTicket(ProductWithStockDto product)
+    {
+        if (_openRegisterSession is null)
+        {
+            SaleResultText.Text = "Ouvrez la caisse avant d'ajouter des articles au ticket.";
+            return;
+        }
+
+        if (!product.IsActive)
+        {
+            SaleResultText.Text = "Cet article est désactivé.";
+            return;
+        }
+
+        var existing = _posCart.FirstOrDefault(line => line.Product.Id == product.Id);
+        if (existing is not null)
+        {
+            existing.Quantity += 1;
+        }
+        else
+        {
+            _posCart.Add(new PosCartLine(product, 1));
+        }
+
+        _pendingSaleSignature = null;
+        RefreshCartSummary();
+    }
+
+    private void RemoveCartLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (CartListView.SelectedItem is not PosCartLine selected)
+        {
+            SaleResultText.Text = "Sélectionnez une ligne du ticket à retirer.";
+            return;
+        }
+
+        _posCart.Remove(selected);
+        _pendingSaleSignature = null;
+        RefreshCartSummary();
+    }
+
+    private void CartTotals_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        RefreshCartSummary();
+    }
+
+    private void RefreshCartSummary()
+    {
+        var itemCount = _posCart.Sum(line => line.Quantity);
+        var subtotal = _posCart.Sum(line => checked(line.Product.UnitPriceMinor * line.Quantity));
+        var discount = 0L;
+        if (_canApplyDiscount && !string.IsNullOrWhiteSpace(DiscountBox.Text))
+        {
+            if (!TryParseDzdToMinor(DiscountBox.Text, out discount))
+            {
+                CartSummaryText.Text = $"{itemCount} article(s) · Remise invalide";
+                CartTotalText.Text = "Vérifiez la remise saisie.";
+                return;
+            }
+        }
+
+        var total = subtotal - discount;
+        CartSummaryText.Text = $"{itemCount} article(s) · Sous-total estimé : {FormatMoney(subtotal)}";
+        CartTotalText.Text = $"Total provisoire : {FormatMoney(total)}";
+    }
+
+    private async void Checkout_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        if (_openRegisterSession is null)
+        {
+            SaleResultText.Text = "Ouvrez une session de caisse avant de valider la vente.";
+            return;
+        }
+
+        if (_activeStoreAccess?.Permissions.Contains("sales.create", StringComparer.Ordinal) != true)
+        {
+            SaleResultText.Text = "Permission sales.create requise.";
+            return;
+        }
+
+        if (_posCart.Count == 0)
+        {
+            SaleResultText.Text = "Le ticket est vide.";
+            return;
+        }
+
+        if (_checkoutInProgress)
+        {
+            return;
+        }
+
+        var subtotal = _posCart.Sum(line => checked(line.Product.UnitPriceMinor * line.Quantity));
+        if (!TryGetDiscountMinor(out var discountMinor, out var discountError))
+        {
+            SaleResultText.Text = discountError;
+            return;
+        }
+
+        if (discountMinor < 0 || discountMinor > subtotal)
+        {
+            SaleResultText.Text = "La remise doit être comprise entre 0 et le sous-total du ticket.";
+            return;
+        }
+
+        var payment = (PaymentMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "cash";
+        var estimatedTotal = subtotal - discountMinor;
+        long tenderedMinor;
+        if (string.IsNullOrWhiteSpace(TenderedBox.Text))
+        {
+            tenderedMinor = estimatedTotal;
+        }
+        else if (!TryParseDzdToMinor(TenderedBox.Text, out tenderedMinor))
+        {
+            SaleResultText.Text = "Le montant reçu n'est pas un montant DZD valide.";
+            return;
+        }
+
+        if (payment == "cash" && tenderedMinor < estimatedTotal)
+        {
+            SaleResultText.Text = "Le montant reçu est inférieur au total à encaisser.";
+            return;
+        }
+
+        var customerName = string.IsNullOrWhiteSpace(CustomerNameBox.Text)
+            ? null
+            : CustomerNameBox.Text.Trim();
+        var items = _posCart.Select(line =>
+            new SaleItemRequest(line.Product.Id, line.Quantity)).ToArray();
+        var signature = string.Join("|", items
+            .OrderBy(item => item.ProductId, StringComparer.Ordinal)
+            .Select(item => $"{item.ProductId}:{item.Quantity.ToString(CultureInfo.InvariantCulture)}")) +
+            $"|{discountMinor}|{payment}|{tenderedMinor}|{customerName}";
+        if (!string.Equals(signature, _pendingSaleSignature, StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(_pendingSaleIdempotencyKey))
+        {
+            _pendingSaleSignature = signature;
+            _pendingSaleIdempotencyKey = Guid.NewGuid().ToString("N");
+        }
+
+        _checkoutInProgress = true;
+        SetBusy(true);
+        SaleResultText.Text = "Validation de la vente par le serveur local…";
+        try
+        {
+            var result = await _storeApi.FinalizeSaleAsync(
+                sessionToken,
+                deviceId,
+                deviceToken,
+                storeId,
+                new FinalizeSaleRequest(
+                    _pendingSaleIdempotencyKey,
+                    payment,
+                    tenderedMinor,
+                    discountMinor,
+                    customerName,
+                    items,
+                    IsOnline: false));
+
+            if (result?.Sale is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas confirmé la vente.");
+            }
+
+            var sale = result.Sale;
+            SaleResultText.Text =
+                $"Vente confirmée · Ticket {sale.Receipt} · Total {FormatMoney(sale.Total)} · " +
+                $"Rendu {FormatMoney(sale.ChangeDue)}" +
+                (result.Replayed ? " · Réponse idempotente récupérée." : ".");
+
+            try
+            {
+                var preview = await _storeApi.GetSaleReceiptPreviewAsync(
+                    sessionToken, deviceId, deviceToken, storeId, sale.Id);
+                if (!string.IsNullOrWhiteSpace(preview?.ReceiptText))
+                {
+                    SaleResultText.Text += Environment.NewLine + preview.ReceiptText;
+                }
+            }
+            catch (Exception receiptException)
+            {
+                SaleResultText.Text +=
+                    Environment.NewLine + $"Aperçu ticket indisponible : {receiptException.Message}";
+            }
+
+            _posCart.Clear();
+            _currentDraftId = null;
+            _currentDraftRevision = 0;
+            _pendingSaleSignature = null;
+            _pendingSaleIdempotencyKey = null;
+            CustomerNameBox.Text = string.Empty;
+            DiscountBox.Text = string.Empty;
+            TenderedBox.Text = string.Empty;
+            await LoadPosWorkspaceAsync();
+        }
+        catch (Exception exception)
+        {
+            // Keep the cart and idempotency key intact: a network timeout may have occurred
+            // after the server committed the sale. Retrying the unchanged payload is safe.
+            SaleResultText.Text =
+                $"Vente non confirmée : {exception.Message}. Le ticket est conservé ; " +
+                "réessayez sans modifier son contenu pour utiliser la même clé d'idempotence.";
+        }
+        finally
+        {
+            _checkoutInProgress = false;
+            SetBusy(false);
+        }
+    }
+
+    private async void LoadZReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_openRegisterSession is null ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            SaleResultText.Text = "Une session ouverte est nécessaire pour charger le rapport Z.";
+            return;
+        }
+
+        try
+        {
+            var report = await _storeApi.GetSessionZReportAsync(
+                sessionToken, deviceId, deviceToken, storeId, _openRegisterSession.Id);
+            SaleResultText.Text =
+                $"Rapport Z provisoire · {report?.TicketCount ?? 0} ticket(s) · " +
+                $"TTC : {FormatMoney(report?.GrossTtcMinor ?? 0)} · " +
+                $"TVA : {FormatMoney(report?.VatMinor ?? 0)} · " +
+                $"Espèces attendues : {FormatMoney(report?.ExpectedCashMinor ?? 0)}.";
+        }
+        catch (Exception exception)
+        {
+            SaleResultText.Text = $"Rapport Z indisponible : {exception.Message}";
+        }
+    }
+
+    private async void SuspendTicket_Click(object sender, RoutedEventArgs e)
+    {
+        if (_openRegisterSession is null ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            SaleResultText.Text = "Ouvrez la caisse pour suspendre un ticket.";
+            return;
+        }
+
+        if (_posCart.Count == 0)
+        {
+            SaleResultText.Text = "Le ticket est vide.";
+            return;
+        }
+
+        if (!TryGetDiscountMinor(out var discountMinor, out var discountError))
+        {
+            SaleResultText.Text = discountError;
+            return;
+        }
+
+        var payment = (PaymentMethodBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "cash";
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            items = _posCart.Select(line => new
+            {
+                product_id = line.Product.Id,
+                quantity = line.Quantity
+            }).ToArray(),
+            discount_minor = discountMinor,
+            payment_method = payment,
+            amount_tendered_minor = TryParseDzdToMinor(TenderedBox.Text, out var tendered)
+                ? tendered
+                : 0,
+            customer_name = CustomerNameBox.Text.Trim()
+        });
+
+        var draftId = _currentDraftId ?? Guid.NewGuid().ToString();
+        var label = string.IsNullOrWhiteSpace(CustomerNameBox.Text)
+            ? $"Ticket suspendu · {DateTime.Now:dd/MM HH:mm}"
+            : CustomerNameBox.Text.Trim();
+
+        try
+        {
+            var saved = await _storeApi.SaveTicketDraftAsync(
+                sessionToken,
+                deviceId,
+                deviceToken,
+                storeId,
+                new SavePosTicketDraftRequest(
+                    draftId, label, payload, _currentDraftRevision));
+
+            if (saved is null)
+            {
+                throw new InvalidOperationException("Le serveur n'a pas retourné le ticket suspendu.");
+            }
+
+            _posCart.Clear();
+            _currentDraftId = null;
+            _currentDraftRevision = 0;
+            _pendingSaleSignature = null;
+            DiscountBox.Text = string.Empty;
+            TenderedBox.Text = string.Empty;
+            CustomerNameBox.Text = string.Empty;
+            await RefreshTicketDraftsAsync(sessionToken, deviceId, deviceToken, storeId);
+            RefreshCartSummary();
+            SaleResultText.Text = $"Ticket « {saved.Label} » suspendu et enregistré localement.";
+        }
+        catch (Exception exception)
+        {
+            SaleResultText.Text = $"Impossible de suspendre le ticket : {exception.Message}";
+        }
+    }
+
+    private async Task RefreshTicketDraftsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId)
+    {
+        var drafts = await _storeApi.ListTicketDraftsAsync(
+            sessionToken, deviceId, deviceToken, storeId);
+        ReplaceTicketDrafts(drafts ?? []);
+    }
+
+    private void LoadDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (TicketDraftComboBox.SelectedItem is not TicketDraftOption option)
+        {
+            SaleResultText.Text = "Sélectionnez un ticket suspendu à reprendre.";
+            return;
+        }
+
+        if (_posCart.Count > 0)
+        {
+            SaleResultText.Text = "Suspendez ou videz le ticket actuel avant d'en reprendre un autre.";
+            return;
+        }
+
+        if (_openRegisterSession is null)
+        {
+            SaleResultText.Text = "Ouvrez la caisse avant de reprendre un ticket suspendu.";
+            return;
+        }
+
+        try
+        {
+            var items = option.Draft.Payload.GetProperty("items");
+            var restored = new List<PosCartLine>();
+            foreach (var entry in items.EnumerateArray())
+            {
+                var productId = entry.GetProperty("product_id").GetString();
+                var quantity = entry.GetProperty("quantity").GetInt32();
+                var product = _posProducts.FirstOrDefault(item => item.Product.Id == productId)?.Product;
+                if (product is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Le produit {productId} du ticket suspendu n'est plus disponible dans le catalogue actif.");
+                }
+                if (quantity <= 0)
+                {
+                    throw new InvalidOperationException("Une quantité du ticket suspendu est invalide.");
+                }
+                restored.Add(new PosCartLine(product, quantity));
+            }
+
+            _posCart.Clear();
+            foreach (var line in restored)
+            {
+                _posCart.Add(line);
+            }
+
+            _currentDraftId = option.Draft.Id;
+            _currentDraftRevision = option.Draft.Revision;
+            DiscountBox.Text = ReadOptionalInt64(option.Draft.Payload, "discount_minor") is long discount
+                ? (discount / 100m).ToString("0.00", CultureInfo.InvariantCulture)
+                : string.Empty;
+            CustomerNameBox.Text = ReadOptionalString(option.Draft.Payload, "customer_name") ?? string.Empty;
+            TenderedBox.Text = ReadOptionalInt64(option.Draft.Payload, "amount_tendered_minor") is long tendered
+                ? (tendered / 100m).ToString("0.00", CultureInfo.InvariantCulture)
+                : string.Empty;
+            var payment = ReadOptionalString(option.Draft.Payload, "payment_method");
+            var paymentIndex = payment switch { "cash" => 0, "card" => 1, "mixed" => 2, _ => 0 };
+            PaymentMethodBox.SelectedIndex = paymentIndex;
+            _pendingSaleSignature = null;
+            RefreshCartSummary();
+            SaleResultText.Text = $"Ticket suspendu « {option.Draft.Label} » repris (révision {option.Draft.Revision}).";
+        }
+        catch (Exception exception)
+        {
+            SaleResultText.Text = $"Reprise impossible : {exception.Message}";
+        }
+    }
+
+    private async void DeleteDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (TicketDraftComboBox.SelectedItem is not TicketDraftOption option)
+        {
+            SaleResultText.Text = "Sélectionnez un ticket suspendu à supprimer.";
+            return;
+        }
+
+        if (!TryGetBusinessCredentials(out var sessionToken, out var deviceId,
+                out var deviceToken, out var storeId))
+        {
+            return;
+        }
+
+        if (_currentDraftId == option.Draft.Id && _posCart.Count > 0)
+        {
+            SaleResultText.Text = "Ce ticket est actuellement repris. Suspendez ou abandonnez d'abord ses modifications.";
+            return;
+        }
+
+        try
+        {
+            await _storeApi.DeleteTicketDraftAsync(
+                sessionToken, deviceId, deviceToken, storeId, option.Draft.Id);
+            await RefreshTicketDraftsAsync(sessionToken, deviceId, deviceToken, storeId);
+            SaleResultText.Text = $"Ticket suspendu « {option.Draft.Label} » supprimé.";
+        }
+        catch (Exception exception)
+        {
+            SaleResultText.Text = $"Suppression du ticket suspendu impossible : {exception.Message}";
+        }
+    }
+
+    private bool TryGetBusinessCredentials(
+        out string sessionToken,
+        out string deviceId,
+        out string deviceToken,
+        out string storeId)
+    {
+        sessionToken = _sessionToken ?? string.Empty;
+        deviceId = _installationId ?? string.Empty;
+        deviceToken = _deviceToken ?? string.Empty;
+        storeId = _activeStoreId ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(sessionToken) ||
+            string.IsNullOrWhiteSpace(deviceId) ||
+            string.IsNullOrWhiteSpace(deviceToken) ||
+            string.IsNullOrWhiteSpace(storeId))
+        {
+            SaleResultText.Text = "Session, terminal ou magasin non autorisé. Reconnectez-vous.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryGetDiscountMinor(out long discountMinor, out string error)
+    {
+        error = string.Empty;
+        discountMinor = 0;
+        if (!_canApplyDiscount || string.IsNullOrWhiteSpace(DiscountBox.Text))
+        {
+            return true;
+        }
+
+        if (!TryParseDzdToMinor(DiscountBox.Text, out discountMinor))
+        {
+            error = "Montant de remise invalide.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static long ReadOptionalInt64(JsonElement payload, string propertyName)
+    {
+        return payload.TryGetProperty(propertyName, out var value) &&
+               value.ValueKind == JsonValueKind.Number &&
+               value.TryGetInt64(out var number)
+            ? number
+            : 0;
+    }
+
+    private static string? ReadOptionalString(JsonElement payload, string propertyName)
+    {
+        return payload.TryGetProperty(propertyName, out var value) &&
+               value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static bool TryParseDzdToMinor(string? text, out long minor)
+    {
+        minor = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        var styles = NumberStyles.Number;
+        var culture = CultureInfo.GetCultureInfo("fr-DZ");
+        if (!decimal.TryParse(text.Trim(), styles, culture, out var amount) &&
+            !decimal.TryParse(text.Trim(), styles, CultureInfo.InvariantCulture, out amount))
+        {
+            return false;
+        }
+
+        if (amount < 0 || amount > long.MaxValue / 100m)
+        {
+            return false;
+        }
+
+        minor = decimal.ToInt64(decimal.Round(amount * 100m, 0, MidpointRounding.AwayFromZero));
+        return true;
+    }
+
+    private static string FormatMoney(long minor) =>
+        (minor / 100m).ToString("#,##0.00", CultureInfo.GetCultureInfo("fr-DZ")) + " DZD";
 
     private enum AuthPanelMode
     {
@@ -914,4 +1699,23 @@ public sealed partial class MainWindow : Window
         string OrganizationName,
         string StoreId,
         string StoreName);
+
+    private sealed record PosProductListItem(ProductWithStockDto Product)
+    {
+        public string DisplayLabel =>
+            $"{Product.Name} · {Product.Sku} · Stock {Product.AvailableQuantity:0.###} · {FormatMoney(Product.UnitPriceMinor)}";
+    }
+
+    private sealed class PosCartLine(ProductWithStockDto product, int quantity)
+    {
+        public ProductWithStockDto Product { get; } = product;
+        public int Quantity { get; set; } = quantity;
+        public string DisplayLabel =>
+            $"{Product.Name} × {Quantity} · {FormatMoney(Product.UnitPriceMinor * Quantity)}";
+    }
+
+    private sealed record TicketDraftOption(PosTicketDraftDto Draft)
+    {
+        public string DisplayLabel => $"{Draft.Label} · {Draft.UpdatedAt}";
+    }
 }
