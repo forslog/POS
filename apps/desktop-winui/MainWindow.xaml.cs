@@ -2106,6 +2106,7 @@ public sealed partial class MainWindow : Window
                 _stockBalances.Add(new StockBalanceListItem(balance));
             }
 
+            RefreshPurchaseProductChoices();
             ReplaceStockCounts(counts);
             StockSummaryText.Text =
                 $"{_stockBalances.Count} référence(s) · " +
