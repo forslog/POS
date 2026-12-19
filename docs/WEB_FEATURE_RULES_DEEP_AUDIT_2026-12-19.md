@@ -538,3 +538,12 @@ Le rôle affiché ne suffit jamais à autoriser une action. Le serveur vérifie 
 Le socle métier est riche et les règles principales existent dans le Web, le domaine Rust et PostgreSQL. WinUI a maintenant une première version de l'authentification locale, du pairing, de la caisse, du catalogue, du stock, des achats, des rapports et des paramètres. La parité n'est cependant pas atteinte. Les trous les plus visibles sont commandes/livraison/COD, retours, impression physique, équipe, backup, TVA hiérarchique et ventilation du paiement mixte. Stabiliser d'abord la compilation, puis porter les parcours P0 avec les tests serveur avant de retirer l'ancien client.
 
 **Statut : WEB_FEATURES_AUDITED / RUST_BUSINESS_API_RICH / WINUI_CORE_MODULES_IN_PROGRESS / FUNCTIONAL_PARITY_NOT_REACHED / SINGLE_OFFLINE_INSTALLER_NOT_DELIVERED.**
+
+
+## 13.10 Résultat de compilation après corrections — 19/12/2026
+
+- La compilation WinUI du commit 6a92aee avait révélé une grille XAML non refermée.
+- La correction structurelle a été suivie par la correction des propriétés de défilement et la suppression des déclarations de champs dupliquées.
+- Le workflow dédié [50418385266](https://github.com/forslog/POS/actions/runs/50418385266), sur le commit applicatif 76a53c40, est **SUCCESS** : Restore, Build Debug x64 et Build Release x64 réussis.
+- Le code XAML référence des handlers présents dans MainWindow.xaml.cs ; le contrôle statique des noms d'événements n'a trouvé aucun handler manquant ni méthode dupliquée.
+- Ce résultat ne valide pas encore l'exécution interactive sur un poste Windows propre, la connexion effective à un service installé, les appareils physiques ou l'installateur hors ligne.
