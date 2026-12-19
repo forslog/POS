@@ -52,17 +52,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY est une clé publique. Le nom serveur SUPABASE_PUB
 
 Ne jamais placer de clé service_role, sb_secret, secret Google OAuth ou secret de signature dans une variable VITE_*.
 
-## Architecture local-first / cloud
+## Architecture locale et Web
 
-- **Caisse en magasin** : PostgreSQL local est la source de vérité. Une vente n'est confirmée dans l'interface qu'après commit local durable.
-- **Transaction métier** : vente, mouvements de stock, paiements, journal et événement outbox doivent être écrits dans une seule transaction PostgreSQL locale.
-- **Panne Internet / Supabase** : les ventes, encaissements, retours autorisés et clôtures locales doivent continuer sans attendre le cloud.
-- **Cloud par organisation** : chaque organisation peut configurer son propre projet Supabase ou désactiver la synchronisation cloud.
-- **Synchronisation** : outbox/inbox idempotentes, reprise après panne, détection des conflits et acquittement uniquement après persistance distante vérifiée.
-- **E-commerce** : les commandes distantes restent en attente jusqu'à acceptation et réservation par le POS local. Un stock affiché en ligne n'est pas une réservation ferme tant que le POS ne l'a pas confirmée.
-- **Android / LAN** : les terminaux Android doivent passer par une API locale authentifiée. Aucun client ne se connecte directement au port PostgreSQL.
-- **État technique actuel** : le runtime démarre PostgreSQL local et expose `/health`, `/ready`, `/api/v1/demo/status`, `/api/v1/demo/start` et `/api/v1/sync/status` sur `127.0.0.1:8765`. La session locale (hash du jeton, TTL et révocation) existe, mais elle ne confère pas encore d'autorisation tenant/magasin. Le serveur n'écoute pas sur le LAN ; les routes transactionnelles de caisse/stock, le pairing et la synchronisation métier restent non livrés.
-- **SQLite** : interdit dans ce projet.
+- **Windows** : le client WinUI appelle le Store Server Rust sur 127.0.0.1:8765. Le client n'accède jamais directement à PostgreSQL.
+- **PostgreSQL local** : base métier persistante ; le serveur Rust gère les migrations, transactions, inventaire, ventes, sessions, commandes et journalisation.
+- **API locale** : les routes /health et /ready vérifient le service et l'état de la base. Les familles métier sont présentes dans Rust : authentification/appairage, POS, catalogue/stock, inventaire, achats, commandes/COD, rapports, paramètres, retours, impression et récupération.
+- **Parité WinUI** : seules certaines familles sont déjà connectées à l'interface native. Voir l'audit détaillé et le plan de migration pour le statut par écran.
+- **Cloud** : Supabase continue d'alimenter le site Web (auth, publication, catalogue et commandes Web) selon les fonctionnalités existantes. Les primitives locales outbox/inbox existent, mais la réplication complète cloud bidirectionnelle, la gestion des conflits et l'acquittement bout-en-bout ne sont pas déclarés terminés.
+- **Internet** : le checkout POS Web dépend actuellement de Supabase. Le parcours de caisse locale Windows doit être validé indépendamment et ne pas attendre le cloud pour ses transactions autorisées.
+- **Réseau** : le Store Server reste loopback-only. Le pairing d'un terminal local ne constitue pas une ouverture LAN ; ne pas exposer le port PostgreSQL ni le port API au réseau avant TLS/mTLS, identité réseau et recette de sécurité.
+- **SQLite** : interdit ; PostgreSQL est conservé comme demandé.
 
 ## Développement Web
 
@@ -73,22 +72,20 @@ npm test
 npm run dev:web
 \`\`\`
 
-## Windows natif Rust
+## Développement du client Windows WinUI 3
 
-Prérequis : Rust stable, Visual Studio Build Tools avec le workload C++ Desktop, WebView2 Runtime et Node.js 22.
+Le projet cible est apps/desktop-winui (WinUI 3, C#, .NET 10, XAML, x64). Ouvrir apps/desktop-winui/ForslogPOS.Desktop.csproj dans Visual Studio 2026 ou utiliser le SDK .NET 10 et une toolchain Windows compatible.
 
-\`\`\`bash
-npm install
-npm run tauri:dev
-\`\`\`
+Commandes de build utilisées par la CI :
 
-Build installateur :
+```powershell
+cd apps/desktop-winui
+dotnet restore .\ForslogPOS.Desktop.csproj
+dotnet build .\ForslogPOS.Desktop.csproj -c Debug -p:Platform=x64
+dotnet build .\ForslogPOS.Desktop.csproj -c Release -p:Platform=x64
+```
 
-\`\`\`bash
-npm run tauri:build
-\`\`\`
-
-Le frontend React est embarqué dans Tauri. Le callback Google utilise le navigateur système puis le schéma pos://auth/callback pour revenir dans l'application. Ajouter cette URI dans Supabase → Authentication → URL Configuration → Redirect URLs.
+La compilation CI vérifie le projet XAML/.NET ; elle ne remplace pas le test d'exécution sur une machine Windows propre, la recette de périphériques ou le test de l'installateur autonome. L'API locale doit être démarrée et prête avant les opérations métier.
 
 ## Android natif
 
@@ -135,7 +132,8 @@ Variables GitHub Actions :
 
 - [Cahier des charges](docs/CAHIER_DES_CHARGES_FINAL.md)
 - [Décisions d'architecture](docs/DECISIONS.md)
-- [ADR-002 — Serveur magasin Rust et React Native natif](docs/ADR-002-STORE-SERVER-REACT-NATIVE.md)
+- [ADR-003 — Client Windows natif WinUI 3](docs/ADR-003-WINUI3-DESKTOP.md)
+- [Plan de migration Windows WinUI](docs/WINDOWS_WINUI_MIGRATION_PLAN.md)
 - [Pipeline de release](docs/RELEASE_PIPELINE.md)
 - [Configuration Supabase et Google](docs/SUPABASE_AUTH_SETUP.md)
 - [État des chantiers](docs/WORKLOG.md)
@@ -145,15 +143,12 @@ Variables GitHub Actions :
 - [Activation locale et licences hors ligne](docs/LOCAL_LICENSE_ACTIVATION.md)
 
 
-## Migration Windows React Native — état exact
+## Clients historiques et migration Windows — état exact
 
-- **Projet :** `apps/desktop-react-native`.
-- **Rendu :** React Native for Windows/Fabric ; aucun navigateur embarqué, WebView/WebView2, Tauri ou egui dans le nouveau client.
-- **Dépendances :** React Native 0.85.3, React Native Windows 0.85.4.
-- **Fonctions réellement raccordées :** santé du serveur, readiness PostgreSQL, lecture de l'état Démo et démarrage de la Démo via l'API Rust locale.
-- **Fonctions non encore migrées :** authentification et pairing, ouverture de caisse, panier/scan, ventes/paiements/tickets, catalogue, mouvements de stock/inventaires, commandes/livraisons, retours/remboursements, achats, rapports/clôtures, imprimantes/scanners/tiroir-caisse et gestion multiposte.
-- **API serveur actuelle :** `GET /health`, `GET /ready`, `GET /api/v1/demo/status`, `POST /api/v1/demo/start`, `GET /api/v1/sync/status`. L'API de synchronisation est protégée par la gate Démo ; il n'existe pas encore de routes transactionnelles POS.
-- **Serveur local :** actuellement limité à `127.0.0.1:8765`. TLS LAN, pairing et accès multi-postes ne sont pas encore livrés.
-- **Licence :** aucune protection TPM n'est exigée. Le parcours d'activation commerciale n'est pas encore raccordé au client RNW.
-- **Build :** le projet natif `windows/` est généré par `npm run windows:init` sur Windows avec la toolchain Microsoft. La CI dédiée doit valider sa compilation avant de remplacer l'exécutable egui.
-- **Transition :** `apps/desktop-native` (egui) reste la version distribuable. Aucun binaire RNW n'est déclaré prêt à la production avant parité métier, tests de périphériques et recette.
+- **Client Windows actif :** `apps/desktop-winui` — WinUI 3 natif, C#/.NET 10/XAML.
+- **Client précédent de référence :** `apps/desktop-react-native` conserve des parcours métier Web/Desktop et sert de référence fonctionnelle pendant la migration.
+- **Ancien binaire egui/Tauri :** transition historique ; ne pas le confondre avec le client cible WinUI.
+- **État WinUI :** authentification locale, pairing, première caisse, catalogue, stock/inventaire, achats, rapports et paramètres sont présents en première version. Commandes, retours, livraison/COD, impression réelle, équipe et backup ne sont pas encore portés.
+- **API serveur :** les routes métier Rust sont plus complètes que les écrans WinUI. La présence d'une route n'est pas preuve qu'elle est accessible dans l'interface.
+- **Réseau :** l'API reste liée à `127.0.0.1:8765`. Aucun support LAN sécurisé n'est déclaré prêt.
+- **Bascule :** ne retirer aucun ancien client avant parité, build vert, test d'installation propre et recette matérielle.
