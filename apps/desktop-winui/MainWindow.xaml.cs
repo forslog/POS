@@ -15,7 +15,6 @@ public sealed partial class MainWindow : Window
     private string? _installationId;
     private string? _deviceToken;
     private StoreAccessReply? _activeStoreAccess;
-    private StoreChoice? _selectedStore;
     private StoreLicenseStatus? _licenseStatus;
     private StoreDemoStatus? _demoStatus;
     private bool _rootInitialized;
@@ -436,7 +435,6 @@ public sealed partial class MainWindow : Window
             }
 
             _activeStoreAccess = access;
-            _selectedStore = choice;
             await RefreshEntitlementAndContinueAsync();
         }
         catch (StoreApiException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
@@ -477,7 +475,9 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshEntitlementAndContinueAsync()
     {
-        if (_activeStoreAccess is null || _actor is null ||
+        var activeStoreAccess = _activeStoreAccess;
+        var actor = _actor;
+        if (activeStoreAccess is null || actor is null ||
             string.IsNullOrWhiteSpace(_sessionToken))
         {
             AuthStatusText.Text = "Sélectionnez et authentifiez un magasin avant de vérifier la licence.";
@@ -497,7 +497,7 @@ public sealed partial class MainWindow : Window
             if (_licenseStatus?.Entitled == true ||
                 string.Equals(_demoStatus?.Status, "active", StringComparison.OrdinalIgnoreCase))
             {
-                EnterWorkspace(_actor, _activeStoreAccess);
+                EnterWorkspace(actor, activeStoreAccess);
                 return;
             }
 
@@ -630,7 +630,8 @@ public sealed partial class MainWindow : Window
 
     private async void RequestLicenseChallenge_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_sessionToken) ||
+        var sessionToken = _sessionToken;
+        if (string.IsNullOrWhiteSpace(sessionToken) ||
             _activeStoreAccess?.Permissions.Any(permission =>
                 permission is "store.manage" or "users.manage") != true)
         {
@@ -641,7 +642,7 @@ public sealed partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            _licenseStatus = await _storeApi.RequestLicenseChallengeAsync(_sessionToken);
+            _licenseStatus = await _storeApi.RequestLicenseChallengeAsync(sessionToken);
             UpdateEntitlementPanel();
             EntitlementStatusText.Text = "Défi d'activation généré. Transmettez les informations ci-dessous à FORSLOG pour obtenir une licence signée.";
         }
@@ -657,7 +658,8 @@ public sealed partial class MainWindow : Window
 
     private async void ActivateLicense_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_sessionToken) ||
+        var sessionToken = _sessionToken;
+        if (string.IsNullOrWhiteSpace(sessionToken) ||
             _activeStoreAccess?.Permissions.Any(permission =>
                 permission is "store.manage" or "users.manage") != true)
         {
@@ -675,7 +677,7 @@ public sealed partial class MainWindow : Window
         SetBusy(true);
         try
         {
-            _licenseStatus = await _storeApi.ActivateLicenseAsync(_sessionToken, envelope);
+            _licenseStatus = await _storeApi.ActivateLicenseAsync(sessionToken, envelope);
             LicenseEnvelopeTextBox.Text = string.Empty;
             if (_licenseStatus?.Entitled != true)
             {
@@ -831,6 +833,7 @@ public sealed partial class MainWindow : Window
                     "deliveries.view", "deliveries.assign", "cod.record_collection")
                     ? Visibility.Visible : Visibility.Collapsed,
                 "reports" => HasAny("sales.view_all") ? Visibility.Visible : Visibility.Collapsed,
+                "settings" => HasAny("store.manage", "users.manage") ? Visibility.Visible : Visibility.Collapsed,
                 _ => Visibility.Visible
             };
         }
