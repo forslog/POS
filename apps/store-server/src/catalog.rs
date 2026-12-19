@@ -439,17 +439,13 @@ pub async fn scan_product(
     Path(raw_store_id): Path<String>,
     Query(query): Query<ScanQuery>,
 ) -> Response {
-    let scope = match resolve_store_scope(
-        &state.pool,
-        &actor,
-        &raw_store_id,
-        &[Permission::PosAccess],
-    )
-    .await
-    {
-        Ok(scope) => scope,
-        Err(resp) => return resp,
-    };
+    let scope =
+        match resolve_store_scope(&state.pool, &actor, &raw_store_id, &[Permission::PosAccess])
+            .await
+        {
+            Ok(scope) => scope,
+            Err(resp) => return resp,
+        };
 
     let Ok(all_with_stock) = load_products_with_stock(
         &state.pool,
