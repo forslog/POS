@@ -141,3 +141,60 @@ src/                         # Web/PWA distincte
 ## État réel
 
 Le dépôt contient le shell WinUI, les parcours de bootstrap/authentification, l'approbation terminal, le périmètre magasin, le garde licence/démo et les premières vues POS, catalogue et inventaire. Le run Windows 50416102189 compile ces vues et est encore en cours de vérification. Les vues métier restantes et l'installateur final ne sont pas livrés. Il ne contient pas encore un installateur autonome final. Le projet n'a pas encore été compilé et testé sur une machine Windows propre. PostgreSQL n'est pas encore provisionné automatiquement par l'installateur, et le service Windows Rust doit être implémenté. Ne pas annoncer la migration comme terminée avant les tests hors ligne.
+
+
+---
+
+## État de parité réévalué — 19/12/2026
+
+Cette section actualise les estimations de phases précédentes à partir du code WinUI et des contrats Rust.
+
+### Fonctionnalités WinUI effectivement présentes
+
+- Authentification locale : bootstrap Owner, login, lecture de l'acteur, changement de mot de passe obligatoire, logout.
+- Terminal approuvé : demande, validation avec secret administrateur, jeton protégé par Windows Credential Manager.
+- Sélection magasin et vérification des droits par le Store Server.
+- Licence/démo : consultation, challenge, activation et démarrage démo.
+- Caisse : session, recherche produit, panier, remise, cash/card/mixed, encaissement idempotent, ticket suspendu/repris, reçu aperçu, Z report.
+- Catalogue : recherche, création et modification versionnée des champs principaux.
+- Stock : soldes, ajustement, inventaire physique, comptage ligne, finalisation et annulation.
+- Fournisseurs et achats : fiche fournisseur, bon de commande et réception partielle.
+- Rapports : sessions, marges, analytique, recommandations et export CSV ventes.
+- Paramètres : profil magasin/fiscal global et informations ticket.
+
+### Éléments encore non portés ou incomplets
+
+- Commandes : un élément de navigation existe mais aucun écran ni chargement métier ; le traiter comme non livré.
+- Retours POS et Web : contrats Rust disponibles, aucune interface WinUI.
+- Livraison/COD : API disponible, pas d'espace livreur, OTP, signature, collecte partielle ou rapprochement dans WinUI.
+- Paiement mixte : actuellement modélisé par un type de paiement et un seul montant reçu ; la ventilation espèces/carte manque dans le contrat persistant.
+- Impression : APIs ESC/POS présentes, aucune impression/test/tiroir câblé dans WinUI.
+- Mouvements de caisse : enregistrement/liste existe dans l'API, mais l'interface ne les expose pas encore.
+- Équipe et permissions : API d'identité locale disponible, UI membres/invitations/plafonds/révocation manquante.
+- Fiscalité : WinUI ne règle que le taux global du magasin ; TVA catégorie/article/héritage manque.
+- Catalogue étendu : nom arabe, description, images et provenance/photo non couverts complètement par l'écran natif.
+- Achats : le contrat supporte plusieurs lignes, mais le formulaire natif courant crée une seule ligne par bon.
+- Backup/restauration, audit complet, Signage console et synchronisation cloud de bout en bout : pas portés dans WinUI.
+- Design system, thème clair/sombre complet, RTL, animations profilées, focus clavier, accessibilité et multi-écrans : à faire.
+
+### Ordre d'implémentation mis à jour
+
+1. **Stabilité technique :** compilation XAML/Release verte ; tests de mapping JSON et tests d'installation sur Windows propre.
+2. **Caisse :** ventilation paiement mixte, mouvements de fonds, impression ticket/Z/test et clôture complète.
+3. **Retours :** liste, demande depuis vente/commande, quantités cumulées, plafonds, approbation, inspection et remise en stock conditionnelle.
+4. **Commandes et livraison :** états séparés commande/livraison/paiement, zones, affectation livreur, tentatives, OTP, signature, COD et rapprochement.
+5. **Équipe/administration :** utilisateurs, memberships, scopes magasin, plafonds, suspension et révocation.
+6. **Fiscalité/catalogue :** héritage global/catégorie/article, champs catalogue complets et snapshots.
+7. **Continuité :** backup, vérification, restauration, historique/audit, Signage.
+8. **Packaging :** PostgreSQL embarqué, service Rust, WinUI self-contained, VC++ si nécessaire, notices/licences, installateur Inno Setup unique hors ligne et tests de mise à niveau.
+
+### Validation et état CI
+
+- Le build de base WinUI du run 50374387206 avait compilé Debug et Release.
+- Le développement ultérieur des écrans a révélé un défaut XAML : grille PageHost non refermée, corrigé au commit 0bd1d0be.
+- La compilation suivante a révélé des propriétés de défilement invalides directement sur TextBox ; corrigées au commit 85ec469 en propriétés attachées ScrollViewer.
+- Run de validation courant au commit 85ec469 : 50418189434, à confirmer ; ne pas annoncer le build vert avant que Debug ET Release réussissent.
+- Le commit d'audit fonctionnel détaillé est d3ad0d0 ; le README a été aligné sur ADR-003 au commit da1bfab.
+- L'installateur autonome et le test sur machine Windows propre restent non livrés.
+
+Référence : [audit fonctionnel complet Web/POS et matrice de parité](WEB_FEATURE_RULES_DEEP_AUDIT_2026-12-19.md).
