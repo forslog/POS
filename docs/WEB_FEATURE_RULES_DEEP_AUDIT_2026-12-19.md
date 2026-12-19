@@ -385,3 +385,156 @@ Le rapport ci-dessus décrit l'état de référence observé dans le Web et le b
 La branche `main` contient maintenant les contrats typés de fournisseurs, bons d'achat, réceptions partielles, sessions de caisse, rapports de marge, analyse demande/rentabilité et export CSV. La première interface WinUI expose la gestion des fournisseurs, la création de bons d'achat (première version mono-ligne), les réceptions partielles par ligne avec idempotence et le volet de rapports de caisse/marge/analyse.
 
 **Validation à ne pas anticiper :** la compilation Windows et les tests fonctionnels de ces derniers ajouts doivent encore être contrôlés. Les endpoints Rust restent l'autorité pour les permissions, les transitions, la réception et les calculs. Les écrans achats avancés (multi-lignes avec brouillon, retours fournisseurs, factures/avoirs) restent à compléter suivant les capacités serveur.
+
+
+---
+
+# 13. Mise à jour de l'audit après l'avancement WinUI — 19/12/2026
+
+Cette section actualise les écarts WinUI des sections précédentes. État métier vérifié dans le code sur le commit 6a92aee (paramètres fiscaux inclus), puis correctif structurel XAML poussé au commit 0bd1d0be. Le build Windows du commit 6a92aee a échoué sur une grille XAML non refermée. Le correctif est poussé sur main ; sa validation CI doit être confirmée séparément.
+
+## 13.1 État réel du client WinUI
+
+| Domaine | Fonction présente | Limite ou travail restant |
+|---|---|---|
+| Démarrage | Contrôle API /health et /ready, état PostgreSQL et migrations | Test sur Windows propre non effectué |
+| Première installation | Bootstrap du premier Owner, création organisation/magasin | Recette E2E à faire |
+| Authentification | Login local, lecture de l'acteur, changement obligatoire de mot de passe, logout | Session en mémoire, reconnexion au redémarrage |
+| Terminal | Demande d'appairage, approbation admin, jeton dans Windows Credential Manager | Révocation/rotation à tester sur machine réelle |
+| Magasin / droits | Choix des magasins et validation serveur du scope/permissions | Gestion membres/rôles non portée |
+| Licence | État licence, challenge, activation signée, mode démo | Recette licence réelle et renouvellement |
+| Caisse | Session, panier, recherche, remise, espèces/carte/mixte, encaissement, rendu, reçus en aperçu, brouillons, rapport Z | Pas de paiement mixte ventilé, retours, impression réelle, mouvements de caisse visibles |
+| Catalogue | Recherche, création, modification versionnée, SKU/code-barres, catégorie, unité, prix/coût, TVA, actif/public, autorisation hors ligne, stock initial | Formulaire incomplet pour nom arabe, description, photos, provenance/licence et variantes |
+| Stock | Soldes, ajustements, inventaire, notes, finalisation/annulation | Historique/export détaillé et multi-dépôts non à parité |
+| Fournisseurs | Liste, création, modification, activation/désactivation | Fiche et validations à compléter |
+| Achats | Bons multi-lignes via API, réception partielle, mise à jour du coût, annulation avant réception | UI actuelle crée une seule ligne par bon ; ajout/édition multi-lignes et réception groupée manquants |
+| Rapports | Sessions, Z, marges, analytique demande/profit, recommandations, CSV ventes | Exports audit/stock/commandes et filtres avancés manquants |
+| Paramètres | Adresse, téléphone, NIF, RC, NIS, ART, en-tête/pied ticket, TVA globale | TVA catégorie/article, périphériques, monnaie, langue, utilisateurs, backup non portés |
+| Commandes | Onglet visible dans la navigation | Aucun panneau ni chargement métier : placeholder |
+| Retours | API Rust disponible | Interface WinUI absente |
+| Livraison / COD | API Rust disponible | Pas de vue livreur, OTP, signature, encaissement ou rapprochement |
+| Équipe | Auth Rust gère utilisateurs, memberships, rôles et révocation | Interface de gestion d'équipe absente |
+| Impression | API Rust ESC/POS, preview, test, vente et Z | Aucune commande physique raccordée au client |
+| Sauvegarde | API Rust export/vérification/restauration | Aucun écran natif |
+| Affichage dynamique | Module/player séparé et routes Rust | Console Signage non portée dans WinUI |
+| E-commerce public | Web/PWA publique | À conserver comme canal Web ; pas nécessairement à répliquer dans l'app caisse |
+
+Le code-behind WinUI dépasse 3 000 lignes et StoreApiClient dépasse 1 300 lignes. Extraire progressivement services, ViewModels et vues par domaine avant d'ajouter les modules restants.
+
+## 13.2 Navigation et fonctions qui ne sont pas réellement livrées
+
+- L'item Commandes apparaît dans MainWindow.xaml, mais le code de navigation n'active aucun panneau Orders ni méthode de chargement. Le masquer/désactiver jusqu'à livraison ou le rendre fonctionnel.
+- Les vues réellement activées sont Vue d'ensemble, Caisse, Catalogue, Stock/Achats, Rapports et Paramètres.
+- ClientTrackingView existe dans le Web, mais canAccessSpace refuse l'espace client à tous les rôles actuels. Le callback de suivi de boutique arrive donc sur un espace inaccessible. Réparer via une route publique à jeton privé ou une vraie permission cliente, sans ouvrir les espaces opérationnels.
+- Le Backoffice Web désactive volontairement les onglets Retours, Sync et Intégrations. Une API ou un module de domaine existant ne signifie pas que l'opérateur dispose d'un écran utilisable.
+
+## 13.3 Matrice d'espaces et rôles Web
+
+| Profil | Espaces | Droits principaux |
+|---|---|---|
+| Guest / Customer | Boutique publique | Catalogue, panier et checkout selon publication |
+| Owner | Backoffice, POS, Boutique | Ventes, retours, catalogue/prix, stock, équipe, magasins, achats, commandes, livraison, COD, Signage et sync |
+| Admin | Backoffice, Boutique | Administration et opérations selon permissions ; droits COD/livraison plus limités |
+| Manager | Backoffice, POS, Boutique | Opérations magasin, rapports, retours sous plafond, achats et commandes selon permissions |
+| Cashier | POS uniquement | Ventes et remises plafonnées |
+| Courier | Livraison uniquement | Tournées assignées, progression, tentatives, preuve et COD selon contrôles |
+
+Le rôle affiché ne suffit jamais à autoriser une action. Le serveur vérifie l'état actif du compte, membership, organisation, magasin affecté, permissions, plafonds de remise/remboursement, mot de passe et terminal approuvé.
+
+## 13.4 Catalogue fonctionnel Web à préserver
+
+1. Boutique publique multi-organisation : annuaire, publication par slug, identité visuelle, catalogue public, disponibilité, panier, checkout COD si activé, confirmation et jeton de suivi privé.
+2. Compte client : profil, coordonnées, carnet d'adresses, commandes et historique isolés par identité.
+3. Caisse Web : session, fond de caisse, recherche/scan, panier, client, remise, espèces/carte/mixte, brouillons suspendus/repris, checkout, reçu, clôture et Z.
+4. Catalogue : SKU, code-barres, nom, nom arabe, catégorie, description, unité, prix, coût, TVA, photo, provenance/licence, visibilité, autorisation d'ajout panier hors ligne, état actif et version.
+5. Stock : ledger, ajustements, inventaire figé, scan, quantité, note, finalisation atomique, annulation, différence et CSV.
+6. Achats : fournisseurs, bons multi-lignes, coûts, réception partielle/totale, idempotence, coût produit, annulation protégée.
+7. Commandes : états métier, préparation, acceptation/refus/annulation, zones, frais, seuil gratuit, minimum, affectation, tentatives et états paiement séparés.
+8. Livraison : ordres assignés, tentative/motif, OTP, signature, progression, COD partiel et preuve.
+9. COD : collecte, idempotence, OTP, signature et rapprochement livreur.
+10. Retours : origine POS ou Web, lignes/quantités, motif, plafond remboursement, approbation, réception, inspection, remboursement et remise en stock si revendable.
+11. Équipe : invitations, comptes, magasins affectés, rôle, activation, plafond remise/remboursement, révocation sessions, audit et protection du dernier Owner.
+12. Fiscalité : taux global, héritage catégorie/article, exonération explicite 0 %, snapshots historiques.
+13. Rapports : CA, TVA, HT/TTC, COGS, marge brute, répartition paiements, retours, fréquence achat, couverture stock, recommandations et exports.
+14. Paramètres boutique : marque, coordonnées, logo, identifiants fiscaux, ticket, publication et mode de checkout démo séparé du réel.
+15. Populate : jeux de démonstration par lot, commandes COD de test isolées et nettoyage ciblé.
+16. Licence/installation : identité locale, essai, challenge, activation signée.
+17. Continuité : audit, outbox/inbox, backup versionné, checksum, vérification avant restauration.
+
+## 13.5 Règles métier critiques et tests obligatoires
+
+| Domaine | Invariant | Test à maintenir |
+|---|---|---|
+| Argent | Montants en unités mineures entières ; pas de double pour l'argent | Conversion, arrondi, limites |
+| TVA | Taux en basis points ; produit > catégorie > organisation ; null hérite, 0 explicite exonère | Multi-taux, remise, snapshot |
+| Remise | Permission discount.apply, montant non négatif et inférieur au sous-total, plafond membership | Dépassement par rôle |
+| Vente | Session ouverte, scope magasin, prix/stock serveur | Double-clic, timeout après commit, retry idempotent |
+| Vente finalisée | Immuable même pour Owner ; correction via retour compensatoire | PATCH/DELETE doivent échouer |
+| Stock | Ledger serveur autoritaire, références et idempotence | Pas de double mouvement |
+| Brouillon | Versionné, lié utilisateur/magasin/caisse/session ; fermeture bloquée si brouillons actifs | Conflit version, deuxième terminal |
+| Paiement mixte | Deux montants séparés espèces et carte nécessaires au rapprochement | Migration à concevoir avant parité |
+| Inventaire | Snapshot fixe, finalisation atomique, annulation sans mouvement | Inventaires concurrents et mouvements simultanés |
+| Achat | Multi-lignes ; reçu ≤ restant ; réception idempotente ; partiellement reçu non annulable | Rejeu et concurrence |
+| Commande | États commande, livraison et paiement séparés | Graphe des transitions |
+| Livraison | Livreur limité aux commandes assignées, issue et motif | Accès commande non assignée |
+| COD | Parcours actuel exige Internet pour confirmation, OTP et signature ; collection idempotente | OTP incorrect, partiel, doublon, offline |
+| Retour | Quantité cumulée ≤ vendue, plafond approbation, remboursement idempotent, restock après inspection revendable | Demandes concurrentes, article abîmé, inventaire actif |
+| Organisation | Pas de fuite tenant/store ; rôle, scope et état vérifiés serveur | Tests négatifs cross-tenant/store |
+| Dernier Owner | Interdiction de supprimer/désactiver le dernier propriétaire | Cas concurrent |
+| Terminal | Terminal non approuvé/révoqué : aucune route métier | Pairing, révocation, rejeu |
+| Licence | Signature, challenge installation, empreinte, expiration et rejeu contrôlés | Enveloppe altérée/clonée/expirée |
+| Backup | Enveloppe versionnée, checksum, vérification avant restauration | Altération et schéma inconnu |
+| Publication | Boutique privée par défaut ; publication ne donne pas de droit de caisse ; checkout démo isolé | Anonyme, stock nul, démo désactivée |
+
+## 13.6 Écarts Web / serveur local
+
+- Le Web e-commerce et le suivi public utilisent le canal Supabase/public ; WinUI doit passer par le Store Server Rust et PostgreSQL local.
+- Le checkout POS Web est actuellement bloqué lorsque Supabase est hors ligne. Ne pas annoncer que la caisse Web encaisse sans Internet.
+- allowOfflineSale permet certains ajouts au panier, mais ne démontre pas que le checkout offline Web est autorisé.
+- Les retours sont masqués dans le Backoffice Web et l'option POS allowReturns n'est pas activée par défaut. API Rust présente ≠ écran opérateur disponible.
+- La fiscalité Web supporte global/catégorie/article. WinUI ne règle actuellement que le taux global du magasin.
+- Le Store Server offre reçus, imprimantes, tiroir, sauvegarde et routes admin qui ne sont pas encore toutes raccordées au client natif.
+
+## 13.7 Priorités de parité WinUI
+
+### P0 — Caisse sûre
+1. Build XAML vert et smoke test sur Windows propre.
+2. Masquer ou terminer l'onglet Commandes.
+3. Retours/remboursements avec états, plafonds, inspection et restock.
+4. Impression ticket/Z/test, cible, largeur papier, tiroir et gestion des erreurs.
+5. Mouvements caisse, historique et clôture avec écart/motif.
+6. Paiement mixte espèces/carte ventilé en base, API, rapports et reçu ; compatibilité des ventes historiques.
+7. Tests double-clic, timeout, panne serveur, session fermée, stock insuffisant, remise plafonnée, brouillon et clôture.
+
+### P1 — Opérations magasin
+1. Commandes, préparation, refus/annulation et zones.
+2. Livreur, commandes assignées, tentatives, motif, OTP, signature, COD partiel et rapprochement.
+3. Gestion équipe/memberships, scopes magasin, plafonds, état et révocation sessions.
+4. TVA globale/catégorie/article et héritage/0 %.
+5. Catalogue complet (nom arabe, description, photos, variantes, provenance).
+6. Bons achats multi-lignes, modification avant réception, réception multiple et ledger complet.
+7. Exports audit, stock, inventaire, commandes et retours.
+
+### P2 — Plateforme
+1. Backup/restauration native avec validation et sauvegarde pré-migration.
+2. Configuration scanner, imprimantes, tiroir, multi-écrans.
+3. Console Signage et supervision.
+4. Fonctions boutique publique depuis le poste si réellement nécessaires ; sinon conserver Web.
+5. Synchronisation cloud bout-en-bout, conflits, outbox/inbox et pairing LAN sécurisé ; pas de LAN avant TLS/mTLS.
+6. Thèmes, langues, RTL, DPI/tactile, clavier et profilage performances.
+
+## 13.8 Risques architecture et packaging
+
+- Extraire AuthService, RegisterService, CatalogService, InventoryService, PurchasingService et ReportsService, puis ViewModels et vues séparées. Le code-behind actuel est trop volumineux.
+- Le workflow WinUI valide uniquement Restore/Build Debug/Release. Ajouter tests .NET, tests mapping JSON, intégration Store Server/PostgreSQL et smoke test installateur.
+- Store Server écoute loopback. Le pairing local ne justifie pas d'ouvrir le port LAN ; TLS, identité, anti-rejeu et supervision réseau sont des prérequis.
+- installer/windows-pos.iss pointe encore sur l'ancien ForslogPOSWindows.exe. Ce n'est pas l'installateur WinUI final.
+- Les anciennes releases qui demandent PostgreSQL déjà installé ne satisfont pas l'exigence d'un EXE autonome hors ligne.
+- Le package final doit embarquer WinUI, .NET/Windows App SDK, Rust service, PostgreSQL et outils, migrations, ressources, runtime VC++ éventuel, licences/notices et scripts. Il doit préserver %PROGRAMDATA%\\Forslog\\POS, installer sans téléchargement et ne supprimer les données qu'après choix explicite.
+- Aucune recette physique imprimante/scanner/tiroir ni migration de données réelles vers le nouveau package n'est revendiquée.
+
+## 13.9 Conclusion
+
+Le socle métier est riche et les règles principales existent dans le Web, le domaine Rust et PostgreSQL. WinUI a maintenant une première version de l'authentification locale, du pairing, de la caisse, du catalogue, du stock, des achats, des rapports et des paramètres. La parité n'est cependant pas atteinte. Les trous les plus visibles sont commandes/livraison/COD, retours, impression physique, équipe, backup, TVA hiérarchique et ventilation du paiement mixte. Stabiliser d'abord la compilation, puis porter les parcours P0 avec les tests serveur avant de retirer l'ancien client.
+
+**Statut : WEB_FEATURES_AUDITED / RUST_BUSINESS_API_RICH / WINUI_CORE_MODULES_IN_PROGRESS / FUNCTIONAL_PARITY_NOT_REACHED / SINGLE_OFFLINE_INSTALLER_NOT_DELIVERED.**
