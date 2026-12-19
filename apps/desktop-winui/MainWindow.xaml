@@ -565,6 +565,7 @@
                         </Grid>
             </Grid>
             </Border>
+            </Grid>
         </controls:NavigationView>
         </Grid>
 
