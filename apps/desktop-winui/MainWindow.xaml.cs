@@ -861,9 +861,9 @@ public sealed partial class MainWindow : Window
             {
                 "overview" => Visibility.Visible,
                 "pos" => HasAny("pos.access") ? Visibility.Visible : Visibility.Collapsed,
-                "catalog" => HasAny("products.manage", "products.update_price")
+                "catalog" => HasAny("products.manage")
                     ? Visibility.Visible : Visibility.Collapsed,
-                "stock" => HasAny("stock.adjust", "suppliers.manage")
+                "stock" => HasAny("stock.adjust", "products.manage")
                     ? Visibility.Visible : Visibility.Collapsed,
                 "orders" => HasAny("orders.view", "orders.accept", "orders.prepare",
                     "deliveries.view", "deliveries.assign", "cod.record_collection")
@@ -2056,7 +2056,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (!HasStorePermission("stock.adjust", "products.manage", "pos.access"))
+        if (!HasStorePermission("stock.adjust", "products.manage"))
         {
             StockActionStatusText.Text = "Aucune permission de lecture du stock n'est disponible.";
             return;
