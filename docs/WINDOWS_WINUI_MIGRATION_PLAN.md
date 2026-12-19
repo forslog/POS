@@ -38,8 +38,8 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 
 ### W1 — Design system et shell
 
-- Navigation adaptée aux rôles.
-- Thèmes clair/sombre, tokens, typographie et icônes.
+- [x] Navigation adaptée aux permissions reçues du serveur (affichage masqué selon le magasin actif).
+- [ ] Thèmes clair/sombre, tokens, typographie et icônes.
 - Composants réutilisables, tableaux, cartes, notifications et dialogues.
 - DPI, tactile, clavier/souris, focus visible et RTL.
 - Animations XAML/Composition sobres, profilées et désactivables.
@@ -55,6 +55,8 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 
 ### W3 — Caisse prioritaire
 
+- [x] Ouverture/clôture session, lecture de caisse, catalogue/scan API, panier multi-lignes, tickets suspendus, paiement, reçu aperçu, rapport Z et validation idempotente (première version UI).
+- [ ] Recette réelle de tous les scénarios de caisse, imprimantes et erreurs.
 - Catalogue, recherche et scan HID.
 - Panier multi-tickets persistant.
 - Quantités, TVA, remises et règles métier côté serveur.
@@ -65,8 +67,10 @@ Remplacer progressivement la couche UI Windows React Native Windows par un clien
 
 ### W4 — Modules métier
 
-- Catalogue, variantes, images et codes-barres.
-- Stock, inventaires, fournisseurs, achats et réceptions.
+- [x] Première vue catalogue WinUI : rechercher, créer, sélectionner et modifier article avec contrôle de version (build CI en cours).
+- [x] Première vue stock/inventaire : soldes, ajustements idempotents, démarrage et comptage, finalisation atomique, annulation (build CI en cours).
+- [ ] Catalogue complet : variantes, images et gestion étendue des codes-barres.
+- Fournisseurs, achats et réceptions partielles.
 - Commandes, livraison, COD, OTP et retours.
 - Rapports, exports, audit et backoffice.
 - Administration du Signage Player.
@@ -135,4 +139,4 @@ src/                         # Web/PWA distincte
 
 ## État réel
 
-Le dépôt contient le squelette WinUI et la configuration self-contained initiale. Il ne contient pas encore un installateur autonome final. Le projet n'a pas encore été compilé et testé sur une machine Windows propre. PostgreSQL n'est pas encore provisionné automatiquement par l'installateur, et le service Windows Rust doit être implémenté. Ne pas annoncer la migration comme terminée avant les tests hors ligne.
+Le dépôt contient le shell WinUI, les parcours de bootstrap/authentification, l'approbation terminal, le périmètre magasin, le garde licence/démo et les premières vues POS, catalogue et inventaire. Le run Windows 50416102189 compile ces vues et est encore en cours de vérification. Les vues métier restantes et l'installateur final ne sont pas livrés. Il ne contient pas encore un installateur autonome final. Le projet n'a pas encore été compilé et testé sur une machine Windows propre. PostgreSQL n'est pas encore provisionné automatiquement par l'installateur, et le service Windows Rust doit être implémenté. Ne pas annoncer la migration comme terminée avant les tests hors ligne.
