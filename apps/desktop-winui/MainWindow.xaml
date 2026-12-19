@@ -374,6 +374,75 @@
                                         <TextBlock x:Name="StockActionStatusText"
                                                    Text="Les ajustements sont journalisés par Rust."
                                                    TextWrapping="Wrap" Opacity="0.75"/>
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+                                        <TextBlock Text="Fournisseurs" FontSize="18" FontWeight="SemiBold"/>
+                                        <ListView x:Name="SupplierListView" Height="110"
+                                                  IsItemClickEnabled="True"
+                                                  ItemClick="Supplier_ItemClick"
+                                                  DisplayMemberPath="DisplayLabel"/>
+                                        <TextBox x:Name="SupplierNameBox" Header="Nom fournisseur"/>
+                                        <TextBox x:Name="SupplierContactBox" Header="Contact"/>
+                                        <TextBox x:Name="SupplierPhoneBox" Header="Téléphone"/>
+                                        <TextBox x:Name="SupplierEmailBox" Header="E-mail"/>
+                                        <TextBox x:Name="SupplierWilayaBox" Header="Wilaya"/>
+                                        <TextBox x:Name="SupplierNifBox" Header="NIF"/>
+                                        <CheckBox x:Name="SupplierActiveCheckBox" Content="Fournisseur actif" IsChecked="True"/>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="Créer fournisseur" Click="CreateSupplier_Click"/>
+                                            <Button Grid.Column="1" Content="Enregistrer fournisseur"
+                                                    Click="UpdateSupplier_Click"/>
+                                        </Grid>
+
+                                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
+                                        <TextBlock Text="Bons de commande d'achat"
+                                                   FontSize="18" FontWeight="SemiBold"/>
+                                        <TextBox x:Name="PurchaseOrderNoteBox" Header="Note du bon (facultatif)"/>
+                                        <ComboBox x:Name="PurchaseSupplierComboBox" Header="Fournisseur"
+                                                  DisplayMemberPath="DisplayLabel"
+                                                  HorizontalAlignment="Stretch"/>
+                                        <ComboBox x:Name="PurchaseProductComboBox" Header="Article à commander"
+                                                  DisplayMemberPath="DisplayLabel"
+                                                  HorizontalAlignment="Stretch"/>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="PurchaseQuantityBox" Header="Quantité"/>
+                                            <TextBox x:Name="PurchaseUnitCostBox" Grid.Column="1"
+                                                     Header="Coût unitaire (DZD)"/>
+                                        </Grid>
+                                        <Button Content="Créer le bon d'achat"
+                                                Click="CreatePurchaseOrder_Click"/>
+                                        <ListView x:Name="PurchaseOrderListView" Height="170"
+                                                  IsItemClickEnabled="True"
+                                                  ItemClick="PurchaseOrder_ItemClick"
+                                                  DisplayMemberPath="DisplayLabel"/>
+                                        <TextBlock x:Name="PurchaseOrderLinesText"
+                                                   Text="Sélectionnez un bon pour afficher ses lignes."
+                                                   TextWrapping="Wrap" Opacity="0.7"/>
+                                        <ComboBox x:Name="PurchaseReceiptLineComboBox"
+                                                  Header="Ligne à réceptionner"
+                                                  DisplayMemberPath="DisplayLabel"
+                                                  HorizontalAlignment="Stretch"/>
+                                        <TextBox x:Name="PurchaseReceiptQuantityBox"
+                                                 Header="Quantité de cette réception (partielle possible)"/>
+                                        <CheckBox x:Name="UpdateProductCostCheckBox"
+                                                  Content="Mettre à jour le coût du produit à réception"
+                                                  IsChecked="False"/>
+                                        <Button Content="Enregistrer la réception partielle/totale"
+                                                Click="ReceivePurchaseOrder_Click"/>
+                                        <TextBox x:Name="PurchaseCancelReasonBox"
+                                                 Header="Motif d'annulation"/>
+                                        <Button Content="Annuler le bon non reçu"
+                                                Click="CancelPurchaseOrder_Click"/>
+                                        <TextBlock x:Name="PurchaseOrderStatusText"
+                                                   Text="La réception met à jour le stock dans la transaction Rust."
+                                                   TextWrapping="Wrap" Opacity="0.75"/>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
