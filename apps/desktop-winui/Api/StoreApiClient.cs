@@ -284,7 +284,7 @@ public sealed class StoreApiClient(HttpClient httpClient)
         SendBusinessAsync<CancelledStockCountReply>(
             HttpMethod.Post,
             $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/cancel",
-            sessionToken, deviceId, deviceToken, cancellationToken)!;
+            sessionToken, deviceId, deviceToken, cancellationToken);
 
     public Task<ProductWithStockDto?> ScanProductAsync(
         string sessionToken,
