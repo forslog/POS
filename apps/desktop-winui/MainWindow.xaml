@@ -375,7 +375,6 @@
                                                    Text="Les ajustements sont journalisés par Rust."
                                                    TextWrapping="Wrap" Opacity="0.75"/>
                                         <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,8"/>
-                                        <StackPanel x:Name="SupplierPurchasePanel" Spacing="8">
                                         <TextBlock Text="Fournisseurs" FontSize="18" FontWeight="SemiBold"/>
                                         <ListView x:Name="SupplierListView" Height="110"
                                                   IsItemClickEnabled="True"
@@ -393,8 +392,8 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Button x:Name="CreateSupplierButton" Content="Créer fournisseur" Click="CreateSupplier_Click"/>
-                                            <Button x:Name="UpdateSupplierButton" Grid.Column="1" Content="Enregistrer fournisseur"
+                                            <Button Content="Créer fournisseur" Click="CreateSupplier_Click"/>
+                                            <Button Grid.Column="1" Content="Enregistrer fournisseur"
                                                     Click="UpdateSupplier_Click"/>
                                         </Grid>
 
@@ -417,13 +416,7 @@
                                             <TextBox x:Name="PurchaseUnitCostBox" Grid.Column="1"
                                                      Header="Coût unitaire (DZD)"/>
                                         </Grid>
-                                        <Button Content="Ajouter cette ligne au bon"
-                                                Click="AddPurchaseOrderLine_Click"/>
-                                        <ListView x:Name="PurchaseDraftLinesListView" Height="110"
-                                                  DisplayMemberPath="DisplayLabel"/>
-                                        <Button Content="Retirer la ligne sélectionnée"
-                                                Click="RemovePurchaseOrderLine_Click"/>
-                                        <Button x:Name="CreatePurchaseOrderButton" Content="Créer le bon d'achat"
+                                        <Button Content="Créer le bon d'achat"
                                                 Click="CreatePurchaseOrder_Click"/>
                                         <ListView x:Name="PurchaseOrderListView" Height="170"
                                                   IsItemClickEnabled="True"
@@ -435,7 +428,6 @@
                                         <ComboBox x:Name="PurchaseReceiptLineComboBox"
                                                   Header="Ligne à réceptionner"
                                                   DisplayMemberPath="DisplayLabel"
-                                                  SelectionChanged="PurchaseReceiptLine_SelectionChanged"
                                                   HorizontalAlignment="Stretch"/>
                                         <TextBox x:Name="PurchaseReceiptQuantityBox"
                                                  Header="Quantité de cette réception (partielle possible)"/>
@@ -451,7 +443,6 @@
                                         <TextBlock x:Name="PurchaseOrderStatusText"
                                                    Text="La réception met à jour le stock dans la transaction Rust."
                                                    TextWrapping="Wrap" Opacity="0.75"/>
-                                        </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
