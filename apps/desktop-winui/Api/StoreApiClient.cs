@@ -211,6 +211,66 @@ public sealed class StoreApiClient(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation("x-pos-session-token", sessionToken);
     }
 
+    public Task<ProductWithStockDto?> ScanProductAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string code,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<ProductWithStockDto>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/products/scan?code={Uri.EscapeDataString(code.Trim())}",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
+    public Task<PosTicketDraftDto[]?> ListTicketDraftsAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<PosTicketDraftDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/ticket-drafts",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
+    public Task<PosTicketDraftDto?> SaveTicketDraftAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        SavePosTicketDraftRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<PosTicketDraftDto>(
+            HttpMethod.Put,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/ticket-drafts",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            payload,
+            cancellationToken);
+
+    public Task<DeleteTicketDraftReply?> DeleteTicketDraftAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string draftId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<DeleteTicketDraftReply>(
+            HttpMethod.Delete,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/ticket-drafts/{Uri.EscapeDataString(draftId)}",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
     public Task<RegisterOverviewReply?> GetCurrentRegisterAsync(
         string sessionToken,
         string deviceId,
@@ -465,6 +525,23 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+public sealed record PosTicketDraftDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("payload")] JsonElement Payload,
+    [property: JsonPropertyName("revision")] long Revision,
+    [property: JsonPropertyName("created_at")] string CreatedAt,
+    [property: JsonPropertyName("updated_at")] string UpdatedAt);
+
+public sealed record SavePosTicketDraftRequest(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("payload")] JsonElement Payload,
+    [property: JsonPropertyName("expected_revision")] long ExpectedRevision);
+
+public sealed record DeleteTicketDraftReply(
+    [property: JsonPropertyName("deleted")] bool Deleted);
 
 public sealed record RegisterSessionDto(
     [property: JsonPropertyName("id")] string Id,
