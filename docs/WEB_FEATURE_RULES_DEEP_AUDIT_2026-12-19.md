@@ -266,7 +266,7 @@ La présence d'une route ne prouve pas que l'interface WinUI l'appelle, que tout
 ## 6. Sécurité, réseau et état des intégrations
 
 - Supabase applique le contrôle utilisateur/tenant via Auth, RLS, RPC et Storage. Les clés de service doivent rester côté serveur.
-- Le Store Server local utilise des sessions, Argon2 pour les mots de passe, scopes organisation/magasin et contrôles de permissions. Les routes métier passent par les guards d'authentification, d'appareil et d'entitlement.
+- Le Store Server local utilise des sessions, Argon2 pour les mots de passe, scopes organisation/magasin et contrôles de permissions. Les routes métier passent par les guards d'authentification, d'appareil et d'entitlement. Le scan catalogue a été corrigé sur `main` pour exiger `pos.access` seul (et non `products.manage`) : lire/scanner un article pour une vente doit être permis au caissier, tandis que créer/modifier le catalogue reste protégé par `products.manage`. Validation Rust du correctif en cours.
 - PostgreSQL n'est jamais une API pour le frontend.
 - Le Store Server reste lié à `127.0.0.1:8765`. Pas de TLS/mTLS LAN ni de découverte/pairing réseau complet démontré ; ne pas ouvrir le port au LAN.
 - L'Outbox avec lease, claim token et ACK avec reçu est une primitive locale. Le worker Supabase push/pull complet, les cursors, tombstones, mapping d'événements et conflits bout-en-bout ne sont pas livrés.
@@ -361,3 +361,19 @@ Avant d'utiliser WinUI comme vraie caisse : démarrage local fiable, état licen
 - API/serveur : `apps/store-server/src/main.rs`, `auth.rs`, `pos.rs`, `catalog.rs`, `orders.rs`, `reports.rs`, `printer.rs`, `recovery.rs`, `sync.rs`, `license.rs`, `devices.rs`.
 - Client Windows de référence : `apps/desktop-react-native/src/api/storeApi.ts`, `auth/LocalAuthPanel.tsx`, `pos/PosScreen.tsx`, `catalog/CatalogScreen.tsx`, `stock/StockScreen.tsx`, `orders/OrdersScreen.tsx`, `reports/ReportsScreen.tsx`, `signage/SignageScreen.tsx`.
 - Architecture/recette : `docs/CAHIER_DES_CHARGES_FINAL.md`, `docs/POS_CAISSE_FISCALITE_SPEC.md`, `docs/POS_CAISSE_TVA_INVENTAIRE.md`, `docs/WORKLOG.md`, `docs/RELEASE_TEST_MATRIX_2026-12-18.md`, `docs/LOCAL_POSTGRESQL.md`, `docs/POSTGRES_LAN_CLOUD_SYNC_STATUS_2026-12-18.md`, `docs/SIGNAGE_SPEC.md`.
+
+
+## 11. Avancement après audit — 19 décembre 2026
+
+Le rapport ci-dessus décrit l'état de référence observé dans le Web et le backend. Les éléments suivants ont depuis été ajoutés au client WinUI 3, directement sur `main` :
+
+- Socle local : `/health` et `/ready`, disponibilité PostgreSQL et migrations.
+- Première configuration du propriétaire, connexion locale, contrôle `/auth/me`, changement obligatoire de mot de passe et déconnexion.
+- Identité installation, demande/approbation terminal, jeton terminal protégé via Windows Credential Manager, sélection du magasin et contrôle final `/stores/{id}/access`.
+- Écran de droits commerciaux : licence et démo locale interrogées avant d'autoriser l'espace métier ; démarrage de la démo et challenge/enveloppe d'activation signée.
+- Première caisse native branchée sur l'API Rust : ouverture/clôture session, catalogue et scan, ticket, tickets suspendus, paiement, reprise idempotente, reçu preview et rapport Z.
+- Correctif serveur de permission scan : `apps/store-server/src/catalog.rs` utilise maintenant `pos.access` seul sur `products/scan`.
+
+**Validation :** les socles d'authentification et de pairing ont passé les builds Windows Debug/Release sur les runs `50413970228` et `50414385315`. La compilation de la caisse WinUI et les validations Rust du dernier correctif sont en cours ; ne pas les présenter comme réussies avant résultat vert.
+
+**Limites restantes :** les écrans Catalogue (gestion), Stock/Inventaire, Fournisseurs/Achats, Commandes/Livraison/COD, Retours, Rapports, Équipe/permissions, Réglages fiscaux complets, périphériques et Signage ne sont pas encore portés dans WinUI. L'exécution sur poste Windows propre, les périphériques réels et l'installateur offline unique restent à tester. Le site Web/PWA et son e-commerce public doivent rester indépendants et maintenus.
