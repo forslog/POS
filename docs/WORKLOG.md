@@ -2628,7 +2628,7 @@ Prochaine étape de ce chantier : exécuter les tests rollback-only et E2E dans 
   1. fermeture manquante de la grille PageHost XAML (`0bd1d0be`) ;
   2. propriétés de défilement attachées incorrectement au TextBox (`85ec469b`) ;
   3. huit champs fournisseurs/achats/rapports déclarés deux fois dans MainWindow (`76a53c40`).
-- La validation précédente `50418189434` a échoué sur les doublons C# ; le workflow dédié courant est `50418385266` sur le commit `76a53c40`, et son résultat doit être vérifié avant toute déclaration de build réussi.
+- La validation précédente `50418189434` a échoué sur les doublons C# ; après correction, le workflow `50418385266` sur le commit `76a53c40` a réussi : Restore, Build Debug et Build Release x64 PASS.
 - Constats majeurs : l'onglet Commandes WinUI est encore sans panneau ; retours, livraison/COD, impression physique, mouvements de caisse, équipe, backup et Signage ne sont pas portés dans WinUI ; la TVA WinUI est globale seulement ; le paiement mixte n'enregistre pas encore les montants espèces/carte séparés ; les achats API acceptent plusieurs lignes mais l'écran courant ne crée qu'une ligne.
 - PostgreSQL reste la base cible. L'installateur final EXE hors ligne n'est pas produit et les packages historiques demandant PostgreSQL installé séparément ne satisfont pas l'exigence de distribution.
-- **Statut : WEB_AND_BUSINESS_RULES_AUDITED / WINUI_PARITY_GAPS_DOCUMENTED / README_AND_MIGRATION_PLAN_ALIGNED / XAML_AND_DUPLICATE_FIELDS_FIXED / WINDOWS_BUILD_PENDING.**
+- **Statut : WEB_AND_BUSINESS_RULES_AUDITED / WINUI_PARITY_GAPS_DOCUMENTED / README_AND_MIGRATION_PLAN_ALIGNED / XAML_AND_DUPLICATE_FIELDS_FIXED / WINUI_DEBUG_AND_RELEASE_BUILD_PASS / CLEAN_MACHINE_RUNTIME_PENDING.**
