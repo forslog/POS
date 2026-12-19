@@ -628,7 +628,8 @@ public sealed record FinalizeSaleRequest(
     [property: JsonPropertyName("amount_tendered_minor")] long AmountTenderedMinor,
     [property: JsonPropertyName("discount_minor")] long DiscountMinor,
     [property: JsonPropertyName("customer_name")] string? CustomerName,
-    [property: JsonPropertyName("items")] SaleItemRequest[] Items);
+    [property: JsonPropertyName("items")] SaleItemRequest[] Items,
+    [property: JsonPropertyName("is_online")] bool IsOnline = false);
 
 public sealed record SaleItemRequest(
     [property: JsonPropertyName("product_id")] string ProductId,
