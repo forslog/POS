@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
     private string? _pendingSaleIdempotencyKey;
     private bool _canApplyDiscount;
     private bool _isLoadingPos;
+    private bool _checkoutInProgress;
     private StoreLicenseStatus? _licenseStatus;
     private StoreDemoStatus? _demoStatus;
     private bool _rootInitialized;
