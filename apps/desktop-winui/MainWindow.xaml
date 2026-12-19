@@ -229,6 +229,155 @@
                                 </Grid>
                             </Grid>
                         </Grid>
+
+                        <Grid x:Name="CatalogWorkspacePanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="10" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CatalogSearchBox"
+                                         PlaceholderText="Rechercher nom, SKU ou code-barres"
+                                         KeyDown="CatalogSearch_KeyDown"/>
+                                <Button Grid.Column="1" Content="Rechercher"
+                                        Click="CatalogSearch_Click"/>
+                                <Button Grid.Column="2" Content="Actualiser"
+                                        Click="CatalogRefresh_Click"/>
+                            </Grid>
+                            <Grid Grid.Row="1" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ListView x:Name="CatalogListView"
+                                          IsItemClickEnabled="True"
+                                          ItemClick="CatalogProduct_ItemClick"
+                                          DisplayMemberPath="DisplayLabel"/>
+                                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Fiche produit"
+                                                   FontSize="18" FontWeight="SemiBold"/>
+                                        <TextBox x:Name="ProductSkuBox" Header="SKU"/>
+                                        <TextBox x:Name="ProductBarcodeBox" Header="Code-barres"/>
+                                        <TextBox x:Name="ProductNameBox" Header="Nom"/>
+                                        <TextBox x:Name="ProductCategoryBox" Header="Catégorie"/>
+                                        <TextBox x:Name="ProductUnitBox" Header="Unité"/>
+                                        <TextBox x:Name="ProductPriceBox" Header="Prix de vente (DZD)"/>
+                                        <TextBox x:Name="ProductCostBox" Header="Coût d'achat (DZD)"/>
+                                        <TextBox x:Name="ProductTaxBox" Header="TVA (points de base, ex. 1900)"/>
+                                        <TextBox x:Name="ProductInitialStockBox" Header="Stock initial (création uniquement)"/>
+                                        <CheckBox x:Name="ProductActiveCheckBox" Content="Article actif" IsChecked="True"/>
+                                        <CheckBox x:Name="ProductPublicCheckBox" Content="Visible dans la boutique publique" IsChecked="True"/>
+                                        <CheckBox x:Name="ProductOfflineCheckBox" Content="Autoriser ajout panier hors ligne (pas une vente hors ligne)" IsChecked="True"/>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="Créer produit"
+                                                    Click="CreateProduct_Click"/>
+                                            <Button Grid.Column="1" Content="Enregistrer les modifications"
+                                                    Click="UpdateProduct_Click"/>
+                                        </Grid>
+                                        <Button Content="Effacer la fiche"
+                                                Click="ClearProductForm_Click"/>
+                                        <TextBlock x:Name="CatalogStatusText"
+                                                   Text="Sélectionnez un produit ou créez un nouvel article."
+                                                   TextWrapping="Wrap" Opacity="0.75"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
+
+                        <Grid x:Name="StockWorkspacePanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid ColumnSpacing="8" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="3">
+                                    <TextBlock x:Name="StockSummaryText"
+                                               Text="Stock et inventaires"
+                                               FontSize="19" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="StockCountStatusText"
+                                               Text="Chargement…" Opacity="0.7"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Actualiser le stock"
+                                        Click="RefreshStock_Click" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid Grid.Row="1" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Soldes disponibles et mouvements récents"
+                                               FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                    <ListView x:Name="StockBalanceListView" Grid.Row="1"
+                                              IsItemClickEnabled="True"
+                                              ItemClick="StockProduct_ItemClick"
+                                              DisplayMemberPath="DisplayLabel"/>
+                                </Grid>
+                                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Ajustement de stock"
+                                                   FontSize="17" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="SelectedStockProductText"
+                                                   Text="Sélectionnez un article" Opacity="0.75"/>
+                                        <TextBox x:Name="StockAdjustmentDeltaBox"
+                                                 Header="Variation (positive ou négative)"/>
+                                        <TextBox x:Name="StockAdjustmentReasonBox"
+                                                 Header="Motif" PlaceholderText="Ex. casse, correction"/>
+                                        <Button Content="Enregistrer l'ajustement"
+                                                Click="AdjustStock_Click"/>
+                                        <Divider/>
+                                        <TextBlock Text="Inventaire physique"
+                                                   FontSize="17" FontWeight="SemiBold"/>
+                                        <TextBox x:Name="StockCountNotesBox"
+                                                 Header="Notes de l'inventaire"/>
+                                        <Button Content="Démarrer un inventaire"
+                                                Click="StartStockCount_Click"/>
+                                        <ComboBox x:Name="StockCountComboBox"
+                                                  Header="Inventaire en cours"
+                                                  DisplayMemberPath="DisplayLabel"
+                                                  HorizontalAlignment="Stretch"/>
+                                        <TextBox x:Name="StockCountQuantityBox"
+                                                 Header="Quantité comptée"/>
+                                        <TextBox x:Name="StockCountLineNoteBox"
+                                                 Header="Note de comptage"/>
+                                        <Button Content="Enregistrer le comptage de l'article sélectionné"
+                                                Click="RecordStockCountLine_Click"/>
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="Finaliser l'inventaire"
+                                                    Click="FinalizeStockCount_Click"/>
+                                            <Button Grid.Column="1" Content="Annuler l'inventaire"
+                                                    Click="CancelStockCount_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="StockActionStatusText"
+                                                   Text="Les ajustements sont journalisés par Rust."
+                                                   TextWrapping="Wrap" Opacity="0.75"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>
