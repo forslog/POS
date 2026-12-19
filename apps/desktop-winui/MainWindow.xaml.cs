@@ -963,11 +963,13 @@ public sealed partial class MainWindow : Window
         var isCatalog = key == "catalog";
         var isStock = key == "stock";
         var isReports = key == "reports";
+        var isSettings = key == "settings";
         PosWorkspacePanel.Visibility = isPos ? Visibility.Visible : Visibility.Collapsed;
         CatalogWorkspacePanel.Visibility = isCatalog ? Visibility.Visible : Visibility.Collapsed;
         StockWorkspacePanel.Visibility = isStock ? Visibility.Visible : Visibility.Collapsed;
         ReportsWorkspacePanel.Visibility = isReports ? Visibility.Visible : Visibility.Collapsed;
-        OverviewContent.Visibility = isPos || isCatalog || isStock || isReports
+        SettingsWorkspacePanel.Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
+        OverviewContent.Visibility = isPos || isCatalog || isStock || isReports || isSettings
             ? Visibility.Collapsed : Visibility.Visible;
 
         if (isPos)
@@ -985,6 +987,10 @@ public sealed partial class MainWindow : Window
         else if (isReports)
         {
             await LoadReportsWorkspaceAsync();
+        }
+        else if (isSettings)
+        {
+            await LoadSettingsWorkspaceAsync();
         }
     }
 
@@ -2808,6 +2814,90 @@ public sealed partial class MainWindow : Window
             ReportsStatusText.Text = $"Export CSV généré · {csv.Split('\n').Length - 1} ligne(s) de données.";
         }
         catch (Exception exception) { ReportsStatusText.Text = $"Export CSV impossible : {exception.Message}"; }
+    }
+
+
+    private async Task LoadSettingsWorkspaceAsync()
+    {
+        if (!HasStorePermission("store.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
+        {
+            SettingsStatusText.Text = "Permission store.manage et terminal autorisé requis.";
+            SaveSettingsButton.IsEnabled = false;
+            return;
+        }
+
+        SaveSettingsButton.IsEnabled = true;
+        SettingsStatusText.Text = "Chargement des paramètres du magasin…";
+        try
+        {
+            var settings = await _storeApi.GetStoreSettingsAsync(
+                sessionToken, deviceId, deviceToken, storeId);
+            if (settings is null)
+                throw new InvalidOperationException("Le serveur n'a retourné aucun paramètre.");
+
+            DefaultTaxBpsBox.Text = settings.DefaultTaxBps.ToString(CultureInfo.InvariantCulture);
+            StoreAddressBox.Text = settings.Address ?? string.Empty;
+            StorePhoneBox.Text = settings.Phone ?? string.Empty;
+            StoreNifBox.Text = settings.Nif ?? string.Empty;
+            StoreRcBox.Text = settings.Rc ?? string.Empty;
+            StoreNisBox.Text = settings.Nis ?? string.Empty;
+            StoreArtBox.Text = settings.Art ?? string.Empty;
+            ReceiptHeaderBox.Text = settings.ReceiptHeader ?? string.Empty;
+            ReceiptFooterBox.Text = settings.ReceiptFooter ?? string.Empty;
+            SettingsStatusText.Text = "Paramètres chargés depuis le Store Server.";
+        }
+        catch (Exception exception)
+        {
+            SettingsStatusText.Text = $"Chargement des paramètres impossible : {exception.Message}";
+        }
+    }
+
+    private async void RefreshSettings_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadSettingsWorkspaceAsync();
+    }
+
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasStorePermission("store.manage") ||
+            !TryGetBusinessCredentials(out var sessionToken, out var deviceId, out var deviceToken, out var storeId))
+        {
+            SettingsStatusText.Text = "Permission store.manage requise.";
+            return;
+        }
+
+        if (!long.TryParse(DefaultTaxBpsBox.Text.Trim(), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out var taxBps) ||
+            taxBps < 0 || taxBps > 10000)
+        {
+            SettingsStatusText.Text = "Le taux doit être un nombre de points de base compris entre 0 et 10000.";
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var updated = await _storeApi.UpdateStoreSettingsAsync(
+                sessionToken, deviceId, deviceToken, storeId,
+                new UpdateStoreSettingsRequest(
+                    ReceiptHeaderBox.Text, ReceiptFooterBox.Text,
+                    StoreNifBox.Text, StoreRcBox.Text, StoreNisBox.Text, StoreArtBox.Text,
+                    StorePhoneBox.Text, StoreAddressBox.Text, taxBps));
+            if (updated is null)
+                throw new InvalidOperationException("Le serveur n'a pas confirmé la mise à jour.");
+
+            SettingsStatusText.Text =
+                $"Paramètres enregistrés · TVA par défaut {updated.DefaultTaxBps} points de base. Les ventes déjà validées conservent leurs snapshots.";
+        }
+        catch (Exception exception)
+        {
+            SettingsStatusText.Text = $"Enregistrement refusé : {exception.Message}";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private enum AuthPanelMode
