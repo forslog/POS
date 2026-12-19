@@ -211,6 +211,159 @@ public sealed class StoreApiClient(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation("x-pos-session-token", sessionToken);
     }
 
+    public Task<RegisterOverviewReply?> GetCurrentRegisterAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<RegisterOverviewReply>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/register",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
+    public Task<ProductWithStockDto[]?> ListProductsAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string query = "",
+        CancellationToken cancellationToken = default)
+    {
+        var queryString = string.IsNullOrWhiteSpace(query)
+            ? string.Empty
+            : $"?q={Uri.EscapeDataString(query.Trim())}";
+        return SendBusinessAsync<ProductWithStockDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/products{queryString}",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+    }
+
+    public Task<RegisterSessionDto?> OpenRegisterAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        long openingCashMinor,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<RegisterSessionDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/register/open",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            new OpenRegisterRequest(openingCashMinor),
+            cancellationToken);
+
+    public Task<CloseRegisterReply?> CloseRegisterAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string sessionId,
+        long closingCashMinor,
+        string? varianceNote = null,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<CloseRegisterReply>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/register/close",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            new CloseRegisterRequest(sessionId, closingCashMinor, varianceNote),
+            cancellationToken);
+
+    public Task<FinalizeSaleReply?> FinalizeSaleAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        FinalizeSaleRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<FinalizeSaleReply>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/sales",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            payload,
+            cancellationToken);
+
+    public Task<SaleReceiptPreview?> GetSaleReceiptPreviewAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string saleId,
+        int paperWidth = 42,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<SaleReceiptPreview>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/sales/{Uri.EscapeDataString(saleId)}/receipt?width={paperWidth}",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
+    public Task<RegisterZReport?> GetSessionZReportAsync(
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        string storeId,
+        string sessionId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<RegisterZReport>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/register/sessions/{Uri.EscapeDataString(sessionId)}/z-report",
+            sessionToken,
+            deviceId,
+            deviceToken,
+            cancellationToken);
+
+    private Task<T?> SendBusinessAsync<T>(
+        HttpMethod method,
+        string path,
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        CancellationToken cancellationToken) =>
+        SendAsync<T>(
+            CreateBusinessRequest(method, path, sessionToken, deviceId, deviceToken),
+            cancellationToken);
+
+    private Task<T?> SendBusinessJsonAsync<T>(
+        HttpMethod method,
+        string path,
+        string sessionToken,
+        string deviceId,
+        string deviceToken,
+        object payload,
+        CancellationToken cancellationToken)
+    {
+        var request = CreateBusinessRequest(method, path, sessionToken, deviceId, deviceToken);
+        request.Content = JsonContent.Create(payload, options: JsonOptions);
+        return SendAsync<T>(request, cancellationToken);
+    }
+
+    private static HttpRequestMessage CreateBusinessRequest(
+        HttpMethod method,
+        string path,
+        string sessionToken,
+        string deviceId,
+        string deviceToken)
+    {
+        var request = CreateAuthenticatedRequest(method, path, sessionToken);
+        request.Headers.TryAddWithoutValidation("x-pos-device-id", deviceId);
+        request.Headers.TryAddWithoutValidation("x-pos-device-token", deviceToken);
+        return request;
+    }
+
     private async Task SendWithoutResponseAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
@@ -312,6 +465,145 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+public sealed record RegisterSessionDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("organization_id")] string OrganizationId,
+    [property: JsonPropertyName("store_id")] string StoreId,
+    [property: JsonPropertyName("register_id")] string RegisterId,
+    [property: JsonPropertyName("opened_by_uid")] string OpenedByUid,
+    [property: JsonPropertyName("opened_by_name")] string OpenedByName,
+    [property: JsonPropertyName("opening_cash_minor")] long OpeningCashMinor,
+    [property: JsonPropertyName("closing_cash_minor")] long? ClosingCashMinor,
+    [property: JsonPropertyName("expected_cash_minor")] long? ExpectedCashMinor,
+    [property: JsonPropertyName("variance_minor")] long? VarianceMinor,
+    [property: JsonPropertyName("variance_note")] string? VarianceNote,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("opened_at")] string OpenedAt,
+    [property: JsonPropertyName("closed_at")] string? ClosedAt);
+
+public sealed record RegisterOverviewReply(
+    [property: JsonPropertyName("store_id")] string StoreId,
+    [property: JsonPropertyName("store_name")] string StoreName,
+    [property: JsonPropertyName("warehouse_id")] string WarehouseId,
+    [property: JsonPropertyName("register_id")] string RegisterId,
+    [property: JsonPropertyName("register_name")] string RegisterName,
+    [property: JsonPropertyName("open_session")] RegisterSessionDto? OpenSession);
+
+public sealed record ProductWithStockDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("organization_id")] string OrganizationId,
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("barcode")] string Barcode,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("name_ar")] string NameAr,
+    [property: JsonPropertyName("category")] string Category,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("unit")] string Unit,
+    [property: JsonPropertyName("unit_price_minor")] long UnitPriceMinor,
+    [property: JsonPropertyName("cost_price_minor")] long CostPriceMinor,
+    [property: JsonPropertyName("tax_bps")] long TaxBps,
+    [property: JsonPropertyName("allow_offline_sale")] bool AllowOfflineSale,
+    [property: JsonPropertyName("is_public")] bool IsPublic,
+    [property: JsonPropertyName("is_active")] bool IsActive,
+    [property: JsonPropertyName("version")] long Version,
+    [property: JsonPropertyName("quantity_on_hand")] double QuantityOnHand,
+    [property: JsonPropertyName("quantity_reserved")] double QuantityReserved,
+    [property: JsonPropertyName("available_quantity")] double AvailableQuantity);
+
+public sealed record OpenRegisterRequest(
+    [property: JsonPropertyName("opening_cash_minor")] long OpeningCashMinor);
+
+public sealed record CloseRegisterRequest(
+    [property: JsonPropertyName("session_id")] string SessionId,
+    [property: JsonPropertyName("closing_cash_minor")] long ClosingCashMinor,
+    [property: JsonPropertyName("variance_note")] string? VarianceNote);
+
+public sealed record CloseRegisterReply(
+    [property: JsonPropertyName("session")] RegisterSessionDto Session,
+    [property: JsonPropertyName("z_report")] RegisterZReport ZReport);
+
+public sealed record RegisterZReport(
+    [property: JsonPropertyName("session_id")] string SessionId,
+    [property: JsonPropertyName("register_id")] string RegisterId,
+    [property: JsonPropertyName("opened_by_name")] string OpenedByName,
+    [property: JsonPropertyName("opened_at")] string OpenedAt,
+    [property: JsonPropertyName("closed_at")] string? ClosedAt,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("ticket_count")] int TicketCount,
+    [property: JsonPropertyName("opening_cash_minor")] long OpeningCashMinor,
+    [property: JsonPropertyName("gross_ttc_minor")] long GrossTtcMinor,
+    [property: JsonPropertyName("discount_minor")] long DiscountMinor,
+    [property: JsonPropertyName("vat_minor")] long VatMinor,
+    [property: JsonPropertyName("net_ht_minor")] long NetHtMinor,
+    [property: JsonPropertyName("cash_sales_minor")] long CashSalesMinor,
+    [property: JsonPropertyName("card_sales_minor")] long CardSalesMinor,
+    [property: JsonPropertyName("mixed_sales_minor")] long MixedSalesMinor,
+    [property: JsonPropertyName("pay_in_minor")] long PayInMinor,
+    [property: JsonPropertyName("pay_out_minor")] long PayOutMinor,
+    [property: JsonPropertyName("expected_cash_minor")] long ExpectedCashMinor,
+    [property: JsonPropertyName("counted_cash_minor")] long? CountedCashMinor,
+    [property: JsonPropertyName("variance_minor")] long VarianceMinor);
+
+public sealed record FinalizeSaleRequest(
+    [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
+    [property: JsonPropertyName("payment_method")] string PaymentMethod,
+    [property: JsonPropertyName("amount_tendered_minor")] long AmountTenderedMinor,
+    [property: JsonPropertyName("discount_minor")] long DiscountMinor,
+    [property: JsonPropertyName("customer_name")] string? CustomerName,
+    [property: JsonPropertyName("items")] SaleItemRequest[] Items);
+
+public sealed record SaleItemRequest(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("quantity")] double Quantity);
+
+public sealed record FinalizeSaleReply(
+    [property: JsonPropertyName("replayed")] bool Replayed,
+    [property: JsonPropertyName("sale")] SaleDto Sale);
+
+public sealed record SaleDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("receiptNumber")] string? ReceiptNumber,
+    [property: JsonPropertyName("receipt_number")] string? ReceiptNumberSnake,
+    [property: JsonPropertyName("totalMinor")] long? TotalMinor,
+    [property: JsonPropertyName("total_minor")] long? TotalMinorSnake,
+    [property: JsonPropertyName("changeDueMinor")] long? ChangeDueMinor,
+    [property: JsonPropertyName("change_due_minor")] long? ChangeDueMinorSnake,
+    [property: JsonPropertyName("paymentMethod")] string? PaymentMethod,
+    [property: JsonPropertyName("payment_method")] string? PaymentMethodSnake,
+    [property: JsonPropertyName("finalizedAt")] string? FinalizedAt,
+    [property: JsonPropertyName("finalized_at")] string? FinalizedAtSnake,
+    [property: JsonPropertyName("lines")] SaleLineDto[] Lines)
+{
+    public long Total => TotalMinor ?? TotalMinorSnake ?? 0;
+    public long ChangeDue => ChangeDueMinor ?? ChangeDueMinorSnake ?? 0;
+    public string Receipt => ReceiptNumber ?? ReceiptNumberSnake ?? Id;
+    public string Payment => PaymentMethod ?? PaymentMethodSnake ?? string.Empty;
+    public string Finalized => FinalizedAt ?? FinalizedAtSnake ?? string.Empty;
+}
+
+public sealed record SaleLineDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("product_id")] string? ProductIdSnake,
+    [property: JsonPropertyName("productId")] string? ProductId,
+    [property: JsonPropertyName("snapshot_name")] string? SnapshotNameSnake,
+    [property: JsonPropertyName("snapshotName")] string? SnapshotName,
+    [property: JsonPropertyName("unit_price_minor")] long? UnitPriceMinorSnake,
+    [property: JsonPropertyName("unitPriceMinor")] long? UnitPriceMinor,
+    [property: JsonPropertyName("quantity")] double Quantity,
+    [property: JsonPropertyName("line_total_minor")] long? LineTotalMinorSnake,
+    [property: JsonPropertyName("lineTotalMinor")] long? LineTotalMinor)
+{
+    public string Name => SnapshotName ?? SnapshotNameSnake ?? ProductId ?? ProductIdSnake ?? "Article";
+    public long UnitPrice => UnitPriceMinor ?? UnitPriceMinorSnake ?? 0;
+    public long LineTotal => LineTotalMinor ?? LineTotalMinorSnake ?? 0;
+}
+
+public sealed record SaleReceiptPreview(
+    [property: JsonPropertyName("store_name")] string StoreName,
+    [property: JsonPropertyName("sale")] SaleDto Sale,
+    [property: JsonPropertyName("receipt_text")] string ReceiptText,
+    [property: JsonPropertyName("escpos_base64")] string EscPosBase64);
 
 public sealed record StoreLicenseStatus(
     [property: JsonPropertyName("status")] string Status,
