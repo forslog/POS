@@ -211,6 +211,81 @@ public sealed class StoreApiClient(HttpClient httpClient)
         request.Headers.TryAddWithoutValidation("x-pos-session-token", sessionToken);
     }
 
+    public Task<ProductWithStockDto?> CreateProductAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CreateProductRequest payload, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<ProductWithStockDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/products",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<ProductWithStockDto?> UpdateProductAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string productId, UpdateProductRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<ProductWithStockDto>(
+            HttpMethod.Patch,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/products/{Uri.EscapeDataString(productId)}",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<StockSnapshotDto?> GetStockSnapshotAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<StockSnapshotDto>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<StockAdjustmentReply?> AdjustStockAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        StockAdjustmentRequest payload, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<StockAdjustmentReply>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock/adjust",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<StockCountDto[]?> ListStockCountsAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<StockCountDto[]>(
+            HttpMethod.Get,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts",
+            sessionToken, deviceId, deviceToken, cancellationToken);
+
+    public Task<StockCountDto?> StartStockCountAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string? notes, CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<StockCountDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts",
+            sessionToken, deviceId, deviceToken,
+            new StartStockCountRequest(notes), cancellationToken);
+
+    public Task<StockCountDto?> RecordStockCountLineAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string countId, RecordStockCountLineRequest payload,
+        CancellationToken cancellationToken = default) =>
+        SendBusinessJsonAsync<StockCountDto>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/lines",
+            sessionToken, deviceId, deviceToken, payload, cancellationToken);
+
+    public Task<JsonElement> FinalizeStockCountAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string countId, CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<JsonElement>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/finalize",
+            sessionToken, deviceId, deviceToken, cancellationToken)!;
+
+    public Task<JsonElement> CancelStockCountAsync(
+        string sessionToken, string deviceId, string deviceToken, string storeId,
+        string countId, CancellationToken cancellationToken = default) =>
+        SendBusinessAsync<JsonElement>(
+            HttpMethod.Post,
+            $"/api/v1/stores/{Uri.EscapeDataString(storeId)}/stock-counts/{Uri.EscapeDataString(countId)}/cancel",
+            sessionToken, deviceId, deviceToken, cancellationToken)!;
+
     public Task<ProductWithStockDto?> ScanProductAsync(
         string sessionToken,
         string deviceId,
@@ -525,6 +600,108 @@ public sealed record StoreMigrationStatus(
     [property: JsonPropertyName("applied_count")] int AppliedCount,
     [property: JsonPropertyName("expected_count")] int ExpectedCount,
     [property: JsonPropertyName("pending_versions")] long[]? PendingVersions);
+
+public sealed record CreateProductRequest(
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("barcode")] string Barcode,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("name_ar")] string? NameAr,
+    [property: JsonPropertyName("category")] string Category,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("unit")] string Unit,
+    [property: JsonPropertyName("unit_price_minor")] long UnitPriceMinor,
+    [property: JsonPropertyName("cost_price_minor")] long CostPriceMinor,
+    [property: JsonPropertyName("tax_bps")] long? TaxBps,
+    [property: JsonPropertyName("allow_offline_sale")] bool? AllowOfflineSale,
+    [property: JsonPropertyName("is_public")] bool? IsPublic,
+    [property: JsonPropertyName("initial_stock")] double? InitialStock);
+
+public sealed record UpdateProductRequest(
+    [property: JsonPropertyName("expected_version")] long ExpectedVersion,
+    [property: JsonPropertyName("sku")] string? Sku,
+    [property: JsonPropertyName("barcode")] string? Barcode,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("name_ar")] string? NameAr,
+    [property: JsonPropertyName("category")] string? Category,
+    [property: JsonPropertyName("description")] string? Description,
+    [property: JsonPropertyName("unit")] string? Unit,
+    [property: JsonPropertyName("unit_price_minor")] long? UnitPriceMinor,
+    [property: JsonPropertyName("cost_price_minor")] long? CostPriceMinor,
+    [property: JsonPropertyName("tax_bps")] long? TaxBps,
+    [property: JsonPropertyName("allow_offline_sale")] bool? AllowOfflineSale,
+    [property: JsonPropertyName("is_public")] bool? IsPublic,
+    [property: JsonPropertyName("is_active")] bool? IsActive);
+
+public sealed record StockSnapshotDto(
+    [property: JsonPropertyName("warehouse_id")] string WarehouseId,
+    [property: JsonPropertyName("stock_count_in_progress")] bool StockCountInProgress,
+    [property: JsonPropertyName("balances")] StockBalanceDto[] Balances,
+    [property: JsonPropertyName("recent_movements")] StockMovementDto[] RecentMovements,
+    [property: JsonPropertyName("movements")] StockMovementDto[] Movements);
+
+public sealed record StockBalanceDto(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("barcode")] string Barcode,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("unit")] string Unit,
+    [property: JsonPropertyName("quantity_on_hand")] double QuantityOnHand,
+    [property: JsonPropertyName("quantity_reserved")] double QuantityReserved,
+    [property: JsonPropertyName("available_quantity")] double AvailableQuantity,
+    [property: JsonPropertyName("updated_at")] string UpdatedAt);
+
+public sealed record StockMovementDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("sku")] string Sku,
+    [property: JsonPropertyName("product_name")] string ProductName,
+    [property: JsonPropertyName("delta")] double Delta,
+    [property: JsonPropertyName("reason")] string Reason,
+    [property: JsonPropertyName("reference_type")] string ReferenceType,
+    [property: JsonPropertyName("reference_id")] string ReferenceId,
+    [property: JsonPropertyName("actor_uid")] string ActorUid,
+    [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
+    [property: JsonPropertyName("created_at")] string CreatedAt);
+
+public sealed record StockAdjustmentRequest(
+    [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("delta")] double Delta,
+    [property: JsonPropertyName("reason")] string? Reason,
+    [property: JsonPropertyName("note")] string? Note);
+
+public sealed record StockAdjustmentReply(
+    [property: JsonPropertyName("replayed")] bool Replayed,
+    [property: JsonPropertyName("movement")] StockMovementDto Movement,
+    [property: JsonPropertyName("balance")] StockBalanceDto Balance);
+
+public sealed record StockCountDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("count_number")] string CountNumber,
+    [property: JsonPropertyName("warehouse_id")] string WarehouseId,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("notes")] string? Notes,
+    [property: JsonPropertyName("created_by_uid")] string CreatedByUid,
+    [property: JsonPropertyName("created_at")] string CreatedAt,
+    [property: JsonPropertyName("completed_at")] string? CompletedAt,
+    [property: JsonPropertyName("lines")] StockCountLineDto[] Lines);
+
+public sealed record StockCountLineDto(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("snapshot_sku")] string SnapshotSku,
+    [property: JsonPropertyName("snapshot_name")] string SnapshotName,
+    [property: JsonPropertyName("expected_quantity")] double ExpectedQuantity,
+    [property: JsonPropertyName("counted_quantity")] double? CountedQuantity,
+    [property: JsonPropertyName("note")] string? Note);
+
+public sealed record StartStockCountRequest(
+    [property: JsonPropertyName("notes")] string? Notes);
+
+public sealed record RecordStockCountLineRequest(
+    [property: JsonPropertyName("product_id")] string ProductId,
+    [property: JsonPropertyName("counted_quantity")] double CountedQuantity,
+    [property: JsonPropertyName("note")] string? Note);
 
 public sealed record PosTicketDraftDto(
     [property: JsonPropertyName("id")] string Id,
