@@ -72,7 +72,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           BEGIN
             IF to_regclass('public.pos_local_ticket_drafts') IS NULL THEN
               RAISE EXCEPTION 'pos_local_ticket_drafts table was not created by the embedded migrations';
@@ -95,7 +95,7 @@ jobs:
               RAISE EXCEPTION 'ticket draft owner index is missing';
             END IF;
           END
-          $;
+          $$;
           SQL
       - name: Test ticket draft revisions and cashier isolation
         run: psql "postgres://postgres:postgres@127.0.0.1:5432/pos" -v ON_ERROR_STOP=1 -f apps/store-server/tests/ticket_drafts.sql
