@@ -66,6 +66,11 @@ public sealed partial class MainWindow : Window
         PurchaseProductComboBox.ItemsSource = _purchaseProducts;
         PurchaseOrderListView.ItemsSource = _purchaseOrders;
         PurchaseReceiptLineComboBox.ItemsSource = _receiptLines;
+        SupplierListView.ItemsSource = _suppliers;
+        PurchaseSupplierComboBox.ItemsSource = _suppliers;
+        PurchaseProductComboBox.ItemsSource = _purchaseProducts;
+        PurchaseOrderListView.ItemsSource = _purchaseOrders;
+        PurchaseReceiptLineComboBox.ItemsSource = _receiptLines;
         PaymentMethodBox.SelectedIndex = 0;
         DiscountBox.IsEnabled = false;
         MainNavigation.SelectedItem = MainNavigation.MenuItems[0];
@@ -2082,10 +2087,19 @@ public sealed partial class MainWindow : Window
                 sessionToken, deviceId, deviceToken, storeId);
             var countsTask = _storeApi.ListStockCountsAsync(
                 sessionToken, deviceId, deviceToken, storeId);
-            await Task.WhenAll(snapshotTask, countsTask);
+            var canViewSupplierPurchases = HasStorePermission("suppliers.manage", "stock.adjust");
+            Task<SupplierDto[]?> suppliersTask = canViewSupplierPurchases
+                ? _storeApi.ListSuppliersAsync(sessionToken, deviceId, deviceToken, storeId)
+                : Task.FromResult<SupplierDto[]?>([]);
+            Task<PurchaseOrderDto[]?> purchaseOrdersTask = canViewSupplierPurchases
+                ? _storeApi.ListPurchaseOrdersAsync(sessionToken, deviceId, deviceToken, storeId)
+                : Task.FromResult<PurchaseOrderDto[]?>([]);
+            await Task.WhenAll(snapshotTask, countsTask, suppliersTask, purchaseOrdersTask);
 
             _stockSnapshot = await snapshotTask;
             var counts = await countsTask ?? [];
+            ReplaceSuppliers(await suppliersTask ?? []);
+            ReplacePurchaseOrders(await purchaseOrdersTask ?? []);
             _stockBalances.Clear();
             foreach (var balance in _stockSnapshot?.Balances ?? [])
             {
@@ -2100,6 +2114,11 @@ public sealed partial class MainWindow : Window
             StockCountStatusText.Text = _stockSnapshot?.StockCountInProgress == true
                 ? "Inventaire en cours : les ajustements directs sont bloqués par le serveur."
                 : "Aucun inventaire actif sur l'entrepôt.";
+            SupplierPurchasePanel.Visibility = HasStorePermission("suppliers.manage", "stock.adjust")
+                ? Visibility.Visible : Visibility.Collapsed;
+            CreateSupplierButton.IsEnabled = HasStorePermission("suppliers.manage");
+            UpdateSupplierButton.IsEnabled = HasStorePermission("suppliers.manage");
+            CreatePurchaseOrderButton.IsEnabled = HasStorePermission("suppliers.manage");
             if (_selectedStockProduct is not null)
             {
                 var refreshed = _stockSnapshot?.Balances.FirstOrDefault(
