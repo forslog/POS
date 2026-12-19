@@ -32,6 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly ObservableCollection<PurchaseOrderListItem> _purchaseOrders = new();
     private readonly ObservableCollection<PurchaseProductOption> _purchaseProducts = new();
     private readonly ObservableCollection<PurchaseOrderLineOption> _receiptLines = new();
+    private readonly ObservableCollection<PurchaseOrderDraftLine> _purchaseDraftLines = new();
     private SupplierDto? _selectedSupplier;
     private PurchaseOrderDto? _selectedPurchaseOrder;
     private ProductWithStockDto? _selectedCatalogProduct;
@@ -66,6 +67,7 @@ public sealed partial class MainWindow : Window
         PurchaseProductComboBox.ItemsSource = _purchaseProducts;
         PurchaseOrderListView.ItemsSource = _purchaseOrders;
         PurchaseReceiptLineComboBox.ItemsSource = _receiptLines;
+        PurchaseDraftLinesListView.ItemsSource = _purchaseDraftLines;
         SupplierListView.ItemsSource = _suppliers;
         PurchaseSupplierComboBox.ItemsSource = _suppliers;
         PurchaseProductComboBox.ItemsSource = _purchaseProducts;
@@ -2322,6 +2324,54 @@ public sealed partial class MainWindow : Window
         }
     }
 
+
+    private void AddPurchaseOrderLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (PurchaseProductComboBox.SelectedItem is not PurchaseProductOption productItem)
+        {
+            PurchaseOrderStatusText.Text = "Sélectionnez un article.";
+            return;
+        }
+
+        if (!TryParseQuantity(PurchaseQuantityBox.Text, out var quantity) || quantity <= 0 ||
+            !TryParseDzdToMinor(PurchaseUnitCostBox.Text, out var unitCostMinor) || unitCostMinor < 0)
+        {
+            PurchaseOrderStatusText.Text = "Quantité ou coût unitaire invalide.";
+            return;
+        }
+
+        var current = _purchaseDraftLines.FirstOrDefault(line =>
+            line.Product.ProductId == productItem.Balance.ProductId);
+        if (current is not null)
+        {
+            current.Quantity += quantity;
+            current.UnitCostMinor = unitCostMinor;
+        }
+        else
+        {
+            _purchaseDraftLines.Add(new PurchaseOrderDraftLine(
+                productItem.Balance, quantity, unitCostMinor));
+        }
+
+        PurchaseQuantityBox.Text = string.Empty;
+        PurchaseUnitCostBox.Text = string.Empty;
+        PurchaseOrderStatusText.Text =
+            $"{_purchaseDraftLines.Count} ligne(s) dans le brouillon · " +
+            $"Total estimé : {FormatMoney(_purchaseDraftLines.Sum(line => (long)Math.Round(line.Quantity * line.UnitCostMinor, MidpointRounding.AwayFromZero)))}.";
+    }
+
+    private void RemovePurchaseOrderLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (PurchaseDraftLinesListView.SelectedItem is not PurchaseOrderDraftLine selected)
+        {
+            PurchaseOrderStatusText.Text = "Sélectionnez une ligne à retirer du brouillon.";
+            return;
+        }
+
+        _purchaseDraftLines.Remove(selected);
+        PurchaseOrderStatusText.Text = $"{_purchaseDraftLines.Count} ligne(s) restante(s) dans le brouillon.";
+    }
+
     private async void CreatePurchaseOrder_Click(object sender, RoutedEventArgs e)
     {
         if (!HasStorePermission("suppliers.manage") ||
@@ -2333,16 +2383,9 @@ public sealed partial class MainWindow : Window
         }
 
         if (PurchaseSupplierComboBox.SelectedItem is not SupplierListItem supplierItem ||
-            PurchaseProductComboBox.SelectedItem is not PurchaseProductOption productItem)
+            _purchaseDraftLines.Count == 0)
         {
-            PurchaseOrderStatusText.Text = "Sélectionnez un fournisseur et un article.";
-            return;
-        }
-
-        if (!TryParseQuantity(PurchaseQuantityBox.Text, out var quantity) || quantity <= 0 ||
-            !TryParseDzdToMinor(PurchaseUnitCostBox.Text, out var unitCostMinor) || unitCostMinor < 0)
-        {
-            PurchaseOrderStatusText.Text = "Quantité ou coût unitaire invalide.";
+            PurchaseOrderStatusText.Text = "Sélectionnez un fournisseur et ajoutez au moins une ligne au bon.";
             return;
         }
 
@@ -2355,8 +2398,8 @@ public sealed partial class MainWindow : Window
                     supplierItem.Supplier.Id,
                     string.IsNullOrWhiteSpace(PurchaseOrderNoteBox.Text)
                         ? null : PurchaseOrderNoteBox.Text.Trim(),
-                    [new CreatePurchaseOrderLineRequest(
-                        productItem.Balance.ProductId, quantity, unitCostMinor)]));
+                    _purchaseDraftLines.Select(line => new CreatePurchaseOrderLineRequest(
+                        line.Product.ProductId, line.Quantity, line.UnitCostMinor)).ToArray()));
 
             if (created is null)
             {
@@ -2364,6 +2407,7 @@ public sealed partial class MainWindow : Window
             }
 
             PurchaseOrderNoteBox.Text = string.Empty;
+            _purchaseDraftLines.Clear();
             PurchaseQuantityBox.Text = string.Empty;
             PurchaseUnitCostBox.Text = string.Empty;
             PurchaseOrderStatusText.Text =
@@ -2926,5 +2970,15 @@ public sealed partial class MainWindow : Window
     {
         public string DisplayLabel =>
             $"{Line.SnapshotName} · reste {Line.RemainingQuantity:0.###} · {FormatMoney(Line.UnitCostMinor)}/u";
+    }
+
+    private sealed class PurchaseOrderDraftLine(
+        StockBalanceDto product, double quantity, long unitCostMinor)
+    {
+        public StockBalanceDto Product { get; } = product;
+        public double Quantity { get; set; } = quantity;
+        public long UnitCostMinor { get; set; } = unitCostMinor;
+        public string DisplayLabel =>
+            $"{Product.Name} · {Quantity:0.###} {Product.Unit} × {FormatMoney(UnitCostMinor)}";
     }
 }
